@@ -14,6 +14,26 @@ maintained, use `openehr-rust-maintainer-skill` instead.
 what this implementation decided; the specification itself is at
 [specifications.openehr.org](https://specifications.openehr.org/).
 
+## Install and pick a crate
+
+```toml
+[dependencies]
+openehr = "0.11"           # Reference Model, validation, paths, AQL parsing, change-control security
+openehr-store = "0.11"     # persistence core (schema, projection, commit rules, conformance suite)
+openehr-sqlite = "0.11"    # embedded Store; openehr-postgresql = "0.11" for PostgreSQL 18
+```
+
+Each crate is its own Cargo workspace (no repo-root workspace), so run
+`cargo` inside a crate directory: `cd openehr && cargo run --example 01_build_composition`.
+`openehr-axa` is an HTTP service over `openehr-sqlite` (verifies PASETO `v4.public`);
+it is not on the conformance ladder (`Dialect < Schema < Store < Verified`).
+
+Troubleshooting: an openEHR path that returns nothing is "no data here", not an
+error, so check the node id (`at0004`) and attribute name; `validate()` returns a
+list of violations (empty means valid) and must be called on anything deserialized
+from JSON, since `Deserialize` does not validate; never put real patient data in
+fixtures or issues (see `PHI.md`).
+
 ## The one idea everything else follows from
 
 **Most record formats fix a resource's shape in the specification. openEHR
@@ -107,11 +127,14 @@ If a claim here and the conformance matrix disagree, trust the matrix.
 - [`README.md`](../README.md)'s six tutorials, in order: build a composition,
   validate what you received, paths and AQL, versioning and audit, access
   decisions and redaction, and store a record end to end.
-- [`openehr/examples/`](../openehr/examples/) — the same six as standalone,
+- [`openehr/examples/`](../openehr/examples/) — the first five as standalone,
   runnable Rust files (`cargo run --example 01_build_composition`, and so
   on through `05_access_and_redaction`).
 - [`openehr-sqlite/examples/01_store_a_record.rs`](../openehr-sqlite/examples/01_store_a_record.rs)
-  — the one crate here with a working `Store`, end to end.
+  — a `Store` end to end on embedded SQLite. `openehr-postgresql` is also at
+  **Verified** (its `examples/ddl.rs` prints the schema); the MySQL, MariaDB,
+  SQL Server and Oracle crates are at **Schema** (DDL verified on a real
+  server, no `Store` yet).
 
 ## Further reading
 
