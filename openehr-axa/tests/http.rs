@@ -2166,6 +2166,31 @@ async fn an_update_cannot_commit_to_a_container_other_than_the_one_its_path_name
 }
 
 #[tokio::test]
+async fn an_update_naming_another_container_is_refused_even_with_the_right_predecessor() {
+    // The twin above is also caught by the predecessor check. Here the body
+    // names LIVE's head as what it replaces but is itself a version of GONE,
+    // so only the container check stands between it and the store.
+    let served = Served::new();
+    let body = serde_json::to_string(&version(GONE, 2, Some(1), false))
+        .expect("serialise")
+        .replace(
+            &format!("{GONE}::{SYSTEM}::1"),
+            &format!("{LIVE}::{SYSTEM}::1"),
+        );
+    let body: Version<Composition> = serde_json::from_str(&body).expect("deserialise");
+    let (status, answer, _) = served
+        .send_json(
+            "PUT",
+            &format!("{}?contribution={CONTRIBUTION}", served.composition(LIVE)),
+            &body,
+            Some(("if-match", &format!("{LIVE}::{SYSTEM}::1"))),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{answer}");
+    assert!(answer.contains("this request names"), "{answer}");
+}
+
+#[tokio::test]
 async fn an_update_must_replace_the_version_its_precondition_names() {
     // Right container, current If-Match (version 1), but the body replaces
     // version 2: the two statements disagree (`db:H5.21`). Refused as the
@@ -2483,6 +2508,13 @@ async fn every_clinical_route_refuses_what_the_grants_do_not_cover() {
                 "{method} {template} with {label}: {body}"
             );
             assert!(!body.contains("Encounter"), "{method} {template}: {body}");
+            // The refusal names the action that was missing.
+            if matches!(action, "read" | "write") {
+                assert!(
+                    body.contains(&format!("grants no {action} on EHR")),
+                    "{method} {template}: {body}"
+                );
+            }
         }
         // The right grant gets past the check: whatever the route then says,
         // it is not the grant refusal.

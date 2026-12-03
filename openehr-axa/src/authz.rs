@@ -66,12 +66,6 @@ struct RawGrant {
 }
 
 impl Grants {
-    /// No grants.
-    #[must_use]
-    pub fn none() -> Self {
-        Self::default()
-    }
-
     /// Parses the `openehr_grants` claim. `None` (no claim) is no grants.
     ///
     /// # Errors
@@ -82,7 +76,7 @@ impl Grants {
     /// A grant the service cannot read is not one it may guess at.
     pub fn from_claim(claim: Option<&serde_json::Value>) -> Result<Self, String> {
         let Some(value) = claim else {
-            return Ok(Self::none());
+            return Ok(Self::default());
         };
         let raw: Vec<RawGrant> = serde_json::from_value(value.clone())
             .map_err(|_| format!("the {GRANTS_CLAIM} claim is malformed"))?;

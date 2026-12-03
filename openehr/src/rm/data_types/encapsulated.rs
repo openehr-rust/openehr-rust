@@ -106,7 +106,8 @@ mod base64 {
         // non-zero trailing pad bits (RFC 4648 §3.5).
         if data_chars % 4 == 1
             || (pad_chars > 0 && !(data_chars + pad_chars).is_multiple_of(4))
-            || (bits > 0 && (acc & ((1 << bits) - 1)) != 0)
+            // With no bits left over the mask is zero, so this needs no guard.
+            || (acc & ((1 << bits) - 1)) != 0
         {
             return None;
         }
@@ -505,6 +506,13 @@ mod tests {
         CodePhrase::new("IANA_media-types", "image/png").unwrap()
     }
 
+    /// Padding is optional; only padding that is present has to be complete.
+    #[test]
+    fn base64_without_padding_is_accepted() {
+        assert_eq!(base64::decode("YQ").unwrap(), b"a");
+        assert_eq!(base64::decode("YWI").unwrap(), b"ab");
+    }
+
     #[test]
     fn base64_round_trips_including_padding_lengths() {
         for len in 0..8usize {
@@ -538,6 +546,8 @@ mod tests {
             "YQ=",
             "YR==",
             "SGVsbG8=!",
+            // Data after padding whose totals and pad bits would otherwise pass.
+            "==YQ",
         ] {
             assert_eq!(
                 base64::decode(malformed),

@@ -80,7 +80,7 @@ impl SqliteStore {
         // making one, which is the whole difference from `open`.
         let connection = Connection::open_with_flags(
             path,
-            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+            OpenFlags::SQLITE_OPEN_READ_ONLY.union(OpenFlags::SQLITE_OPEN_NO_MUTEX),
         )
         .map_err(engine)?;
         let store = Self::from_connection(connection)?;

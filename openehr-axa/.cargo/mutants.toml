@@ -1,0 +1,7 @@
+# `cargo mutants` configuration for this crate: the quicker build described at
+# `[profile.mutants]` in Cargo.toml.
+profile = "mutants"
+
+# `tests/startup.rs` waits 20 s for a refusal before calling the service
+# started, so a mutant that starts it needs longer than that to be caught.
+minimum_test_timeout = 90

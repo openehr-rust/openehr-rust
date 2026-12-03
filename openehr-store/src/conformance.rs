@@ -1043,14 +1043,15 @@ pub fn run_paging<S: Store>(store: &mut S) -> Result<()> {
         &ehr_id,
         &sample_contribution(contribution, &[1, 2, 3, 4, 5]),
     )?;
-    for (n, preceding) in [
-        (1, None),
-        (2, Some(1)),
-        (3, Some(2)),
-        (4, Some(3)),
-        (5, Some(4)),
+    // Version, its predecessor, and the hour it was committed at.
+    for (n, preceding, hour) in [
+        (1, None, 3),
+        (2, Some(1), 6),
+        (3, Some(2), 9),
+        (4, Some(3), 12),
+        (5, Some(4), 15),
     ] {
-        store.commit_composition(&ehr_id, &sample_version(n, preceding, n * 3), contribution)?;
+        store.commit_composition(&ehr_id, &sample_version(n, preceding, hour), contribution)?;
     }
     let container = HierObjectId::from_uid_str(RECORD).expect("literal");
     let archetype = "openEHR-EHR-COMPOSITION.encounter.v1";

@@ -34,7 +34,11 @@ fn party_proxy_rejects_arrays() {
     // lib:M5.12, lib:A-87. Neither an empty array nor positional fields can
     // identify the committer of a version.
     for json in ["[]", r#"["PARTY_SELF"]"#, r#"[null,null,"Clinician"]"#] {
-        assert!(serde_json::from_str::<PartyProxy>(json).is_err(), "{json}");
+        let error = serde_json::from_str::<PartyProxy>(json).expect_err(json);
+        assert!(
+            error.to_string().contains("a PARTY_PROXY object"),
+            "{json}: {error}"
+        );
     }
 }
 

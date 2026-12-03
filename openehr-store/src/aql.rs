@@ -267,12 +267,10 @@ pub fn execute_with_budget(
     // `total` without materialising `budget + 1` index rows when the query is
     // already over budget; a second bounded read fetches the rows only when
     // the count fits (and re-checks `page.total` in case the index grew).
-    let counted = store.find_compositions_by_archetype_page(&ehr_id, archetype_id, 0, 0)?;
-    let page = if counted.total == 0 || counted.total > budget {
-        counted
-    } else {
-        store.find_compositions_by_archetype_page(&ehr_id, archetype_id, 0, budget)?
-    };
+    let mut page = store.find_compositions_by_archetype_page(&ehr_id, archetype_id, 0, 0)?;
+    if page.total <= budget {
+        page = store.find_compositions_by_archetype_page(&ehr_id, archetype_id, 0, budget)?;
+    }
     if page.total > budget {
         return Err(StoreError::AqlBudgetExceeded {
             candidates: page.total,

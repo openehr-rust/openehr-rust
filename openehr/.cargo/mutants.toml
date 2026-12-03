@@ -1,0 +1,9 @@
+# `cargo mutants` configuration for this crate.
+
+# The quicker build described at `[profile.mutants]` in Cargo.toml.
+profile = "mutants"
+
+# A mutant that breaks a law in `tests/properties.rs` makes proptest shrink the
+# counterexample, which can outlast the derived timeout and be reported as a
+# hang rather than as caught. A real hang still ends here.
+minimum_test_timeout = 120

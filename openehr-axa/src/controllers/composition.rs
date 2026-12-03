@@ -702,6 +702,28 @@ mod paging_tests {
         }
     }
 
+    /// `block_in_place` panics on a current-thread runtime, so a contended
+    /// lock there has to be waited for directly (`db:O10.21`).
+    #[test]
+    fn a_contended_lock_is_waited_for_on_a_current_thread_runtime() {
+        let contended = Arc::new(Mutex::new(41_u32));
+        let (locked_tx, locked_rx) = mpsc::channel();
+        let for_thread = Arc::clone(&contended);
+        let holder = std::thread::spawn(move || {
+            let mut guard = for_thread.lock().expect("lock");
+            locked_tx.send(()).expect("signal");
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            *guard = 42;
+        });
+        locked_rx.recv().expect("holder acquired lock");
+        let seen = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("runtime")
+            .block_on(async { *lock(&contended).expect("waits") });
+        assert_eq!(seen, 42);
+        holder.join().expect("holder finished");
+    }
+
     #[test]
     fn lock_waits_when_contended_and_reports_500_when_poisoned() {
         let contended = Arc::new(Mutex::new(41_u32));

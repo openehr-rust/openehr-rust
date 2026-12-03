@@ -102,8 +102,9 @@ impl AqlError {
 fn path_predicate_end(bytes: &[u8], open: usize) -> Result<usize, AqlError> {
     let mut depth = 1usize;
     let mut quote = None;
-    let mut pos = open + 1;
-    while let Some(&byte) = bytes.get(pos) {
+    // An iterator rather than a hand-stepped index: the scan ends whatever the
+    // body does.
+    for (pos, &byte) in bytes.iter().enumerate().skip(open + 1) {
         match (quote, byte) {
             (Some(q), b) if q == b => quote = None,
             (None, b'\'' | b'"') => quote = Some(byte),
@@ -116,7 +117,6 @@ fn path_predicate_end(bytes: &[u8], open: usize) -> Result<usize, AqlError> {
             }
             _ => {}
         }
-        pos += 1;
     }
     Err(AqlError::new(open, "unclosed `[` in path predicate"))
 }
@@ -231,6 +231,9 @@ fn lex(input: &str) -> Result<Vec<Lexed>, AqlError> {
                 // only once a `/` has been seen, because a class predicate never
                 // follows a slash and a node predicate always does.
                 let mut seen_slash = false;
+                // The first byte is already known to start a word. Taking it
+                // here means every pass of the outer loop makes progress.
+                i = start.saturating_add(1);
                 while i < bytes.len() {
                     match bytes[i] {
                         b'[' if seen_slash => {
@@ -2234,6 +2237,24 @@ mod tests {
             .expect("spawns")
             .join()
             .expect("no overflow");
+    }
+
+    /// The limits are on nesting, not on how many groups or calls a query has:
+    /// each counter has to come back down.
+    #[test]
+    fn siblings_do_not_accumulate_toward_the_nesting_limits() {
+        // A balanced tree of 256 parenthesised comparisons is 9 high.
+        let mut condition = String::from("(c/a = 1)");
+        for _ in 0..8 {
+            condition = format!("({condition} AND {condition})");
+        }
+        let calls = vec!["F(c/uid)"; MAX_DEPTH * 2].join(", ");
+        for text in [
+            format!("SELECT c/uid FROM COMPOSITION c WHERE {condition}"),
+            format!("SELECT {calls} FROM COMPOSITION c"),
+        ] {
+            let _: AqlQuery = text.parse().expect("wide, not deep");
+        }
     }
 
     #[test]

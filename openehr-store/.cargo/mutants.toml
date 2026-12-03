@@ -1,4 +1,8 @@
 # `cargo mutants` configuration for this crate.
+
+# The quicker build described at `[profile.mutants]` in Cargo.toml.
+profile = "mutants"
+
 #
 # `run`, `run_ehr_status`, `run_is_modifiable_gate`, and `run_aql`
 # (`src/conformance.rs`) are the shared conformance suite: "written once,
@@ -27,7 +31,11 @@
 # `Ok`. The real evidence is `openehr-sqlite`'s `tests/conformance.rs` (with a
 # negative control run by hand: disabling the commit ownership check made it
 # fail), and `openehr-postgresql`'s `#[ignore]`d twin.
-exclude_re = ["replace run(_ehr_status|_is_modifiable_gate|_aql|_ehr_scope)? ->"]
+# `run_ehr_status_binding`, `run_paging`, `run_contribution_membership`, and
+# `run_atomic_creation` are stories of the same kind, each run by
+# `openehr-sqlite`'s `tests/conformance.rs`; CI reported their whole-body
+# mutants as missed on 2026-12-03.
+exclude_re = ["replace run(_ehr_status|_is_modifiable_gate|_aql|_ehr_scope|_ehr_status_binding|_paging|_contribution_membership|_atomic_creation)? ->"]
 
 # `src/aql.rs` was excluded here too, on the ground that the executor was
 # reachable only through `run_aql`. That stopped being true when its owner-

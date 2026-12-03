@@ -249,18 +249,16 @@ fn parse_predicate(text: &str, offset: usize) -> Result<Vec<Condition>, PathErro
     let bytes = text.as_bytes();
     let mut quote: Option<u8> = None;
     let mut start = 0usize;
-    let mut i = 0usize;
-    while i < bytes.len() {
-        if outside_quotes(bytes[i], &mut quote) {
+    // Each byte is visited once, so the scan ends whatever the body does.
+    // Bytes before `start` belong to a conjunction already consumed.
+    for (i, &byte) in bytes.iter().enumerate() {
+        if i >= start && outside_quotes(byte, &mut quote) {
             let separator = conjunction_len(text, i);
             if separator > 0 {
                 conditions.push(parse_condition(&text[start..i], offset + start)?);
-                i += separator;
-                start = i;
-                continue;
+                start = i + separator;
             }
         }
-        i += 1;
     }
     conditions.push(parse_condition(&text[start..], offset + start)?);
     Ok(conditions)
