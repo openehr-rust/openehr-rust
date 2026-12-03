@@ -5,7 +5,7 @@ page is the short form, plus what is coming and how to reach a human.
 
 ## 0.12.0, 2026-12-03
 
-All eight crates move to 0.12.0. Upgrade for the fixes: an AQL nesting limit
+All eight crates are published at 0.12.0. Upgrade for the fixes: an AQL nesting limit
 against stack exhaustion, audit-chain verification that no longer passes a
 history with stripped tags, redaction that covers `feeder_audit` and
 narrative, and a store write path that can no longer fork a version chain under
@@ -258,7 +258,7 @@ that mentions this project; a written statement.
 Every claim below is backed by something in the repository that can be run or
 read. Nothing else about this project should be quoted as verified.
 
-- Eight crates on crates.io at 0.10.0, released 2026-10-16, implementing the
+- Eight crates on crates.io at 0.12.0, released 2026-12-03, implementing the
   openEHR Reference Model in Rust with SQL persistence for six engines.
 - **`openehr-sqlite` is at conformance level Verified** — a complete store,
   re-checked in continuous integration on every commit. Three dialects

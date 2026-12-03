@@ -7,8 +7,7 @@ together.
 
 ## 0.12.0 — 2026-12-03
 
-All eight crates move to 0.12.0 (`openehr` published 2026-12-03; the other
-seven pending). A minor bump because inputs that were accepted
+All eight crates move to 0.12.0, published 2026-12-03. A minor bump because inputs that were accepted
 are now refused (below) and public enums gained variants.
 
 - Only `openehr` 0.11.0 was ever on crates.io; the other seven go from 0.10.0
@@ -20,6 +19,10 @@ are now refused (below) and public enums gained variants.
 - Parser scans over path predicates, words, and `AND` conjunctions are written
   so that they end whatever their bodies do, and the mutation run over this
   release's changed lines catches every viable mutant.
+- Published with the 2-day minimum publish age waived, by the maintainer, for
+  this release's own crates only: each depends on another published minutes
+  before it. No third-party version in any packaged lockfile differed from the
+  committed one (`spec/audit.md`, *Publish-age waivers*).
 - Toolchain pin 1.100.1; `sha2` 0.11.3; `openehr-axa` takes `axa` 0.24.2.
 - `openehr-axa`'s `SIGTERM` startup test waits for the "listening" line; it
   raced the signal handler on a loaded machine.

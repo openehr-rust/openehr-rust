@@ -1615,11 +1615,9 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
 
 ### Release 0.12.0, 2026-12-03
 
-- [ ] **Finish publishing 0.12.0** (owner decision). Only `openehr` is out. The
-      other seven are blocked by the 2-day minimum publish age; see
-      [`agents/publishing.md`](agents/publishing.md). Order: `openehr-store`,
-      the five dialect crates, then `openehr-sqlite`. Then record it, update
-      `CITATION.cff`, and tag `v0.12.0`. — **S**
+- [x] **Publish 0.12.0.** All eight on crates.io 2026-12-03, verified against
+      the registry; tagged `v0.12.0`; the publish-age waiver is recorded in
+      `spec/audit.md`.
 - [ ] **`pnpm run sync:lily` is broken.** `bin/sync-lily.mjs` deletes the
       vendored files and then fails on a missing helper
       (`lily-design-system-svelte-theme-picker/ThemePicker.svelte`). Fix the

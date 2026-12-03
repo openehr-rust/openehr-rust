@@ -19,22 +19,24 @@ publish a crate with an open finding against its claims (`W0.21`).
 
 ## State today
 
-**Local is 0.12.0 and NOT yet published.**
+**Published 2026-12-03.** All eight publishable crates are live at **0.12.0**
+on crates.io, and local matches published. Verified against the registry API,
+`max_version` for all eight. 0.12.0 carries the 2026-11/12 remediation work
+(`CHANGELOG.md`): inputs that used to be accepted are now refused and public
+enums gained variants, hence minor.
 
-**Partly published, 2026-12-03:** `openehr` 0.12.0 is on crates.io, from
-`1fa7aa7` (CI run 47183521142, 60 of 60 green). The other seven are not:
-`cargo publish` of `openehr-store` refused `openehr` 0.12.0 as newer than the
-maintainer's 2-day `global-min-publish-age`. That setting applies to this
-repository's own crates, so a release needs either a wait between dependency
-levels or an explicit, per-release exception. Do not tag until all eight are out.
-
-0.12.0 carries the 2026-11/12
-remediation work (`CHANGELOG.md`): inputs that used to be accepted are now
-refused and public enums gained variants, hence minor.
+`openehr` went out from `1fa7aa7` (CI run 47183521142, 60 of 60 green); the
+other seven from `bc9a2d2` (run 47189642955, 60 of 60 green), whose difference
+is documentation outside the packages. `openehr-store` was first refused:
+`openehr` 0.12.0 was younger than the maintainer's 2-day
+`global-min-publish-age`, which applies to this repository's own crates too. The
+maintainer approved an exception for this release
+([`spec/audit.md`](../spec/audit.md), *Publish-age waivers*). A future release
+needs the same decision, or a 2-day wait at each dependency level.
 
 **0.11.0 is partial.** Only `openehr` 0.11.0 reached crates.io (2026-11-17,
-read from the registry on 2026-12-03); the other seven never did and stay at
-0.10.0 there. This file said "NOT yet published" for all eight until that read.
+read from the registry on 2026-12-03); the other seven never did and went from
+0.10.0 straight to 0.12.0. This file said "NOT yet published" for all eight until that read.
 
 **Published 2026-10-16.** All eight publishable crates are live at **0.10.0**
 on crates.io, in the order below; the bump is breaking (`lib:A-63`, `lib:A-69`,
@@ -132,18 +134,18 @@ formality: the run before 0.4.0's was **red**, and reading it is what produced
 
 | Crate | crates.io | Local |
 | --- | --- | --- |
-| `openehr` | 0.1.0, 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0** | 0.10.0 |
-| `openehr-store` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0** | 0.10.0 |
-| `openehr-sqlite` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0** | 0.10.0 |
-| `openehr-postgresql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0** | 0.10.0 |
-| `openehr-mysql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0** | 0.10.0 |
-| `openehr-mariadb` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0** | 0.10.0 |
-| `openehr-mssql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0** | 0.10.0 |
-| `openehr-oracle` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0** | 0.10.0 |
+| `openehr` | 0.1.0, 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.11.0**, **0.12.0** | 0.12.0 |
+| `openehr-store` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0** | 0.12.0 |
+| `openehr-sqlite` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0** | 0.12.0 |
+| `openehr-postgresql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0** | 0.12.0 |
+| `openehr-mysql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0** | 0.12.0 |
+| `openehr-mariadb` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0** | 0.12.0 |
+| `openehr-mssql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0** | 0.12.0 |
+| `openehr-oracle` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0** | 0.12.0 |
 
 `openehr-axa`, `openehr-assets`, and the eight fuzz crates are `publish = false`
 and are not on crates.io. `openehr-axa`'s own version moves in lockstep with
-the published crates for consistency (0.9.0 locally) even though it is never
+the published crates for consistency (0.12.0 locally) even though it is never
 itself published.
 
 This table was wrong until 2026-08-02, and again briefly during the 0.3.0

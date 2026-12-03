@@ -1232,6 +1232,19 @@ not a numbered release, and the OpenAPI files were not vendored. The service
 describes itself as an openEHR REST API and claims no coverage of this
 surface; the gap is recorded so that the description is not read as one.
 
+## Publish-age waivers
+
+The maintainer's cargo configuration refuses a version younger than 2 days.
+Each exception is recorded here.
+
+- **2026-12-03, release 0.12.0.** Approved for the seven crates published after
+  `openehr`, which each require a sibling released minutes earlier. Run with
+  `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow`, which lifts the check for
+  the whole command, so each crate's packaged `Cargo.lock` was compared with
+  the committed one before publishing: no name and version outside it, for all
+  seven. No committed lockfile changed.
+- **2026-11-26, `axa` 0.24.0.** Recorded with the finding it belongs to, above.
+
 ## What this audit did not cover
 
 Stated so that "not examined" and "examined and sound" stay distinguishable
