@@ -54,8 +54,8 @@ println!("{}", ddl_script(&PostgresqlDialect));
 
 ```toml
 [dependencies]
-openehr-postgresql = "0.11"
-openehr-store = "0.11"
+openehr-postgresql = "0.12"
+openehr-store = "0.12"
 ```
 
 Requires Rust 1.98+ (edition 2024).

@@ -5,7 +5,18 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
-## Unreleased
+## 0.12.0 — 2026-12-03
+
+All eight crates move to 0.12.0. A minor bump because inputs that were accepted
+are now refused (below) and public enums gained variants.
+
+- Only `openehr` 0.11.0 was ever on crates.io; the other seven go from 0.10.0
+  to 0.12.0, so their 0.11.0 notes below apply to this release too.
+- Integration tests are one binary per crate (`tests/main.rs`); run one suite
+  with `cargo test --test main <module>::`.
+- Toolchain pin 1.100.1; `sha2` 0.11.3; `openehr-axa` takes `axa` 0.24.2.
+- `openehr-axa`'s `SIGTERM` startup test waits for the "listening" line; it
+  raced the signal handler on a loaded machine.
 
 - `DvMultimedia`'s base64 decoder now rejects trailing characters after `=`,
   excess or incomplete padding, dangling 6-bit symbols, and non-zero trailing

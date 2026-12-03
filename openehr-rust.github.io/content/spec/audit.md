@@ -15,15 +15,17 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**80 findings, 80 in the table below: 7 High, 44 Medium, 29 Low. 73 fixed or
+**86 findings, 86 in the table below: 8 High, 47 Medium, 31 Low. 79 fixed or
 classified, 7 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
-verified), and the check should have failed. Every one of the 6 open findings
+verified), and the check should have failed. Every one of the 7 open findings
 is open by a stated reason rather than by omission — **A-40** is the largest,
-an entire specification section in force with no code behind it — and the
-rest: **A-02**, **A-08** and
-**A-19** are declared departures the crate does not intend to close; **A-05**, **A-10**,
+an entire specification section in force with no code behind it — **A-87**
+is a decode that names the record subject for an untyped party, open pending
+a decision on the library's inference rule — and the rest: **A-02** and **A-08**
+are declared departures the crate does not intend to close (**A-19** is the same
+kind of departure, and is *classified*, which the count above treats as closed); **A-05**, **A-10**,
 **A-30** are recorded limitations or residuals with the reasoning
 for leaving them written beside them — **A-38** is a defect in `serde_json`
 that this repository could not repair — a conclusion that turned out to be
@@ -166,7 +168,13 @@ in the documentation, which is the class this register most exists to catch.
 | A-77 | Low | A negative unwrapped `integer_value`/`real_value` (`{-3}`, a `C_ATTRIBUTE_TUPLE` row item; also a plain `attr matches {-3}`) was refused as "expected a primitive value, found `-`": the leading `-` tokenizes as `Symbol('-')` on its own, and neither `starts_inline_primitive` nor `parse_inline_primitive`'s dispatch had a case for it — found in `DV_ORDINAL`'s own canonical `[value, symbol]` tuple, `openEHR-EHR-CLUSTER.symptom.v1` (both the CKM and NEHTA copies), corpus run 5's own new candidate | **fixed** — `Lexer::peek_after_sign`, a two-token lookahead past a leading `+`/`-` to the token the ordinary tokenizer would read next, without consuming either; both call sites use it, and a negative *duration* (`-PT1H`) is unaffected, already reached through the temporal check ahead of it |
 | A-78 | Medium | `Time`/`DateTime`/`Duration::from_str` accepted only `.` as a fractional-second decimal sign, though `openEHR/adl-antlr`'s own `fragment SECOND_DEC_SEP : '.' \| ',' ;` (`base_lexer.g4`) states both, and ISO 8601 itself permits either — found running `EHRbase`'s own reference canonical-JSON test corpus (`tests/json_corpus.rs`, the JSON half of `tasks.md`'s external-corpus item): 21 of 57 real fixtures write `,` and none of them parsed | **fixed** (`D3.10b`) — the fractional-second split in `Time::from_str` and the decimal-sign check in `Duration::from_str`'s scanner both accept either character; the exact input text, separator included, is still what `Display` prints either way (`D3.10`), since neither type ever reconstructs its `Display` form from the parsed digits |
 | A-79 | Medium | `TEMPLATE_ID` refused any value containing whitespace (`I2.16`), though openEHR gives its lexical form as "to be determined" and the requirement's own reasoning already warned that "inventing a stricter grammar would reject valid identifiers from conformant tools" — found by exactly that: `EHRbase`'s own corpus names a real template `Virologischer Befund`, refused by every version of this crate before this fix, in 8 of 57 fixtures | **fixed** — the whitespace check is removed; only emptiness is refused, the one floor `I2.16`'s reasoning actually supports. `I2.16`'s text corrected in place, id unchanged (`C0.5`) |
-| A-81 | Medium | `DV_CODED_TEXT.check_openehr_rubric` compares `value` against an **English-only** rubric table (`terminology::Group::rubric`'s own doc comment already says so), with no way to know the enclosing record's declared `language` — so a valid Spanish rubric (`"evento"` for openEHR code `433`, English `"event"`) is reported as a `Value_is_rubric` *violation*, not *unchecked*, which is exactly the false claim `D3.7` says this check must never make, in the refusing direction. Found running the JSON corpus: `EHRbase`'s own `my_spanish_template_v0_COMPOSITION_EXAMPLE.json`, declared `language: es` | **open, by decision** — closing it needs either threading the record's language through the validation walk and reporting unchecked for anything but English, or sourcing and citing real multi-language rubric data; new `D3.7a` states the gap |
+| A-81 | Medium | `DV_CODED_TEXT.check_openehr_rubric` compared `value` against an **English-only** rubric table with no enclosing language, so valid Spanish `"evento"` for openEHR code `433` was reported as a violation | **fixed** — validation uses the coded text's language or its enclosing `COMPOSITION.language`; only `ISO_639-1::en` reaches the English table, every other declared language is unchecked; direct tests and live SQLite/PostgreSQL commits cover Spanish, unknown, and English-negative cases |
+| A-82 | Low | `am::cadl` refused two real constructs *correctly* but *unhelpfully* — an ADL 1.5-form `use_archetype` with no id code named the archetype's own first word (`` `CIMI` is not a valid id-, at-, or ac-code ``), and ADL 1.4's `matches {*}` wildcard named the token, not the construct (`` expected an attribute name, found `*` ``, 38 files) — both stated as open since corpus run 1's own candidate 3, neither reproduced against the real grammars this parser targets (`openEHR/openEHR-antlr4`'s `Cadl2Parser.g4`/`Cadl14Parser.g4`) until this pass | **fixed** — message only, nothing reparsed; `expect_use_archetype_node_id` clones the lexer to look ahead for the comma ADL 2's grammar requires before choosing which message applies, so a genuinely malformed id code (a comma *does* follow) keeps the original message; `c_complex_object` and its own duplicated tail (`A-40`'s residual) both name the `*` wildcard specifically, confirmed against `Cadl14Parser.g4`'s `cComplexObjectDef` production (one or more `cAttribute`, or a bare `'*'`) having no ADL 2 counterpart at all |
+| A-83 | Medium | `DateTime::semantic_cmp` ordered local calendar dates before applying their UTC offsets, and `Time::semantic_cmp` truncated chronology after three fractional digits. Equal instants across midnight could compare unequal, while distinct sub-millisecond instants could compare equal (`D3.18`). | **fixed** — compare the offset-adjusted calendar minute, second, and every significant fractional digit. |
+| A-84 | Medium | `Real::from_f64` accepted `NaN` and infinities, whose authoritative text is not a JSON number; converting that `Real` into `serde_json::Number` silently substituted `0` after both parses failed (`base/real.rs:148-155`). Reference Model constructors rejected such a `Real` before it reached a document, but the public primitive conversion itself turned an invalid value into a plausible clinical number. Found by the production-only coverage pass: the fallback was the file's only uncovered function. | **fixed** — `D3.18g` chooses construction-time refusal: `from_f64` and `TryFrom<f64>` return a PHI-safe error for all three non-finite classes, infallible `From<f64>` is removed, and serialization reconstructs only from authoritative number text with no substitute. A syntactically valid out-of-range JSON number still round-trips by that text. |
+| A-85 | Medium | `am::cadl`'s ISO-8601 scanner included every comma in a temporal token, so the comma separating two `C_DATE` values was handed to `Date::from_str` as part of the first value and every temporal primitive list was effectively unreadable. Removing comma wholesale would instead reject the ISO-8601 comma decimal sign required by `D3.10b`. Found by the production-only external `parse_definition` coverage suite. | **fixed** (`K15.33`) — the scanner consumes a comma only when the surrounding text makes it a fractional-second decimal sign; otherwise it remains the cADL list token. Tests cover no-whitespace lists and comma-decimal time, date-time, and duration values. |
+| A-86 | High | `DvOrdered::is_abnormal` compares a quantity's magnitude as if it were exact: `magnitude_status` (`<`, `>`, `~`…) is ignored, so against a 3–5 mg/L range `< 4 mg/L` and `> 4 mg/L` both answer "inside" (`Some(false)`), and `< 6 mg/L` answers "outside" although the value could be 4. The validator's flag-agreement check (`D3.24b`) uses the same answer. Found by an external clinical-safety audit; reproduced. | **fixed** (2026-11-26): `D3.14b`, `DvOrdered::range_position`, `RangePosition`/`Indeterminate`; `is_abnormal` is now "not established inside" |
+| A-87 | Low | The damaged-row tests found that both `{}` and `[]` in a stored committer decoded as the patient (`db:D-28`). The reader inferred `PARTY_SELF` from the absence of identifying fields, including when serde supplied them from an empty sequence. | **open** for library input — an empty object still denotes `PARTY_SELF` under `M5.12`. The library refuses arrays, and the service requires an explicit party class on stored committers (`db:PR12.25`). |
 
 
 ---
@@ -2304,10 +2312,24 @@ provenance (`K15.26`), and never treating a retrieval failure as a pass
 **Sixteen requirements have no code, as re-counted 2026-09-03 (eighteen on
 2026-08-30).** No *complete* ADL 2 parser (`K15.5`) — `am::cadl`, built
 2026-09-02 (`A-40`'s own status line above), reads `definition`'s own
-`c_complex_object` grammar rule for every node kind but a `closed` slot and
+`c_complex_object` grammar rule for every node kind but
 `SIBLING_ORDER` (`A-62`–`A-67`), not the header, specialisation,
 terminology, rules, or annotations `K15.5` itself requires, and does not
-build an `Archetype`. `K15.6`–`K15.7` — that an unimplemented construct is
+build an `Archetype`.
+
+**Corrected 2026-09-07.** This sentence named a closed `ARCHETYPE_SLOT` as a
+second thing `am::cadl` could not read, alongside `SIBLING_ORDER`. That was
+true when written and false by the end of the same day: `A-73`, found later
+on 2026-09-03 by the same corpus run, closed it — the refusal had outlived
+its own reason once `A-71` made `occurrences` an `Option`. `src/am/mod.rs`'s
+own module documentation was corrected at the time; this sentence was not,
+which is the exact drift the recurring "close `A-40`'s own residual wording"
+backlog item exists to catch. `K15.5`'s own unmet status is unaffected — a
+closed slot was one sentence's worth of description within `am::cadl`'s
+already-narrower scope, not a `K15.x` id of its own, so the sixteen-count
+below does not change; only what is still missing within that scope does.
+
+`K15.6`–`K15.7` — that an unimplemented construct is
 refused by name at its offset, never skipped or returned as a partial tree —
 moved to **•** on 2026-09-03: they are properties of a parser, `am::cadl`
 and the two header readers are the parsers this crate has, and each is
@@ -2336,12 +2358,40 @@ believing its own documentation twice (**W-09**, **A-26**). The register is wher
 the distance between the specification and the code is kept visible, and 32
 requirements was the largest such distance this crate has carried.
 
-**Evidence a reader can check.** `grep -rln "K15\." openehr/src` returns the
-`am` module and `lib.rs`, and nothing else — no parser module, no flattening, no
-retrieval. Twenty-two §15 rows in
-[`conformance-matrix.md`](conformance-matrix.md) read `spec`, a status that did
-not exist before this reversal and means exactly this; fourteen read `•` and
-name the tests that earn them.
+**Evidence a reader can check, corrected 2026-09-13 — stale since the module it
+describes grew past it.** `grep -rln "K15\." openehr/src` returns fourteen files,
+all under `am/`, plus `lib.rs` and `validation.rs` — still no flattening module,
+which is the one absence that has held throughout. It is **not** still true, and
+had not been since 2026-08-30, that there is "no parser module, no ...
+retrieval": `am::cadl`/`am::adl2`/`am::adl14` (parsers, `K15.5`–`K15.7`) and
+`am::repository` (retrieval, `K15.24`–`K15.27`) are two of those fourteen files,
+both already named by this finding's own status line above. This sentence was
+written at the 2026-08-26 reversal, before either existed, and nobody re-read it
+against the module once they did — exactly the drift the recurring "close
+`A-40`'s own residual wording" backlog item exists to catch, caught here for the
+first time against *this* sentence specifically (the closed-slot sentence was
+caught the same way on 2026-09-07, above).
+
+The row count is corrected the same day, mechanically re-derived rather than
+hand-counted: [`conformance-matrix.md`](conformance-matrix.md) has fourteen §15
+rows covering all thirty-two `K15.x` ids (a row may bundle several, as
+`K15.18`–`K15.23` does); expanding every row, **fifteen ids read `spec`,
+seventeen read `•`** and name the tests that earn them — not "twenty-two … read
+`spec` … fourteen read `•`", the original 2026-08-26 sentence, describing the
+reversal's very first moment before any of `K15.1`–`K15.4`, the header readers,
+`am::cadl`, `am::validate`, or `am::repository` existed to move a row off
+`spec`. The **sixteen**-requirement count in this finding's own next paragraph
+(dated 2026-09-03) is a full step closer to today's actual fifteen and is left
+as written — re-checked against `git log` on `conformance-matrix.md` before
+touching it, which shows no `K15.x` row has changed *status* since 2026-09-03
+(only citation lists inside `K15.5`/`K15.6`–`K15.7`'s own descriptions grew, as
+`A-72`–`A-82` were each folded in); the one-id difference is `K15.32`, born
+already `•` the same day (`A-71`, same commit that carried the corpus finding
+the "sixteen" recount responded to) — a same-day sequencing artefact between two
+edits, not a requirement quietly satisfied and never counted. The substantive
+gap this finding exists to state — header, specialisation, terminology, rules,
+annotations parsing; ADL 1.4 ingestion; flattening; template expansion, all
+still absent — is unchanged by any of the arithmetic above.
 
 **What holds in the meantime.** `K15.30`: every entry point that would implement
 an unbuilt part of §15 refuses explicitly, and no documentation may state or
@@ -4673,7 +4723,7 @@ refusal.
 
 ## A-81 — a non-English rubric is reported as a violation, not unchecked
 
-**Severity: Medium. Status: open, by decision.**
+**Severity: Medium. Status: fixed.**
 
 **Found running the JSON corpus's own third pass** — after `A-78` and
 `A-79` closed, the fixtures that still fail `validate()` rather than
@@ -4702,15 +4752,239 @@ language is a claim about a terminology the crate cannot see, just phrased
 as a refusal instead of an acceptance. A Spanish-language clinical record
 using openEHR's own terminology correctly is told it is wrong.
 
-**Open, by decision, not fixed today.** Two real paths close it, and
-neither is a same-day patch: thread the record's own declared `language`
-down to `check_coded_text` (a real plumbing change — the check currently
-runs several structural layers below where `COMPOSITION.language` is
-known) and report *unchecked* rather than a violation whenever the
-declared language is not the one language this crate's table carries; or
-source and cite real rubric text for the languages openEHR itself
-publishes, the same sourcing discipline `03-data-types.md`'s own
-"Where the quantity invariants come from" section already holds itself
-to — not something to approximate from a single corpus fixture. New
-`D3.7a` states the gap in the specification itself, since `D3.7` alone
-now reads as satisfied when it is not, for any language but English.
+**Fixed and verified 2026-11-19.** `validation::Context` carries the enclosing
+composition language through the walk. A `DV_CODED_TEXT`'s own declared
+language takes precedence; otherwise the composition language applies.
+`DvCodedText::check_openehr_rubric_in` returns *unchecked* for every language
+except `ISO_639-1::en`, the only rubric data this crate actually carries.
+Direct tests assert Spanish and an unknown language are unchecked, English
+`"evento"` is still a violation, and a coded text's Spanish declaration
+overrides an English composition. The shared store fixture then proves the
+Spanish composition commits and the English negative control is refused on
+both live SQLite and PostgreSQL 18.
+
+## A-82 — two refusals correct in substance, wrong in name
+
+**Severity: Low. Status: fixed.**
+
+**Corpus run 1's own third candidate, unfixed for six runs.** `corpus.md`
+named it on day one: `` `CIMI` is not a valid id-, at-, or ac-code `` for an
+id-less `use_archetype`, and `` expected an RM type name, found `*` `` for
+ADL 1.4's `matches {*}` wildcard — "both are right to refuse; both could
+say what the writer actually did." Every run from 1 through 6 repeated
+"open" with no next action, because neither half is a parsing defect:
+both constructs are genuinely outside the ADL 2 grammar this parser
+implements, so the refusal itself was never wrong, only its name.
+
+**Checked against the real grammars before writing either message**,
+not assumed from this file's own six-run-old wording, which turned out to
+be stale for the second case: `openEHR/openEHR-antlr4`'s `Cadl2Parser.g4`
+gives `cComplexObjectDef: ( defaultValue | cAttributes defaultValue? )`,
+no `'*'` alternative anywhere; `Cadl14Parser.g4` gives `cComplexObjectDef:
+cAttribute+ | '*'` — the wildcard is real, but only in ADL 1.4, one grammar
+generation this parser does not implement (module documentation,
+`am::cadl`). The corpus's own current wording for this case is `expected
+an attribute name, found `\*`` — not `RM type name` as candidate 3
+originally said — so the fix names what the parser today actually says,
+verified against a live corpus run rather than the six-run-old
+description.
+
+**Fixed, in two places, both message-only — no fixture that used to
+refuse now parses, and none that used to parse now refuses.**
+
+- `expect_use_archetype_node_id` (`am::cadl`), used only by
+  `c_archetype_root`'s own `[ID_CODE, archetype_ref]`: on a `NodeIdSyntax`
+  failure, clones the lexer (cheap — both its fields are `&str`, and the
+  clone is why `Lexer` now derives it) to look ahead, without consuming
+  the real lexer's position, for the comma ADL 2's grammar requires
+  before the archetype reference. No comma anywhere before the closing
+  `]` means the id code was never there to begin with — ADL 1.5's own
+  shorthand — and the message says so by name; a comma that *does* follow
+  means `code` was meant as an id code and simply is not one, and the
+  original, still-correct message is kept.
+- `c_complex_object` and its own duplicated tail inside `c_regular_object`
+  (`A-40`'s residual — two copies of the same loop, not refactored here)
+  both check for a bare `Symbol('*')` as the first token of a `matches {`
+  body before calling `c_attribute_def`, which has no way to recognise it
+  as anything but a malformed attribute name.
+
+**Tests.** Four: the two id-code cases (a genuine ADL 1.5 no-code archetype
+reference names the missing code; a malformed-but-comma-followed code
+keeps the generic message) and the two wildcard cases (the top-level
+`c_complex_object` path and the nested `c_regular_object` duplicated-tail
+path both name the ADL 1.4 construct). Re-ran the full corpus
+(`corpus.md`, run 7) to confirm the totals are unchanged — 969/1,379
+`.adls` parsed, 33/593 `.adl`, byte-for-byte run 6's — which is the
+expected result of a message change, not a parsing one.
+
+**Mutation-tested (`cargo mutants --in-diff`, this diff): found, and
+fixed, the exact hang this file already documents the shape of.** The
+lookahead loop's first draft was a `loop { match probe.next() { ... } }`
+with the terminating arm `Some(Token::Symbol(']')) | None => break false`
+— cargo-mutants deleted that arm and the run hung for its own timeout
+rather than failing, the identical shape CI run 33775455452 already found
+in `expect_archetype_ref`'s loop (`am::cadl`'s own module documentation,
+above `parse_slot_assertion`). Rewritten as a `while let Some(token) =
+probe.next()`, whose exit condition is running out of tokens — not an arm
+inside the body a mutation can remove — matching `expect_archetype_ref`'s
+own already-documented technique exactly. `--re
+'expect_use_archetype_node_id'` over the whole function afterward: 2
+mutants, both caught, 0 missed, 0 timeouts.
+
+## A-83 — UTC comparison ordered the written dates first
+
+**Found and fixed 2026-11-19.** Comparing `2024-03-01T00:15:00+05:45`
+with `2024-02-29T18:30:00Z` returned `Greater`. The two denote the same
+instant. The same early return could give a definite order to a local
+and an offset-bearing date-time even though `D3.14` requires an
+indeterminate result. The public Reference Model version-history lookup
+uses this comparison to decide which versions existed at the requested time.
+
+The same comparator retained only three fractional digits. `.5009` therefore
+compared equal to `.500`, despite the former being later. The corrected key
+keeps the fraction as decimal digits, removes only insignificant trailing
+zeros, and handles leap second `60` separately from the following minute.
+
+`iso8601::tests::date_times_compare_across_utc_day_boundaries` failed on
+the original comparator, then passed on the correction. It covers equality
+after a leap-day rollover, reversed calendar order, fractional seconds,
+mixed precision, a missing offset, and a leap second, in both directions.
+
+## A-85 — the temporal scanner swallowed cADL list commas
+
+**Severity: Medium. Status: fixed.**
+
+**Found by the production-only coverage pass.** The first external contract
+suite for `am::cadl::parse_definition` supplied two `C_DATE` values exactly as
+`cadl2_primitives.g4` permits: `2024-01-01, 2024-02-02`. The lexer handed
+`2024-01-01,` to `Date::from_str`, so the parser refused the first value before
+its list loop could consume the comma. `is_iso8601_char` admitted every comma
+unconditionally because `D3.10b` also permits comma as the fractional-second
+decimal sign. Those are two grammar roles, not one token class.
+
+**Fixed under `K15.33`.** `peek_iso8601` now consumes comma only when the text
+around it makes a fractional second: a time or date-time fraction followed by
+the value boundary or a complete timezone, or a duration fraction followed by
+`S`. Otherwise scanning stops and the ordinary tokenizer returns the comma to
+the primitive-list loop. This distinguishes no-whitespace date, full-time,
+date-time, and duration lists while retaining `10:30:00,5`, an offset-bearing
+date-time fraction, and `PT1,5S`. The inherently ambiguous
+`10:30:00,11` remains the single time value whose fraction is `.11`, following
+the temporal token's maximal valid spelling; a full second list value is
+structurally distinguishable by its following colon.
+
+**Tests.** `tests/cadl_contract.rs` drives the public parser from outside the
+crate over both roles, so the production lexer and parser lines count toward
+`W0.41`. The colocated lexer boundary test enumerates the exact token split,
+including compact lists and comma-decimal values with `Z`, colon and compact
+offsets. The two tests have different jobs: the former proves public behavior;
+the latter makes a future boundary regression local to the scanner.
+
+## A-86 — a qualified lab result is judged against its range as if exact
+
+**Severity: High. Status: fixed 2026-11-26.**
+
+**Found 2026-11-25 by an external clinical-safety audit; reproduced the same
+day** with `DvQuantity::new(4.0, "mg/L").with_magnitude_status(…)
+.with_normal_range(Interval::closed(3 mg/L, 5 mg/L))` and `is_abnormal()`:
+
+| value | `is_abnormal()` | what the value establishes |
+| --- | --- | --- |
+| exactly 4 mg/L | `Some(false)` | inside |
+| `< 4 mg/L` | `Some(false)` | could be below 3 — **indeterminate** |
+| `> 4 mg/L` | `Some(false)` | could be above 5 — **indeterminate** |
+| `< 2 mg/L` | `Some(true)` | wholly below 3 — outside (correct, by luck) |
+| `< 6 mg/L` | `Some(true)` | could be 4 — **indeterminate** |
+
+`DvQuantity` preserves the qualifier (`D3.22`) but `is_abnormal` negates
+`Interval::contains` of the bare magnitude. A result below a detection limit is
+a real result (`D3.22`'s own rationale), and this reports it as normal.
+
+**Checked and not a defect.** The audit also listed `4 mL` against a mg/L range
+answering `Some(true)` and said `D3.14a` prose describes the opposite. It does
+not: `D3.14a` states "not comparable ⇒ not contained", so "abnormal" there is
+the specified fail-closed answer. Whether *abnormal* is the right thing to
+show for an incomparable unit is a design question the tri-state below would
+settle, not an error against the text.
+
+**Fixed 2026-11-26** against the new `D3.14b`.
+
+- **The assessment.** `DvOrdered::range_position` answers `Inside`,
+  `Outside`, or `Indeterminate(Qualified | Approximate | Incomparable)`. It is
+  decided over every value the qualifier admits, by `quantity::position_in`:
+  `<`, `<=`, `>` and `>=` are rays, `~` is `Approximate`, and a bound that
+  cannot be ordered against the value is `Incomparable`.
+- **The boolean.** `is_abnormal` is `!= Inside`, so it fails closed:
+  `< 4` against 3–5 now answers `Some(true)` (it was `Some(false)`).
+- **The validator.** The `D3.24b` check uses the same answer and is
+  contradicted only by a decided position.
+- **What is kept.** The qualifier, units, range and flag are untouched.
+  `DvQuantity`, `DvCount` and the four temporal types consult their qualifier.
+  Ordinal, scale and proportion have none.
+- **Behaviour changes.** Every `~` value with a range is now `Indeterminate`
+  (the maintainer's decision, 2026-11-26),
+  so its `is_abnormal` is `Some(true)`. A unit-test that asserted `~2026-07-31`
+  inside the year 2026 was changed to say so. An incomparable value beside an
+  `N` flag is no longer a `D3.24b` violation.
+- **Evidence.** `tests/range_position.rs`, seven tests. Mutation of
+  `position_in`: 15 mutants, 14 caught, 1 unviable. It found two missing cases,
+  which were added.
+- **Found in passing, fixed the same day.** Deleting any of the `Count`,
+  `Ordinal`, `Scale` or `Proportion` arms in `check_ordered`'s
+  `Range_is_simple` endpoint match survived mutation. No test gave a reference
+  range one of those endpoint types (4 mutants, pre-existing).
+  `validation::tests::range_is_simple_names_every_ordered_kind_an_endpoint_can_be`
+  covers them, and all 13 `check_ordered` mutants are caught.
+
+**Was open until** a range assessment can say inside / outside / indeterminate, with
+a reason, decided over the whole set of values the qualifier allows; the
+original comparator, units, range and supplied flag stay recorded
+independently; the validator's `D3.24b` check and any display use the same
+answer; and tests cover exact endpoints, qualified bounds that overlap, wholly
+outside, incomparable units, and no range. Unit *conversion* stays outside the
+RM library (`01-scope.md`).
+
+---
+
+## A-87 — an untyped party decodes as the record subject
+
+**Severity: Low. Status: open.**
+
+**Found 2026-11-27** while testing `openehr-axa`'s handling of damaged stored
+rows (`db:D-28`). A version's committer was overwritten in SQLite, behind the
+store, and the revision history read back:
+
+| stored committer | decoded as on 2026-11-27 |
+| --- | --- |
+| `{}` | `PARTY_SELF` |
+| `[]` | `PARTY_SELF` |
+| `"x"`, `1`, `null` | refused |
+| `{"_type":"NOPE"}` | refused: not a `PARTY_PROXY` class |
+
+`PartyProxy` is abstract, so a document that names one should carry `_type`.
+When it does not, the library infers the variant from the fields present
+(`rm/common.rs:697`): `relationship` means `PARTY_RELATED`, `name` or
+`identifiers` mean `PARTY_IDENTIFIED`, and **anything else is
+`PARTY_SELF`**. An empty object has nothing else, and the original reader also accepted
+an empty array as the wire struct because its fields all had defaults.
+
+For a committer this is a misattribution, not a gap: a damaged row says the
+patient made the change. Nothing in this tree writes a party without `_type`,
+so only damage or a foreign writer reaches it.
+
+**Array decoding fixed 2026-11-28** (`M5.12`). The party reader requires a
+JSON object before inferring the class. The regression
+`canonical_json::party_proxy_rejects_arrays` covers empty arrays and positional
+fields. The HTTP test
+`a_status_revision_history_over_a_damaged_row_is_500_not_a_partial_list`
+also checks that an empty array in the stored committer yields HTTP 500.
+
+**Stored attribution fixed 2026-11-28** (`db:PR12.25`). Composition version
+reads, composition history, and status revision history now require a stored
+committer to carry an explicit party class. An empty object in the database
+returns HTTP 500 on all three routes. The HTTP regression is
+`a_stored_committer_that_does_not_decode_is_500_and_quotes_nothing`.
+
+**Still open for library input.** An empty object still denotes the anonymous subject under
+`M5.12`. Refusing it would change the documented contract for producers
+that omit `_type`.

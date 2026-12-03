@@ -140,9 +140,9 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "axa"
-version = "0.24.0"
+version = "0.24.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2ae0a826fa2f412b309591b644d00988a62b6289ad424a10f4295dbd8db5e785"
+checksum = "8f0ed71cd797ee6ad0f75a3000e93c66de21c4762d94923177b05aeb72d66f9d"
 dependencies = [
  "async-trait",
  "axa-environment",
@@ -588,7 +588,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1105,7 +1105,7 @@ checksum = "d6790f58c7ff633d8771f42965289203411a5e5c68388703c06e14f24770b41e"
 
 [[package]]
 name = "openehr"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "hmac",
  "serde",
@@ -1118,7 +1118,7 @@ dependencies = [
 
 [[package]]
 name = "openehr-axa"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-trait",
  "axa",
@@ -1140,7 +1140,7 @@ dependencies = [
 
 [[package]]
 name = "openehr-sqlite"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "openehr",
  "openehr-store",
@@ -1150,7 +1150,7 @@ dependencies = [
 
 [[package]]
 name = "openehr-store"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "openehr",
  "serde",
@@ -2145,7 +2145,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]

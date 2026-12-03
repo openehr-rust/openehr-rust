@@ -9,7 +9,12 @@ Requirement prefix: `Q12`.
   `[at0004]`, `[openEHR-EHR-OBSERVATION.x.v2]`, `['Systolic']`,
   `[at0004, 'Systolic']`, `[archetype_node_id='at0004']`,
   `[name/value='Systolic']`, `[2]`, and conjunctions with `and` or `,`.
-- **Q12.2** A parse failure MUST report the offset at which parsing stopped.
+  An equals sign inside a quoted name is part of the name, including in
+  shorthand such as `['Lead=II']`.
+- **Q12.2** A parse failure MUST report a byte offset into the original path
+  text, including any leading whitespace. An invalid predicate term MUST
+  point to its first non-whitespace byte. An empty term points to the
+  following separator or closing bracket.
 - **Q12.3** Quoted digits MUST be a name, not an index: `['3']` is an element
   named `3`.
 - **Q12.4** Index predicates are **zero-based**. openEHR's own examples are
@@ -37,7 +42,8 @@ Requirement prefix: `Q12`.
   derived rather than stored (`base::interval`). Whether the answer is looked up
   or computed is not something a path should have to know.
 - **Q12.8** A parsed path MUST print in the long predicate form and MUST
-  re-parse to an equal path.
+  re-parse to an equal path. Rendering MUST preserve quotes that occur in a
+  name or node id, including the apostrophe in `/items["Patient's reading"]`.
 
 ## AQL
 
@@ -46,13 +52,18 @@ Requirement prefix: `Q12`.
   parentheses, archetype and standard predicates, `WHERE` with the comparison
   operators and `AND` / `OR` / `NOT` / `EXISTS` / `MATCHES` / `LIKE`, `$`
   parameters, `ORDER BY` with `ASC` / `DESC`, and `LIMIT` / `OFFSET`.
+  In an identified path, a bracket inside a quoted predicate string is part
+  of the string. The lexer MUST preserve the path text and MUST report an
+  unclosed predicate at its opening bracket.
 - **Q12.9a** Constructs the crate does not model — `SELECT *`, the `VERSION`
   class extension, terminology-function subqueries — MUST be **refused with an
   error naming this requirement**, never parsed-and-ignored. A
   partially-understood query that looks fully understood is the failure mode.
 - **Q12.9b** *(amended 2026-08-21 — was a limitation, now a rule)* A numeric
   literal MAY carry a leading `-`, and the crate MUST parse one. `-1` and `-2.5`
-  are values.
+  are values. An integer operand MUST represent every signed 64-bit integer
+  exactly, including `-9223372036854775808`. An integer outside that range
+  MUST produce a parse error at its first digit.
 
   **This was a stated limitation until 2026-08-21**, and the reason it stayed
   one is the reason the amendment is worth reading: `-` is also the character
@@ -79,6 +90,10 @@ Requirement prefix: `Q12`.
 - **Q12.9e** *(added 2026-08-21)* A rendered numeric literal MUST lex back as
   the **same kind** of literal. A real that renders without a decimal point is a
   real that comes back an integer.
+
+  A decimal literal that overflows to infinity MUST produce a parse error at
+  its first digit. Finite values, including subnormal values, MUST round-trip
+  through the renderer.
 
   `format!("{v}")` writes `0` for `0.0` and `-0` for `-0.0`, and this lexer
   reads a run of digits with no `.` as an integer — so `Number(0.0)` round
@@ -115,7 +130,9 @@ Requirement prefix: `Q12`.
 - **Q12.13** The archetype ids, aliases, and parameters a query touches MUST be
   enumerable **before** it runs. That is what an authorisation check needs.
 - **Q12.14** A static check MUST report a path rooted at an alias that `FROM`
-  does not bind. This is the error AQL's syntax makes easiest to write — rename
+  does not bind. This includes paths inside nested function arguments in
+  `SELECT` and `WHERE` and every operand of a `MATCHES` set.
+  This is the error AQL's syntax makes easiest to write — rename
   a class alias and miss one `SELECT` column — and hardest to see, because such
   a query is syntactically perfect and returns nothing.
 - **Q12.15** *(amended 2026-08-21)* A parsed query MUST render to text that

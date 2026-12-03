@@ -20,8 +20,9 @@ Eighteen crates, **each its own Cargo workspace**. There is no root workspace â€
 run cargo from inside a crate directory. Eight are published at 0.10.0; the other
 ten are `publish = false`.
 
-**0.11.0 is staged locally. The last recorded publication was 0.10.0 on 2026-10-16.** 0.10.0 is the one to know
-about: three breaking changes to the Archetype Model surface (`lib:A-63`,
+**0.12.0 is staged locally. The last full publication was 0.10.0 on
+2026-10-16** (of 0.11.0 only `openehr` reached the registry). 0.10.0 is the one
+to know about: three breaking changes to the Archetype Model surface (`lib:A-63`,
 `lib:A-69`, `lib:A-71` -- the last makes `occurrences` an `Option` on every
 `C_OBJECT` constructor), the bounded AQL executor in `openehr-store`, and an
 MSRV raise from 1.96 to 1.97 (the N-2 formula; `RV6` makes that a minor bump).

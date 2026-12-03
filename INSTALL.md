@@ -25,11 +25,11 @@ or, in `Cargo.toml`:
 
 ```toml
 [dependencies]
-openehr = "0.11"
+openehr = "0.12"
 
 # and, if you want persistence:
-openehr-store = "0.11"
-openehr-sqlite = "0.11"
+openehr-store = "0.12"
+openehr-sqlite = "0.12"
 ```
 
 The eight published crates are versioned in lockstep and released together, so

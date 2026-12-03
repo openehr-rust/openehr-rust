@@ -32,8 +32,8 @@ Doctests count as tests: they compile and run in CI (`T13.8`).
 ## Totals
 
 Counted mechanically from the tables below, with every requirement id in
-`spec/*.md` checked to appear exactly once — **345 ids, 345 covered, none
-missing** (344 before `K15.32`, 2026-09-03).
+`spec/*.md` checked to appear exactly once — **346 ids, 346 covered, none
+missing** (344 before `K15.32`, 2026-09-03; `K15.33` added with `A-85`).
 
 A hand-written total in a file like this is a number nobody rechecks, and this
 one proved the point: it said 291 of 291 while six requirements added after the
@@ -69,6 +69,7 @@ Later the same day `K15.32` was added and satisfied together (`A-71`, after
 the first external corpus run): 345 ids, 271 **•**; the two `K15.6`–`K15.7`
 test names that asserted the old refusal of an omitted `occurrences` were
 replaced by the names that now assert the parse.
+`K15.33` was added and satisfied together with `A-85`: 346 ids, 272 **•**.
 
 | Status | 2026-09-03 | 2026-08-30 | 2026-08-26 | 2026-07-31 |
 | --- | --- | --- | --- | --- |
@@ -80,7 +81,7 @@ replaced by the names that now assert the parse.
 | ? implemented, untested | 3 | 3 | 3 | 54 |
 | withdrawn | 1 | 1 | 1 | — |
 | open | 0 | 0 | 0 | 4 |
-| **total requirements** | **345** | **344** | **344** | 269 |
+| **total requirements** | **346** | **344** | **344** | 269 |
 
 The **spec** rows are §15 plus `S1.21`, added on 2026-08-26 when `S1.4` was
 withdrawn and the Archetype Model brought into scope. There were 32 of them that
@@ -96,7 +97,8 @@ partial tree — followed on 2026-09-03, once `am::cadl` existed to be held to
 it (`A-62`–`A-67`), leaving **16**. `K15.32` — an unstated `occurrences`
 stays unstated and is inferred only by AOM2's own rule — was added later
 that day and satisfied in the same commit (`A-71`), so it never joined the
-block: 33 ids in §15, 16 of them still **spec**.
+block. `K15.33` likewise arrived satisfied with `A-85`: 34 ids in §15, 16 of
+them still **spec**.
 They remain a large block of unsatisfied requirements this crate has carried
 since 2026-08-26, and they are counted here rather than described elsewhere so
 that the size of the gap is a number a reader can see.
@@ -153,7 +155,7 @@ Process requirements; they govern this specification rather than the code.
 | S1.13 | • | `canonical_json` round trip covers `DV_PARSABLE` and time specifications |
 | S1.14 | doc | `security` module header |
 | S1.15 | doc | `J9.15`; bounded by `canonical_json::reading_a_composition_stays_within_a_small_stack` |
-| S1.21 | spec | §15 in full — seventeen of the thirty-three ids it brought into scope are **•** and sixteen **spec** (2026-09-03, `K15.32` added and satisfied the same day); **A-40** |
+| S1.21 | spec | §15 in full — eighteen of the thirty-four ids it brought into scope are **•** and sixteen **spec** (`K15.32` and `K15.33` were each added already satisfied); **A-40** |
 | S1.16–S1.17 | • | `terminology::tests::the_codes_that_disagree_between_terminology_repositories_are_the_current_ones` |
 | S1.18 | — | declared departure: ISO 3166 and ISO 639 are not carried, so `COMPOSITION.Territory_valid` and `Language_valid` are not checked. Its closing requirement — that a caller can do the check instead — **is** verified: `guarantees::a_caller_can_read_every_code_the_crate_declines_to_check` (`A-19`) |
 | S1.19 | — | declared exclusion: no demographic repository, so the four `PARTY` graph invariants cannot be checked from a value in hand |
@@ -194,7 +196,7 @@ Process requirements; they govern this specification rather than the code.
 | D3.5 | • | `invariants::a_code_phrase_needs_a_terminology_and_a_code` |
 | D3.6 | • | `invariants::a_term_mapping_match_is_one_of_four_characters` |
 | D3.7–D3.8 | • | `text::tests::rubric_checking_reports_unchecked_separately_from_valid` |
-| D3.7a | open | `A-81` — a non-English rubric is reported as a violation rather than unchecked, the crate's own English-only table having no way to tell the two apart |
+| D3.7a | • | `validation::tests::a_composition_checks_rubrics_only_in_the_language_the_table_carries`; `text::tests::rubric_checks_are_explicitly_limited_to_english`; shared live SQLite/PostgreSQL commit fixture (`A-81`) |
 | D3.9–D3.10 | • | `iso8601::tests::partial_dates_keep_their_precision_and_text`; `canonical_json::partial_dates_and_negative_durations_survive_verbatim` |
 | D3.10b | • | `iso8601::tests::a_comma_decimal_sign_is_accepted_like_a_full_stop`, `…a_durations_comma_decimal_sign_is_accepted_like_a_full_stop` (`A-78`) |
 | D3.11 | • | `iso8601::tests::leap_day_validity_follows_the_gregorian_rule` |
@@ -203,16 +205,18 @@ Process requirements; they govern this specification rather than the code.
 | D3.13a | doc | recorded as a limitation, **A-02** |
 | D3.14 | • | `guarantees::every_undecidable_comparison_answers_none`; `rm::data_types::tests::every_comparable_variant_of_a_data_value_compares`, which covers the **decidable** half — six arms of `semantic_cmp` were deletable in silence until **A-39** |
 | D3.14a | • | `guarantees::a_reference_range_is_unmoved_by_how_an_instant_is_spelled`, which asserts an incomparable value is excluded rather than admitted (**A-39**) |
+| D3.14b | • | `tests/range_position.rs`: the `A-86` audit table row for row, ray-meets-bound inclusion on closed and open bounds, half-open ranges, `~`, incomparable at one bound only, no range, `DV_COUNT`, a two-state fallback for an implementation outside the crate, and the `D3.24b` flag check on decided and undecided positions. Every `position_in` mutant caught (15/15, one unviable) |
 | D3.15 | • | `quantity::tests::different_units_are_not_comparable_in_either_direction` |
 | D3.16 | • | `quantity::tests::ordinals_from_different_terminologies_do_not_compare` |
 | D3.17 | • | `invariants::proportions_of_different_kinds_do_not_compare` |
-| D3.18 | • | `iso8601::tests::offsets_normalise_before_comparison` |
+| D3.18 | • | `iso8601::tests::offsets_normalise_before_comparison`, `times_order_by_the_instant_they_denote`, and `date_times_compare_across_utc_day_boundaries` (`A-83`) |
 | D3.18a | • | resolved: `PartialOrd`/`Ord` removed from the base ISO 8601 types, semantic order is the plain method `semantic_cmp` — `iso8601::tests::eq_is_lexical_and_semantic_cmp_is_not_the_same_question` (`A-32`, fixed) |
 | D3.18b | • | the same resolution over all ten `DV_ORDERED` types and `DATA_VALUE` — `guarantees::equality_and_order_disagree_by_design_and_neither_is_partial_ord` (`A-35`, fixed) |
 | D3.18c | • | `INTERVAL<T>` is bounded on `SemanticOrd`; `guarantees::a_reference_range_is_unmoved_by_how_an_instant_is_spelled` covers the `contains` rewrite |
 | D3.18d | • | `base::real::tests::a_measured_precision_survives_a_round_trip`; `every_digit_survives_and_only_the_exponent_form_is_normalised`, which asserts the one departure |
 | D3.18e | • | `base::real::tests::equality_and_order_answer_different_questions` — lexical equality, numeric order, and no `PartialOrd` |
 | D3.18f | • | `base::real::tests::a_real_that_never_saw_a_constructor_is_still_readable` |
+| D3.18g | • | `guarantees::computed_reals_refuse_non_finite_values_without_substitution` — all three non-finite classes are refused, while an out-of-range JSON number round-trips by authoritative text (`A-84`) |
 | D3.19 | • | `quantity::tests::non_finite_magnitudes_are_refused` |
 | D3.19a | doc | declared narrowing; recorded here and in §3 |
 | D3.20, D3.20a | • | `quantity::tests::precision_accepts_the_unlimited_sentinel`; `validation::tests::the_unlimited_precision_sentinel_validates` |
@@ -223,7 +227,7 @@ Process requirements; they govern this specification rather than the code.
 | D3.23a | • | `quantity::tests::proportion_precision_asserts_integrality_rather_than_forbidding_it` |
 | D3.24 | • | `quantity::tests::is_abnormal_distinguishes_unknown_from_normal` |
 | D3.24a | • | `validation::tests::a_normal_status_outside_the_code_set_is_reported` |
-| D3.24b | • | `validation::tests::a_normal_flag_beside_an_abnormal_number_is_reported` |
+| D3.24b | • | `validation::tests::a_normal_flag_beside_an_abnormal_number_is_reported`; since 2026-11-26 decided by `range_position` (`D3.14b`), so an undecided qualified value contradicts neither `N` nor another flag (`tests/range_position.rs`) |
 | D3.25 | • | `encapsulated::tests::debug_does_not_print_the_bytes`; `guarantees::display_never_reveals_an_identifier_or_a_media_blob` |
 | D3.26 | • | `encapsulated::tests::integrity_outcomes_are_distinguished` |
 | D3.27 | • | `encapsulated::tests::sha1_is_readable_but_not_writable` |
@@ -270,7 +274,7 @@ Process requirements; they govern this specification rather than the code.
 | M5.9 | • | `uri::tests::ehr_uri_refuses_an_external_target` |
 | M5.10 | • | `invariants::feeder_audit_original_content_must_be_encapsulated` |
 | M5.11 | • | `invariants::feeder_audit_details_must_name_a_system` |
-| M5.12–M5.13 | • | `common::tests::party_proxy_infers_its_class_without_a_type_tag` |
+| M5.12–M5.13 | • | `common::tests::party_proxy_infers_its_class_without_a_type_tag`, `canonical_json::party_proxy_rejects_arrays` |
 | M5.13a | • | `invariants::conditionally_coded_attributes_are_checked_only_when_openehr_coded` |
 | M5.14 | • | doctest on `PartyIdentified` |
 | M5.15 | • | `common::tests::a_self_related_party_counts_as_the_subject` |
@@ -415,25 +419,25 @@ Process requirements; they govern this specification rather than the code.
 
 | Id | Status | Evidence |
 | --- | --- | --- |
-| Q12.1 | • | `path::tests::a_full_path_reaches_a_magnitude`, `…::name_predicates_select_the_right_repeat` |
-| Q12.2 | • | `path::tests::malformed_paths_report_where_they_broke` |
+| Q12.1 | • | `path::tests::a_full_path_reaches_a_magnitude`, `…::name_predicates_select_the_right_repeat`, `…::quoted_predicate_shorthand_keeps_equals_signs_in_names` |
+| Q12.2 | • | `path::tests::malformed_paths_report_where_they_broke`, `…::malformed_path_offsets_refer_to_the_original_input` |
 | Q12.3–Q12.4 | • | `path::tests::index_predicates_are_zero_based_and_quoted_digits_are_names` |
 | Q12.5 | • | `guarantees::an_ambiguous_path_refuses_instead_of_choosing` |
 | Q12.6 | • | `path::tests::a_wrong_attribute_is_no_match_not_an_error` |
 | Q12.7 | • | `path::tests::a_full_path_reaches_a_magnitude` |
 | Q12.7a, Q12.7b | • | `path::tests::reference_ranges_are_navigable`, `…::an_interval_valued_element_is_navigable` |
-| Q12.8 | • | `path::tests::predicates_round_trip_through_display_in_long_form` |
-| Q12.9 | • | `aql::tests::the_canonical_blood_pressure_query_parses`, `…::aggregates_and_distinct_parse`, `…::not_contains_parses_and_keeps_its_negation`, `…::like_and_offset_parse` |
+| Q12.8 | • | `path::tests::predicates_round_trip_through_display_in_long_form`, `…::rendering_preserves_quotes_in_predicate_values` |
+| Q12.9 | • | `aql::tests::the_canonical_blood_pressure_query_parses`, `…::aggregates_and_distinct_parse`, `…::not_contains_parses_and_keeps_its_negation`, `…::like_and_offset_parse`, `…::a_path_predicate_preserves_brackets_inside_quoted_names`, `…::an_unclosed_path_predicate_reports_its_opening_bracket` |
 | Q12.9a | • | `guarantees::aql_refuses_what_it_does_not_model_and_says_where_that_is_recorded` |
-| Q12.9b | • | signed numeric literals parse, resolved at operand position — `aql::a_sign_is_a_number_where_a_value_belongs_and_nowhere_else` (`A-27`, fixed) |
+| Q12.9b | • | `aql::tests::a_sign_is_a_number_where_a_value_belongs_and_nowhere_else` (`A-27`, fixed), `aql::tests::integer_operands_round_trip_across_the_signed_range` |
 | Q12.9d | • | `LIMIT -5` and `OFFSET -1` refused with a message naming the reason — `aql::a_negative_limit_or_offset_is_refused_rather_than_clamped` |
-| Q12.9e | • | a real renders with a decimal point so it lexes back a real — `guarantees::aql_rendering_round_trips_through_the_parser`, which compares trees |
+| Q12.9e | • | `aql::tests::finite_decimal_extremes_round_trip_as_numbers`, `aql::tests::overflowing_decimal_literals_report_the_first_digit` |
 | Q12.9c | • | declared limitation: no node-id predicate shorthand — `aql::only_a_dashed_and_dotted_word_standing_alone_is_an_archetype_id` (`A-30`) |
 | Q12.10 | — | no execution API exists |
 | Q12.11 | • | `aql::tests::keywords_are_case_insensitive` |
 | Q12.12 | • | `aql::tests::malformed_queries_report_an_offset` |
 | Q12.13 | • | `aql::tests::parameters_are_collected_from_every_clause_and_deduplicated` |
-| Q12.14 | • | `guarantees::aql_catches_a_path_rooted_at_an_unbound_alias` |
+| Q12.14 | • | `guarantees::aql_catches_a_path_rooted_at_an_unbound_alias`, `aql::tests::check_validates_aliases_in_function_arguments_and_set_members` |
 | Q12.15 | • | `aql::tests::a_parsed_query_reparses_from_its_own_rendering`; `guarantees::aql_rendering_round_trips_through_the_parser`, which compares the **tree** and not only the text; cosmetic spacing difference noted in **A-05** |
 | Q12.15a | • | `guarantees::aql_rendering_round_trips_through_the_parser` over the `CONTAINS`/`OR` shapes that broke it (**A-37**) |
 | Q12.15b | • | `guarantees::an_aql_string_literal_is_not_mangled_by_the_lexer` (**A-37**) |
@@ -457,9 +461,9 @@ Process requirements; they govern this specification rather than the code.
 
 ## §15 Archetypes and templates — `K15`
 
-The section was added on 2026-08-26 when `S1.4` was withdrawn. **Seventeen
-ids are satisfied and sixteen are not** (thirty-three since `K15.32`,
-2026-09-03): `openehr::am` is the AOM2 object model,
+The section was added on 2026-08-26 when `S1.4` was withdrawn. **Eighteen
+ids are satisfied and sixteen are not** (thirty-four since `K15.33`):
+`openehr::am` is the AOM2 object model,
 `openehr::am::validate` (2026-08-30) checks a Reference Model instance against
 an `Archetype` already held in memory, `openehr::am::repository` plus
 `validate_with_repository` (2026-08-30, same day) resolve a `C_ARCHETYPE_ROOT`
@@ -498,3 +502,4 @@ off **spec** when the code implements it *and* a named test exercises it
 | K15.28–K15.29 | spec | the boundaries this section does **not** move: authoring, publishing, AQL execution |
 | K15.30–K15.31 | spec | the honesty gate while the rest is unbuilt — refuse, and do not describe a parser as archetype support |
 | K15.32 | • | `am::constraint::tests::effective_occurrences_follows_aom2s_rule_and_defers_only_for_a_proxy`, `…an_unstated_occurrences_is_absent_on_the_wire_and_a_stated_one_round_trips`; `am::cadl::tests::occurrences_omitted_on_a_non_root_node_is_carried_unstated_and_inferred_from_its_owner`, `…a_real_published_archetypes_definition_is_parsed_whole`; `am::validate::tests::an_unstated_occurrences_is_checked_against_the_value_aom2_infers`. **Scope:** the Reference Model multiplicity half of the rule is the one stated assumption — an attribute built without a cardinality is single-valued (`A-71`'s residual) |
+| K15.33 | • | `cadl_contract::public_parser_covers_primitive_families` parses comma-separated date/time/date-time lists without whitespace and comma-decimal time/date-time/duration values; `cadl_lexer::tests::read_iso8601_distinguishes_list_commas_from_decimal_signs` asserts the lexical boundary (`A-85`) |

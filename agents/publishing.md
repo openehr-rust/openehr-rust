@@ -19,7 +19,13 @@ publish a crate with an open finding against its claims (`W0.21`).
 
 ## State today
 
-**Local is 0.11.0 and NOT yet published.** The 0.11.0 bump is the MSRV move from 1.97 to 1.98 (`RV6`: breaking, hence minor) plus a lockfile refresh; no API change.
+**Local is 0.12.0 and NOT yet published.** 0.12.0 carries the 2026-11/12
+remediation work (`CHANGELOG.md`): inputs that used to be accepted are now
+refused and public enums gained variants, hence minor.
+
+**0.11.0 is partial.** Only `openehr` 0.11.0 reached crates.io (2026-11-17,
+read from the registry on 2026-12-03); the other seven never did and stay at
+0.10.0 there. This file said "NOT yet published" for all eight until that read.
 
 **Published 2026-10-16.** All eight publishable crates are live at **0.10.0**
 on crates.io, in the order below; the bump is breaking (`lib:A-63`, `lib:A-69`,

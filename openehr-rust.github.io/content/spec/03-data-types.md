@@ -62,19 +62,16 @@ in 1.1.0, is taken to inherit `DV_ORDERED`'s invariants unchanged — it is a
 - **D3.8** Where a code appears in more than one openEHR terminology group with
   different rubrics, agreement with **any** group MUST be accepted: a bare
   `DV_CODED_TEXT` does not know which attribute it sits on.
-- **D3.7a** *(added 2026-09-05)* `D3.7`'s own "report *not checked*, never a
-  false violation" principle is not yet met for a non-English record: this
-  crate's rubric table carries the **English** rubric only, and the check does
-  not know the enclosing record's own declared `language` — so a valid
-  Spanish rubric (`"evento"` for openEHR's own code `433`, whose English
-  rubric is `"event"`) is reported as a *violation*, not as *unchecked*,
-  which is exactly the false claim `D3.7` says not to make, just in the
-  refusing direction rather than the accepting one. Found running the JSON
-  corpus (`EHRbase`'s own `my_spanish_template_v0_COMPOSITION_EXAMPLE.json`,
-  declared `language: es`), recorded as `A-81`, open: closing it needs
-  either threading the record's language through the validation walk and
-  reporting unchecked for anything but English, or sourcing and citing real
-  multi-language rubric data — a decision, not a same-day fix.
+- **D3.7a** *(added 2026-09-05, amended 2026-11-19)* The support-terminology
+  rubric table is English-only. Validation MUST check a rubric only when the
+  coded text's own declared language, or otherwise its enclosing
+  `COMPOSITION.language`, is `ISO_639-1::en`. It MUST report any other declared
+  language as *not checked*, never as a violation against the English table.
+  A standalone coded text with no language context retains the explicitly
+  English [`check_openehr_rubric`](../src/rm/data_types/text.rs) operation.
+  This closes the false refusal found as `A-81`: Spanish `"evento"` for code
+  `433` is unchecked, while the same value explicitly declared English still
+  violates the English rubric `"event"`.
 
 ## Dates, times, and durations
 
@@ -141,6 +138,34 @@ in 1.1.0, is taken to inherit `DV_ORDERED`'s invariants unchanged — it is a
   added without one — the value is reported as **inside no range**, and
   therefore as **not abnormal**. A wrong answer that reads as reassurance.
 
+- **D3.14b** *(added 2026-11-26, `A-86`)* A value's position against its
+  normal range MUST be one of **inside**, **outside**, or **indeterminate with
+  a reason**. It MUST be decided over **every value the magnitude qualifier
+  admits** (`D3.22`), never over the bare magnitude:
+
+  - `=` or no qualifier: the magnitude alone;
+  - `<`, `<=`: every value below the magnitude (at or below, for `<=`);
+  - `>`, `>=`: likewise, above;
+  - `~`: an unstated neighbourhood, so **indeterminate** (`approximate`).
+    This holds even when the magnitude lies well inside the range, because
+    the record does not say how approximate it is. Decided by the maintainer
+    on 2026-11-26, in preference to judging `~` at its stated magnitude;
+  - a value not comparable with a bound (`D3.14`): **indeterminate**
+    (`incomparable`).
+
+  Inside means every admitted value is in the range. Outside means none is.
+  Anything else is indeterminate (`qualified`): `< 4` against `3–5`
+  admits 3.5 and 2. The boolean `is_abnormal` keeps `D3.14a`'s fail-closed
+  direction: it is `Some(false)` only for **inside**. A qualified result
+  below a detection limit is never reported as normal unless every value it
+  admits is normal. The authored qualifier, units, range and `normal_status`
+  are not rewritten by the assessment.
+
+  The `D3.24b` consistency check uses the same answer. `N` beside an
+  **outside** value, or a non-`N` flag beside an **inside** one, is a
+  violation. Beside an **indeterminate** value there is nothing the range can
+  contradict, and the laboratory's flag stands.
+
 - **D3.15** `DV_QUANTITY` values MUST be comparable only when their `units`
   strings are equal (`S1.9`).
 - **D3.16** `DV_ORDINAL` and `DV_SCALE` values MUST be comparable only when
@@ -149,7 +174,12 @@ in 1.1.0, is taken to inherit `DV_ORDERED`'s invariants unchanged — it is a
 - **D3.17** `DV_PROPORTION` values MUST be comparable only when their kinds
   match.
 - **D3.18** Times carrying UTC offsets MUST be normalised to UTC before
-  comparison.
+  comparison. The ordering MUST retain all authored fractional digits:
+  `.5009` is later than `.500`, and `.5000` equals `.5` in chronological
+  order. For a date-time normalisation includes any change of calendar day.
+  For example, `2024-03-01T00:15:00+05:45` and `2024-02-29T18:30:00Z`
+  denote the same instant. Different written dates cannot resolve a
+  comparison between a local date-time and an offset-bearing one (`D3.14`).
 - **D3.18a** *Resolved by design, not by compromise.* `Eq` on `Time`, `Date`,
   `DateTime` and `Duration` is **lexical** — two values are equal when they
   were written the same way — while chronological (or, for `Duration`, length)
@@ -264,6 +294,15 @@ in 1.1.0, is taken to inherit `DV_ORDERED`'s invariants unchanged — it is a
   — still has to be readable, so an accessor MUST NOT panic on one.
   `D3.30a` says the same about `DV_URI`, for the same reason and after the same
   defect (`A-36`).
+
+- **D3.18g** *(added 2026-11-20)* Constructing a real from a computed `f64`
+  MUST refuse `NaN` and both infinities. The fallible constructor MUST NOT be
+  hidden behind `From<f64>`, because `From` cannot report that refusal. A real
+  read from a syntactically valid JSON number outside `f64`'s finite range MUST
+  remain readable and serialize back as its authoritative number text; the
+  derived `f64` remains non-finite so the enclosing Reference Model invariant
+  can report it. No conversion or serializer may replace a refused real with a
+  plausible finite value such as zero (`A-84`).
 
 - **D3.19** `DV_QUANTITY` MUST require a finite magnitude and a non-empty
   `units`. A quantity with no units is a number, and openEHR has `DV_COUNT`.

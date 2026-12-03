@@ -3,10 +3,20 @@
 Release notes with their reasoning live in [`CHANGELOG.md`](CHANGELOG.md); this
 page is the short form, plus what is coming and how to reach a human.
 
+## 0.12.0, 2026-12-03
+
+All eight crates move to 0.12.0. Upgrade for the fixes: an AQL nesting limit
+against stack exhaustion, audit-chain verification that no longer passes a
+history with stripped tags, redaction that covers `feeder_audit` and
+narrative, and a store write path that can no longer fork a version chain under
+concurrency. Some inputs accepted before are now refused.
+[`CHANGELOG.md`](CHANGELOG.md) has the detail.
+
 ## 0.11.0, 2026-11-17
 
-All eight crates move to 0.11.0: the MSRV moves to 1.98 as the N−2 formula
-requires (stable is 1.100), and the lockfiles are refreshed. No API changes.
+The MSRV moves to 1.98 as the N−2 formula requires (stable is 1.100), and the
+lockfiles are refreshed. No API changes. Of the eight crates only `openehr`
+0.11.0 was published; this note first said all eight were.
 [`CHANGELOG.md`](CHANGELOG.md) has the detail.
 
 ## 0.10.0, 2026-10-16

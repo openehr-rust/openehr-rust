@@ -144,7 +144,7 @@ harnesses.
 The [conformance matrix](databases/conformance-matrix.md) is the detailed
 version of that last column and is the one to trust.
 
-All eight are on crates.io at **0.10.0**, published 2026-10-16, with 0.11.0 staged locally. [`agents/publishing.md`](../agents/publishing.md) holds the
+All eight are on crates.io at **0.10.0**, published 2026-10-16, with 0.12.0 staged locally (only `openehr` also has 0.11.0). [`agents/publishing.md`](../agents/publishing.md) holds the
 per-crate table and is the file to read before the next release.
 
 This sentence said **0.2.0** for sixteen days after 0.3.0 went out, because the
