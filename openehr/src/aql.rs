@@ -63,7 +63,8 @@ enum Token {
     Path(String),
     String(String),
     Number(f64),
-    Integer(i64),
+    /// Unsigned digits. The parser applies the sign before checking the operand range.
+    Integer(u64),
     Parameter(String),
     Symbol(&'static str),
 }
@@ -85,12 +86,39 @@ pub struct AqlError {
 }
 
 impl AqlError {
+    fn integer_overflow(offset: usize) -> Self {
+        Self::new(offset, "number does not fit in i64")
+    }
+
     fn new(offset: usize, reason: impl Into<String>) -> Self {
         Self {
             offset,
             reason: reason.into(),
         }
     }
+}
+
+/// Returns the byte offset after a path predicate, leaving its text intact.
+fn path_predicate_end(bytes: &[u8], open: usize) -> Result<usize, AqlError> {
+    let mut depth = 1usize;
+    let mut quote = None;
+    let mut pos = open + 1;
+    while let Some(&byte) = bytes.get(pos) {
+        match (quote, byte) {
+            (Some(q), b) if q == b => quote = None,
+            (None, b'\'' | b'"') => quote = Some(byte),
+            (None, b'[') => depth += 1,
+            (None, b']') => {
+                depth -= 1;
+                if depth == 0 {
+                    return Ok(pos + 1);
+                }
+            }
+            _ => {}
+        }
+        pos += 1;
+    }
+    Err(AqlError::new(open, "unclosed `[` in path predicate"))
 }
 
 #[allow(clippy::too_many_lines)]
@@ -174,14 +202,17 @@ fn lex(input: &str) -> Result<Vec<Lexed>, AqlError> {
                 }
                 let text = &input[start..i];
                 let token = if text.contains('.') {
-                    Token::Number(
-                        text.parse()
-                            .map_err(|_| AqlError::new(start, "malformed number"))?,
-                    )
+                    let value: f64 = text
+                        .parse()
+                        .map_err(|_| AqlError::new(start, "malformed number"))?;
+                    if !value.is_finite() {
+                        return Err(AqlError::new(start, "number exceeds the finite f64 range"));
+                    }
+                    Token::Number(value)
                 } else {
                     Token::Integer(
                         text.parse()
-                            .map_err(|_| AqlError::new(start, "number does not fit in i64"))?,
+                            .map_err(|_| AqlError::integer_overflow(start))?,
                     )
                 };
                 out.push(Lexed {
@@ -199,35 +230,21 @@ fn lex(input: &str) -> Result<Vec<Lexed>, AqlError> {
                 // the parser must see. The rule below is therefore: absorb `[`
                 // only once a `/` has been seen, because a class predicate never
                 // follows a slash and a node predicate always does.
-                let mut depth = 0usize;
                 let mut seen_slash = false;
                 while i < bytes.len() {
-                    let b = bytes[i];
-                    if b == b'[' {
-                        if depth == 0 && !seen_slash {
-                            break;
+                    match bytes[i] {
+                        b'[' if seen_slash => {
+                            i = path_predicate_end(bytes, i)?;
+                            continue;
                         }
-                        depth += 1;
-                    } else if b == b']' {
-                        if depth == 0 {
-                            break;
-                        }
-                        depth -= 1;
-                    } else if depth == 0 {
-                        if b == b'/' {
-                            seen_slash = true;
-                        } else if !(b.is_ascii_alphanumeric()
-                            || b == b'_'
-                            || b == b'-'
-                            || b == b'.')
-                        {
-                            break;
-                        }
+                        b'/' => seen_slash = true,
+                        b if b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.') => {}
+                        _ => break,
                     }
                     i += 1;
                 }
                 let text = &input[start..i];
-                let token = if text.contains('/') {
+                let token = if seen_slash {
                     Token::Path(text.to_owned())
                 } else {
                     Token::Word(text.to_owned())
@@ -755,32 +772,16 @@ impl AqlQuery {
     /// ```
     pub fn check(&self) -> Result<(), AqlError> {
         let aliases = self.aliases();
-        let mut unbound: Option<String> = None;
-        let mut check_path = |p: &IdentifiedPath| {
-            if unbound.is_none() && !aliases.contains(&p.root.as_str()) {
-                unbound = Some(p.root.clone());
-            }
-        };
-        for c in &self.columns {
-            if let Operand::Path(p) = &c.expr {
-                check_path(p);
-            }
+        for column in &self.columns {
+            check_operand_aliases(&column.expr, &aliases)?;
         }
-        for o in &self.order_by {
-            check_path(&o.path);
+        for term in &self.order_by {
+            check_path_alias(&term.path, &aliases)?;
         }
-        if let Some(w) = &self.where_clause {
-            for p in collect_paths(w) {
-                check_path(p);
-            }
+        if let Some(condition) = &self.where_clause {
+            check_expr_aliases(condition, &aliases)?;
         }
-        match unbound {
-            None => Ok(()),
-            Some(alias) => Err(AqlError::new(
-                0,
-                format!("path is rooted at `{alias}`, which FROM does not bind"),
-            )),
-        }
+        Ok(())
     }
 }
 
@@ -826,35 +827,49 @@ fn walk_expr_parameters<'a>(expr: &'a Expr, out: &mut Vec<&'a str>) {
     }
 }
 
-/// Collects every path referenced by a condition.
-fn walk_expr_paths<'a>(expr: &'a Expr, out: &mut Vec<&'a IdentifiedPath>) {
-    match expr {
-        Expr::Compare { lhs, rhs, .. } => {
-            if let Operand::Path(p) = lhs {
-                out.push(p);
-            }
-            if let Operand::Path(p) = rhs {
-                out.push(p);
-            }
-        }
-        Expr::MatchesSet { lhs, .. } => {
-            if let Operand::Path(p) = lhs {
-                out.push(p);
-            }
-        }
-        Expr::Exists(p) => out.push(p),
-        Expr::And(a, b) | Expr::Or(a, b) => {
-            walk_expr_paths(a, out);
-            walk_expr_paths(b, out);
-        }
-        Expr::Not(a) => walk_expr_paths(a, out),
+fn check_path_alias(path: &IdentifiedPath, aliases: &[&str]) -> Result<(), AqlError> {
+    if aliases.contains(&path.root.as_str()) {
+        Ok(())
+    } else {
+        Err(AqlError::new(
+            0,
+            format!(
+                "path is rooted at `{}`, which FROM does not bind",
+                path.root
+            ),
+        ))
     }
 }
 
-fn collect_paths(expr: &Expr) -> Vec<&IdentifiedPath> {
-    let mut out = Vec::new();
-    walk_expr_paths(expr, &mut out);
-    out
+fn check_operand_aliases(operand: &Operand, aliases: &[&str]) -> Result<(), AqlError> {
+    match operand {
+        Operand::Path(path) => check_path_alias(path, aliases),
+        Operand::Function { args, .. } => args
+            .iter()
+            .try_for_each(|arg| check_operand_aliases(arg, aliases)),
+        Operand::Literal(_) | Operand::Parameter(_) => Ok(()),
+    }
+}
+
+fn check_expr_aliases(expr: &Expr, aliases: &[&str]) -> Result<(), AqlError> {
+    match expr {
+        Expr::Compare { lhs, rhs, .. } => {
+            check_operand_aliases(lhs, aliases)?;
+            check_operand_aliases(rhs, aliases)
+        }
+        Expr::MatchesSet { lhs, values } => {
+            check_operand_aliases(lhs, aliases)?;
+            values
+                .iter()
+                .try_for_each(|value| check_operand_aliases(value, aliases))
+        }
+        Expr::Exists(path) => check_path_alias(path, aliases),
+        Expr::And(a, b) | Expr::Or(a, b) => {
+            check_expr_aliases(a, aliases)?;
+            check_expr_aliases(b, aliases)
+        }
+        Expr::Not(a) => check_expr_aliases(a, aliases),
+    }
 }
 
 impl fmt::Display for AqlQuery {
@@ -910,10 +925,19 @@ impl core::str::FromStr for AqlQuery {
 // Parser
 // ---------------------------------------------------------------------------
 
+/// Maximum AST nesting / chain depth permitted by the AQL parser.
+///
+/// Caps recursive descent (`(…)`, `NOT …`, nested function calls, `CONTAINS`)
+/// and left-leaning `AND`/`OR` chains so untrusted queries cannot trigger a
+/// stack overflow during parsing, static checking, evaluation, display, or
+/// drop.
+const MAX_DEPTH: usize = 128;
+
 struct Parser {
     tokens: Vec<Lexed>,
     pos: usize,
     end: usize,
+    depth: usize,
 }
 
 impl Parser {
@@ -922,7 +946,29 @@ impl Parser {
             tokens,
             pos: 0,
             end,
+            depth: 0,
         }
+    }
+
+    fn step_depth(&mut self) -> Result<(), AqlError> {
+        if self.depth >= MAX_DEPTH {
+            return Err(AqlError::new(
+                self.offset(),
+                "AQL query exceeds maximum nesting depth",
+            ));
+        }
+        self.depth += 1;
+        Ok(())
+    }
+
+    fn nested<T>(
+        &mut self,
+        f: impl FnOnce(&mut Self) -> Result<T, AqlError>,
+    ) -> Result<T, AqlError> {
+        self.step_depth()?;
+        let result = f(self);
+        self.depth -= 1;
+        result
     }
 
     fn offset(&self) -> usize {
@@ -1052,7 +1098,7 @@ impl Parser {
         })
     }
 
-    /// A count for `LIMIT` or `OFFSET`.
+    /// A count for `TOP`, `LIMIT` or `OFFSET`.
     ///
     /// The sign is refused **deliberately** (`Q12.9d`). Before `Q12.9b` gave
     /// the lexer a `-` symbol, `LIMIT -5` failed as `unexpected character` —
@@ -1060,11 +1106,6 @@ impl Parser {
     /// the moment a sign became lexically well formed. A `LIMIT` that clamped
     /// `-5` to `0` would return an empty result set that looks like an answer
     /// (`db:P6.15`).
-    ///
-    /// `Token::Integer` still never carries a sign — the scanner starts at a
-    /// digit — so there is no `v >= 0` guard here. There was one; mutation
-    /// testing could replace it with `true` unnoticed because nothing could
-    /// reach it (`A-27`). The check that matters is the one above it.
     fn integer(&mut self) -> Result<u64, AqlError> {
         let offset = self.offset();
         if matches!(self.peek(), Some(Token::Symbol("-"))) {
@@ -1074,12 +1115,8 @@ impl Parser {
             ));
         }
         match self.next_token() {
-            Some(Token::Integer(v)) => u64::try_from(v).map_err(|_| {
-                AqlError::new(
-                    offset,
-                    "LIMIT and OFFSET are counts and must not be negative",
-                )
-            }),
+            Some(Token::Integer(v)) if i64::try_from(v).is_ok() => Ok(v),
+            Some(Token::Integer(_)) => Err(AqlError::integer_overflow(offset)),
             _ => Err(AqlError::new(offset, "expected a non-negative integer")),
         }
     }
@@ -1099,24 +1136,22 @@ impl Parser {
     }
 
     fn operand(&mut self) -> Result<Operand, AqlError> {
+        let negative = self.eat_symbol("-");
         let offset = self.offset();
-        // A leading `-` is a sign only here, where a value is expected, and
-        // only when a number follows (`Q12.9b`). `> -openEHR-EHR-…` is an
-        // error rather than anything clever: the sign is consumed, no number
-        // follows, and the arm below reports where.
-        if matches!(self.peek(), Some(Token::Symbol("-"))) {
-            self.next_token();
-            let offset = self.offset();
-            return match self.next_token() {
-                Some(Token::Integer(v)) => Ok(Operand::Literal(Literal::Integer(-v))),
-                Some(Token::Number(v)) => Ok(Operand::Literal(Literal::Number(-v))),
-                _ => Err(AqlError::new(offset, "expected a number after `-`")),
-            };
-        }
         match self.next_token() {
+            Some(Token::Integer(magnitude)) => {
+                let value = i128::from(magnitude);
+                let signed = i64::try_from(if negative { -value } else { value })
+                    .map_err(|_| AqlError::integer_overflow(offset))?;
+                Ok(Operand::Literal(Literal::Integer(signed)))
+            }
+            Some(Token::Number(v)) => Ok(Operand::Literal(Literal::Number(if negative {
+                -v
+            } else {
+                v
+            }))),
+            _ if negative => Err(AqlError::new(offset, "expected a number after `-`")),
             Some(Token::String(v)) => Ok(Operand::Literal(Literal::String(v))),
-            Some(Token::Integer(v)) => Ok(Operand::Literal(Literal::Integer(v))),
-            Some(Token::Number(v)) => Ok(Operand::Literal(Literal::Number(v))),
             Some(Token::Parameter(name)) => Ok(Operand::Parameter(name)),
             Some(Token::Path(text)) => Ok(Operand::Path(split_path(&text))),
             Some(Token::Word(w)) => {
@@ -1130,7 +1165,7 @@ impl Parser {
                     let mut args = Vec::new();
                     if !self.eat_symbol(")") {
                         loop {
-                            args.push(self.operand()?);
+                            args.push(self.nested(Self::operand)?);
                             if !self.eat_symbol(",") {
                                 break;
                             }
@@ -1154,11 +1189,7 @@ impl Parser {
     fn identified_path(&mut self) -> Result<IdentifiedPath, AqlError> {
         let offset = self.offset();
         match self.next_token() {
-            Some(Token::Path(text)) => Ok(split_path(&text)),
-            Some(Token::Word(w)) => Ok(IdentifiedPath {
-                root: w,
-                path: None,
-            }),
+            Some(Token::Path(text) | Token::Word(text)) => Ok(split_path(&text)),
             _ => Err(AqlError::new(offset, "expected a path")),
         }
     }
@@ -1175,7 +1206,7 @@ impl Parser {
                     ));
                 }
                 self.expect_keyword("CONTAINS")?;
-                let right = self.containment()?;
+                let right = self.nested(Self::containment)?;
                 left = From::Contains {
                     left: Box::new(left),
                     negated,
@@ -1184,12 +1215,12 @@ impl Parser {
                 continue;
             }
             if self.eat_keyword("AND") {
-                let right = self.containment()?;
+                let right = self.nested(Self::containment)?;
                 left = From::And(Box::new(left), Box::new(right));
                 continue;
             }
             if self.eat_keyword("OR") {
-                let right = self.containment()?;
+                let right = self.nested(Self::containment)?;
                 left = From::Or(Box::new(left), Box::new(right));
                 continue;
             }
@@ -1200,7 +1231,7 @@ impl Parser {
 
     fn containment_primary(&mut self) -> Result<From, AqlError> {
         if self.eat_symbol("(") {
-            let inner = self.containment()?;
+            let inner = self.nested(Self::containment)?;
             self.expect_symbol(")")?;
             return Ok(inner);
         }
@@ -1218,7 +1249,7 @@ impl Parser {
         // the FROM clause. Checking the keyword list here is what lets
         // `CONTAINS COMPOSITION c CONTAINS OBSERVATION o` parse without
         // treating `CONTAINS` as an alias.
-        let alias = match self.peek() {
+        let alias = match self.peek().cloned() {
             Some(Token::Word(w))
                 if ![
                     "CONTAINS", "NOT", "AND", "OR", "WHERE", "ORDER", "LIMIT", "OFFSET",
@@ -1227,10 +1258,7 @@ impl Parser {
                 .any(|k| w.eq_ignore_ascii_case(k)) =>
             {
                 self.next_token();
-                match self.tokens[self.pos - 1].token.clone() {
-                    Token::Word(w) => Some(w),
-                    _ => None,
-                }
+                Some(w)
             }
             _ => None,
         };
@@ -1267,32 +1295,38 @@ impl Parser {
     }
 
     fn expr(&mut self) -> Result<Expr, AqlError> {
+        let saved = self.depth;
         let mut left = self.expr_and()?;
         while self.eat_keyword("OR") {
+            self.step_depth()?;
             let right = self.expr_and()?;
             left = Expr::Or(Box::new(left), Box::new(right));
         }
+        self.depth = saved;
         Ok(left)
     }
 
     fn expr_and(&mut self) -> Result<Expr, AqlError> {
+        let saved = self.depth;
         let mut left = self.expr_unary()?;
         while self.eat_keyword("AND") {
+            self.step_depth()?;
             let right = self.expr_unary()?;
             left = Expr::And(Box::new(left), Box::new(right));
         }
+        self.depth = saved;
         Ok(left)
     }
 
     fn expr_unary(&mut self) -> Result<Expr, AqlError> {
         if self.eat_keyword("NOT") {
-            return Ok(Expr::Not(Box::new(self.expr_unary()?)));
+            return Ok(Expr::Not(Box::new(self.nested(Self::expr_unary)?)));
         }
         if self.eat_keyword("EXISTS") {
             return Ok(Expr::Exists(self.identified_path()?));
         }
         if self.eat_symbol("(") {
-            let inner = self.expr()?;
+            let inner = self.nested(Self::expr)?;
             self.expect_symbol(")")?;
             return Ok(inner);
         }
@@ -1664,19 +1698,7 @@ mod tests {
         );
     }
 
-    /// `LIMIT` and `OFFSET` refuse a negative count — from the lexer.
-    ///
-    /// Written to test `Parser::integer`'s `v >= 0` guard, which mutation
-    /// testing could replace with `true` unnoticed. It turned out the guard
-    /// **cannot** be reached: a numeric token starts only at an ASCII digit and
-    /// `-` is not in the symbol table, so `Token::Integer` is never negative
-    /// and the refusal happens one layer earlier, at `unexpected character`.
-    ///
-    /// The guard stays. It is one comparison, and it is the layer that would
-    /// have to hold if the lexer ever learns a sign — which it should, because
-    /// no AQL query here can compare against a negative number at all
-    /// (`lib:A-27`). What this test pins is the *behaviour*: negative counts
-    /// are refused, positive ones are carried.
+    /// `LIMIT` and `OFFSET` accept non-negative counts (`Q12.9d`).
     #[test]
     fn a_negative_limit_or_offset_is_refused_rather_than_clamped() {
         for text in [
@@ -1744,6 +1766,103 @@ mod tests {
             "SELECT c/uid FROM COMPOSITION c WHERE c/v > -openEHR-EHR-COMPOSITION.encounter.v1";
         let err = text.parse::<AqlQuery>().expect_err(text);
         assert!(err.reason.contains("number"), "{}", err.reason);
+    }
+
+    #[test]
+    fn integer_operands_round_trip_across_the_signed_range() {
+        for value in [i64::MIN, i64::MIN + 1, 0, i64::MAX] {
+            let text = format!("SELECT {value} FROM EHR e");
+            let query: AqlQuery = text.parse().expect(&text);
+            assert_eq!(
+                query.columns[0].expr,
+                Operand::Literal(Literal::Integer(value))
+            );
+            assert_eq!(query.to_string(), text);
+            assert_eq!(query.to_string().parse::<AqlQuery>().unwrap(), query);
+        }
+
+        for value in [
+            "-9223372036854775809",
+            "9223372036854775808",
+            "18446744073709551616",
+        ] {
+            let text = format!("SELECT {value} FROM EHR e");
+            let error = text.parse::<AqlQuery>().expect_err(&text);
+            assert_eq!(
+                error.offset,
+                text.find(|c: char| c.is_ascii_digit()).unwrap()
+            );
+            assert!(error.reason.contains("i64"), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_path_predicate_preserves_brackets_inside_quoted_names() {
+        for path in [
+            "e/items[name/value='résultat] A']/value",
+            r#"e/items["phase [A"]/value"#,
+            r#"e/items[name/value="patient's ] reading"]/value"#,
+            r"e/items['folder\']/value",
+            "e/items[nested[at0001]]/value",
+        ] {
+            let text = format!("SELECT {path} FROM EHR e WHERE {path} = 1");
+            let query: AqlQuery = text.parse().expect(&text);
+            assert_eq!(query.columns[0].expr.to_string(), path);
+            assert_eq!(query.to_string(), text);
+            assert_eq!(query.to_string().parse::<AqlQuery>().unwrap(), query);
+        }
+    }
+
+    #[test]
+    fn an_unclosed_path_predicate_reports_its_opening_bracket() {
+        let prefix = "SELECT 'résultat' FROM EHR e ORDER BY e/items[at0001]/items";
+        for suffix in ["[", "[at0002", "['unclosed]", "['closed string']["] {
+            let text = format!("{prefix}{suffix}");
+            let error = text.parse::<AqlQuery>().expect_err(&text);
+            assert_eq!(error.offset, text.rfind('[').unwrap());
+            assert!(error.reason.contains("unclosed"), "{error}");
+        }
+    }
+
+    #[test]
+    fn overflowing_decimal_literals_report_the_first_digit() {
+        let magnitude = format!("{}.0", "9".repeat(309));
+        for sign in ["", "-"] {
+            let prefix = format!("SELECT e FROM EHR e WHERE e/value > {sign}");
+            let query = format!("{prefix}{magnitude}");
+            let error = query
+                .parse::<AqlQuery>()
+                .expect_err("the literal overflows f64");
+            assert_eq!(error.offset, prefix.len());
+            assert!(error.reason.contains("finite"), "{error}");
+        }
+    }
+
+    #[test]
+    fn finite_decimal_extremes_round_trip_as_numbers() {
+        for value in [f64::MAX, f64::MIN, f64::from_bits(1), -0.0] {
+            let literal = Literal::Number(value);
+            let text = format!("SELECT {literal} FROM EHR e");
+            let query: AqlQuery = text.parse().expect(&text);
+            assert_eq!(query.columns[0].expr, Operand::Literal(literal));
+            assert_eq!(query.to_string(), text);
+        }
+    }
+
+    #[test]
+    fn count_clauses_keep_their_integer_upper_bound() {
+        for template in [
+            "SELECT TOP # e FROM EHR e",
+            "SELECT e FROM EHR e LIMIT #",
+            "SELECT e FROM EHR e LIMIT 1 OFFSET #",
+        ] {
+            let text = template.replace('#', &i64::MAX.to_string());
+            assert_eq!(text.parse::<AqlQuery>().unwrap().to_string(), text);
+            let text = template.replace('#', "9223372036854775808");
+            let error = text.parse::<AqlQuery>().expect_err(&text);
+            assert_eq!(error.offset, template.find('#').unwrap());
+            assert!(error.reason.contains("i64"), "{error}");
+        }
     }
 
     /// An error reports where the query went wrong, not where it started.
@@ -1826,12 +1945,25 @@ mod tests {
         assert_eq!(rendered.parse::<AqlQuery>().unwrap(), q);
     }
 
-    /// A `WHERE` clause's paths are collected, and `check` uses them.
-    ///
-    /// `collect_paths` could return an empty vector and `walk_expr_paths` could
-    /// do nothing at all: `check` would then approve a query whose condition is
-    /// rooted at an alias `FROM` never bound, which is the exact defect
-    /// `check` is documented as catching.
+    #[test]
+    fn check_validates_aliases_in_function_arguments_and_set_members() {
+        for text in [
+            "SELECT MAX(ABS(stale/value)) FROM COMPOSITION c",
+            "SELECT c FROM COMPOSITION c WHERE ABS(stale/value) > 0",
+            "SELECT c FROM COMPOSITION c WHERE 0 < ABS(stale/value)",
+            "SELECT c FROM COMPOSITION c WHERE ABS(stale/value) MATCHES {0}",
+            "SELECT c FROM COMPOSITION c WHERE c/value MATCHES {$target, 0, stale/value}",
+            "SELECT c FROM COMPOSITION c WHERE c/value MATCHES {F(c/value, G(stale/value))}",
+        ] {
+            let query: AqlQuery = text.parse().expect(text);
+            let error = query.check().expect_err(text);
+            assert!(error.reason.contains("`stale`"), "{error}");
+            let bound: AqlQuery = text.replace("stale", "c").parse().unwrap();
+            bound.check().expect(text);
+        }
+    }
+
+    /// Check alias bindings in each kind of `WHERE` condition.
     #[test]
     fn check_sees_an_unbound_alias_inside_every_shape_of_condition() {
         for condition in [
@@ -2013,5 +2145,75 @@ mod tests {
             let err = text.parse::<AqlQuery>().expect_err(text).to_string();
             assert!(err.contains(expected), "{text}: {err}");
         }
+    }
+
+    #[test]
+    fn deeply_nested_or_chained_queries_fail_cleanly_instead_of_overflowing_the_stack() {
+        let deep = MAX_DEPTH + 10;
+        let cases = [
+            format!(
+                "SELECT c/uid FROM COMPOSITION c WHERE {}c/a = 1{}",
+                "(".repeat(deep),
+                ")".repeat(deep)
+            ),
+            format!(
+                "SELECT c/uid FROM COMPOSITION c WHERE {}c/a = 1",
+                "NOT ".repeat(deep)
+            ),
+            format!(
+                "SELECT {}c/uid{} FROM COMPOSITION c",
+                "F(".repeat(deep),
+                ")".repeat(deep)
+            ),
+            format!(
+                "SELECT c/uid FROM {}COMPOSITION c{}",
+                "(".repeat(deep),
+                ")".repeat(deep)
+            ),
+            format!(
+                "SELECT c/uid FROM EHR e{}",
+                " CONTAINS COMPOSITION c".repeat(deep)
+            ),
+            format!(
+                "SELECT c/uid FROM COMPOSITION c WHERE c/a = 1{}",
+                " AND c/a = 1".repeat(deep)
+            ),
+            format!(
+                "SELECT c/uid FROM COMPOSITION c WHERE c/a = 1{}",
+                " OR c/a = 1".repeat(deep)
+            ),
+        ];
+        for query in cases {
+            let err = query
+                .parse::<AqlQuery>()
+                .expect_err("over-deep query must be refused")
+                .to_string();
+            assert!(err.contains("maximum nesting depth"), "{err}");
+        }
+    }
+
+    #[test]
+    fn root_only_paths_matches_display_and_bad_order_by_path_are_handled() {
+        let q: AqlQuery = "SELECT e FROM EHR e WHERE e/ehr_id/value MATCHES {'a', 'b'}"
+            .parse()
+            .expect("parses");
+        let rendered = q.to_string();
+        assert!(rendered.contains("SELECT e FROM"), "{rendered}");
+        assert!(rendered.contains("MATCHES"), "{rendered}");
+
+        let err = "SELECT c/uid FROM COMPOSITION c ORDER BY 123"
+            .parse::<AqlQuery>()
+            .expect_err("numeric order by")
+            .to_string();
+        assert!(err.contains("expected a path"), "{err}");
+
+        assert_eq!(CompareOp::Matches.to_string(), "MATCHES");
+        let unaliased: AqlQuery =
+            "SELECT NOW() FROM EHR CONTAINS COMPOSITION c[(c/name/value = 'x')] WHERE c/a MATCHES {} ORDER BY c"
+                .parse()
+                .expect("parses");
+        let text = unaliased.to_string();
+        assert!(text.contains("FROM EHR CONTAINS"), "{text}");
+        assert!(text.contains("NOW()"), "{text}");
     }
 }

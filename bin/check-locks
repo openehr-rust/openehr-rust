@@ -17,7 +17,7 @@ failed=()
 n=0
 for manifest in */Cargo.toml; do
   n=$((n + 1))
-  if ! cargo metadata --locked --format-version 1 "${extra[@]}" \
+  if ! cargo metadata --locked --format-version 1 ${extra[@]+"${extra[@]}"} \
       --manifest-path "${manifest}" >/dev/null 2>"${TMPDIR:-/tmp}/check-locks.err"; then
     echo "FAIL ${manifest}: $(head -1 "${TMPDIR:-/tmp}/check-locks.err")" >&2
     failed+=("${manifest%/Cargo.toml}")

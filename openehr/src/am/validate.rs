@@ -2562,4 +2562,444 @@ mod tests {
             ["/data[id2]/items[at0004]"]
         );
     }
+
+    #[test]
+    fn c_real_list_constraint_accepts_listed_value_and_rejects_unlisted_value() {
+        let row = CPrimitiveTuple::new(vec![
+            CPrimitiveObject::new(
+                "String",
+                Some(MultiplicityInterval::MANDATORY),
+                CPrimitive::String {
+                    list: vec!["mg".to_owned()],
+                },
+            ),
+            CPrimitiveObject::new(
+                "Real",
+                Some(MultiplicityInterval::MANDATORY),
+                CPrimitive::Real {
+                    list: vec![Real::try_from(1.5).unwrap(), Real::try_from(2.5).unwrap()],
+                    range: None,
+                },
+            ),
+        ])
+        .unwrap();
+        let archetype = quantity_tuple_archetype(vec![row]);
+
+        let ok = quantity_entry(1.5, "mg");
+        assert!(validate_against_archetype(&archetype, ok.as_node()).is_conformant());
+
+        let bad = quantity_entry(3.0, "mg");
+        let report = validate_against_archetype(&archetype, bad.as_node());
+        assert!(!report.is_conformant());
+        assert!(
+            report
+                .violations()
+                .iter()
+                .any(|v| v.constraint() == "C_ATTRIBUTE_TUPLE"),
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines)]
+    fn cardinality_rm_type_mismatch_malformed_filler_and_primitive_mismatch_are_reported() {
+        // 1. Cardinality violation on container attribute `items` (requires 2..*, gets 1).
+        let items_attr = CAttribute::container(
+            "items",
+            MultiplicityInterval::MANDATORY,
+            Cardinality::new(MultiplicityInterval::new(2, None).unwrap()),
+            vec![element_alt(
+                "at0004",
+                MultiplicityInterval::at_least(0).unwrap(),
+            )],
+        )
+        .unwrap();
+        let data_obj = CComplexObject::new(
+            "ITEM_LIST",
+            Some("id2".to_owned()),
+            Some(MultiplicityInterval::MANDATORY),
+            vec![items_attr],
+        )
+        .unwrap();
+        let eval_root = CComplexObject::new(
+            "EVALUATION",
+            Some("id1".to_owned()),
+            Some(MultiplicityInterval::MANDATORY),
+            vec![
+                CAttribute::single(
+                    "data",
+                    MultiplicityInterval::MANDATORY,
+                    vec![CObject::Complex(data_obj)],
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let card_arch = Archetype::new(
+            "openEHR-EHR-EVALUATION.card.v1".parse().unwrap(),
+            eval_root,
+            ArchetypeTerminology::new(
+                "en",
+                terms(&[("id1", "Eval"), ("id2", "Data"), ("at0004", "Item")]),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let one_elem = build_evaluation(vec![Element::new(
+            attrs("Item", "at0004"),
+            placeholder_value(),
+        )]);
+        let card_report = validate_against_archetype(&card_arch, one_elem.as_node());
+        assert!(
+            card_report
+                .violations()
+                .iter()
+                .any(|v| v.constraint() == "Cardinality"),
+            "{card_report:?}"
+        );
+
+        // 2. Child RM type mismatch (`CLUSTER[at0004]` expected, `ELEMENT[at0004]` supplied).
+        let cluster_alt = CObject::Complex(
+            CComplexObject::new(
+                "CLUSTER",
+                Some("at0004".to_owned()),
+                Some(MultiplicityInterval::MANDATORY),
+                Vec::new(),
+            )
+            .unwrap(),
+        );
+        let rm_arch = evaluation_archetype(cluster_alt);
+        let rm_report = validate_against_archetype(&rm_arch, one_elem.as_node());
+        assert!(
+            rm_report
+                .violations()
+                .iter()
+                .any(|v| v.constraint() == "Rm_type_name_matches"),
+            "{rm_report:?}"
+        );
+
+        // 3. Primitive kind mismatch (`CPrimitive::Integer` against a `DV_TEXT` value).
+        let int_elem = CObject::Complex(
+            CComplexObject::new(
+                "ELEMENT",
+                Some("at0004".to_owned()),
+                Some(MultiplicityInterval::MANDATORY),
+                vec![
+                    CAttribute::single(
+                        "value",
+                        MultiplicityInterval::MANDATORY,
+                        vec![CObject::Primitive(CPrimitiveObject::new(
+                            "Integer",
+                            Some(MultiplicityInterval::MANDATORY),
+                            CPrimitive::Integer {
+                                list: vec![1, 2],
+                                range: None,
+                            },
+                        ))],
+                    )
+                    .unwrap(),
+                ],
+            )
+            .unwrap(),
+        );
+        let prim_arch = evaluation_archetype(int_elem);
+        let text_elem = build_evaluation(vec![Element::new(
+            attrs("Item", "at0004"),
+            DataValue::Text(crate::rm::data_types::DvText::new("not-an-int").unwrap()),
+        )]);
+        let prim_report = validate_against_archetype(&prim_arch, text_elem.as_node());
+        assert!(
+            prim_report
+                .violations()
+                .iter()
+                .any(|v| v.constraint() == "Primitive_kind_mismatch"),
+            "{prim_report:?}"
+        );
+
+        // 4. `C_ARCHETYPE_ROOT` naming a malformed archetype reference is reported unchecked.
+        let malformed_arch = evaluation_archetype_with_filled_slot("not-an-archetype-id");
+        let repo = FixedRepository(Err(RepositoryError::NotFound {
+            id: "openEHR-EHR-ELEMENT.unused.v1".parse().unwrap(),
+        }));
+        let malformed_report = validate_with_repository(
+            &malformed_arch,
+            one_elem.as_node(),
+            &repo,
+            RepositoryOptions::default(),
+        );
+        assert!(
+            malformed_report
+                .unchecked()
+                .iter()
+                .any(|u| u.reason().contains("not a well-formed archetype id")),
+            "{malformed_report:?}"
+        );
+
+        // 5. `C_ARCHETYPE_ROOT` filler whose root RM type differs from the instance node.
+        let wrong_type_id = "openEHR-EHR-CLUSTER.filler.v1";
+        let filled_arch = evaluation_archetype_with_filled_slot(wrong_type_id);
+        let wrong_type_filler = Archetype::new(
+            wrong_type_id.parse().unwrap(),
+            CComplexObject::new(
+                "CLUSTER",
+                Some("id1".to_owned()),
+                Some(MultiplicityInterval::MANDATORY),
+                Vec::new(),
+            )
+            .unwrap(),
+            ArchetypeTerminology::new("en", terms(&[("id1", "Cluster")])).unwrap(),
+        )
+        .unwrap();
+        let wrong_type_repo = FixedRepository(Ok(Resolved::new(wrong_type_filler, provenance())));
+        let filler_rm_report = validate_with_repository(
+            &filled_arch,
+            one_elem.as_node(),
+            &wrong_type_repo,
+            RepositoryOptions::default(),
+        );
+        assert!(
+            filler_rm_report
+                .violations()
+                .iter()
+                .any(|v| v.constraint() == "Rm_type_name_matches"),
+            "{filler_rm_report:?}"
+        );
+
+        // 6. CAttributeTuple with an Unsupported column produces TupleVerdict::Unchecked
+        // across column, row, and multi-row reduce paths.
+        let tuple_rows = vec![
+            CPrimitiveTuple::new(vec![
+                CPrimitiveObject::new(
+                    "String",
+                    Some(MultiplicityInterval::MANDATORY),
+                    CPrimitive::String {
+                        list: vec!["kPa".to_owned()],
+                    },
+                ),
+                CPrimitiveObject::new(
+                    "Real",
+                    Some(MultiplicityInterval::MANDATORY),
+                    CPrimitive::Real {
+                        list: vec![Real::try_from(1.0).unwrap()],
+                        range: None,
+                    },
+                ),
+            ])
+            .unwrap(),
+            CPrimitiveTuple::new(vec![
+                CPrimitiveObject::new(
+                    "String",
+                    Some(MultiplicityInterval::MANDATORY),
+                    CPrimitive::String {
+                        list: vec!["mm[Hg]".to_owned()],
+                    },
+                ),
+                CPrimitiveObject::new(
+                    "Real",
+                    Some(MultiplicityInterval::MANDATORY),
+                    CPrimitive::Unsupported {
+                        rm_type_name: "C_CUSTOM".to_owned(),
+                        source: "custom".to_owned(),
+                    },
+                ),
+            ])
+            .unwrap(),
+        ];
+        let unchecked_tuple_arch = quantity_tuple_archetype(tuple_rows);
+        let unchecked_tuple_report = validate_against_archetype(
+            &unchecked_tuple_arch,
+            quantity_entry(120.0, "mm[Hg]").as_node(),
+        );
+        assert!(
+            unchecked_tuple_report.violations().is_empty()
+                && !unchecked_tuple_report.unchecked().is_empty(),
+            "{unchecked_tuple_report:?}"
+        );
+
+        // 7. Match::Ambiguous when two complex alternatives exist under `value` (a DataValue has no node_id).
+        let ambiguous_elem = CObject::Complex(
+            CComplexObject::new(
+                "ELEMENT",
+                Some("at0004".to_owned()),
+                Some(MultiplicityInterval::MANDATORY),
+                vec![
+                    CAttribute::single(
+                        "value",
+                        MultiplicityInterval::MANDATORY,
+                        vec![
+                            CObject::Complex(
+                                CComplexObject::new(
+                                    "DV_TEXT",
+                                    Some("id3".to_owned()),
+                                    Some(MultiplicityInterval::OPTIONAL),
+                                    Vec::new(),
+                                )
+                                .unwrap(),
+                            ),
+                            CObject::Complex(
+                                CComplexObject::new(
+                                    "DV_QUANTITY",
+                                    Some("id4".to_owned()),
+                                    Some(MultiplicityInterval::OPTIONAL),
+                                    Vec::new(),
+                                )
+                                .unwrap(),
+                            ),
+                        ],
+                    )
+                    .unwrap(),
+                ],
+            )
+            .unwrap(),
+        );
+        let ambig_arch = Archetype::new(
+            "openEHR-EHR-EVALUATION.ambig.v1".parse().unwrap(),
+            CComplexObject::new(
+                "EVALUATION",
+                Some("id1".to_owned()),
+                Some(MultiplicityInterval::MANDATORY),
+                vec![
+                    CAttribute::single(
+                        "data",
+                        MultiplicityInterval::MANDATORY,
+                        vec![CObject::Complex(
+                            CComplexObject::new(
+                                "ITEM_LIST",
+                                Some("id2".to_owned()),
+                                Some(MultiplicityInterval::MANDATORY),
+                                vec![
+                                    CAttribute::container(
+                                        "items",
+                                        MultiplicityInterval::MANDATORY,
+                                        Cardinality::new(
+                                            MultiplicityInterval::at_least(0).unwrap(),
+                                        ),
+                                        vec![ambiguous_elem],
+                                    )
+                                    .unwrap(),
+                                ],
+                            )
+                            .unwrap(),
+                        )],
+                    )
+                    .unwrap(),
+                ],
+            )
+            .unwrap(),
+            ArchetypeTerminology::new(
+                "en",
+                terms(&[
+                    ("id1", "Eval"),
+                    ("id2", "Data"),
+                    ("at0004", "Item"),
+                    ("id3", "Text"),
+                    ("id4", "Qty"),
+                ]),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let ambig_report = validate_against_archetype(&ambig_arch, text_elem.as_node());
+        assert!(
+            ambig_report
+                .unchecked()
+                .iter()
+                .any(|u| u.reason().contains("more than one constraint alternative")),
+            "{ambig_report:?}"
+        );
+
+        // 8. C_DATE validating a non-ISO-8601 string reports a C_DATE violation.
+        let date_elem = CObject::Complex(
+            CComplexObject::new(
+                "ELEMENT",
+                Some("at0004".to_owned()),
+                Some(MultiplicityInterval::MANDATORY),
+                vec![
+                    CAttribute::single(
+                        "value",
+                        MultiplicityInterval::MANDATORY,
+                        vec![CObject::Complex(
+                            CComplexObject::new(
+                                "DV_TEXT",
+                                Some("id3".to_owned()),
+                                Some(MultiplicityInterval::MANDATORY),
+                                vec![
+                                    CAttribute::single(
+                                        "value",
+                                        MultiplicityInterval::MANDATORY,
+                                        vec![CObject::Primitive(CPrimitiveObject::new(
+                                            "Date",
+                                            Some(MultiplicityInterval::MANDATORY),
+                                            CPrimitive::Date {
+                                                range: Vec::new(),
+                                                pattern: None,
+                                            },
+                                        ))],
+                                    )
+                                    .unwrap(),
+                                ],
+                            )
+                            .unwrap(),
+                        )],
+                    )
+                    .unwrap(),
+                ],
+            )
+            .unwrap(),
+        );
+        let date_arch = Archetype::new(
+            "openEHR-EHR-EVALUATION.bad_date.v1".parse().unwrap(),
+            CComplexObject::new(
+                "EVALUATION",
+                Some("id1".to_owned()),
+                Some(MultiplicityInterval::MANDATORY),
+                vec![
+                    CAttribute::single(
+                        "data",
+                        MultiplicityInterval::MANDATORY,
+                        vec![CObject::Complex(
+                            CComplexObject::new(
+                                "ITEM_LIST",
+                                Some("id2".to_owned()),
+                                Some(MultiplicityInterval::MANDATORY),
+                                vec![
+                                    CAttribute::container(
+                                        "items",
+                                        MultiplicityInterval::MANDATORY,
+                                        Cardinality::new(
+                                            MultiplicityInterval::at_least(0).unwrap(),
+                                        ),
+                                        vec![date_elem],
+                                    )
+                                    .unwrap(),
+                                ],
+                            )
+                            .unwrap(),
+                        )],
+                    )
+                    .unwrap(),
+                ],
+            )
+            .unwrap(),
+            ArchetypeTerminology::new(
+                "en",
+                terms(&[
+                    ("id1", "Eval"),
+                    ("id2", "Data"),
+                    ("at0004", "Item"),
+                    ("id3", "Text"),
+                ]),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let bad_date_report = validate_against_archetype(&date_arch, text_elem.as_node());
+        assert!(
+            bad_date_report
+                .violations()
+                .iter()
+                .any(|v| v.constraint() == "C_DATE"),
+            "{bad_date_report:?}"
+        );
+    }
 }

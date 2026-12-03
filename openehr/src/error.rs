@@ -162,7 +162,7 @@ impl core::error::Error for ParseError {}
 #[non_exhaustive]
 pub enum PathError {
     /// The path text is not a well-formed openEHR path.
-    #[error("malformed path at character {offset}: {reason}")]
+    #[error("malformed path at byte {offset}: {reason}")]
     Malformed {
         /// Byte offset into the path where parsing stopped.
         offset: usize,

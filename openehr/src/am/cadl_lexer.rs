@@ -789,4 +789,17 @@ mod tests {
         let mut lexer = Lexer::new("{//}");
         assert_eq!(lexer.try_read_contained_regexp(), Err(()));
     }
+
+    #[test]
+    fn timezone_offset_length_check_and_exponent_without_digits_stop_cleanly() {
+        // A comma-fraction followed by a 3-digit timezone offset is not a valid offset suffix,
+        // so scanning stops at the comma rather than consuming it as a decimal separator.
+        let mut bad_tz = Lexer::new("2026-01-01T09:00:00,5+123}");
+        assert_eq!(bad_tz.read_iso8601(), Some("2026-01-01T09:00:00"));
+
+        // `1ex` has `e` with no exponent digits: stops at `1` and leaves `ex` as a Word.
+        let mut bare_exp = Lexer::new("1ex");
+        assert_eq!(bare_exp.next(), Some(Token::Integer("1".to_owned())));
+        assert_eq!(bare_exp.next(), Some(Token::Word("ex".to_owned())));
+    }
 }

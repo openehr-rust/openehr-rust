@@ -35,7 +35,7 @@ async fn metadata(State(ctx): State<AppContext>) -> Json<Metadata> {
             // (`P6.20`-`P6.24`); it is not an absence.
             Absence {
                 capability: "archetype and template validation",
-                spec_ref: "lib:S1.4",
+                spec_ref: "lib:A-40",
             },
             Absence {
                 capability: "GDPR Art. 17 erasure",
@@ -48,10 +48,9 @@ async fn metadata(State(ctx): State<AppContext>) -> Json<Metadata> {
                 capability: "read auditing",
                 spec_ref: "db:PR12.5",
             },
-            // Not "authentication": this service verifies a token. It does not
-            // establish who anyone is, and it makes no access decision once it
-            // knows. Both absences are named, because "requires a token" is
-            // routinely read as covering the second one too.
+            // Not "authentication": this service verifies a token rather than
+            // checking a credential itself. Authorization is enforced from the
+            // token's `openehr_grants` claim (`crate::authz`, `db:PR12.18`).
             Absence {
                 capability: "authentication (no credential is checked here; \
                              an issuer signs the assertion)",

@@ -100,6 +100,22 @@ pub enum Integrity {
         /// The key named by the tag.
         key_id: String,
     },
+    /// Some versions in the container carry keyed tags and this version does
+    /// not (`lib:X11.13`). **Not a pass.**
+    MissingTag {
+        /// Position in the history, oldest first.
+        at: usize,
+        /// The version identifier.
+        uid: String,
+    },
+    /// Only one of the two tag columns (`chain_tag_key_id`, `chain_tag_mac`)
+    /// is populated (`lib:X11.13`). **Not a pass.**
+    MalformedTag {
+        /// Position in the history, oldest first.
+        at: usize,
+        /// The version identifier.
+        uid: String,
+    },
 }
 
 /// What was wrong.
@@ -205,6 +221,14 @@ pub fn verify_versions(rows: &[VersionRow], keys: &[&ChainKey]) -> Integrity {
                 reason: Breach::ContentAltered,
             };
         }
+        // A half-populated tag (key id without MAC, or MAC without key id) must
+        // never collapse silently to an unkeyed entry (`lib:X11.13`).
+        if row.chain.tag_key_id.is_some() != row.chain.tag_mac.is_some() {
+            return Integrity::MalformedTag {
+                at,
+                uid: row.uid.clone(),
+            };
+        }
     }
 
     // Links, digests, and tags go through the library's own walk, so that a
@@ -237,6 +261,7 @@ pub fn verify_versions(rows: &[VersionRow], keys: &[&ChainKey]) -> Integrity {
             uid: uid(at),
             key_id,
         },
+        ChainStatus::MissingTag { at } => Integrity::MissingTag { at, uid: uid(at) },
         ChainStatus::Broken { at, reason } => Integrity::Broken {
             at,
             uid: uid(at),
@@ -435,5 +460,36 @@ mod tests {
         // And a breach answers `is_breach`, which nothing had asserted in the
         // true direction.
         assert!(verify_versions(&forged, &[&key]).is_breach());
+
+        // Stripping a tag off one row in a keyed history must never verify or
+        // look intact (`lib:X11.13`).
+        let mut stripped = signed(2);
+        stripped[1].chain.tag_key_id = None;
+        stripped[1].chain.tag_mac = None;
+        let missing = verify_versions(&stripped, &[&key]);
+        assert!(
+            matches!(missing, Integrity::MissingTag { at: 1, .. }),
+            "{missing:?}"
+        );
+        assert!(!missing.is_intact());
+        assert!(!missing.is_breach());
+
+        // Half-populated tag columns (either key_id or mac nulled alone) must
+        // report `MalformedTag`, never silently degrade to `Unkeyed`.
+        for drop_mac in [true, false] {
+            let mut half = signed(1);
+            if drop_mac {
+                half[0].chain.tag_mac = None;
+            } else {
+                half[0].chain.tag_key_id = None;
+            }
+            let verdict = verify_versions(&half, &[&key]);
+            assert!(
+                matches!(verdict, Integrity::MalformedTag { at: 0, .. }),
+                "drop_mac={drop_mac}: {verdict:?}"
+            );
+            assert!(!verdict.is_intact());
+            assert!(!verdict.is_breach());
+        }
     }
 }

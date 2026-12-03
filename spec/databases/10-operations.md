@@ -120,9 +120,11 @@ Requirement prefix: `O10`.
   as success (`D-27`).
 
 - **O10.21** *(added 2026-11-27, `D-34`)* A service's request that needs no
-  store, its health check above all, MUST NOT wait for store work. Store work
-  may be serialised, but waiting for it MUST NOT occupy the threads that serve
-  every other request.
+  store, its health check above all, MUST NOT wait for store work and MUST NOT
+  be starved by clinical request rate limiting. Store work may be serialised,
+  but waiting for it MUST NOT occupy the threads that serve every other
+  request, and `/_health/*` probes MUST remain exempt from the clinical rate
+  limiter.
 
   A load balancer reads a late health check as a failed one. Under load, a
   service whose health check waits for the store is taken out of rotation for

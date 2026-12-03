@@ -422,8 +422,17 @@ fn expect_signed_real(lexer: &mut Lexer<'_>) -> Result<Real, CadlError> {
         }
     };
     let text = if negative { format!("-{text}") } else { text };
-    Real::from_str(&text)
-        .map_err(|_| CadlError::at(offset, format!("`{text}` is not a valid REAL")))
+    match Real::from_str(&text) {
+        Ok(real) => Ok(real),
+        Err(_) => Err(CadlError::at(
+            offset,
+            format!("`{text}` is not a valid REAL"),
+        )),
+    }
+}
+
+fn invalid_node(offset: usize, kind: &str, error: impl std::fmt::Display) -> CadlError {
+    CadlError::at(offset, format!("invalid {kind}: {error}"))
 }
 
 // ---------------------------------------------------------------------
@@ -795,15 +804,14 @@ fn c_attribute_tuple(lexer: &mut Lexer<'_>) -> Result<CAttributeTuple, CadlError
     }
     expect_symbol(lexer, '}')?;
 
-    let members = member_names
-        .iter()
-        .map(|name| {
-            CAttribute::single(name.clone(), MultiplicityInterval::MANDATORY, Vec::new())
-                .map_err(|e| CadlError::at(offset, format!("invalid C_ATTRIBUTE `{name}`: {e}")))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    CAttributeTuple::new(members, rows)
-        .map_err(|e| CadlError::at(offset, format!("invalid C_ATTRIBUTE_TUPLE: {e}")))
+    let mut members = Vec::with_capacity(member_names.len());
+    for name in &member_names {
+        match CAttribute::single(name.clone(), MultiplicityInterval::MANDATORY, Vec::new()) {
+            Ok(attr) => members.push(attr),
+            Err(e) => return Err(invalid_node(offset, &format!("C_ATTRIBUTE `{name}`"), e)),
+        }
+    }
+    CAttributeTuple::new(members, rows).map_err(|e| invalid_node(offset, "C_ATTRIBUTE_TUPLE", e))
 }
 
 /// `c_primitive_tuple : '[' c_primitive_tuple_item ( ','
@@ -819,8 +827,10 @@ fn c_primitive_tuple(lexer: &mut Lexer<'_>) -> Result<CPrimitiveTuple, CadlError
         }
     }
     expect_symbol(lexer, ']')?;
-    CPrimitiveTuple::new(items)
-        .map_err(|e| CadlError::at(offset, format!("invalid C_PRIMITIVE_TUPLE: {e}")))
+    match CPrimitiveTuple::new(items) {
+        Ok(tuple) => Ok(tuple),
+        Err(e) => Err(invalid_node(offset, "C_PRIMITIVE_TUPLE", e)),
+    }
 }
 
 /// `c_primitive_tuple_item: '{' c_inline_primitive_object '}' |
@@ -1145,9 +1155,12 @@ fn c_regular_object(lexer: &mut Lexer<'_>) -> Result<CObject, CadlError> {
             (constraint, assumed) = parse_inline_primitive(lexer, Some(&rm_type_name))?;
             expect_symbol(lexer, '}')?;
         }
-        let mut object = CPrimitiveObject::new(rm_type_name, occurrences, constraint)
+        let mut object = match CPrimitiveObject::new(rm_type_name, occurrences, constraint)
             .with_node_id(node_id)
-            .map_err(|e| CadlError::at(offset, format!("invalid C_PRIMITIVE_OBJECT: {e}")))?;
+        {
+            Ok(object) => object,
+            Err(e) => return Err(invalid_node(offset, "C_PRIMITIVE_OBJECT", e)),
+        };
         if let Some(value) = assumed {
             object = object.with_assumed_value(value);
         }
@@ -1266,9 +1279,12 @@ fn c_archetype_root(lexer: &mut Lexer<'_>) -> Result<CObject, CadlError> {
     expect_symbol(lexer, ']')?;
     let occurrences = parse_occurrences(lexer, false)?;
 
-    let root = CArchetypeRoot::new(rm_type_name, archetype_ref, occurrences)
+    let root = match CArchetypeRoot::new(rm_type_name, archetype_ref, occurrences)
         .and_then(|r| r.with_node_id(node_id))
-        .map_err(|e| CadlError::at(offset, format!("invalid C_ARCHETYPE_ROOT: {e}")))?;
+    {
+        Ok(root) => root,
+        Err(e) => return Err(invalid_node(offset, "C_ARCHETYPE_ROOT", e)),
+    };
     Ok(CObject::ArchetypeRoot(root))
 }
 
@@ -1290,8 +1306,11 @@ fn c_complex_object_proxy(lexer: &mut Lexer<'_>) -> Result<CObject, CadlError> {
         )
     })?;
 
-    let proxy = CComplexObjectProxy::new(rm_type_name, Some(node_id), occurrences, target_path)
-        .map_err(|e| CadlError::at(offset, format!("invalid C_COMPLEX_OBJECT_PROXY: {e}")))?;
+    let proxy =
+        match CComplexObjectProxy::new(rm_type_name, Some(node_id), occurrences, target_path) {
+            Ok(proxy) => proxy,
+            Err(e) => return Err(invalid_node(offset, "C_COMPLEX_OBJECT_PROXY", e)),
+        };
     Ok(CObject::Proxy(proxy))
 }
 
@@ -1408,15 +1427,18 @@ fn archetype_slot(lexer: &mut Lexer<'_>) -> Result<CObject, CadlError> {
     // (`A-73`), and `effective_occurrences` infers it like any other node.
     if peek_keyword(lexer, "closed") {
         lexer.next();
-        let slot = ArchetypeSlot::new(rm_type_name, node_id, None)
-            .map_err(|e| CadlError::at(offset, format!("invalid ARCHETYPE_SLOT: {e}")))?
-            .closed();
+        let slot = match ArchetypeSlot::new(rm_type_name, node_id, None) {
+            Ok(slot) => slot.closed(),
+            Err(e) => return Err(invalid_node(offset, "ARCHETYPE_SLOT", e)),
+        };
         return Ok(CObject::Slot(slot));
     }
 
     let occurrences = parse_occurrences(lexer, false)?;
-    let mut slot = ArchetypeSlot::new(rm_type_name, node_id, occurrences)
-        .map_err(|e| CadlError::at(offset, format!("invalid ARCHETYPE_SLOT: {e}")))?;
+    let mut slot = match ArchetypeSlot::new(rm_type_name, node_id, occurrences) {
+        Ok(slot) => slot,
+        Err(e) => return Err(invalid_node(offset, "ARCHETYPE_SLOT", e)),
+    };
 
     if peek_keyword(lexer, "matches") {
         lexer.next();
@@ -1980,6 +2002,16 @@ fn parse_assumed_temporal<T: FromStr>(
     Ok(Some(PrimitiveValue::Text(text.to_owned())))
 }
 
+fn temporal_point<T: crate::base::SemanticOrd + Clone>(
+    value: T,
+    offset: usize,
+) -> Result<Interval<T>, CadlError> {
+    match Interval::point(value) {
+        Ok(interval) => Ok(interval),
+        Err(e) => Err(CadlError::at(offset, e.to_string())),
+    }
+}
+
 macro_rules! temporal_primitive {
     ($fn_list:ident, $fn_interval:ident, $fn_primitive:ident, $ty:ty, $what:literal, $variant:ident, $pattern_check:path) => {
         fn $fn_interval(lexer: &mut Lexer<'_>) -> Result<Interval<$ty>, CadlError> {
@@ -2047,16 +2079,10 @@ macro_rules! temporal_primitive {
                 }
             } else {
                 let value: $ty = expect_temporal(lexer, $what)?;
-                let mut range = vec![
-                    Interval::new(Some(value.clone()), Some(value), Some(true), Some(true))
-                        .map_err(|e| CadlError::at(lexer.offset(), e.to_string()))?,
-                ];
+                let mut range = vec![temporal_point(value, lexer.offset())?];
                 while consume_symbol_if(lexer, ',') {
                     let value: $ty = expect_temporal(lexer, $what)?;
-                    range.push(
-                        Interval::new(Some(value.clone()), Some(value), Some(true), Some(true))
-                            .map_err(|e| CadlError::at(lexer.offset(), e.to_string()))?,
-                    );
+                    range.push(temporal_point(value, lexer.offset())?);
                 }
                 CPrimitive::$variant {
                     range,
@@ -3686,5 +3712,126 @@ mod tests {
         };
         assert_eq!(slot.occurrences(), None);
         assert_eq!(slot.includes().len(), 1);
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines)]
+    fn cadl_error_paths_and_nested_tuples_report_expected_diagnostics() {
+        // Nested C_COMPLEX_OBJECT carrying an attribute tuple.
+        let with_nested_tuple = parse_definition(
+            r#"
+            ELEMENT[id1] matches {
+                value matches {
+                    DV_QUANTITY[id2] matches {
+                        [units, magnitude] matches {
+                            [{"mg"}, {|0.0..10.0|}]
+                        }
+                    }
+                }
+            }
+            "#,
+        )
+        .expect("nested tuple parses");
+        let CObject::Complex(qty) = &with_nested_tuple.attributes()[0].children()[0] else {
+            panic!("expected DV_QUANTITY");
+        };
+        assert_eq!(qty.attribute_tuples().len(), 1);
+
+        // Inverted existence, overflowing real, inverted intervals, invalid/missing temporals,
+        // unterminated regexp, nested `_default`, and truncated slot/string list all return errors.
+        let bad_cases = [
+            (
+                "ELEMENT[id1] matches { value existence matches {2..1} matches { DV_TEXT[id2] } }",
+                "upper bound below lower bound",
+            ),
+            (
+                "ELEMENT[id1] matches { value matches { |10.0..5.0| } }",
+                "Limits_consistent",
+            ),
+            (
+                "ELEMENT[id1] matches { value matches { Date[id2] matches { |2026-01-01..2025-01-01| } } }",
+                "Limits_consistent",
+            ),
+            (
+                "ELEMENT[id1] matches { value matches { Date[id2] matches { 2026-99-99 } } }",
+                "not a valid",
+            ),
+            (
+                "ELEMENT[id1] matches { value matches { Date[id2] matches { yyyy-mm-dd; 2026-99-99 } } }",
+                "not a valid",
+            ),
+            (
+                "ELEMENT[id1] matches { value matches { Date[id2] matches { yyyy-mm-dd; } } }",
+                "expected",
+            ),
+            (
+                "ELEMENT[id1] matches { value matches { Date[id2] matches { yyyy-mm-dd;",
+                "end of input",
+            ),
+            (
+                "ELEMENT[id1] matches { value matches { Date[id2] matches { } } }",
+                "expected",
+            ),
+            (
+                "ELEMENT[id1] matches { value matches { Date[id2] matches {",
+                "end of input",
+            ),
+            (
+                "ELEMENT[id1] matches { value matches { /unterminated\n} }",
+                "CONTAINED_REGEXP",
+            ),
+            (
+                "ELEMENT[id1] matches { value matches { DV_TEXT[id2] matches { _default = <\"x\"> } } }",
+                "_default",
+            ),
+            (
+                "CLUSTER[id1] matches { items matches { allow_archetype CLUSTER[id2] matches {",
+                "end of input",
+            ),
+            (
+                "ELEMENT[id1] matches { value matches { \"a\",",
+                "end of input",
+            ),
+            (
+                "ELEMENT[id1] matches { value matches { DV_TEXT[id2] } value matches { DV_TEXT[id3] } }",
+                "invalid C_COMPLEX_OBJECT",
+            ),
+            (
+                "ELEMENT[id1] matches { value matches { DV_TEXT[id2] matches { value matches { \"a\" } value matches { \"b\" } } } }",
+                "invalid C_COMPLEX_OBJECT",
+            ),
+            (
+                "ELEMENT[id1] matches { value matches { DV_TEXT[id2] occurrences matches {0..2} } }",
+                "invalid C_ATTRIBUTE",
+            ),
+            (
+                "ELEMENT[id1] matches { [units] matches { [{/unterminated",
+                "CONTAINED_REGEXP",
+            ),
+            (
+                "ELEMENT[id1] matches { [units] matches { [{-",
+                "end of input",
+            ),
+            (
+                "ELEMENT[id1] matches { [units] matches { [{",
+                "end of input",
+            ),
+            (
+                "ELEMENT[id1] matches { value matches { true;",
+                "end of input",
+            ),
+        ];
+        for (source, expected) in bad_cases {
+            let err = parse_definition(source).expect_err(source);
+            assert!(
+                err.reason.contains(expected) || err.to_string().contains(expected),
+                "source={source:?} -> err={err}"
+            );
+        }
+
+        let unconstrained =
+            parse_definition("ELEMENT[id1] matches { value matches { Boolean[id2] } }")
+                .expect("unconstrained wrapped primitive");
+        assert_eq!(unconstrained.attributes()[0].children().len(), 1);
     }
 }

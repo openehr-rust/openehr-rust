@@ -2291,5 +2291,14 @@ mod tests {
                 .map(InstructionDetails::activity_id),
             Some("activity1")
         );
+        assert_eq!(
+            linked
+                .instruction_details()
+                .map(|d| d.instruction_id().path()),
+            Some(Some("/content[at0001]"))
+        );
+
+        let section = ContentItem::Section(Section::new(attrs("Vitals", "at0001"), Vec::new()));
+        assert_eq!(section.locatable().name().value(), "Vitals");
     }
 }

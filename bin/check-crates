@@ -40,6 +40,7 @@ for d in "${crates[@]}"; do
   fi
   echo "== ${d}"
   if ! ( cd "${d}" \
+      && cargo fmt --check \
       && cargo test --quiet \
       && RUSTFLAGS="-D warnings" cargo clippy --all-targets --quiet ); then
     echo "FAIL ${d}" >&2

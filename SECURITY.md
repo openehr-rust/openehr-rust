@@ -173,14 +173,9 @@ none (`W0.3`):
   and silently skipped on eight would be a guard only as wide as its own
   list, `W-13`). One shared [`deny.toml`](deny.toml) at the repository root,
   since there is no root workspace here for either tool to discover a config
-  in automatically. Three advisories are accepted rather than fixed, each
-  with a dated reason in `deny.toml`/the workflow itself: `RUSTSEC-2026-0194`,
-  `-0195` (`quick-xml`, pinned by `opendal`'s own dependency requirement, no
-  compatible release available), and `-0235` (`rkyv`, pinned by
-  `rust_decimal`'s), all three reaching `openehr-axa` only, in a feature its
-  own request-handling code never calls — confirmed unfixable by hand
-  (`cargo update --precise` refused for each, naming the exact upstream pin),
-  not merely unfixed.
+  in automatically. No advisory is currently ignored in `deny.toml` (`ignore = []`):
+  the three advisories previously accepted via `loco-rs` were eliminated when
+  `openehr-axa` dropped that dependency.
 - **No SBOM is published**, and no release artefacts are attested. Publishing
   uses a long-lived crates.io API token from the maintainer's workstation, not
   [Trusted Publishing](https://crates.io/docs/trusted-publishing)'s
@@ -197,12 +192,11 @@ none (`W0.3`):
   per crate against this tree — 31 components for `openehr` alone). What
   remains open: no SBOM has yet accompanied an *actual* release (the step
   exists, unused until the next one cuts), and `cargo auditable` — embedding
-  a dependency manifest into a **binary** — has no target yet: `openehr-axa`
-  is the one crate here that builds a binary, and it is not published or
-  distributed anywhere (no Docker image, no release artefact) for
-  `cargo auditable` to embed anything into. That is its own gap, tracked
-  under the `Containerfile`/`compose.yaml` item in `tasks.md`, not solved
-  here by installing a tool with nothing yet to point it at.
+  a dependency manifest into a **binary** — has no published artefact yet:
+  `openehr-axa` is the one crate here that builds a binary, and although a
+  `Containerfile` and `compose.yaml` exist in the repository for local/operator
+  builds, no prebuilt container image or release binary is published for
+  `cargo auditable` to ship into.
 - **The bus factor is one**, and every publishing identity terminates at one
   account ([`MAINTAINERS.md`](MAINTAINERS.md)). A report arriving while the
   maintainer is unavailable will sit until they return.

@@ -197,3 +197,60 @@ fn a_reader_never_observes_a_torn_commit() {
     let all = store.all_versions(&container()).expect("all_versions");
     assert_eq!(all.len(), COMMITS as usize, "a commit was lost");
 }
+
+/// Two writers racing with distinct tree positions (`trunk=2` vs `trunk=3`)
+/// that both name `v1` as predecessor must serialize so the append-only hash
+/// chain cannot fork (`db:H5.4`, `db:M3.16`).
+#[test]
+#[ignore = "needs a real PostgreSQL server, see tests/store.rs's own module doc"]
+fn racing_non_colliding_successors_preserve_the_hash_chain() {
+    use openehr_store::integrity;
+
+    for round in 0..8 {
+        seeded();
+        let barrier = Arc::new(Barrier::new(2));
+        let outcomes: Vec<_> = std::thread::scope(|scope| {
+            let h1 = {
+                let barrier = Arc::clone(&barrier);
+                scope.spawn(move || {
+                    let mut store = connect();
+                    let v = conformance::sample_version(2, Some(1), 10);
+                    barrier.wait();
+                    store.commit_composition(&container(), &v, "c1")
+                })
+            };
+            let h2 = {
+                let barrier = Arc::clone(&barrier);
+                scope.spawn(move || {
+                    let mut store = connect();
+                    let v = conformance::sample_version(3, Some(1), 11);
+                    barrier.wait();
+                    store.commit_composition(&container(), &v, "c1")
+                })
+            };
+            vec![h1.join().expect("t1"), h2.join().expect("t2")]
+        });
+
+        let winners = outcomes.iter().filter(|r| r.is_ok()).count();
+        assert_eq!(
+            winners, 1,
+            "round {round}: expected 1 winner, got {outcomes:?}"
+        );
+        for outcome in &outcomes {
+            if let Err(err) = outcome {
+                assert!(
+                    matches!(err, StoreError::Commit(_)),
+                    "round {round}: loser must fail with Commit, got {err}"
+                );
+            }
+        }
+        let store = connect();
+        let all = store.all_versions(&container()).expect("all_versions");
+        assert_eq!(all.len(), 2, "round {round}: expected 2 versions");
+        assert!(
+            integrity::verify_versions(&all, &[]).is_intact(),
+            "round {round}: hash chain corrupted: {:?}",
+            integrity::verify_versions(&all, &[])
+        );
+    }
+}

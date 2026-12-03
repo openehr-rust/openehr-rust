@@ -256,23 +256,23 @@ pub fn execute_with_budget(
         require_root(&term.path, composition_alias)?;
     }
 
-    // WHERE's shape, once, from the query alone — never a construct outside
-    // Compare/And/Or/Not, and never a path rooted anywhere but the
-    // COMPOSITION alias.
+    // Check both sides of every WHERE expression before the index lookup.
+    // An empty chart or a short-circuit must not hide a missing binding.
     if let Some(w) = &query.where_clause {
-        check_expr_shape(w, composition_alias)?;
+        check_expr(w, composition_alias, params)?;
     }
 
     // `db:P6.26`: count before reading any content, and refuse above the
-    // budget rather than examine a subset (`db:P6.15`). One paged call does
-    // both: `total` is the count, and at most `budget + 1` rows come back. An
-    // engine that pages in SQL (`db:P6.25`) never reads past that.
-    let page = store.find_compositions_by_archetype_page(
-        &ehr_id,
-        archetype_id,
-        0,
-        budget.saturating_add(1),
-    )?;
+    // budget rather than examine a subset (`db:P6.15`). A zero-row page checks
+    // `total` without materialising `budget + 1` index rows when the query is
+    // already over budget; a second bounded read fetches the rows only when
+    // the count fits (and re-checks `page.total` in case the index grew).
+    let counted = store.find_compositions_by_archetype_page(&ehr_id, archetype_id, 0, 0)?;
+    let page = if counted.total == 0 || counted.total > budget {
+        counted
+    } else {
+        store.find_compositions_by_archetype_page(&ehr_id, archetype_id, 0, budget)?
+    };
     if page.total > budget {
         return Err(StoreError::AqlBudgetExceeded {
             candidates: page.total,
@@ -320,7 +320,7 @@ pub fn execute_with_budget(
         if !answered.insert(container.to_string()) {
             continue;
         }
-        let version = store.latest_version(&container)?;
+        let version = store.latest_version_in(&ehr_id, &container, "COMPOSITION")?;
         // A logical deletion carries no content (`db:H5.2`) — not a row any
         // query can match, the same as if it had never been committed.
         let Some(json) = version.data_json.as_deref() else {
@@ -359,9 +359,8 @@ pub fn execute_with_budget(
         matched.push((row, key));
     }
 
-    // A stable sort per term, applied last term first: each pass only
-    // reorders rows the previous passes left tied, which is exactly what
-    // "ORDER BY a, b" means — sort by `a`, and use `b` only to break ties.
+    // Sort the least significant term first. Each stable pass preserves
+    // the preceding order among rows tied on the current term.
     for (i, term) in query.order_by.iter().enumerate().rev() {
         matched.sort_by(|a, b| {
             let ord = compare_cells(&a.1[i], &b.1[i]);
@@ -456,12 +455,16 @@ fn ehr_id_from_predicate(
     }
     match rhs {
         Operand::Literal(Literal::String(s)) => Ok(s.clone()),
-        Operand::Parameter(name) => match params.get(name) {
-            Some(Literal::String(s)) => Ok(s.clone()),
-            Some(other) => Err(unsupported(format!(
-                "parameter ${name} must be a string ehr_id, not `{other}`"
+        Operand::Parameter(name) => match bound_parameter(params, name)? {
+            Literal::String(s) => Ok(s.clone()),
+            other => Err(unsupported(format!(
+                "parameter ${name} must be a string ehr_id, not {}",
+                match other {
+                    Literal::Integer(_) => "an integer",
+                    Literal::Number(_) => "a number",
+                    _ => "a boolean",
+                }
             ))),
-            None => Err(unsupported(format!("missing parameter: ${name}"))),
         },
         other => Err(unsupported(format!(
             "ehr_id/value must be compared to a string literal or a parameter, not `{other}`"
@@ -489,33 +492,40 @@ fn require_root(path: &IdentifiedPath, alias: &str) -> Result<()> {
 
 /// Refuses any `WHERE` shape outside `Compare`/`And`/`Or`/`Not`
 /// (`db:P6.22`), checked once, before any store is queried.
-fn check_expr_shape(expr: &Expr, alias: &str) -> Result<()> {
+fn check_expr(expr: &Expr, alias: &str, params: &HashMap<String, Literal>) -> Result<()> {
     match expr {
         Expr::Compare { lhs, op, rhs } => {
             if matches!(op, CompareOp::Like | CompareOp::Matches) {
                 return Err(unsupported(format!("WHERE ... {op} ...")));
             }
-            check_operand_shape(lhs, alias)?;
-            check_operand_shape(rhs, alias)
+            check_operand(lhs, alias, params)?;
+            check_operand(rhs, alias, params)
         }
         Expr::And(a, b) | Expr::Or(a, b) => {
-            check_expr_shape(a, alias)?;
-            check_expr_shape(b, alias)
+            check_expr(a, alias, params)?;
+            check_expr(b, alias, params)
         }
-        Expr::Not(a) => check_expr_shape(a, alias),
+        Expr::Not(a) => check_expr(a, alias, params),
         Expr::MatchesSet { .. } => Err(unsupported("WHERE ... MATCHES { ... }".to_owned())),
         Expr::Exists(_) => Err(unsupported("WHERE EXISTS ...".to_owned())),
     }
 }
 
-fn check_operand_shape(operand: &Operand, alias: &str) -> Result<()> {
+fn check_operand(operand: &Operand, alias: &str, params: &HashMap<String, Literal>) -> Result<()> {
     match operand {
         Operand::Path(p) => require_root(p, alias),
-        Operand::Literal(_) | Operand::Parameter(_) => Ok(()),
+        Operand::Literal(_) => Ok(()),
+        Operand::Parameter(name) => bound_parameter(params, name).map(|_| ()),
         Operand::Function { name, .. } => {
             Err(unsupported(format!("function call in WHERE: {name}(...)")))
         }
     }
+}
+
+fn bound_parameter<'a>(params: &'a HashMap<String, Literal>, name: &str) -> Result<&'a Literal> {
+    params
+        .get(name)
+        .ok_or_else(|| unsupported(format!("missing parameter: ${name}")))
 }
 
 /// Evaluates a `WHERE` expression against one composition.
@@ -544,7 +554,7 @@ fn eval_expr(
             || eval_expr(b, composition, params, version_uid)?),
         Expr::Not(a) => Ok(!eval_expr(a, composition, params, version_uid)?),
         Expr::MatchesSet { .. } | Expr::Exists(_) => {
-            unreachable!("refused by check_expr_shape before any composition was read")
+            unreachable!("refused by check_expr before any composition was read")
         }
     }
 }
@@ -558,12 +568,9 @@ fn eval_operand(
     match operand {
         Operand::Path(p) => resolve_scalar(composition, p, version_uid),
         Operand::Literal(l) => Ok(literal_to_cell(l)),
-        Operand::Parameter(name) => params
-            .get(name)
-            .map(literal_to_cell)
-            .ok_or_else(|| unsupported(format!("missing parameter: ${name}"))),
+        Operand::Parameter(name) => bound_parameter(params, name).map(literal_to_cell),
         Operand::Function { .. } => {
-            unreachable!("refused by check_operand_shape before any composition was read")
+            unreachable!("refused by check_operand before any composition was read")
         }
     }
 }
@@ -616,7 +623,7 @@ fn resolve_scalar(
 /// # Errors
 ///
 /// Returns [`StoreError::AqlUnsupported`] for `LIKE`/`MATCHES` or any future
-/// [`CompareOp`] this executor does not recognise. `check_expr_shape`
+/// [`CompareOp`] this executor does not recognise. `check_expr`
 /// already refuses both before any store is queried; this arm exists so
 /// that a caller reaching this function by any other path is refused
 /// rather than given a silently wrong answer — a panicking `unreachable!()`
@@ -626,35 +633,32 @@ fn compare(lhs: &Cell, op: CompareOp, rhs: &Cell) -> Result<bool> {
     if matches!(lhs, Cell::Null) || matches!(rhs, Cell::Null) {
         return Ok(false);
     }
-    let comparable = matches!(
-        (lhs, rhs),
-        (Cell::Str(_), Cell::Str(_))
-            | (Cell::Boolean(_), Cell::Boolean(_))
-            | (
-                Cell::Integer(_) | Cell::Number(_),
-                Cell::Integer(_) | Cell::Number(_),
-            )
-    );
-    if !comparable {
-        return Ok(op == CompareOp::NotEqual);
-    }
+    let order = scalar_order(lhs, rhs);
     match op {
-        CompareOp::Equal => Ok(cells_eq(lhs, rhs)),
-        CompareOp::NotEqual => Ok(!cells_eq(lhs, rhs)),
-        CompareOp::Greater => Ok(compare_cells(lhs, rhs) == Ordering::Greater),
-        CompareOp::GreaterOrEqual => Ok(compare_cells(lhs, rhs) != Ordering::Less),
-        CompareOp::Less => Ok(compare_cells(lhs, rhs) == Ordering::Less),
-        CompareOp::LessOrEqual => Ok(compare_cells(lhs, rhs) != Ordering::Greater),
+        CompareOp::Equal => Ok(order == Some(Ordering::Equal)),
+        CompareOp::NotEqual => Ok(order != Some(Ordering::Equal)),
+        CompareOp::Greater => Ok(order == Some(Ordering::Greater)),
+        CompareOp::GreaterOrEqual => Ok(order.is_some_and(Ordering::is_ge)),
+        CompareOp::Less => Ok(order == Some(Ordering::Less)),
+        CompareOp::LessOrEqual => Ok(order.is_some_and(Ordering::is_le)),
         _ => Err(unsupported(format!("WHERE ... {op} ..."))),
     }
 }
 
-/// Numeric-aware equality: `Integer(2)` and `Number(2.0)` are the same
-/// value under any comparison operator, the same as SQL and as AQL's own
-/// arithmetic — a caller writing `magnitude = 2` must not depend on which
-/// of the two a store happened to parse the literal as.
-fn cells_eq(a: &Cell, b: &Cell) -> bool {
-    compare_cells(a, b) == Ordering::Equal
+/// Compares scalar values within a family (db:P6.22). An absent ordering
+/// covers NULL, NaN, and pairs from different families.
+fn scalar_order(a: &Cell, b: &Cell) -> Option<Ordering> {
+    match (a, b) {
+        (Cell::Str(a), Cell::Str(b)) => Some(a.cmp(b)),
+        (Cell::Boolean(a), Cell::Boolean(b)) => Some(a.cmp(b)),
+        (Cell::Integer(a), Cell::Integer(b)) => Some(a.cmp(b)),
+        (Cell::Number(a), Cell::Number(b)) => a.partial_cmp(b),
+        (Cell::Integer(a), Cell::Number(b)) => compare_integer_with_number(*a, *b),
+        (Cell::Number(a), Cell::Integer(b)) => {
+            compare_integer_with_number(*b, *a).map(Ordering::reverse)
+        }
+        _ => None,
+    }
 }
 
 /// Orders an integer against a float exactly, or `None` when `number` is `NaN`.
@@ -688,35 +692,20 @@ fn compare_integer_with_number(integer: i64, number: f64) -> Option<Ordering> {
     })
 }
 
-/// Orders two cells of possibly-different scalar kinds.
-///
-/// A string is never less than or greater than a number by this ordering
-/// — they compare equal only when `cells_eq` already returned `false` for
-/// them via a type mismatch below, so `Equal` here for mismatched kinds is
-/// deliberately not reachable from `cells_eq`'s own callers in a way that
-/// would claim `"140" = 140`; mismatched kinds order as `Equal` here only
-/// to give `sort_by` a total order, and `compare` never calls this for a
-/// `CompareOp` where that distinction matters without the caller already
-/// knowing the two operands are numeric or both strings.
+/// Total ordering for ORDER BY (db:P6.23). All numeric values share one
+/// rank, except NaNs, which tie after the other numbers.
 fn compare_cells(a: &Cell, b: &Cell) -> Ordering {
-    match (a, b) {
-        (Cell::Str(a), Cell::Str(b)) => a.cmp(b),
-        (Cell::Boolean(a), Cell::Boolean(b)) => a.cmp(b),
-        (Cell::Integer(a), Cell::Integer(b)) => a.cmp(b),
-        (Cell::Number(a), Cell::Number(b)) => a.partial_cmp(b).unwrap_or(Ordering::Equal),
-        // `NaN` has no order against anything; `Equal` is this function's existing
-        // answer for unordered pairs (it only has to give `sort_by` a total order).
-        (Cell::Integer(a), Cell::Number(b)) => {
-            compare_integer_with_number(*a, *b).unwrap_or(Ordering::Equal)
+    fn rank(cell: &Cell) -> u8 {
+        match cell {
+            Cell::Null => 0,
+            Cell::Boolean(_) => 1,
+            Cell::Number(n) if n.is_nan() => 3,
+            Cell::Integer(_) | Cell::Number(_) => 2,
+            Cell::Str(_) => 4,
         }
-        (Cell::Number(a), Cell::Integer(b)) => {
-            compare_integer_with_number(*b, *a).map_or(Ordering::Equal, Ordering::reverse)
-        }
-        (Cell::Null, Cell::Null) => Ordering::Equal,
-        (Cell::Null, _) => Ordering::Less,
-        (_, Cell::Null) => Ordering::Greater,
-        _ => Ordering::Equal,
     }
+
+    scalar_order(a, b).unwrap_or_else(|| rank(a).cmp(&rank(b)))
 }
 
 #[cfg(test)]
@@ -756,6 +745,7 @@ mod tests {
     struct ReadStore {
         index: Vec<CompositionIndexRow>,
         version: VersionRow,
+        index_reads: std::cell::Cell<usize>,
         /// How many times content was read: `db:P6.26` requires none before
         /// a budget refusal.
         reads: std::cell::Cell<usize>,
@@ -771,6 +761,7 @@ mod tests {
             Self {
                 index: vec![index],
                 version: row,
+                index_reads: std::cell::Cell::new(0),
                 reads: std::cell::Cell::new(0),
             }
         }
@@ -834,7 +825,10 @@ mod tests {
         }
 
         fn versioned_object_owner(&self, _: &HierObjectId) -> Result<(HierObjectId, String)> {
-            unreachable!("the AQL executor resolves ownership through the EHR-scoped index")
+            Ok((
+                HierObjectId::from_uid_str(RECORD).expect("literal"),
+                "COMPOSITION".to_owned(),
+            ))
         }
 
         fn version_at_time(&self, _: &HierObjectId, _: &DvDateTime) -> Result<VersionRow> {
@@ -854,6 +848,7 @@ mod tests {
             _: &HierObjectId,
             _: &str,
         ) -> Result<Vec<CompositionIndexRow>> {
+            self.index_reads.set(self.index_reads.get() + 1);
             Ok(self.index.clone())
         }
     }
@@ -877,6 +872,27 @@ mod tests {
         )
         .parse()
         .expect("query")
+    }
+
+    #[test]
+    fn missing_where_parameters_are_refused_before_the_index_is_read() {
+        let query: AqlQuery = "SELECT c/name/value FROM EHR e[ehr_id/value=$ehrUid] \
+            CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] \
+            WHERE c/name/value = 'Encounter 1' OR NOT ($wanted = c/name/value) LIMIT 1"
+            .parse()
+            .expect("query");
+        for store in [with_index(vec![]), ReadStore::one()] {
+            let error = execute(&store, &query, &params()).expect_err("missing binding");
+            assert!(
+                matches!(error, StoreError::AqlUnsupported(ref detail) if detail == "missing parameter: $wanted")
+            );
+            assert_eq!(store.index_reads.get(), 0);
+            assert_eq!(store.reads.get(), 0);
+        }
+        let mut bindings = params();
+        bindings.insert("wanted".to_owned(), Literal::String("other".to_owned()));
+        let result = execute(&ReadStore::one(), &query, &bindings).expect("bound query");
+        assert_eq!(result.rows, vec![vec![Cell::Str("Encounter 1".to_owned())]]);
     }
 
     #[test]
@@ -1135,9 +1151,18 @@ mod tests {
         let missing = execute(&ReadStore::one(), &query, &HashMap::new()).unwrap_err();
         assert!(missing.to_string().contains("missing parameter: $ehrUid"));
 
-        let wrong_type = HashMap::from([("ehrUid".to_owned(), Literal::Integer(1))]);
-        let error = execute(&ReadStore::one(), &query, &wrong_type).unwrap_err();
-        assert!(error.to_string().contains("must be a string ehr_id"));
+        for (literal, kind, leaked) in [
+            (Literal::Integer(42), "an integer", "42"),
+            (Literal::Number(3.5), "a number", "3.5"),
+            (Literal::Boolean(true), "a boolean", "true"),
+        ] {
+            let wrong_type = HashMap::from([("ehrUid".to_owned(), literal)]);
+            let error = execute(&ReadStore::one(), &query, &wrong_type).unwrap_err();
+            let message = error.to_string();
+            assert!(message.contains("must be a string ehr_id"), "{message}");
+            assert!(message.contains(kind), "{message}");
+            assert!(!message.contains(leaked), "leaked value: {message}");
+        }
 
         let malformed = HashMap::from([("ehrUid".to_owned(), Literal::String(String::new()))]);
         let error = execute(&ReadStore::one(), &query, &malformed).unwrap_err();
@@ -1334,20 +1359,54 @@ mod tests {
             compare_integer_with_number(0, f64::INFINITY),
             Some(std::cmp::Ordering::Less)
         );
-        // Unordered: `NaN` keeps `compare_cells`'s existing answer, `Equal`.
         assert_eq!(compare_integer_with_number(0, f64::NAN), None);
-        assert_eq!(
-            compare_cells(&Cell::Integer(0), &Cell::Number(f64::NAN)),
-            std::cmp::Ordering::Equal
-        );
-        assert_eq!(
-            compare_cells(&Cell::Number(f64::NAN), &Cell::Number(1.0)),
-            std::cmp::Ordering::Equal
-        );
-        assert_eq!(
-            compare_cells(&Cell::Str("1".to_owned()), &Cell::Boolean(true)),
-            std::cmp::Ordering::Equal
-        );
+    }
+
+    #[test]
+    fn order_by_scalar_families_and_numeric_ties_are_consistent() {
+        let ordered = [
+            (0, Cell::Null),
+            (1, Cell::Boolean(false)),
+            (2, Cell::Boolean(true)),
+            (3, Cell::Number(f64::NEG_INFINITY)),
+            (4, Cell::Number(-0.0)),
+            (4, Cell::Integer(0)),
+            (4, Cell::Number(0.0)),
+            (5, Cell::Number(0.5)),
+            (6, Cell::Number(f64::INFINITY)),
+            (7, Cell::Number(f64::NAN)),
+            (7, Cell::Number(-f64::NAN)),
+            (8, Cell::Str("pending".to_owned())),
+        ];
+        for (i, lhs) in &ordered {
+            for (j, rhs) in &ordered {
+                assert_eq!(compare_cells(lhs, rhs), i.cmp(j), "{lhs:?}, {rhs:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn nan_predicates_do_not_use_the_sort_order() {
+        let nan = Cell::Number(f64::NAN);
+        for other in [Cell::Integer(1), Cell::Number(1.0), nan.clone()] {
+            for op in [
+                CompareOp::Equal,
+                CompareOp::NotEqual,
+                CompareOp::Less,
+                CompareOp::LessOrEqual,
+                CompareOp::Greater,
+                CompareOp::GreaterOrEqual,
+            ] {
+                assert_eq!(
+                    compare(&nan, op, &other).unwrap(),
+                    op == CompareOp::NotEqual
+                );
+                assert_eq!(
+                    compare(&other, op, &nan).unwrap(),
+                    op == CompareOp::NotEqual
+                );
+            }
+        }
     }
 
     #[test]
@@ -1377,8 +1436,13 @@ mod tests {
         "
         .parse()
         .expect("query");
-        let error = execute(&ReadStore::one(), &runtime_parameter, &params()).unwrap_err();
-        assert!(error.to_string().contains("missing parameter: $wanted"));
+        for (wanted, expected_rows) in [("Encounter 1", 1), ("other", 0)] {
+            let mut bindings = params();
+            bindings.insert("wanted".to_owned(), Literal::String(wanted.to_owned()));
+            let result = execute(&ReadStore::one(), &runtime_parameter, &bindings)
+                .expect("bound WHERE parameter");
+            assert_eq!(result.rows.len(), expected_rows);
+        }
 
         let composition = conformance::sample_composition("Encounter");
         let structure = IdentifiedPath {

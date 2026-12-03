@@ -17,6 +17,7 @@ use axum::http::{HeaderMap, StatusCode};
 use openehr::rm::common::{PartyProxy, Version};
 use openehr::rm::ehr::Composition;
 use openehr_store::StoreError;
+use openehr_store::record::VersionRow;
 
 use crate::access::{SharedAccessLog, access};
 use crate::app::SharedOpenehrStore;
@@ -33,6 +34,31 @@ use crate::auth::Principal;
 /// `detail`, which is the one field it keeps.
 #[derive(Debug)]
 pub struct Refusal(pub StatusCode, pub String);
+
+/// The version view returns the stored fields, while revision history needs
+/// the RM party. Both require the explicit class the store wrote (db:PR12.25).
+fn stored_committer(
+    row: &VersionRow,
+) -> Result<(serde_json::Value, PartyProxy), (StatusCode, String)> {
+    let unreadable = || {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!(
+                "the stored committer of version {} could not be read",
+                row.uid
+            ),
+        )
+    };
+    let json: serde_json::Value =
+        serde_json::from_str(&row.audit_committer_json).map_err(|_| unreadable())?;
+    if !json.get("_type").is_some_and(serde_json::Value::is_string) {
+        return Err(unreadable());
+    }
+    // Decode from the stored text so duplicate party fields are still visible
+    // to serde. A Value has already collapsed duplicate keys.
+    let party = serde_json::from_str(&row.audit_committer_json).map_err(|_| unreadable())?;
+    Ok((json, party))
+}
 
 impl From<(StatusCode, String)> for Refusal {
     fn from((status, message): (StatusCode, String)) -> Self {
@@ -66,6 +92,21 @@ pub fn store(ctx: &AppContext) -> Result<SharedOpenehrStore, (StatusCode, String
         },
         |s| Ok(s.clone()),
     )
+}
+
+/// By-value adapter for [`status_for`], so `.map_err(store_error)` shares one
+/// function across handlers instead of instantiating an inline closure per call site.
+#[must_use]
+#[allow(clippy::needless_pass_by_value)]
+pub(crate) fn store_error(error: StoreError) -> (StatusCode, String) {
+    status_for(&error)
+}
+
+/// Server-side failure to build or serialize an owned value.
+#[must_use]
+#[allow(clippy::needless_pass_by_value)]
+pub(crate) fn internal_error(error: impl std::fmt::Display) -> (StatusCode, String) {
+    (StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
 }
 
 /// Maps a store error onto a status code.
@@ -335,12 +376,88 @@ pub fn recorded<T>(
 
 /// The outcome label for a store result, for [`record_read`]. Used where
 /// nothing after the lookup can still refuse the response (`ehr`, `query`);
-/// everywhere else, [`recorded`].
+/// everywhere else, [`recorded`]. Delegates to [`outcome_of_status`] through
+/// [`status_for`] so `5xx` store failures log `"error"` identically everywhere
+/// (`db:PR12.23`).
 #[must_use]
 pub fn outcome_of<T>(result: &Result<T, openehr_store::StoreError>) -> &'static str {
     match result {
         Ok(_) => "ok",
-        Err(StoreError::NotFound { .. }) => "not_found",
-        Err(_) => "refused",
+        Err(error) => outcome_of_status(status_for(error).0),
+    }
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod refusal_tests {
+    use super::{Attribution, Refusal, attribution, record_read};
+    use crate::access::{AccessLog, SharedAccessLog};
+    use crate::auth::Principal;
+    use crate::authz::Grants;
+    use axum::http::StatusCode;
+    use axum::response::IntoResponse as _;
+    use openehr::base::{HierObjectId, ObjectId, PartyRef};
+    use openehr::rm::common::{PartyIdentified, PartyProxy};
+    use std::io::{self, Write};
+    use std::sync::Arc;
+
+    #[tokio::test]
+    async fn refusal_renders_status_and_detail_as_problem_json() {
+        let response =
+            Refusal(StatusCode::CONFLICT, "duplicate version".to_owned()).into_response();
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        let bytes = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .expect("body");
+        let text = String::from_utf8(bytes.to_vec()).expect("utf8");
+        assert!(text.contains("duplicate version"), "{text}");
+
+        let (status, detail) = super::internal_error("invariant failed");
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(detail, "invariant failed");
+    }
+
+    #[test]
+    fn attribution_matches_or_rejects_external_ref_identity() {
+        let id = HierObjectId::from_uid_str("87284370-2D4B-4E3D-A3F3-F303D2F4F34B").expect("uid");
+        let external_ref =
+            PartyRef::new("demographics", "PERSON", ObjectId::HierObjectId(id)).expect("ref");
+        let party: PartyProxy =
+            PartyIdentified::new(Some("Dr Ref".to_owned()), vec![], Some(external_ref))
+                .expect("party")
+                .into();
+        assert_eq!(
+            attribution(&party, "87284370-2D4B-4E3D-A3F3-F303D2F4F34B"),
+            Attribution::Agrees
+        );
+        assert_eq!(attribution(&party, "someone-else"), Attribution::Disagrees);
+    }
+
+    #[test]
+    fn record_read_refuses_with_503_when_the_access_log_cannot_write() {
+        struct BrokenLog;
+        impl Write for BrokenLog {
+            fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
+                Err(io::Error::other("read-only filesystem"))
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let ctx = axa::AppContext::for_test(()).expect("test context");
+        ctx.shared_store
+            .insert::<SharedAccessLog>(Arc::new(AccessLog::from_writer(BrokenLog)));
+        let principal = Principal {
+            subject: "clinician-1".to_owned(),
+            name: None,
+            issuer: None,
+            token_id: None,
+            grants: Grants::default(),
+        };
+        let (status, message) =
+            record_read(&ctx, &principal, "read", "ehr-1", "comp-1", "ok").expect_err("503");
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert!(message.contains("could not be written"), "{message}");
     }
 }

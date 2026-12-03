@@ -87,6 +87,11 @@ impl Task for Checkpoint {
     }
 }
 
+#[allow(clippy::needless_pass_by_value)]
+fn store_message(error: openehr_store::StoreError) -> axa::Error {
+    axa::Error::Message(error.to_string())
+}
+
 /// The line [`Checkpoint`] prints.
 ///
 /// Split out so a test can assert what it *says*. A test that only checked
@@ -112,9 +117,7 @@ pub fn checkpoint_line(vars: &Vars) -> Result<String> {
             other => other.to_string(),
         }));
     }
-    store
-        .chain_checkpoint(&container)
-        .map_err(|e| axa::Error::Message(e.to_string()))
+    store.chain_checkpoint(&container).map_err(store_message)
 }
 
 /// Verifies a container's stored history and **fails** if it is not intact.
@@ -167,9 +170,7 @@ impl Task for Verify {
 pub fn verify_line(vars: &Vars) -> Result<String> {
     let container = container(vars)?;
     let store = store_for(vars)?;
-    let rows = store
-        .all_versions(&container)
-        .map_err(|e| axa::Error::Message(e.to_string()))?;
+    let rows = store.all_versions(&container).map_err(store_message)?;
 
     // No keys, and the line says what that costs. This service holds no chain
     // key and must not: a key held by the process that writes the rows attests

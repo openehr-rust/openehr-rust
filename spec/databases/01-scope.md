@@ -148,7 +148,9 @@ reader deciding whether to use these crates needs the reason more than the fact.
     id (the latest version) or a version id (that version), so the
     `Location` a create or read returns can be read.
   - `POST` and `PUT` of a composition answer with the `COMPOSITION`
-    committed.
+    committed (`201` / `200`). When `PUT` commits a logical deletion (`H5.2`,
+    no `data`), it answers `204 No Content` with `ETag` and `Location` naming
+    the deleted version rather than `410`.
   - This service's own routes are not ITS-REST routes and keep its version
     view: `…/composition/{uid}/_history`, `…/composition/{uid}/version/{version_uid}`,
     and the archetype search. That view is where the version metadata ITS-REST

@@ -343,3 +343,32 @@ fn a_container_that_is_not_an_identifier_is_refused_by_both_tasks() {
         );
     }
 }
+
+/// A corrupt database whose `openehr_version` table is missing fails both
+/// `checkpoint` and `verify` with a store error rather than a `NotFound` or `Empty` verdict.
+#[test]
+fn tasks_report_store_errors_when_the_version_table_is_missing() {
+    let path = temp_db("missing-version-table");
+    seed(&path);
+    let connection = Connection::open(&path).expect("connection");
+    connection
+        .execute_batch("PRAGMA foreign_keys = OFF; DROP TABLE openehr_version;")
+        .expect("drop table");
+    drop(connection);
+
+    let vars = Vars::from_cli_args(vec![
+        ("container".to_owned(), conformance::RECORD.to_owned()),
+        ("path".to_owned(), path.display().to_string()),
+    ]);
+    let checkpoint_err = checkpoint_line(&vars).expect_err("checkpoint store error");
+    assert!(
+        !checkpoint_err.to_string().contains("no such container"),
+        "{checkpoint_err}"
+    );
+    let verify_err = verify_line(&vars).expect_err("verify store error");
+    assert!(
+        !verify_err.to_string().contains("NOT intact"),
+        "{verify_err}"
+    );
+    let _ = std::fs::remove_file(&path);
+}

@@ -79,6 +79,10 @@
 //! rather than leaving a caller to assume.
 
 #![forbid(unsafe_code)]
+#![cfg_attr(coverage_nightly, feature(coverage_attribute))]
+// Current nightly requires the feature gate but also reports it as unused.
+// Keep coverage output warning-free without weakening ordinary builds.
+#![cfg_attr(coverage_nightly, allow(unused_features))]
 
 pub mod access;
 pub mod app;

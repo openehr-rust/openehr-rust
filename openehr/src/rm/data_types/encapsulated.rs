@@ -71,18 +71,29 @@ mod base64 {
     pub fn decode(text: &str) -> Option<Vec<u8>> {
         let mut acc: u32 = 0;
         let mut bits = 0u32;
+        let mut data_chars = 0usize;
+        let mut pad_chars = 0usize;
         let mut out = Vec::with_capacity(text.len() / 4 * 3);
         for c in text.bytes() {
-            if c == b'=' {
-                break;
-            }
             // Whitespace inside base64 is common in XML-derived payloads and
             // carries no information; rejecting it would fail on data that
             // every other implementation reads.
             if c.is_ascii_whitespace() {
                 continue;
             }
+            if c == b'=' {
+                pad_chars += 1;
+                if pad_chars > 2 {
+                    return None;
+                }
+                continue;
+            }
+            // No data symbol may appear after padding begins.
+            if pad_chars > 0 {
+                return None;
+            }
             let v = u32::try_from(ALPHABET.iter().position(|a| *a == c)?).ok()?;
+            data_chars += 1;
             acc = (acc << 6) | v;
             bits += 6;
             if bits >= 8 {
@@ -90,6 +101,14 @@ mod base64 {
                 // The low byte of `acc >> bits`: the mask makes it at most 0xFF.
                 out.push(u8::try_from((acc >> bits) & 0xFF).ok()?);
             }
+        }
+        // Reject a dangling 6-bit symbol, incomplete padded quanta, and
+        // non-zero trailing pad bits (RFC 4648 §3.5).
+        if data_chars % 4 == 1
+            || (pad_chars > 0 && !(data_chars + pad_chars).is_multiple_of(4))
+            || (bits > 0 && (acc & ((1 << bits) - 1)) != 0)
+        {
+            return None;
         }
         Some(out)
     }
@@ -307,10 +326,15 @@ impl DvMultimedia {
         let Some(data) = &self.data else {
             return IntegrityCheck::NoInlineData;
         };
-        let algorithm = self.integrity_check_algorithm.as_ref().map_or(
-            crate::terminology::integrity_check_algorithm::SHA_256,
-            |c| c.code_string(),
-        );
+        // Without a declared algorithm, guessing SHA-256 would report a valid
+        // SHA-512 or SHA-1 digest as `Failed` (a false tamper finding).
+        let Some(algorithm) = self
+            .integrity_check_algorithm
+            .as_ref()
+            .map(CodePhrase::code_string)
+        else {
+            return IntegrityCheck::UnsupportedAlgorithm;
+        };
         let actual = match algorithm {
             "SHA-256" => sha2::Sha256::digest(data).to_vec(),
             "SHA-512" => sha2::Sha512::digest(data).to_vec(),
@@ -502,6 +526,25 @@ mod tests {
             base64::decode("Y W55\nIGNhcm5hbA==").unwrap(),
             b"any carnal"
         );
+        // Malformed padding, trailing garbage after `=`, dangling 6-bit
+        // symbols, and non-zero pad bits must all be refused rather than
+        // silently truncated.
+        for malformed in [
+            "SGVsbG8=GARBAGE",
+            "====",
+            "===",
+            "A=",
+            "A",
+            "YQ=",
+            "YR==",
+            "SGVsbG8=!",
+        ] {
+            assert_eq!(
+                base64::decode(malformed),
+                None,
+                "accepted malformed base64 {malformed:?}"
+            );
+        }
     }
 
     #[test]
@@ -565,6 +608,15 @@ mod tests {
         m.integrity_check_algorithm =
             CodePhrase::new("openehr_integrity_check_algorithms", "SHA-1").ok();
         assert_eq!(m.verify_integrity(), IntegrityCheck::UnsupportedAlgorithm);
+
+        // A recorded digest with no declared algorithm must not guess SHA-256
+        // and falsely report `Failed`.
+        let mut missing_alg = DvMultimedia::inline(media(), b"abc".to_vec());
+        missing_alg.integrity_check = Some(sha2::Sha512::digest(b"abc").to_vec());
+        assert_eq!(
+            missing_alg.verify_integrity(),
+            IntegrityCheck::UnsupportedAlgorithm
+        );
 
         // And nothing this crate builds names it.
         let ours = DvMultimedia::inline(media(), b"abc".to_vec()).with_sha256_integrity();
@@ -808,6 +860,15 @@ mod tests {
                 .language()
                 .map(CodePhrase::code_string),
             Some("en")
+        );
+
+        let bad_base64 = serde_json::from_str::<DvMultimedia>(
+            r#"{"_type":"DV_MULTIMEDIA","media_type":{"terminology_id":{"value":"IANA_media-types"},"code_string":"image/png"},"data":"!!!","size":3}"#,
+        )
+        .unwrap_err();
+        assert!(
+            bad_base64.to_string().contains("not valid base64"),
+            "{bad_base64}"
         );
     }
 }

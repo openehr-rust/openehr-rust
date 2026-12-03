@@ -22,6 +22,8 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "
 rusqlite = { version = "0.43", features = ["bundled"] }
 
 [dev-dependencies]
+# Schedule a second connection's commit during a paged read (db:P6.25).
+rusqlite = { version = "0.43", features = ["trace"] }
 # The five other dialects, so one test can compare all six. The comparison has
 # to live somewhere that can see every dialect, and `openehr-store` cannot —
 # they depend on it. This crate is the one with a full test suite already, so

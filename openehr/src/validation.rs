@@ -2727,5 +2727,252 @@ mod tests {
             report.violations()[0].invariant,
             "Integrity_check_algorithm_validity"
         );
+
+        let mut tampered_json = serde_json::to_value(&good).expect("serialises");
+        tampered_json["data"] = serde_json::json!("YWJk");
+        let tampered: DvMultimedia = serde_json::from_value(tampered_json).expect("reads");
+        let report = violations(&tampered);
+        assert!(
+            report
+                .violations()
+                .iter()
+                .any(|v| v.invariant == "Integrity_check_matches"),
+            "tampered inline bytes were not flagged: {report}"
+        );
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines)]
+    fn nested_optional_structures_and_version_containers_are_validated() {
+        use crate::base::{HierObjectId, ObjectId, ObjectRef, ObjectVersionId};
+        use crate::rm::common::{
+            AuditDetails, OriginalVersion, Participation, PartySelf, Version, VersionedObject,
+        };
+        use crate::rm::data_structures::{Element, History, IntervalEvent, ItemStructure};
+        use crate::rm::data_types::{DataValue, DvDuration, Text};
+        use crate::rm::ehr::{CareEntryAttrs, Composition, ContentItem, EhrStatus, EventContext};
+
+        let invalid_structure = || -> ItemStructure {
+            let bad_qty: DvQuantity =
+                serde_json::from_str(r#"{"magnitude":1.0,"units":""}"#).expect("qty");
+            ItemStructure::Single(ItemSingle::new(
+                LocatableAttrs::named("Bad", "at0009").expect("attrs"),
+                Element::new(
+                    LocatableAttrs::named("Item", "at0010").expect("attrs"),
+                    DataValue::Quantity(bad_qty),
+                ),
+            ))
+        };
+
+        let ok_structure = || -> ItemStructure {
+            ItemStructure::Single(ItemSingle::new(
+                LocatableAttrs::named("Good", "at0003").expect("attrs"),
+                Element::new(
+                    LocatableAttrs::named("Item", "at0004").expect("attrs"),
+                    DataValue::Count(DvCount::new(1)),
+                ),
+            ))
+        };
+
+        let en = CodePhrase::new("ISO_639-1", "en").expect("en");
+        let utf8 = CodePhrase::new("IANA_character-sets", "UTF-8").expect("utf8");
+
+        // IntervalEvent.state + Observation.protocol + Entry.other_participations
+        let base_interval = IntervalEvent::new(
+            LocatableAttrs::named("Interval", "at0002").expect("attrs"),
+            DvDateTime::new("2026-08-01T09:05:00Z").expect("time"),
+            ok_structure(),
+            DvDuration::new("PT5M").expect("width"),
+            terminology::event_math_function::MEAN,
+        )
+        .expect("event");
+        let mut interval_json = serde_json::to_value(&base_interval).expect("json");
+        interval_json["state"] = serde_json::to_value(invalid_structure()).expect("state json");
+        let interval_event: IntervalEvent =
+            serde_json::from_value(interval_json).expect("interval with state");
+
+        let history = History::new(
+            LocatableAttrs::named("History", "at0001").expect("attrs"),
+            DvDateTime::new("2026-08-01T09:00:00Z").expect("origin"),
+            vec![Event::Interval(interval_event)],
+            None,
+        )
+        .expect("history");
+        let bad_participation = Participation::new(
+            Text::plain("assistant").expect("fn"),
+            PartyIdentified::new(Some("Dr B".to_owned()), vec![], None)
+                .expect("party")
+                .into(),
+        );
+        let entry_attrs = EntryAttrs::about_subject(en.clone(), utf8.clone())
+            .with_participation(bad_participation);
+        let obs = Observation::new(
+            LocatableAttrs::named("Obs", "openEHR-EHR-OBSERVATION.bp.v1")
+                .expect("attrs")
+                .with_archetype_details(
+                    Archetyped::new("openEHR-EHR-OBSERVATION.bp.v1", "1.1.0").expect("arch"),
+                ),
+            entry_attrs,
+            history,
+        )
+        .with_care_entry(CareEntryAttrs::default().with_protocol(invalid_structure()));
+        let entry = Entry::Observation(obs);
+        let entry_report = entry.validate();
+        assert!(
+            entry_report
+                .violations()
+                .iter()
+                .any(|v| v.path.contains("/state") && v.invariant == "Units_valid"),
+            "{entry_report}"
+        );
+        assert!(
+            entry_report
+                .violations()
+                .iter()
+                .any(|v| v.path.contains("/protocol") && v.invariant == "Units_valid"),
+            "{entry_report}"
+        );
+
+        // EventContext.other_context
+        let context = EventContext::new(
+            DvDateTime::new("2026-08-01T09:00:00Z").expect("start"),
+            terminology::setting::OTHER_CARE,
+        )
+        .expect("ctx")
+        .with_other_context(invalid_structure());
+        let ctx_report = context.validate();
+        assert!(
+            ctx_report
+                .violations()
+                .iter()
+                .any(|v| v.path.contains("/other_context") && v.invariant == "Units_valid"),
+            "{ctx_report}"
+        );
+
+        // EhrStatus.other_details
+        let status = EhrStatus::new(
+            LocatableAttrs::named("EHR Status", "openEHR-EHR-EHR_STATUS.generic.v1")
+                .expect("attrs")
+                .with_archetype_details(
+                    Archetyped::new("openEHR-EHR-EHR_STATUS.generic.v1", "1.1.0").expect("arch"),
+                ),
+            PartySelf::anonymous(),
+            true,
+            true,
+        )
+        .with_other_details(invalid_structure());
+        let status_report = status.validate();
+        assert!(
+            status_report
+                .violations()
+                .iter()
+                .any(|v| v.path.contains("/other_details") && v.invariant == "Units_valid"),
+            "{status_report}"
+        );
+
+        // OriginalVersion<Composition>.data + VersionedObject<Composition>.versions
+        let comp = Composition::new(
+            LocatableAttrs::named("Encounter", "openEHR-EHR-COMPOSITION.encounter.v1")
+                .expect("attrs")
+                .with_archetype_details(
+                    Archetyped::new("openEHR-EHR-COMPOSITION.encounter.v1", "1.1.0").expect("arch"),
+                ),
+            terminology::composition_category::EVENT,
+            PartyIdentified::named("Dr A").expect("dr").into(),
+            en,
+            CodePhrase::new("ISO_3166-1", "GB").expect("gb"),
+        )
+        .expect("comp")
+        .with_context(context)
+        .expect("event comp context")
+        .with_content(ContentItem::Entry(entry));
+
+        let container_id: HierObjectId = "87284370-2D4B-4E3D-A3F3-F303D2F4F34B".parse().unwrap();
+        let version_uid: ObjectVersionId =
+            "87284370-2D4B-4E3D-A3F3-F303D2F4F34B::ehr1.example.org::1"
+                .parse()
+                .unwrap();
+        let audit = AuditDetails::new(
+            "ehr1.example.org",
+            DvDateTime::new("2026-08-01T09:00:00Z").expect("time"),
+            terminology::audit_change_type::CREATION,
+            PartyIdentified::named("Dr A").expect("dr").into(),
+        )
+        .expect("audit");
+        let contribution = ObjectRef::new(
+            "local",
+            "CONTRIBUTION",
+            ObjectId::HierObjectId(container_id.clone()),
+        )
+        .expect("ref");
+        let version: Version<Composition> = OriginalVersion::new(
+            version_uid,
+            None,
+            terminology::version_lifecycle_state::COMPLETE,
+            Some(comp),
+            audit,
+            contribution,
+        )
+        .expect("version")
+        .into();
+        let version_report = version.validate();
+        assert!(
+            version_report
+                .violations()
+                .iter()
+                .any(|v| v.path.starts_with("/data") && v.invariant == "Units_valid"),
+            "{version_report}"
+        );
+
+        let mut container = VersionedObject::new(
+            container_id.clone(),
+            ObjectRef::new("local", "EHR", ObjectId::HierObjectId(container_id)).expect("owner"),
+            DvDateTime::new("2026-08-01T09:00:00Z").expect("created"),
+        );
+        container.commit(version).expect("commit");
+        let container_report = container.validate();
+        assert!(
+            container_report
+                .violations()
+                .iter()
+                .any(|v| v.path.starts_with("/versions[0]/data") && v.invariant == "Units_valid"),
+            "{container_report}"
+        );
+
+        // Valid DV_EHR_URI scheme, half-bounded ReferenceRange (None bound), and valid ISM transition.
+        let valid_uri = crate::rm::data_types::DvEhrUri::new("ehr://123/456").unwrap();
+        let mut uri_ctx = Context::default();
+        check_ehr_uri(&valid_uri, &mut uri_ctx);
+        assert!(uri_ctx.finish().is_empty());
+
+        let half_bounded_count =
+            DvCount::new(5).with_other_reference_range(crate::rm::data_types::ReferenceRange::new(
+                DvText::new("upper only").unwrap(),
+                Interval::at_most(DataValue::Count(DvCount::new(10))).unwrap(),
+            ));
+        assert!(DataValue::Count(half_bounded_count).validate().is_empty());
+
+        let valid_action: Entry = serde_json::from_str(&entry_json(
+            "ACTION",
+            r#","time":{"value":"2026-08-01T09:00:00Z"},
+               "description":{"_type":"ITEM_TREE","name":{"value":"d"},"archetype_node_id":"at0001","items":[]},
+               "ism_transition":{
+                 "current_state":{"value":"active","defining_code":{"terminology_id":{"value":"openehr"},"code_string":"245"}},
+                 "transition":{"value":"initiate","defining_code":{"terminology_id":{"value":"openehr"},"code_string":"535"}}
+               }"#,
+        ))
+        .unwrap();
+        assert!(!broken(&valid_action).contains(&"Transition_valid"));
+
+        let action_without_transition: Entry = serde_json::from_str(&entry_json(
+            "ACTION",
+            r#","time":{"value":"2026-08-01T09:00:00Z"},
+               "description":{"_type":"ITEM_TREE","name":{"value":"d"},"archetype_node_id":"at0001","items":[]},
+               "ism_transition":{
+                 "current_state":{"value":"active","defining_code":{"terminology_id":{"value":"openehr"},"code_string":"245"}}
+               }"#,
+        ))
+        .unwrap();
+        assert!(!broken(&action_without_transition).contains(&"Transition_valid"));
     }
 }

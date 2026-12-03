@@ -313,13 +313,24 @@ jobs:
             bad=1
           }
 
+          # Container images pin the same MSRV builder image so container builds
+          # cannot silently lag behind the declared floor.
+          grep -qxF "FROM docker.io/library/rust:$WANT-bookworm AS builder" Containerfile || {
+            echo "::error file=Containerfile::should pin FROM docker.io/library/rust:$WANT-bookworm AS builder"
+            bad=1
+          }
+          grep -qF "\"image\": \"docker.io/library/rust:$WANT-bookworm\"" .devcontainer/devcontainer.json || {
+            echo "::error file=.devcontainer/devcontainer.json::should pin \"image\": \"docker.io/library/rust:$WANT-bookworm\""
+            bad=1
+          }
+
           [ "$bad" -eq 0 ] || {
             echo "::error::to fix, from the repository root:"
             echo "::error::  grep -rl 'rust-version = ' --include=Cargo.toml . | xargs sed -i 's/rust-version = \".*\"/rust-version = \"$WANT\"/'"
-            echo "::error::then update the READMEs and spec/rust-msrv-n-minus-2/index.md to match"
+            echo "::error::then update Containerfile, .devcontainer/devcontainer.json, the READMEs, and spec/rust-msrv-n-minus-2/index.md to match"
             exit 1
           }
-          echo "18 manifests and every document declare $WANT"
+          echo "18 manifests, container images, and every document declare $WANT"
 
       - name: Install the floor
         run: |
@@ -387,11 +398,10 @@ jobs:
             echo ok
           done
 
-      # The persistence tutorial. It lives in `openehr-sqlite` because that is
-      # the only crate with a `Store` -- the other five supply a `Dialect` and
-      # nothing else, so a tutorial there would demonstrate code that does not
-      # exist (`C0.11`). It runs against a real in-process database and asserts
-      # its own claims, including that a refused `UPDATE` left the row intact.
+      # The persistence tutorial. It lives in `openehr-sqlite` because SQLite
+      # runs in-process with zero external server setup (`C0.11`). It runs
+      # against a real in-process database and asserts its own claims,
+      # including that a refused `UPDATE` left the row intact.
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: openehr-sqlite
@@ -480,14 +490,11 @@ jobs:
       - name: Verify generated DDL against a real ${{ matrix.engine }} server
         run: sh openehr-store/scripts/verify-schema.sh ${{ matrix.engine }}
 
-      # `openehr-postgresql` is the only engine crate with a real `Store`
+      # `openehr-postgresql` is the one networked engine crate with a `Store`
       # today — an extra step on its own matrix leg rather than a new job, so
       # this doesn't move the CI-job count `check-docs.py` and two agent-
-      # facing docs track. `openehr-postgresql` claims level Store because
-      # of this step; Verified needs the claim to survive this running green
-      # in CI at least once (`openehr-store/spec/conformance.md`'s own
-      # ladder), which is why the conformance matrix names a real run rather
-      # than dating the commit that added it.
+      # facing docs track. `openehr-postgresql` holds level Verified because
+      # this step runs green in CI (`openehr-store/spec/conformance.md`).
       - name: Run the shared conformance suite against a real PostgreSQL server
         if: matrix.engine == 'postgresql'
         run: sh openehr-postgresql/scripts/verify-store.sh
@@ -590,13 +597,9 @@ jobs:
         working-directory: openehr-assets
         run: cargo run -- check
 
-  # SQL Server and Oracle deliberately have no schema job: no server has ever
-  # parsed their DDL, so both crates are at level Dialect and their
-  # documentation says so. Adding a job that skipped would convert an honest
-  # gap into a false green.
-  #
-  # This job asserts the gap is still the one recorded, so that a crate cannot
-  # quietly start claiming Schema without a job to back it.
+  # All five networked dialects (PostgreSQL, MySQL, MariaDB, SQL Server, and
+  # Oracle) run in the `schema` job above; `layering` enforces dependency
+  # direction across the repository.
   layering:
     name: dependencies run inward only
     runs-on: ubuntu-latest

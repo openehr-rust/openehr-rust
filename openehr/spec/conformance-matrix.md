@@ -274,7 +274,7 @@ Process requirements; they govern this specification rather than the code.
 | M5.9 | • | `uri::tests::ehr_uri_refuses_an_external_target` |
 | M5.10 | • | `invariants::feeder_audit_original_content_must_be_encapsulated` |
 | M5.11 | • | `invariants::feeder_audit_details_must_name_a_system` |
-| M5.12–M5.13 | • | `common::tests::party_proxy_infers_its_class_without_a_type_tag` |
+| M5.12–M5.13 | • | `common::tests::party_proxy_infers_its_class_without_a_type_tag`, `canonical_json::party_proxy_rejects_arrays` |
 | M5.13a | • | `invariants::conditionally_coded_attributes_are_checked_only_when_openehr_coded` |
 | M5.14 | • | doctest on `PartyIdentified` |
 | M5.15 | • | `common::tests::a_self_related_party_counts_as_the_subject` |
@@ -419,25 +419,25 @@ Process requirements; they govern this specification rather than the code.
 
 | Id | Status | Evidence |
 | --- | --- | --- |
-| Q12.1 | • | `path::tests::a_full_path_reaches_a_magnitude`, `…::name_predicates_select_the_right_repeat` |
-| Q12.2 | • | `path::tests::malformed_paths_report_where_they_broke` |
+| Q12.1 | • | `path::tests::a_full_path_reaches_a_magnitude`, `…::name_predicates_select_the_right_repeat`, `…::quoted_predicate_shorthand_keeps_equals_signs_in_names` |
+| Q12.2 | • | `path::tests::malformed_paths_report_where_they_broke`, `…::malformed_path_offsets_refer_to_the_original_input` |
 | Q12.3–Q12.4 | • | `path::tests::index_predicates_are_zero_based_and_quoted_digits_are_names` |
 | Q12.5 | • | `guarantees::an_ambiguous_path_refuses_instead_of_choosing` |
 | Q12.6 | • | `path::tests::a_wrong_attribute_is_no_match_not_an_error` |
 | Q12.7 | • | `path::tests::a_full_path_reaches_a_magnitude` |
 | Q12.7a, Q12.7b | • | `path::tests::reference_ranges_are_navigable`, `…::an_interval_valued_element_is_navigable` |
-| Q12.8 | • | `path::tests::predicates_round_trip_through_display_in_long_form` |
-| Q12.9 | • | `aql::tests::the_canonical_blood_pressure_query_parses`, `…::aggregates_and_distinct_parse`, `…::not_contains_parses_and_keeps_its_negation`, `…::like_and_offset_parse` |
+| Q12.8 | • | `path::tests::predicates_round_trip_through_display_in_long_form`, `…::rendering_preserves_quotes_in_predicate_values` |
+| Q12.9 | • | `aql::tests::the_canonical_blood_pressure_query_parses`, `…::aggregates_and_distinct_parse`, `…::not_contains_parses_and_keeps_its_negation`, `…::like_and_offset_parse`, `…::a_path_predicate_preserves_brackets_inside_quoted_names`, `…::an_unclosed_path_predicate_reports_its_opening_bracket` |
 | Q12.9a | • | `guarantees::aql_refuses_what_it_does_not_model_and_says_where_that_is_recorded` |
-| Q12.9b | • | signed numeric literals parse, resolved at operand position — `aql::a_sign_is_a_number_where_a_value_belongs_and_nowhere_else` (`A-27`, fixed) |
+| Q12.9b | • | `aql::tests::a_sign_is_a_number_where_a_value_belongs_and_nowhere_else` (`A-27`, fixed), `aql::tests::integer_operands_round_trip_across_the_signed_range` |
 | Q12.9d | • | `LIMIT -5` and `OFFSET -1` refused with a message naming the reason — `aql::a_negative_limit_or_offset_is_refused_rather_than_clamped` |
-| Q12.9e | • | a real renders with a decimal point so it lexes back a real — `guarantees::aql_rendering_round_trips_through_the_parser`, which compares trees |
+| Q12.9e | • | `aql::tests::finite_decimal_extremes_round_trip_as_numbers`, `aql::tests::overflowing_decimal_literals_report_the_first_digit` |
 | Q12.9c | • | declared limitation: no node-id predicate shorthand — `aql::only_a_dashed_and_dotted_word_standing_alone_is_an_archetype_id` (`A-30`) |
 | Q12.10 | — | no execution API exists |
 | Q12.11 | • | `aql::tests::keywords_are_case_insensitive` |
 | Q12.12 | • | `aql::tests::malformed_queries_report_an_offset` |
 | Q12.13 | • | `aql::tests::parameters_are_collected_from_every_clause_and_deduplicated` |
-| Q12.14 | • | `guarantees::aql_catches_a_path_rooted_at_an_unbound_alias` |
+| Q12.14 | • | `guarantees::aql_catches_a_path_rooted_at_an_unbound_alias`, `aql::tests::check_validates_aliases_in_function_arguments_and_set_members` |
 | Q12.15 | • | `aql::tests::a_parsed_query_reparses_from_its_own_rendering`; `guarantees::aql_rendering_round_trips_through_the_parser`, which compares the **tree** and not only the text; cosmetic spacing difference noted in **A-05** |
 | Q12.15a | • | `guarantees::aql_rendering_round_trips_through_the_parser` over the `CONTAINS`/`OR` shapes that broke it (**A-37**) |
 | Q12.15b | • | `guarantees::an_aql_string_literal_is_not_mangled_by_the_lexer` (**A-37**) |

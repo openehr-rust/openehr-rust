@@ -183,3 +183,206 @@ fn a_reader_never_observes_a_torn_commit() {
     assert_eq!(all.len(), COMMITS as usize, "a commit was lost");
     let _ = std::fs::remove_file(&path);
 }
+
+/// Commit version 2 on a second connection just as SQLite produces the count
+/// row. WAL lets the writer finish while the reader holds its snapshot.
+fn check_page_snapshot(name: &str, read_page: impl Fn(&SqliteStore) -> (usize, usize)) {
+    use rusqlite::trace::{TraceEvent, TraceEventCodes};
+
+    let path = scratch(name);
+    seeded(&path);
+    let mut connection = rusqlite::Connection::open(&path).expect("reader");
+    connection
+        .pragma_update(None, "journal_mode", "WAL")
+        .expect("WAL");
+    let mut writer = Some(SqliteStore::open(&path).expect("writer"));
+    connection
+        .trace_v2(
+            TraceEventCodes::SQLITE_TRACE_ROW,
+            Some(move |event: TraceEvent<'_>| {
+                if let TraceEvent::Row(statement) = event
+                    && statement.sql().starts_with("SELECT count(*)")
+                    && let Some(mut store) = writer.take()
+                {
+                    store
+                        .commit_composition(
+                            &container(),
+                            &conformance::sample_version(2, Some(1), 1),
+                            "c1",
+                        )
+                        .expect("concurrent commit");
+                }
+            }),
+        )
+        .expect("install trace");
+    let reader = SqliteStore::from_connection(connection).expect("store");
+    let during_commit = read_page(&reader);
+    assert_eq!(read_page(&reader), (2, 2), "writer committed version 2");
+    assert_eq!(during_commit, (1, 1), "page and total describe version 1");
+    drop(reader);
+    std::fs::remove_file(path).expect("remove fixture");
+}
+
+#[test]
+fn history_page_and_total_share_a_snapshot() {
+    check_page_snapshot("history-page", |store| {
+        let page = store
+            .versions_page_in(&container(), &container(), "COMPOSITION", 0, 10)
+            .expect("history");
+        (page.total, page.rows.len())
+    });
+}
+
+#[test]
+fn search_page_and_total_share_a_snapshot() {
+    check_page_snapshot("search-page", |store| {
+        let page = store
+            .find_compositions_by_archetype_page(
+                &container(),
+                "openEHR-EHR-COMPOSITION.encounter.v1",
+                0,
+                10,
+            )
+            .expect("search");
+        (page.total, page.rows.len())
+    });
+}
+
+/// Two writers racing with distinct tree positions (`trunk=2` vs `trunk=3`)
+/// that both name `v1` as predecessor must still serialize: neither collides on
+/// `ix_version_container_trunk`, so without a transaction starting before the
+/// head read both would link `chain_previous` to `v1` and corrupt the
+/// append-only hash chain (`db:H5.4`, `db:M3.16`).
+#[test]
+fn racing_non_colliding_successors_preserve_the_hash_chain() {
+    use openehr_store::integrity;
+
+    for round in 0..8 {
+        let path = scratch(&format!("non-colliding-{round}"));
+        seeded(&path);
+        let barrier = Arc::new(Barrier::new(2));
+        let outcomes: Vec<_> = std::thread::scope(|scope| {
+            let h1 = {
+                let path = path.clone();
+                let barrier = Arc::clone(&barrier);
+                scope.spawn(move || {
+                    let mut store = SqliteStore::open(&path).expect("open");
+                    let v = conformance::sample_version(2, Some(1), 10);
+                    barrier.wait();
+                    store.commit_composition(&container(), &v, "c1")
+                })
+            };
+            let h2 = {
+                let path = path.clone();
+                let barrier = Arc::clone(&barrier);
+                scope.spawn(move || {
+                    let mut store = SqliteStore::open(&path).expect("open");
+                    let v = conformance::sample_version(3, Some(1), 11);
+                    barrier.wait();
+                    store.commit_composition(&container(), &v, "c1")
+                })
+            };
+            vec![h1.join().expect("t1"), h2.join().expect("t2")]
+        });
+
+        let winners = outcomes.iter().filter(|r| r.is_ok()).count();
+        assert_eq!(
+            winners, 1,
+            "round {round}: expected 1 winner, got {outcomes:?}"
+        );
+        for outcome in &outcomes {
+            if let Err(err) = outcome {
+                assert!(
+                    matches!(err, StoreError::Commit(_)),
+                    "round {round}: loser must fail with Commit, got {err}"
+                );
+            }
+        }
+        let store = SqliteStore::open(&path).expect("open");
+        let all = store.all_versions(&container()).expect("all_versions");
+        assert_eq!(all.len(), 2, "round {round}: expected 2 versions");
+        assert!(
+            integrity::verify_versions(&all, &[]).is_intact(),
+            "round {round}: hash chain corrupted: {:?}",
+            integrity::verify_versions(&all, &[])
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+}
+
+/// Deterministic proof that `commit_composition` checks `ehr_is_modifiable` and
+/// `head` inside a write-acquiring transaction: a second connection attempting
+/// to deactivate the EHR or commit a rival successor while the head query runs
+/// is blocked by the active write lock rather than slipping in between check
+/// and insert.
+#[test]
+fn pre_commit_checks_run_inside_a_write_transaction() {
+    use openehr_store::integrity;
+    use rusqlite::trace::{TraceEvent, TraceEventCodes};
+
+    let path = scratch("pre-commit-tx");
+    seeded(&path);
+    let mut connection = rusqlite::Connection::open(&path).expect("writer a");
+    connection
+        .pragma_update(None, "journal_mode", "WAL")
+        .expect("WAL");
+
+    let rival_path = path.clone();
+    let mut rival_attempted = false;
+    let rival_succeeded = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let rival_succeeded_cb = Arc::clone(&rival_succeeded);
+    connection
+        .trace_v2(
+            TraceEventCodes::SQLITE_TRACE_ROW,
+            Some(move |event: TraceEvent<'_>| {
+                if let TraceEvent::Row(statement) = event
+                    && statement
+                        .sql()
+                        .starts_with("SELECT uid, trunk_version FROM openehr_version")
+                    && !rival_attempted
+                {
+                    rival_attempted = true;
+                    // Rival tries to commit trunk=3 (distinct tree position, same predecessor v1)
+                    // with zero busy timeout so it fails immediately if Writer A holds the write lock.
+                    let rival_conn = rusqlite::Connection::open(&rival_path).expect("rival");
+                    rival_conn
+                        .pragma_update(None, "busy_timeout", 0)
+                        .expect("zero timeout");
+                    let mut rival = SqliteStore::from_connection(rival_conn).expect("rival store");
+                    if rival
+                        .commit_composition(
+                            &container(),
+                            &conformance::sample_version(3, Some(1), 12),
+                            "c1",
+                        )
+                        .is_ok()
+                    {
+                        rival_succeeded_cb.store(true, std::sync::atomic::Ordering::SeqCst);
+                    }
+                }
+            }),
+        )
+        .expect("trace");
+
+    let mut store = SqliteStore::from_connection(connection).expect("store");
+    store
+        .commit_composition(
+            &container(),
+            &conformance::sample_version(2, Some(1), 10),
+            "c1",
+        )
+        .expect("writer a commits");
+    assert!(
+        !rival_succeeded.load(std::sync::atomic::Ordering::SeqCst),
+        "a rival writer committed between head lookup and INSERT"
+    );
+    let all = store.all_versions(&container()).expect("all_versions");
+    assert_eq!(all.len(), 2);
+    assert!(
+        integrity::verify_versions(&all, &[]).is_intact(),
+        "hash chain broken: {:?}",
+        integrity::verify_versions(&all, &[])
+    );
+    drop(store);
+    let _ = std::fs::remove_file(&path);
+}

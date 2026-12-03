@@ -100,9 +100,13 @@ anyone who reads more into a table than it says:
 > They cannot make a deployment compliant, and they must not be the reason a
 > deployment cannot be.
 
-- **HIPAA.** §164.312(b) audit controls: **Partial** — writes only, reads not
-  recorded. §164.312(c)(1) integrity: **Partial** — append-only where
-  verified, no hash chain in the schema (the chain is the library's, above).
+- **HIPAA.** §164.312(b) audit controls: **Partial** — commit audit is built
+  into the store; read auditing is supplied by `openehr-axa`'s fail-closed
+  access log when configured (`db:PR12.5`, `db:PR12.6`), not by the lower
+  persistence crates alone. §164.312(c)(1) integrity: **Partial** — append-only
+  where verified, plus an unkeyed per-container digest chain in the schema
+  (`db:M3.16`); keyed tamper evidence (`lib:X11.11`) and external checkpoint
+  witnesses remain the deployment's responsibility.
   §164.312(e) transmission security: **the deployment's** — nothing here
   transmits. §164.502(b) minimum necessary: **out of scope**. All from
   [`spec/databases/13-compliance-mapping.md`](spec/databases/13-compliance-mapping.md);

@@ -176,7 +176,10 @@ fn a_dump_restores_in_isolation_as_a_verifiable_prefix_of_the_history() {
         .expect("historical read");
     let recorded: i64 = restored
         .client()
-        .query_one("SELECT max(version)::bigint FROM openehr_schema_version", &[])
+        .query_one(
+            "SELECT max(version)::bigint FROM openehr_schema_version",
+            &[],
+        )
         .expect("schema version")
         .get(0);
     // The session really is read-only: a write is refused by the server.

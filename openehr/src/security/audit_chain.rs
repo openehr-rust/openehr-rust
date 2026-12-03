@@ -403,6 +403,15 @@ pub enum ChainStatus {
         /// The key id it names.
         key_id: String,
     },
+    /// Some entries carry keyed tags and this entry does not (`lib:X11.13`).
+    ///
+    /// Never reported as [`ChainStatus::Verified`]: an attacker with database
+    /// write access who alters a suffix of a keyed chain and strips its tags
+    /// must not pass verification.
+    MissingTag {
+        /// Index of the first untagged entry in a mixed chain.
+        at: usize,
+    },
 }
 
 impl ChainStatus {
@@ -640,6 +649,7 @@ impl Chain {
         }
         let mut previous = Digest256::GENESIS;
         let mut any_tag = false;
+        let mut first_untagged = None;
         for (i, entry) in self.entries.iter().enumerate() {
             if entry.previous != previous {
                 return ChainStatus::Broken {
@@ -673,13 +683,15 @@ impl Chain {
                         reason: BreakReason::TagMismatch,
                     };
                 }
+            } else {
+                first_untagged.get_or_insert(i);
             }
             previous = entry.digest;
         }
-        if any_tag {
-            ChainStatus::Verified
-        } else {
-            ChainStatus::UnkeyedOnly
+        match (any_tag, first_untagged) {
+            (true, None) => ChainStatus::Verified,
+            (true, Some(at)) => ChainStatus::MissingTag { at },
+            (false, _) => ChainStatus::UnkeyedOnly,
         }
     }
 
@@ -792,6 +804,36 @@ mod tests {
                 reason: BreakReason::TagMismatch
             }
         );
+    }
+
+    #[test]
+    fn stripping_tags_from_a_keyed_chain_never_verifies() {
+        let k = key("k1", 7);
+        let mut chain = Chain::new();
+        chain
+            .append("uid::sys::1", &json!({"a": 1}), Some(&k))
+            .unwrap();
+        chain
+            .append("uid::sys::2", &json!({"a": 2}), Some(&k))
+            .unwrap();
+        assert_eq!(chain.verify(&[&k]), ChainStatus::Verified);
+
+        // An attacker rewrites entry 1 without the key and drops its tag:
+        // hashes still link, yet the mixed chain MUST NOT claim `Verified`.
+        let mut stripped = chain.clone();
+        stripped.entries_mut()[1].tag = None;
+        let status = stripped.verify(&[&k]);
+        assert_eq!(status, ChainStatus::MissingTag { at: 1 });
+        assert!(!status.is_fully_verified());
+        assert!(!status.is_finding());
+
+        // An unkeyed prefix followed by a keyed suffix also reports MissingTag.
+        let mut mixed = Chain::new();
+        mixed.append("uid::sys::1", &json!({"a": 1}), None).unwrap();
+        mixed
+            .append("uid::sys::2", &json!({"a": 2}), Some(&k))
+            .unwrap();
+        assert_eq!(mixed.verify(&[&k]), ChainStatus::MissingTag { at: 0 });
     }
 
     #[test]

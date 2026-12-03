@@ -9,7 +9,7 @@
 use openehr::base::{HierObjectId, Interval, ObjectId, ObjectRef, ObjectVersionId, UidBasedId};
 use openehr::rm::common::{
     Archetyped, Attestation, AuditDetails, Contribution, LocatableAttrs, OriginalVersion,
-    PartyIdentified, PartyRelated, Version, VersionedObject,
+    PartyIdentified, PartyProxy, PartyRelated, Version, VersionedObject,
 };
 use openehr::rm::data_structures::{
     Cluster, Element, History, IntervalEvent, ItemList, ItemSingle, ItemTable, ItemTree, PointEvent,
@@ -28,6 +28,15 @@ use openehr::terminology::{
     instruction_transition, null_flavour, setting, subject_relationship, version_lifecycle_state,
 };
 use openehr::validation::Validate;
+
+#[test]
+fn party_proxy_rejects_arrays() {
+    // lib:M5.12, lib:A-87. Neither an empty array nor positional fields can
+    // identify the committer of a version.
+    for json in ["[]", r#"["PARTY_SELF"]"#, r#"[null,null,"Clinician"]"#] {
+        assert!(serde_json::from_str::<PartyProxy>(json).is_err(), "{json}");
+    }
+}
 
 fn at(name: &str, node: &str) -> LocatableAttrs {
     LocatableAttrs::named(name, node).expect("literal attrs")

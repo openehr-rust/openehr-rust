@@ -5,7 +5,7 @@ use axum::{
     Json,
     body::Bytes,
     extract::{Path, State},
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{HeaderMap, StatusCode},
     routing::{get, post},
 };
 use openehr::base::{HierObjectId, ObjectId, ObjectRef};
@@ -22,8 +22,10 @@ use uuid::Uuid;
 
 use crate::auth::Principal;
 use crate::authz::{Action, authorize};
-use crate::controllers::composition::lock;
-use crate::controllers::{Refusal, outcome_of, record_read, status_for, store};
+use crate::controllers::composition::{lock, resource_headers};
+use crate::controllers::{
+    Refusal, internal_error as internal, outcome_of, record_read, status_for, store, store_error,
+};
 
 type Reply<T> = Result<(StatusCode, Json<T>), Refusal>;
 
@@ -112,11 +114,6 @@ fn mint() -> Result<HierObjectId, (StatusCode, String)> {
     HierObjectId::from_uid_str(&Uuid::new_v4().to_string()).map_err(internal)
 }
 
-/// A server-side failure to build something from parts it chose itself.
-fn internal(error: impl std::fmt::Display) -> (StatusCode, String) {
-    (StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
-}
-
 /// The `EHR_STATUS` committed when the request carries none (`db:S1.22`).
 fn default_status() -> Result<EhrStatus, (StatusCode, String)> {
     Ok(EhrStatus::new(
@@ -193,7 +190,7 @@ fn create_record(
         audit.clone(),
         ObjectRef::new("local", "EHR", ObjectId::HierObjectId(ehr_id.clone())).map_err(internal)?,
     )
-    .map_err(|e| (StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?
+    .map_err(internal)?
     .into();
     let contribution = Contribution::new(mint()?, vec![version_uid], audit).map_err(internal)?;
 
@@ -213,37 +210,35 @@ fn create_record(
     let mut guard = lock(&handle)?;
     guard
         .create_ehr_with_status(&ehr, &contribution, &version)
-        .map_err(|e| status_for(&e))?;
+        .map_err(store_error)?;
 
-    let mut headers = HeaderMap::new();
-    if let Ok(location) = HeaderValue::from_str(&format!("/openehr/v1/ehr/{ehr_id}")) {
-        headers.insert(header::LOCATION, location);
-    }
-    if let Ok(tag) = HeaderValue::from_str(&format!("W/\"{ehr_id}\"")) {
-        headers.insert(header::ETAG, tag);
-    }
+    let location = format!("/openehr/v1/ehr/{ehr_id}");
+    let headers = resource_headers(&ehr_id.to_string(), &location);
     Ok((StatusCode::CREATED, headers, Json(ehr)))
 }
 
 /// `GET /openehr/v1/ehr/{ehr_id}`
 ///
-/// Verified, then discarded — this layer records no reads (`db:PR12.5`).
+/// Authorised before parsing or locking the store, and recorded before the
+/// response is released (`db:PR12.5`, `db:PR12.6`, `db:PR12.18`).
 async fn read(
     State(ctx): State<AppContext>,
     principal: Principal,
     Path(ehr_id): Path<String>,
 ) -> Reply<Ehr> {
-    let handle = store(&ctx)?;
-    let guard = lock(&handle)?;
-    let id = ehr_id
-        .parse()
-        .map_err(|_| (StatusCode::BAD_REQUEST, "malformed ehr_id".to_owned()))?;
-    // `db:PR12.18`: before the lookup, and recorded as `denied`.
+    // `db:PR12.18`: check grants before parsing or touching the store, and
+    // record denials identically to `composition` and `ehr_status`.
     if let Err(denied) = authorize(&principal, &ehr_id, Action::Read) {
         record_read(&ctx, &principal, "read_ehr", &ehr_id, &ehr_id, "denied")?;
         return Err(denied.into());
     }
-    let found = guard.get_ehr(&id);
+    let Ok(id) = ehr_id.parse() else {
+        record_read(&ctx, &principal, "read_ehr", &ehr_id, &ehr_id, "refused")?;
+        return Err((StatusCode::BAD_REQUEST, "malformed ehr_id".to_owned()).into());
+    };
+    let handle = store(&ctx)?;
+    let found = lock(&handle)?.get_ehr(&id);
+    // The store lock drops before the synchronous access-log flush.
     record_read(
         &ctx,
         &principal,
@@ -252,7 +247,7 @@ async fn read(
         &ehr_id,
         outcome_of(&found),
     )?;
-    let ehr = found.map_err(|e| status_for(&e))?;
+    let ehr = found.map_err(store_error)?;
     Ok((StatusCode::OK, Json(ehr)))
 }
 
@@ -266,8 +261,9 @@ pub fn routes() -> Routes {
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 mod system_id_tests {
-    use super::{DEFAULT_SYSTEM_ID, SYSTEM_ID_VAR, system_id_from};
+    use super::{DEFAULT_SYSTEM_ID, SYSTEM_ID_VAR, SystemId, system_id, system_id_from};
     use std::ffi::OsString;
 
     fn from(value: Option<&str>) -> Result<String, String> {
@@ -286,6 +282,11 @@ mod system_id_tests {
             from(Some("ehr1.example.org")).as_deref(),
             Ok("ehr1.example.org")
         );
+        let ctx = axa::AppContext::for_test(()).expect("test context");
+        assert_eq!(system_id(&ctx), DEFAULT_SYSTEM_ID);
+        ctx.shared_store
+            .insert(SystemId("ehr1.example.org".to_owned()));
+        assert_eq!(system_id(&ctx), "ehr1.example.org");
     }
 
     /// An id that could not name a container or a version's creating system

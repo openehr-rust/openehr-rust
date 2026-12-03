@@ -174,7 +174,7 @@ in the documentation, which is the class this register most exists to catch.
 | A-84 | Medium | `Real::from_f64` accepted `NaN` and infinities, whose authoritative text is not a JSON number; converting that `Real` into `serde_json::Number` silently substituted `0` after both parses failed (`base/real.rs:148-155`). Reference Model constructors rejected such a `Real` before it reached a document, but the public primitive conversion itself turned an invalid value into a plausible clinical number. Found by the production-only coverage pass: the fallback was the file's only uncovered function. | **fixed** — `D3.18g` chooses construction-time refusal: `from_f64` and `TryFrom<f64>` return a PHI-safe error for all three non-finite classes, infallible `From<f64>` is removed, and serialization reconstructs only from authoritative number text with no substitute. A syntactically valid out-of-range JSON number still round-trips by that text. |
 | A-85 | Medium | `am::cadl`'s ISO-8601 scanner included every comma in a temporal token, so the comma separating two `C_DATE` values was handed to `Date::from_str` as part of the first value and every temporal primitive list was effectively unreadable. Removing comma wholesale would instead reject the ISO-8601 comma decimal sign required by `D3.10b`. Found by the production-only external `parse_definition` coverage suite. | **fixed** (`K15.33`) — the scanner consumes a comma only when the surrounding text makes it a fractional-second decimal sign; otherwise it remains the cADL list token. Tests cover no-whitespace lists and comma-decimal time, date-time, and duration values. |
 | A-86 | High | `DvOrdered::is_abnormal` compares a quantity's magnitude as if it were exact: `magnitude_status` (`<`, `>`, `~`…) is ignored, so against a 3–5 mg/L range `< 4 mg/L` and `> 4 mg/L` both answer "inside" (`Some(false)`), and `< 6 mg/L` answers "outside" although the value could be 4. The validator's flag-agreement check (`D3.24b`) uses the same answer. Found by an external clinical-safety audit; reproduced. | **fixed** (2026-11-26): `D3.14b`, `DvOrdered::range_position`, `RangePosition`/`Indeterminate`; `is_abnormal` is now "not established inside" |
-| A-87 | Low | `PartyProxy`'s `Deserialize` infers the variant from the fields present when `_type` is absent, and an object with none of them is `PARTY_SELF`. So `{}` decodes as the record subject, and so does `[]`: serde reads a struct whose fields are all optional from an empty sequence. Found 2026-11-27 by `openehr-axa`'s damaged-row tests: a stored committer overwritten with `{}` or `[]` reads back as the patient instead of failing (`db:D-28`). Nothing this tree writes lacks `_type`. | **open** — whether an untyped `PARTY_PROXY`, an abstract type, should be refused rather than inferred is a decision about the inference rule documented at `rm/common.rs:697`; an empty array should be refused either way |
+| A-87 | Low | The damaged-row tests found that both `{}` and `[]` in a stored committer decoded as the patient (`db:D-28`). The reader inferred `PARTY_SELF` from the absence of identifying fields, including when serde supplied them from an empty sequence. | **open** for library input — an empty object still denotes `PARTY_SELF` under `M5.12`. The library refuses arrays, and the service requires an explicit party class on stored committers (`db:PR12.25`). |
 
 
 ---
@@ -4954,7 +4954,7 @@ RM library (`01-scope.md`).
 rows (`db:D-28`). A version's committer was overwritten in SQLite, behind the
 store, and the revision history read back:
 
-| stored committer | decodes as |
+| stored committer | decoded as on 2026-11-27 |
 | --- | --- |
 | `{}` | `PARTY_SELF` |
 | `[]` | `PARTY_SELF` |
@@ -4965,17 +4965,26 @@ store, and the revision history read back:
 When it does not, the library infers the variant from the fields present
 (`rm/common.rs:697`): `relationship` means `PARTY_RELATED`, `name` or
 `identifiers` mean `PARTY_IDENTIFIED`, and **anything else is
-`PARTY_SELF`**. An empty object has nothing else, and serde reads the wire
-struct, whose fields are all optional, from an empty array as well.
+`PARTY_SELF`**. An empty object has nothing else, and the original reader also accepted
+an empty array as the wire struct because its fields all had defaults.
 
 For a committer this is a misattribution, not a gap: a damaged row says the
 patient made the change. Nothing in this tree writes a party without `_type`,
 so only damage or a foreign writer reaches it.
 
-**Not fixed here, by decision pending.** The inference rule is documented and
-deliberate (it reads producers that omit `_type` where the type is implied).
-Two changes are candidates: refuse an object with none of the distinguishing
-fields and no `_type`, and refuse a sequence outright. The second is safe on
-its own; the first changes what a lenient reader accepts. `openehr-axa`'s
-test `a_status_revision_history_over_a_damaged_row_is_500_not_a_partial_list`
-uses a string committer for that reason and names this finding.
+**Array decoding fixed 2026-11-28** (`M5.12`). The party reader requires a
+JSON object before inferring the class. The regression
+`canonical_json::party_proxy_rejects_arrays` covers empty arrays and positional
+fields. The HTTP test
+`a_status_revision_history_over_a_damaged_row_is_500_not_a_partial_list`
+also checks that an empty array in the stored committer yields HTTP 500.
+
+**Stored attribution fixed 2026-11-28** (`db:PR12.25`). Composition version
+reads, composition history, and status revision history now require a stored
+committer to carry an explicit party class. An empty object in the database
+returns HTTP 500 on all three routes. The HTTP regression is
+`a_stored_committer_that_does_not_decode_is_500_and_quotes_nothing`.
+
+**Still open for library input.** An empty object still denotes the anonymous subject under
+`M5.12`. Refusing it would change the documented contract for producers
+that omit `_type`.

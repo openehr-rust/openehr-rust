@@ -77,5 +77,5 @@ pub use record::{
 pub use schema::{ColTy, Column, Index, SCHEMA_VERSION, SCHEMA_VERSION_TABLE, TABLES, Table};
 pub use store::{
     CommitOutcome, RowPage, Store, check_commit_rules, ehr_is_modifiable, ehr_status_container,
-    require_owned,
+    require_ehr_status_container, require_owned,
 };

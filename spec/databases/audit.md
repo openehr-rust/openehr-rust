@@ -64,7 +64,38 @@ resolving.
 
 ## Open findings
 
-### D-34 — Under load, `openehr-axa`'s health check waits for the store — **Medium, fixed** (2026-11-27, not yet committed)
+### D-14 — The shared conformance suite never exercises a keyed chain — **Low, open**
+
+**Found 2026-09-12**, mutation-testing `openehr-postgresql::PostgresqlStore`
+once it gained a real implementation
+(`openehr-postgresql/scripts/verify-store.sh`, `cargo mutants --in-place`
+against a live server): four of its 54 diff mutants survived. Three trace to
+the keyed-chain fixture gap that remains here. The fourth traced to the missing
+two-system race and exposed the real schema defect now recorded as `D-17`.
+
+**The remaining gap in the fixtures every engine's suite shares:**
+
+1. **No fixture ever commits a keyed chain.** `VersionRow::project`'s `key:
+   Option<&ChainKey>` parameter is `None` in every call
+   `openehr_store::conformance` makes, so `chain_tag_key_id`/`chain_tag_mac`
+   are `NULL` in every row any conformance test reads back. A mutant that
+   makes the tag-reading path return the wrong thing — three of the four
+   survivors, all on `PostgresqlStore::optional_digest_column` — cannot be
+   caught by a suite that never exercises the `Some` case at all.
+The two-system half of this finding was exercised on 2026-11-19 and exposed an
+actual High-severity defect, `D-17`, rather than merely increasing coverage.
+The shared fixture now accepts a creating system, and the SQLite and PostgreSQL
+race tests use eight distinct systems. That path is fixed and verified.
+
+**Why the residual is Low.** The keyed read path remains a test-coverage gap.
+The chain implementation itself has keyed unit tests, but no `Store` API accepts
+a key when committing, so no shared engine suite can persist and read one back.
+Closing it needs a specified key-supply API, not an engine-specific test that
+reaches around `Store` and makes the shared blind spot harder to see.
+
+## Closed
+
+### D-34 — Under load, `openehr-axa`'s health check waits for the store — **Medium, fixed** (2026-11-27)
 
 **Found 2026-11-27 by `openehr-axa/examples/contention.rs`** (triage item 7).
 Handlers do their store work synchronously, under one `std::sync::Mutex`, on
@@ -92,7 +123,7 @@ in `BENCHMARKS.md`).
   for whole handler bodies, or a dedicated store thread, would free that
   worker too. Neither is measured, and this finding does not need them.
 
-### D-33 — An EHR whose initial status fails to commit is left behind, statusless — **Medium, fixed** (2026-11-27, not yet committed)
+### D-33 — An EHR whose initial status fails to commit is left behind, statusless — **Medium, fixed** (2026-11-27)
 
 **Found 2026-11-27 by a fault-injection test** written for `openehr-axa`'s
 coverage (`tests/http.rs`,
@@ -133,7 +164,7 @@ mapped to `contribution already exists` and `409`, as it did any constraint.
 Only the primary key's collision is a conflict now, and anything else is an
 engine error (`tests/uncovered_paths.rs`; mutation-checked).
 
-### D-31 — The `EHR_STATUS` read answers in this service's version view, not as the resource ITS-REST defines — **Medium, fixed** (2026-11-27, not yet committed)
+### D-31 — The `EHR_STATUS` read answers in this service's version view, not as the resource ITS-REST defines — **Medium, fixed** (2026-11-27)
 
 **Found 2026-11-27 by the conformance run** (`openehr-axa/spec/conformance-runs.md`,
 Run 2). `GET /ehr/{ehr_id}/ehr_status` answers `{"uid", "versioned_object_uid",
@@ -188,7 +219,7 @@ decision is made: keep refusing, as now (documented in `S1.22`, with the
 with `422` naming the invariant. The runner's supplied-status case now sends a
 valid RM body, which both implementations accept.
 
-### D-23 — Current and historical EHR status follow an unverified reference — **High, fixed** (2026-11-26, not yet committed)
+### D-23 — Current and historical EHR status follow an unverified reference — **High, fixed** (2026-11-26)
 
 **Live PostgreSQL, 2026-11-27.** `openehr-postgresql/scripts/verify-store.sh`
 against PostgreSQL 18 over verified TLS: 28 of 28 tests pass. That includes
@@ -232,7 +263,7 @@ gate's owner lookup (it stays an engine error) and a deleted status (not
 open). **Not run:** the same story against PostgreSQL, which is wired in
 `openehr-postgresql/tests/store.rs` and needs a live server.
 
-### D-24 — A composition update checks a different source of identity from the commit — **High, fixed** (2026-11-26, not yet committed)
+### D-24 — A composition update checks a different source of identity from the commit — **High, fixed** (2026-11-26)
 
 **Claimed.** `db:H5.15` requires “a precondition naming the version being
 replaced”. **Found by source inspection at `ec029cf`.**
@@ -258,7 +289,7 @@ after the `412` check, so the existing stale-header (`412`) and wrong-EHR
 refusals are `400`, with `GONE`'s history and `LIVE`'s head compared before
 and after. The index is not compared separately: nothing reaches the store.
 
-### D-25 — Contribution creation omits the committer comparison — **High, fixed** (2026-11-26, not yet committed)
+### D-25 — Contribution creation omits the committer comparison — **High, fixed** (2026-11-26)
 
 **Claimed.** `db:PR12.19` applies wherever a write accepts an `AUDIT_DETAILS`.
 **Found by source inspection at `ec029cf`.**
@@ -282,7 +313,7 @@ another clinician's identifier (`403`), a committer with no identifier
 neither refusal wrote a row. **Behaviour change:** a contribution whose
 committer carries no identifier used to be accepted, and is now `422`.
 
-### D-26 — Version commits do not establish membership in the declared contribution — **High, fixed** (2026-11-26, not yet committed)
+### D-26 — Version commits do not establish membership in the declared contribution — **High, fixed** (2026-11-26)
 
 **Claimed.** The contribution controller documents “the caller declares the act,
 then commits versions into it” (`db:H5.14`, `db:PR12.10`).
@@ -323,7 +354,7 @@ through `db:O10.17`.
   `sample_contribution_declaring`). Before, most did not.
 - **Not run:** PostgreSQL.
 
-### D-27 — Backup inspection creates databases, and an absent checkpoint succeeds — **High, fixed** (2026-11-26, not yet committed)
+### D-27 — Backup inspection creates databases, and an absent checkpoint succeeds — **High, fixed** (2026-11-26)
 
 **Claimed.** `openehr-axa/src/tasks.rs::checkpoint_line` documents an error
 if “the database cannot be opened or the container does not exist”.
@@ -361,7 +392,7 @@ incompatible schema through the binary (it is covered at the store level only),
 and the restore drill, which is a separate `tasks.md` item and not part of
 this finding.
 
-### D-28 — Undecodable stored JSON becomes absent clinical content in the HTTP view — **High, fixed** (2026-11-26, not yet committed)
+### D-28 — Undecodable stored JSON becomes absent clinical content in the HTTP view — **High, fixed** (2026-11-26)
 
 **Claimed.** `openehr-axa/src/views.rs::VersionView::data` describes “the
 version's content, or `null` for a deletion”. **Found by source inspection
@@ -389,7 +420,7 @@ control run: restoring `.ok()` made the unreadable-read test answer `200`.
 **Not exercised:** an unreadable `EHR_STATUS` row. It uses the same `view`,
 but has no test of its own.
 
-### D-29 — Some read outcomes are recorded before the outcome is known — **Medium, fixed** (2026-11-26, not yet committed)
+### D-29 — Some read outcomes are recorded before the outcome is known — **Medium, fixed** (2026-11-26)
 
 **Claimed.** `db:PR12.23` requires distinguishable outcomes for failed reads.
 **Found by source inspection at `ec029cf`.** `composition::history` and
@@ -419,7 +450,7 @@ test still passes. The status read's access-record target is now the literal
 must not log a container the caller never named or could see. **Behaviour
 change for log consumers.**
 
-### D-30 — Invalid optional environment values disable configured protections — **Medium, fixed** (2026-11-26, not yet committed; Compose not run)
+### D-30 — Invalid optional environment values disable configured protections — **Medium, fixed** (2026-11-26; Compose not run)
 
 **Claimed.** Startup must initialize a configured recorder before opening
 the store (`db:PR12.6`). `db:PR12.17` describes binding verification to a
@@ -541,8 +572,8 @@ five viable mutants; two replacements were unbuildable and none survived.
 ### D-18 — AQL treated different scalar kinds as equal — **Medium, fixed**
 
 **Found 2026-11-19 while adding owner-crate coverage to `openehr-store::aql`.**
-The internal sort comparator deliberately returns `Equal` for different scalar
-kinds to provide a stable total ordering. `cells_eq` reused that comparator
+The internal sort comparator returned `Equal` for different scalar families.
+At the time, `cells_eq` reused that comparator
 without first checking type compatibility, so a string such as `"1"` compared
 equal to integer `1` and boolean `true`. The same leak made mixed-kind `>=` and
 `<=` predicates true. A bounded AQL query could therefore return rows that did
@@ -555,6 +586,14 @@ for inequality. Direct owner-crate tests exercise all six comparison operators,
 both integer/real directions, every same-kind family, null, and the unsupported
 operator refusal. The mixed string/integer assertion fails against the old
 implementation.
+
+**Ordering follow-up, 2026-11-28.** The original finding described those
+cross-family ties as a total order. They broke transitivity. With the values
+`true`, `"pending"`, and `false` in index order, both the owner store and
+SQLite returned `true` for ascending `ORDER BY … LIMIT 1`. The shared
+`run_aql` case now checks ascending and descending pages. The executor
+orders families as specified in `P6.23` and uses value comparison within
+each family. `WHERE` uses the partial comparison in `P6.22`.
 
 ### D-21 — AQL results are served without a read-audit record, and metadata says AQL is absent — **High, fixed**
 
@@ -616,7 +655,7 @@ keeps only an optional display name, so two clinicians with the same name are
 indistinguishable later (`PHI.md` claims). Not checked here; it stays in
 `tasks.md`.
 
-### D-20 — An amended composition appears once per version in an AQL result — **High, fixed** (2026-11-27, not yet committed)
+### D-20 — An amended composition appears once per version in an AQL result — **High, fixed** (2026-11-27)
 
 **Found 2026-11-25 by an external clinical-safety audit, reproduced here on
 SQLite.** One `COMPOSITION` container, committed and then amended twice,
@@ -683,7 +722,7 @@ with the current-archetype check disabled, SQLite fails case (5) by name.
 Disabling the deletion skip fails the suite too, but on an earlier deleted
 container, so it does not single out case (4).
 
-### D-22 — The verified committer's identity is checked and then not stored — **High, fixed** (2026-11-26, not yet committed)
+### D-22 — The verified committer's identity is checked and then not stored — **High, fixed** (2026-11-26)
 
 **Found 2026-11-25 by an external clinical-safety audit (source inspection),
 reproduced here.** `openehr-axa` refuses a commit whose `AUDIT_DETAILS`
@@ -734,7 +773,7 @@ The version view returns it as `committer`.
 - **Not run:** PostgreSQL (implemented, compiled), and `verify-schema.sh` on
   real engines for the new DDL (needs podman).
 
-### D-19 — A read route serves content under an EHR that does not own it — **High, fixed** (PostgreSQL run pending)
+### D-19 — A read route serves content under an EHR that does not own it — **High, fixed** (2026-11-26)
 
 **Scope clarification at `ec029cf`.** The current and as-of status routes follow a stored reference whose ownership still needs checking. That residual is tracked separately in `D-23`.
 
@@ -1721,8 +1760,6 @@ assessment passes — the same root cause each time: `M3.16`'s own
 requirement text was updated the day the chain shipped, and every other
 place that had restated its old conclusion in different words was not.
 
-## Closed
-
 ### D-05 — The specification required the architecture the code rejects — **High, fixed**
 
 **Residual narrowed twice.** The rewrite was derived from the code rather than
@@ -1810,47 +1847,21 @@ It is not, for this pass. A future review against the primary sources is the way
 to close that — and the library register records that every such review so far
 found the primary source contradicting what had been implemented.
 
-### D-14 — The shared conformance suite never exercises a keyed chain — **Low, open**
-
-**Found 2026-09-12**, mutation-testing `openehr-postgresql::PostgresqlStore`
-once it gained a real implementation
-(`openehr-postgresql/scripts/verify-store.sh`, `cargo mutants --in-place`
-against a live server): four of its 54 diff mutants survived. Three trace to
-the keyed-chain fixture gap that remains here. The fourth traced to the missing
-two-system race and exposed the real schema defect now recorded as `D-17`.
-
-**The remaining gap in the fixtures every engine's suite shares:**
-
-1. **No fixture ever commits a keyed chain.** `VersionRow::project`'s `key:
-   Option<&ChainKey>` parameter is `None` in every call
-   `openehr_store::conformance` makes, so `chain_tag_key_id`/`chain_tag_mac`
-   are `NULL` in every row any conformance test reads back. A mutant that
-   makes the tag-reading path return the wrong thing — three of the four
-   survivors, all on `PostgresqlStore::optional_digest_column` — cannot be
-   caught by a suite that never exercises the `Some` case at all.
-The two-system half of this finding was exercised on 2026-11-19 and exposed an
-actual High-severity defect, `D-17`, rather than merely increasing coverage.
-The shared fixture now accepts a creating system, and the SQLite and PostgreSQL
-race tests use eight distinct systems. That path is fixed and verified.
-
-**Why the residual is Low.** The keyed read path remains a test-coverage gap.
-The chain implementation itself has keyed unit tests, but no `Store` API accepts
-a key when committing, so no shared engine suite can persist and read one back.
-Closing it needs a specified key-supply API, not an engine-specific test that
-reaches around `Store` and makes the shared blind spot harder to see.
-
 ## What this audit did not cover
 
 Stated so "not examined" and "examined and sound" stay distinguishable (`W0.3`):
 
-- **SQL Server and Oracle DDL** has never been parsed by the engine it names.
-  Both crates are at **Dialect**, which is the correct level for that, and the
-  gap is in evidence rather than a judgement that the DDL is wrong.
+- **MySQL, MariaDB, SQL Server, and Oracle runtime stores** do not exist yet:
+  all four crates are at **Schema** (generated DDL parsed and verified against
+  real containers in CI `schema`), with no `Store` driver implementation.
 - **The `openehr` crate's Reference Model conformance** was not re-verified; it
   has its own register, tracked and counted separately (its own summary
   paragraph is checked against its own table by CI) — see
   [`openehr/spec/audit.md`](../../openehr/spec/audit.md).
-- **Performance.** No benchmark exists and none is claimed (`T11.5`, withdrawn).
+- **Performance thresholds.** Benchmarks exist in 4 crates (`openehr`,
+  `openehr-store`, `openehr-sqlite`, `openehr-axa`) and run in CI under
+  `--test` to keep them compiling and executing (`W0.36`), but no wall-clock
+  threshold is asserted (`W0.35`, `T11.5` withdrawn).
 - **The rewritten requirements themselves** have not been reviewed by a second
   reader.
 

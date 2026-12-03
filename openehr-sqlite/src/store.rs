@@ -9,7 +9,7 @@ use openehr::validation::Validate as _;
 use openehr_store::record::{CompositionIndexRow, StoredInstant, VersionRow};
 use openehr_store::store::{version_at_time_candidates_sql, version_uid_at_time};
 use openehr_store::{
-    CommitOutcome, Placeholder, Result, Store, StoreError, check_commit_rules, ddl_script,
+    CommitOutcome, Placeholder, Result, RowPage, Store, StoreError, check_commit_rules, ddl_script,
 };
 use rusqlite::{Connection, OptionalExtension as _, params};
 
@@ -27,6 +27,10 @@ const ENGINE: &str = "SQLite";
 /// says it is there.
 pub struct SqliteStore {
     connection: Connection,
+    /// Set while [`Store::create_ehr_with_status`] holds a `BEGIN IMMEDIATE`
+    /// transaction open, so [`Store::commit_ehr_status`] writes inside it
+    /// rather than opening a second transaction (`db:H5.23`).
+    creating: bool,
 }
 
 impl SqliteStore {
@@ -41,11 +45,19 @@ impl SqliteStore {
 
     /// Opens a database file, creating it if absent.
     ///
+    /// Sets a five-second busy timeout so concurrent connections serialize
+    /// cleanly at `BEGIN IMMEDIATE` instead of failing immediately with
+    /// `SQLITE_BUSY` (`db:H5.4`).
+    ///
     /// # Errors
     ///
     /// Returns [`StoreError::Engine`] if the file cannot be opened.
     pub fn open(path: &std::path::Path) -> Result<Self> {
-        Self::from_connection(Connection::open(path).map_err(engine)?)
+        let connection = Connection::open(path).map_err(engine)?;
+        connection
+            .busy_timeout(std::time::Duration::from_secs(5))
+            .map_err(engine)?;
+        Self::from_connection(connection)
     }
 
     /// Opens an **existing** database read-only, for inspection (`db:O10.20`).
@@ -79,11 +91,10 @@ impl SqliteStore {
         let recorded: Option<i64> = store
             .connection
             .query_row(
-                "SELECT version FROM openehr_schema_version LIMIT 1",
+                "SELECT MAX(version) FROM openehr_schema_version",
                 [],
                 |row| row.get(0),
             )
-            .optional()
             .or_else(absent_if_no_such_table)?;
         if recorded.is_none() {
             return Err(StoreError::SchemaVersionMismatch {
@@ -103,7 +114,10 @@ impl SqliteStore {
         connection
             .execute_batch("PRAGMA foreign_keys = ON;")
             .map_err(engine)?;
-        Ok(Self { connection })
+        Ok(Self {
+            connection,
+            creating: false,
+        })
     }
 
     /// The underlying connection, for callers that need a query this trait does
@@ -138,6 +152,33 @@ impl SqliteStore {
             ),
             context_end: instant(row.get("context_end_text")?, row.get("context_end_utc")?),
         })
+    }
+
+    /// Keep the COUNT cursor active until the page has been collected. Both
+    /// statements then share SQLite's read transaction, including when the
+    /// caller already has a transaction open on this connection (db:P6.25).
+    fn read_page<T>(
+        &self,
+        count_sql: &str,
+        count_params: impl rusqlite::Params,
+        page_sql: &str,
+        page_params: impl rusqlite::Params,
+        decode: fn(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+    ) -> Result<RowPage<T>> {
+        self.connection
+            .query_row(count_sql, count_params, |row| {
+                let total: i64 = row.get(0)?;
+                let rows = self
+                    .connection
+                    .prepare(page_sql)?
+                    .query_map(page_params, decode)?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                Ok(RowPage {
+                    rows,
+                    total: usize::try_from(total).unwrap_or(usize::MAX),
+                })
+            })
+            .map_err(engine)
     }
 
     /// Reads a 32-byte digest column.
@@ -228,11 +269,10 @@ impl SqliteStore {
         let recorded: Option<i64> = self
             .connection
             .query_row(
-                "SELECT version FROM openehr_schema_version LIMIT 1",
+                "SELECT MAX(version) FROM openehr_schema_version",
                 [],
                 |row| row.get(0),
             )
-            .optional()
             .or_else(absent_if_no_such_table)?;
 
         if let Some(found) = recorded {
@@ -534,6 +574,18 @@ impl Store for SqliteStore {
         // (`A-23`). Validating the version covers its data too.
         version.validate_ok()?;
 
+        // Acquire the write lock BEFORE reading `ehr_is_modifiable`, `head`,
+        // or `chain_digest_of`: checking outside the transaction let two
+        // concurrent writers with non-colliding tree positions both link to
+        // the same predecessor digest and corrupt the append-only hash chain,
+        // and let a commit race past an `EHR_STATUS` deactivation (`db:H5.4`,
+        // `db:H5.17`).
+        let transaction = rusqlite::Transaction::new_unchecked(
+            &self.connection,
+            rusqlite::TransactionBehavior::Immediate,
+        )
+        .map_err(engine)?;
+
         // The EHR must exist. Without this the foreign key would fire on the
         // container insert with a message about a constraint rather than about
         // a missing record.
@@ -625,7 +677,6 @@ impl Store for SqliteStore {
             .transpose()?;
         let row = VersionRow::project(version, contribution_uid, previous_digest, None)?;
         let created_container = head.is_none();
-        let transaction = self.connection.unchecked_transaction().map_err(engine)?;
 
         if created_container {
             let created =
@@ -747,10 +798,27 @@ impl Store for SqliteStore {
         // inside it (`A-23`).
         version.validate_ok()?;
 
-        // The EHR must exist, for the same reason as `commit_composition`.
-        self.get_ehr(ehr_id)?;
+        // Acquire `BEGIN IMMEDIATE` before reading `head` or `chain_digest_of`
+        // when standing alone; inside `create_ehr_with_status`, that caller
+        // already holds `BEGIN IMMEDIATE` (`db:H5.4`, `db:H5.23`).
+        let transaction = if self.creating {
+            None
+        } else {
+            Some(
+                rusqlite::Transaction::new_unchecked(
+                    &self.connection,
+                    rusqlite::TransactionBehavior::Immediate,
+                )
+                .map_err(engine)?,
+            )
+        };
+
+        // The EHR must exist and its `ehr_status` reference must name this
+        // container (`db:H5.20`).
+        let ehr = self.get_ehr(ehr_id)?;
 
         let container_uid = version.uid().object_id().to_string();
+        openehr_store::require_ehr_status_container(&ehr, &container_uid)?;
         let head: Option<(String, i64)> = self
             .connection
             .query_row(
@@ -816,15 +884,11 @@ impl Store for SqliteStore {
             .transpose()?;
         let row = VersionRow::project(version, contribution_uid, previous_digest, None)?;
         let created_container = head.is_none();
-        // A savepoint, not `BEGIN`: on its own it is the same deferred
-        // transaction, and inside `create_ehr_with_status`'s it nests, so the
-        // status rolls back with the record it was created for (`db:H5.23`).
-        let transaction = self.connection.savepoint().map_err(engine)?;
 
         if created_container {
             let created =
                 StoredInstant::from_date_time(version.commit_audit().time_committed().value());
-            transaction
+            self.connection
                 .execute(
                     "INSERT INTO openehr_versioned_object \
                      (uid, ehr_id, rm_type, time_created_text, time_created_utc) \
@@ -840,7 +904,7 @@ impl Store for SqliteStore {
                 .map_err(engine)?;
         }
 
-        transaction
+        self.connection
             .execute(
                 "INSERT INTO openehr_version \
                  (uid, versioned_object_uid, creating_system_id, trunk_version, branch_number, \
@@ -884,16 +948,18 @@ impl Store for SqliteStore {
             )
             .map_err(engine)?;
 
-        transaction.commit().map_err(engine)?;
+        if let Some(transaction) = transaction {
+            transaction.commit().map_err(engine)?;
+        }
         Ok(CommitOutcome {
             version_uid: version.uid().clone(),
             created_container,
         })
     }
 
-    // `db:H5.23`: the three steps inside one savepoint, so a refusal or an
-    // engine failure at any of them rolls back the rows of all three. The
-    // status commit's own savepoint nests inside this one.
+    // `db:H5.23`: the three steps inside one `BEGIN IMMEDIATE` transaction, so
+    // a refusal or engine failure at any of them rolls back all three and no
+    // rival writer can interleave mid-creation.
     fn create_ehr_with_status(
         &mut self,
         ehr: &Ehr,
@@ -901,8 +967,9 @@ impl Store for SqliteStore {
         status: &Version<EhrStatus>,
     ) -> Result<CommitOutcome> {
         self.connection
-            .execute_batch("SAVEPOINT openehr_create_ehr")
+            .execute_batch("BEGIN IMMEDIATE")
             .map_err(engine)?;
+        self.creating = true;
         let ehr_id = ehr.ehr_id().clone();
         let outcome = self
             .create_ehr(ehr)
@@ -910,13 +977,16 @@ impl Store for SqliteStore {
             .and_then(|()| {
                 self.commit_ehr_status(&ehr_id, status, &contribution.uid().to_string())
             });
+        self.creating = false;
         let end = if outcome.is_ok() {
-            "RELEASE openehr_create_ehr"
+            "COMMIT"
         } else {
-            "ROLLBACK TO openehr_create_ehr; RELEASE openehr_create_ehr"
+            "ROLLBACK"
         };
-        self.connection.execute_batch(end).map_err(engine)?;
-        outcome
+        let ended = self.connection.execute_batch(end).map_err(engine);
+        let outcome = outcome?;
+        ended?;
+        Ok(outcome)
     }
 
     fn get_version(&self, uid: &ObjectVersionId) -> Result<VersionRow> {
@@ -1071,9 +1141,6 @@ impl Store for SqliteStore {
         rows.collect::<rusqlite::Result<Vec<_>>>().map_err(engine)
     }
 
-    // `db:P6.25`: the page is cut by the engine. The count and the page are two
-    // statements on the store's one connection, which every writer here
-    // shares, so no commit can land between them.
     fn versions_page_in(
         &self,
         ehr: &HierObjectId,
@@ -1081,7 +1148,7 @@ impl Store for SqliteStore {
         rm_type: &str,
         offset: usize,
         count: usize,
-    ) -> Result<openehr_store::RowPage<VersionRow>> {
+    ) -> Result<RowPage<VersionRow>> {
         openehr_store::require_owned(
             self,
             ehr,
@@ -1091,35 +1158,18 @@ impl Store for SqliteStore {
             &versioned_object_uid.to_string(),
         )?;
         let id = versioned_object_uid.to_string();
-        let total: i64 = self
-            .connection
-            .query_row(
-                "SELECT count(*) FROM openehr_version WHERE versioned_object_uid = ?1",
-                params![id],
-                |row| row.get(0),
-            )
-            .map_err(engine)?;
-        let mut statement = self
-            .connection
-            .prepare(&format!(
+        self.read_page(
+            "SELECT count(*) FROM openehr_version WHERE versioned_object_uid = ?1",
+            params![id],
+            &format!(
                 "SELECT {} FROM openehr_version WHERE versioned_object_uid = ?1 \
                  ORDER BY trunk_version ASC, branch_number ASC, branch_version ASC \
                  LIMIT ?2 OFFSET ?3",
                 Self::VERSION_COLUMNS
-            ))
-            .map_err(engine)?;
-        let rows = statement
-            .query_map(
-                params![id, sql_count(count), sql_count(offset)],
-                Self::read_version,
-            )
-            .map_err(engine)?
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(engine)?;
-        Ok(openehr_store::RowPage {
-            rows,
-            total: usize::try_from(total).unwrap_or(usize::MAX),
-        })
+            ),
+            params![id, sql_count(count), sql_count(offset)],
+            Self::read_version,
+        )
     }
 
     fn find_compositions_by_archetype_page(
@@ -1128,44 +1178,21 @@ impl Store for SqliteStore {
         archetype_id: &str,
         offset: usize,
         count: usize,
-    ) -> Result<openehr_store::RowPage<CompositionIndexRow>> {
-        let total: i64 = self
-            .connection
-            .query_row(
-                "SELECT count(*) FROM openehr_composition_index \
-                 WHERE ehr_id = ?1 AND archetype_id = ?2",
-                params![ehr_id.to_string(), archetype_id],
-                |row| row.get(0),
-            )
-            .map_err(engine)?;
-        let mut statement = self
-            .connection
-            .prepare(
-                "SELECT version_uid, ehr_id, archetype_id, template_id, category_code, \
-                        composer_name, language_code, territory_code, setting_code, \
-                        context_start_text, context_start_utc, context_end_text, context_end_utc \
-                 FROM openehr_composition_index \
-                 WHERE ehr_id = ?1 AND archetype_id = ?2 \
-                 ORDER BY version_uid LIMIT ?3 OFFSET ?4",
-            )
-            .map_err(engine)?;
-        let rows = statement
-            .query_map(
-                params![
-                    ehr_id.to_string(),
-                    archetype_id,
-                    sql_count(count),
-                    sql_count(offset)
-                ],
-                Self::read_index_row,
-            )
-            .map_err(engine)?
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(engine)?;
-        Ok(openehr_store::RowPage {
-            rows,
-            total: usize::try_from(total).unwrap_or(usize::MAX),
-        })
+    ) -> Result<RowPage<CompositionIndexRow>> {
+        let id = ehr_id.to_string();
+        self.read_page(
+            "SELECT count(*) FROM openehr_composition_index \
+             WHERE ehr_id = ?1 AND archetype_id = ?2",
+            params![id, archetype_id],
+            "SELECT version_uid, ehr_id, archetype_id, template_id, category_code, \
+                    composer_name, language_code, territory_code, setting_code, \
+                    context_start_text, context_start_utc, context_end_text, context_end_utc \
+             FROM openehr_composition_index \
+             WHERE ehr_id = ?1 AND archetype_id = ?2 \
+             ORDER BY version_uid LIMIT ?3 OFFSET ?4",
+            params![id, archetype_id, sql_count(count), sql_count(offset)],
+            Self::read_index_row,
+        )
     }
 }
 

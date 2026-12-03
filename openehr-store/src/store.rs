@@ -96,6 +96,27 @@ pub fn ehr_status_container(ehr: &Ehr) -> Option<HierObjectId> {
     }
 }
 
+/// Checks that an `EHR_STATUS` commit addresses the container `ehr.ehr_status()`
+/// names (`db:H5.20`).
+///
+/// Without this check, a direct caller of [`Store::commit_ehr_status`] can
+/// create an orphan `EHR_STATUS` container under `ehr_id` that neither
+/// [`ehr_is_modifiable`] nor the status read routes ever consult.
+///
+/// # Errors
+///
+/// Returns [`StoreError::Conflict`] (`ehr_status`) when `ehr.ehr_status()`
+/// does not name a `HierObjectId` matching `container_uid`.
+pub fn require_ehr_status_container(ehr: &Ehr, container_uid: &str) -> Result<()> {
+    match ehr_status_container(ehr) {
+        Some(expected) if expected.to_string() == container_uid => Ok(()),
+        _ => Err(StoreError::Conflict {
+            kind: "ehr_status",
+            id: container_uid.to_owned(),
+        }),
+    }
+}
+
 /// Whether `ehr` currently accepts new content (`EHR_STATUS.is_modifiable`,
 /// `db:H5.17`), read fresh from the store, never from a cached value.
 ///
@@ -338,19 +359,20 @@ pub trait Store {
     /// The same commit rules as [`Store::commit_composition`]
     /// ([`check_commit_rules`]), against the same `openehr_version` table —
     /// openEHR versions every class the same way (module header). The
-    /// caller names the container by the version's own `uid`, exactly as
-    /// for a composition; `EHR.ehr_status` conventionally names it by the
-    /// EHR's own `ehr_id` (`EHR.Ehr_status_valid`), and
-    /// [`conformance::sample_ehr`](crate::conformance::sample_ehr) already
-    /// builds one this way, but this method does not itself check the
-    /// convention was followed. There is no per-`EHR_STATUS` index row to
-    /// project — `openehr_composition_index` exists for archetype search,
-    /// and an `EHR_STATUS` is not archetyped content (`M3.32`).
+    /// version's container (`version.uid().object_id()`) MUST match the
+    /// `HierObjectId` named by `ehr.ehr_status()`
+    /// ([`require_ehr_status_container`], `db:H5.20`), so a caller cannot
+    /// commit an orphan status container that [`ehr_is_modifiable`] would
+    /// ignore. There is no per-`EHR_STATUS` index row to project —
+    /// `openehr_composition_index` exists for archetype search, and an
+    /// `EHR_STATUS` is not archetyped content (`M3.32`).
     ///
     /// # Errors
     ///
     /// - [`crate::StoreError::Invalid`] if the status breaks a Reference
     ///   Model invariant.
+    /// - [`crate::StoreError::Conflict`] if the version's container does not
+    ///   match `ehr.ehr_status()`.
     /// - [`crate::StoreError::Commit`] if the version does not belong at the
     ///   head of its container — see the module header.
     /// - [`crate::StoreError::NotFound`] if the EHR does not exist.

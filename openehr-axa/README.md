@@ -350,10 +350,12 @@ clinician A's patients and no others" is a grant list the issuer writes.
 Working out who belongs on that list is the issuer's job, not this crate's.
 
 **Rate limiting is global, not per-caller, and is stated as such rather than
-oversold.** `src/app.rs`'s `after_routes` layers a fixed request budget
-(`RATE_LIMIT_BURST` requests, replenished one at a time every
-`RATE_LIMIT_PERIOD_SECS`) over the *whole* service, keyed on nothing — every
-caller draws from the same quota. That is deliberate, not a shortcut: behind
+oversold.** `src/app.rs`'s `with_rate_limit_config` layers a configurable
+request budget (default `50` burst, `25` requests/second steady state,
+overridable with `OPENEHR_RATE_LIMIT_BURST` and `OPENEHR_RATE_LIMIT_PER_SECOND`)
+over the clinical routes, keyed on nothing — every caller draws from the same
+quota, while `/_health/*` probes are exempt so load-balancer health checks
+cannot be starved (`db:O10.21`). That is deliberate, not a shortcut: behind
 the reverse proxy this service is meant to sit behind, the peer IP address
 tower_governor would otherwise key on is the proxy's, not the caller's, so a
 per-IP limiter would silently collapse into this same global one while

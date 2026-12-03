@@ -165,6 +165,7 @@ pub fn authorize(
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::{Action, Grants};
     use serde_json::json;

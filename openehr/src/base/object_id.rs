@@ -1686,5 +1686,12 @@ mod tests {
         let id: GenericId =
             serde_json::from_str(r#"{"value":"NHS-1","scheme":"uk.nhs"}"#).expect("no _type");
         assert_eq!(id.scheme(), "uk.nhs");
+
+        let missing_uid =
+            serde_json::from_str::<UidBasedId>(r#"{"_type":"HIER_OBJECT_ID"}"#).unwrap_err();
+        assert!(missing_uid.to_string().contains("value"), "{missing_uid}");
+        let missing_obj =
+            serde_json::from_str::<ObjectId>(r#"{"_type":"HIER_OBJECT_ID"}"#).unwrap_err();
+        assert!(missing_obj.to_string().contains("value"), "{missing_obj}");
     }
 }

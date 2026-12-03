@@ -23,6 +23,17 @@
 //! one, which also means the original is still available to a caller entitled
 //! to it, and the two cannot be confused for each other.
 //!
+//! # Scope (`lib:X11.25`)
+//!
+//! Element rules (`NodeId`, `Name`) withhold matching `ELEMENT` values (and
+//! clear any `feeder_audit` attached to those elements so `original_content`
+//! cannot leak the unmasked value). `ArchetypeRoot` additionally masks
+//! `INSTRUCTION.narrative`, strips optional `INSTRUCTION.wf_definition` and
+//! `ACTIVITY.timing`, and clears `feeder_audit` on every node below the
+//! matched root. Composer, participations, structural `name` labels, and the
+//! audit trail are not withheld by redaction — stripping those is
+//! de-identification, a separate operation with different rules.
+//!
 //! Internally it goes through canonical JSON, because rebuilding twenty RM
 //! classes through their constructors would duplicate the model with no
 //! behavioural difference. The cost is that redaction is fallible on a document
@@ -77,10 +88,14 @@ pub enum RedactionRule {
     NodeId(String),
     /// Withhold elements whose `name/value` matches exactly.
     Name(String),
-    /// Withhold every element under an archetype root with this id.
+    /// Withhold every element and entry-level clinical text under an archetype
+    /// root with this id.
     ///
     /// The blunt instrument, and the right one for a whole-archetype consent
     /// rule: "do not disclose anything from the sexual health assessment".
+    /// In addition to masking every `ELEMENT`, this masks
+    /// `INSTRUCTION.narrative`, removes `INSTRUCTION.wf_definition` and
+    /// `ACTIVITY.timing`, and strips `feeder_audit` below the matched root.
     ArchetypeRoot(String),
 }
 
@@ -228,6 +243,25 @@ impl Redactor {
                         return;
                     }
                 }
+                if inside {
+                    // `feeder_audit.original_content` can hold raw source text
+                    // outside `ELEMENT`s; `INSTRUCTION` and `ACTIVITY` carry
+                    // clinical prose/schedules outside `ELEMENT`s too.
+                    map.remove("feeder_audit");
+                    match map.get("_type").and_then(Value::as_str) {
+                        Some("INSTRUCTION") => {
+                            map.insert(
+                                "narrative".to_owned(),
+                                serde_json::json!({"_type": "DV_TEXT", "value": "masked"}),
+                            );
+                            map.remove("wf_definition");
+                        }
+                        Some("ACTIVITY") => {
+                            map.remove("timing");
+                        }
+                        _ => {}
+                    }
+                }
                 for (_, child) in map.iter_mut() {
                     self.walk(child, inside, count);
                 }
@@ -266,6 +300,7 @@ impl Redactor {
 
     fn mask(&self, map: &mut Map<String, Value>) {
         map.remove("value");
+        map.remove("feeder_audit");
         map.insert(
             "null_flavour".to_owned(),
             serde_json::json!({
@@ -495,6 +530,89 @@ mod tests {
         let (redacted, count) = Redactor::new().redact_counting(&composition()).unwrap();
         assert_eq!(count.masked, 0);
         assert_eq!(redacted, composition());
+    }
+
+    #[test]
+    fn an_archetype_root_rule_also_withholds_instruction_narrative_timing_and_feeder_audit() {
+        use crate::rm::common::{FeederAudit, FeederAuditDetails};
+        use crate::rm::data_types::{DvParsable, Text};
+        use crate::rm::ehr::{Activity, Instruction};
+
+        let feeder = |marker: &str| {
+            FeederAudit::new(FeederAuditDetails::new("feeder.example").unwrap())
+                .with_original_content(DataValue::Parsable(
+                    DvParsable::new(marker, "text/plain").unwrap(),
+                ))
+                .unwrap()
+        };
+        let element = Element::new(
+            attrs("Medication", "at0002").with_feeder_audit(feeder("ZZ-ELEMENT-FEEDER")),
+            DataValue::Text(DvText::new("ZZ-ELEMENT-VALUE").unwrap()),
+        );
+        let description = ItemTree::new(attrs("tree", "at0001"), vec![element.into()]);
+        let activity = Activity::new(attrs("Order", "at0003"), description.into(), "/.*/")
+            .unwrap()
+            .with_timing(DvParsable::new("ZZ-TIMING-SECRET", "timing").unwrap());
+        let instruction = Instruction::new(
+            attrs(
+                "Sexual health order",
+                "openEHR-EHR-INSTRUCTION.medication_order.v1",
+            )
+            .with_archetype_details(
+                Archetyped::new("openEHR-EHR-INSTRUCTION.medication_order.v1", "1.1.0").unwrap(),
+            )
+            .with_feeder_audit(feeder("ZZ-ENTRY-FEEDER")),
+            EntryAttrs::about_subject(
+                CodePhrase::new("ISO_639-1", "en").unwrap(),
+                CodePhrase::new("IANA_character-sets", "UTF-8").unwrap(),
+            ),
+            Text::plain("ZZ-NARRATIVE-SECRET").unwrap(),
+            vec![activity],
+        )
+        .unwrap();
+        let comp = Composition::new(
+            attrs("Encounter", "openEHR-EHR-COMPOSITION.encounter.v1").with_archetype_details(
+                Archetyped::new("openEHR-EHR-COMPOSITION.encounter.v1", "1.1.0").unwrap(),
+            ),
+            terminology::composition_category::EVENT,
+            PartyIdentified::named("Dr A Nurse").unwrap().into(),
+            CodePhrase::new("ISO_639-1", "en").unwrap(),
+            CodePhrase::new("ISO_3166-1", "GB").unwrap(),
+        )
+        .unwrap()
+        .with_content(instruction.into());
+
+        // Whole-archetype redaction withholds narrative, timing, element value,
+        // and feeder_audit original content while keeping the composition valid.
+        let (redacted, count) = Redactor::new()
+            .with_rule(RedactionRule::archetype_root(
+                "openEHR-EHR-INSTRUCTION.medication_order.v1",
+            ))
+            .redact_counting(&comp)
+            .unwrap();
+        assert_eq!(count.masked, 1);
+        let report = redacted.validate();
+        assert!(report.is_empty(), "{report}");
+        let json = serde_json::to_string(&redacted).unwrap();
+        for secret in [
+            "ZZ-NARRATIVE-SECRET",
+            "ZZ-TIMING-SECRET",
+            "ZZ-ELEMENT-VALUE",
+            "ZZ-ELEMENT-FEEDER",
+            "ZZ-ENTRY-FEEDER",
+        ] {
+            assert!(!json.contains(secret), "{secret} leaked in {json}");
+        }
+
+        // Element-level redaction also strips feeder_audit from the masked element.
+        let by_node = Redactor::new()
+            .with_rule(RedactionRule::node_id("at0002"))
+            .redact(&comp)
+            .unwrap();
+        assert!(by_node.validate().is_empty());
+        let by_node_json = serde_json::to_string(&by_node).unwrap();
+        assert!(!by_node_json.contains("ZZ-ELEMENT-VALUE"));
+        assert!(!by_node_json.contains("ZZ-ELEMENT-FEEDER"));
     }
 
     #[test]

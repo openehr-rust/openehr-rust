@@ -135,7 +135,14 @@ touch `S1.5`, `P6.10`, or `P6.19`, all of which stay exactly as written.
     compared by numeric value. Scalars from different families (string,
     numeric, boolean) MUST compare unequal: `=` is false, `!=` is true, and
     every ordering comparison is false. A total ordering used internally for
-    sorting MUST NOT leak into `WHERE` equality or range semantics.
+    sorting MUST NOT leak into `WHERE` equality or range semantics. A NaN
+    supplied through the Rust API is unordered. Against any non-null operand
+    only `!=` is true.
+  - For HTTP query parameters, a JSON number written without a decimal point
+    or exponent MUST bind to an exact signed 64-bit integer. For an authorized
+    request, a value outside that range MUST yield HTTP 400 naming the
+    parameter (`RCA-CONV-4`).
+    Decimal and exponent forms bind to a real and MUST fit a finite `f64`.
 - **P6.23** `SELECT` MUST be limited to a list of `IdentifiedPath` columns
   rooted at the `COMPOSITION` alias, each optionally aliased with `AS`, and
   `ORDER BY` (when present) to `IdentifiedPath` terms rooted the same way —
@@ -145,6 +152,12 @@ touch `S1.5`, `P6.10`, or `P6.19`, all of which stay exactly as written.
   MUST be honoured; a query with no `LIMIT` MUST be refused at planning
   time rather than answered with a silently-applied default (`P6.15`) or
   an unbounded scan (`P6.7`).
+
+  For a path that yields different scalar families across compositions, this
+  executor MUST sort ascending by family in the order NULL, boolean, numeric,
+  string. Descending reverses that order. Integers and reals share their
+  numeric order, with equal values tied for the next sort term. For sorting,
+  all NaNs tie after other numbers.
 - **P6.24** Every construct outside `P6.21`–`P6.23` — a second containment
   level, `NOT CONTAINS`, `OR` in `FROM`, a function call anywhere, `EXISTS`,
   `MATCHES {…}`, `DISTINCT`, `TOP`, an absent `EHR` scope, an absent
@@ -155,6 +168,11 @@ touch `S1.5`, `P6.10`, or `P6.19`, all of which stay exactly as written.
   the front end, rather than skip or return a partial tree) applied a
   second time, at the planning boundary between a query that parses and a
   query this executor can run.
+
+  The executor MUST check every referenced parameter before looking up
+  candidate rows. A missing binding MUST produce an error naming the
+  parameter, including when there are no candidates or Boolean evaluation
+  would skip the operand.
 
 ## Query construction
 
@@ -176,6 +194,8 @@ touch `S1.5`, `P6.10`, or `P6.19`, all of which stay exactly as written.
   the requested page in a stable order together with the total size of the
   result (`P6.15`), and MUST NOT read every matching row to produce one page.
   An offset past the end is an empty page with the true total, not an error.
+  The rows and total MUST describe the same snapshot even when another
+  connection commits during the read.
 
   The store offers this as `versions_page_in` and
   `find_compositions_by_archetype_page`. Their default bodies, for an engine

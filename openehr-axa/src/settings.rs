@@ -30,13 +30,15 @@ pub fn claim(
 ) -> Result<Option<String>, String> {
     match lookup(name) {
         None => Ok(None),
-        Some(raw) => {
-            let text = raw.into_string().map_err(|_| {
-                format!("{name} is set but is not valid Unicode; refusing to start")
-            })?;
-            Ok((!text.trim().is_empty()).then_some(text))
-        }
+        Some(raw) => decode_claim(name, raw),
     }
+}
+
+fn decode_claim(name: &str, raw: OsString) -> Result<Option<String>, String> {
+    let text = raw
+        .into_string()
+        .map_err(|_| format!("{name} is set but is not valid Unicode; refusing to start"))?;
+    Ok((!text.trim().is_empty()).then_some(text))
 }
 
 /// A path setting: absent is `None`, empty is refused, and anything else is
@@ -59,6 +61,7 @@ pub fn path(
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::{claim, path};
     use std::ffi::OsString;

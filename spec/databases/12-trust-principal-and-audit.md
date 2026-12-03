@@ -286,6 +286,12 @@ of this.
   name. It MUST be readable back. A display name is not an identity: two
   clinicians share one, and one clinician changes theirs.
 
+  A service returning a stored committer MUST require the explicit `_type`
+  written by the canonical serializer and decode the object as a `PARTY_PROXY`.
+  If either check fails, the read MUST return a server error without quoting
+  the stored value (`D-28`). Inferring a party from an untagged stored
+  object can attribute a damaged audit entry to the patient.
+
   A service MUST apply `PR12.19`'s comparison to the contribution's own
   audit as well as to each version's, before either is written. In
   `openehr-axa` the stored committer is therefore the verified caller.

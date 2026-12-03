@@ -228,6 +228,50 @@ impl PostgresqlStore {
             .map_err(|e| engine(&e))
     }
 
+    /// Runs `f` inside a single write transaction unless `create_ehr_with_status`
+    /// already holds one open (`db:H5.4`, `db:H5.23`). Every refusal or error
+    /// rolls back before returning.
+    fn with_write_tx<T>(&self, f: impl FnOnce(&Self) -> Result<T>) -> Result<T> {
+        if self.creating.get() {
+            return f(self);
+        }
+        self.client
+            .borrow_mut()
+            .batch_execute("BEGIN")
+            .map_err(|e| engine(&e))?;
+        let outcome = f(self);
+        let end = if outcome.is_ok() {
+            "COMMIT"
+        } else {
+            "ROLLBACK"
+        };
+        let ended = self
+            .client
+            .borrow_mut()
+            .batch_execute(end)
+            .map_err(|e| engine(&e));
+        // The step's own refusal outranks a failure to roll it back.
+        let outcome = outcome?;
+        ended?;
+        Ok(outcome)
+    }
+
+    /// Serialises concurrent commits to the same `EHR` inside the active
+    /// transaction before reading `is_modifiable`, `head`, or `chain_digest`
+    /// (`db:H5.4`, `db:H5.17`). Commits to different records still proceed in
+    /// parallel.
+    fn lock_ehr(&self, ehr_id: &HierObjectId) -> Result<()> {
+        let id = ehr_id.to_string();
+        self.client
+            .borrow_mut()
+            .query_opt(
+                "SELECT 1 FROM openehr_ehr WHERE ehr_id = $1 FOR UPDATE",
+                &[&id],
+            )
+            .map(|_| ())
+            .map_err(|e| engine(&e))
+    }
+
     fn read_version(row: &Row) -> Result<VersionRow> {
         let audit_time_committed_utc: Option<OffsetDateTime> =
             column(row, "audit_time_committed_utc")?;
@@ -292,9 +336,9 @@ impl PostgresqlStore {
         let recorded: Option<i64> = self
             .client
             .borrow_mut()
-            .query_opt("SELECT version FROM openehr_schema_version LIMIT 1", &[])
+            .query_opt("SELECT MAX(version) FROM openehr_schema_version", &[])
             .or_else(|e| absent_if_undefined_table(&e))?
-            .map(|row| row.get(0));
+            .and_then(|row| row.get(0));
 
         if let Some(found) = recorded {
             if found != openehr_store::SCHEMA_VERSION {
@@ -575,111 +619,116 @@ impl Store for PostgresqlStore {
         contribution_uid: &str,
     ) -> Result<CommitOutcome> {
         version.validate_ok()?;
-        let ehr = self.get_ehr(ehr_id)?;
+        // Every pre-commit read and write runs in one transaction after locking
+        // the owning EHR row, so concurrent non-colliding successors cannot fork
+        // the hash chain and a commit cannot race past EHR deactivation
+        // (`db:H5.4`, `db:H5.17`).
+        self.with_write_tx(|this| {
+            this.lock_ehr(ehr_id)?;
+            let ehr = this.get_ehr(ehr_id)?;
 
-        // `db:H5.17`, read fresh every call — see `SqliteStore`'s own gate.
-        // `db:H5.20`: one gate for every engine, scoped to the owner.
-        if !openehr_store::ehr_is_modifiable(self, &ehr)? {
-            return Err(StoreError::NotModifiable {
-                ehr_id: ehr_id.to_string(),
-            });
-        }
+            // `db:H5.17`, read fresh every call — see `SqliteStore`'s own gate.
+            // `db:H5.20`: one gate for every engine, scoped to the owner.
+            if !openehr_store::ehr_is_modifiable(this, &ehr)? {
+                return Err(StoreError::NotModifiable {
+                    ehr_id: ehr_id.to_string(),
+                });
+            }
 
-        let container_uid = version.uid().object_id().to_string();
-        let head: Option<(String, i64)> = self
-            .client
-            .borrow_mut()
-            .query_opt(
-                "SELECT uid, trunk_version FROM openehr_version \
-                 WHERE versioned_object_uid = $1 \
-                 ORDER BY trunk_version DESC, branch_number DESC, branch_version DESC LIMIT 1",
-                &[&container_uid],
-            )
-            .map_err(|e| engine(&e))?
-            .map(|row| (row.get(0), row.get(1)));
-
-        // `db:H5.19`: the `EHR` named here must own the container this version
-        // joins; refused as an absent container is, before anything is written
-        // (`db:D-19`). Same rule, same placement, as `SqliteStore`.
-        if head.is_some() {
-            let container = HierObjectId::new(version.uid().object_id().clone(), None)?;
-            openehr_store::require_owned(
-                self,
-                ehr_id,
-                &container,
-                "COMPOSITION",
-                "versioned_object",
-                &container_uid,
-            )?;
-        }
-
-        let uid = version.uid().to_string();
-        let already = self
-            .client
-            .borrow_mut()
-            .query_opt("SELECT uid FROM openehr_version WHERE uid = $1", &[&uid])
-            .map_err(|e| engine(&e))?;
-        check_commit_rules(
-            head.as_ref(),
-            already.is_some(),
-            version.preceding_version_uid(),
-        )?;
-        // `db:H5.22`, as `SqliteStore` checks it: after the commit rules.
-        let declared = self
-            .client
-            .borrow_mut()
-            .query_opt(
-                "SELECT ehr_id, versions_json FROM openehr_contribution WHERE uid = $1",
-                &[&contribution_uid],
-            )
-            .map_err(|e| engine(&e))?
-            .map(|row| -> Result<(String, String)> {
-                Ok((column(&row, "ehr_id")?, column(&row, "versions_json")?))
-            })
-            .transpose()?;
-        openehr_store::check_membership(declared, &ehr_id.to_string(), contribution_uid, &uid)?;
-
-        let previous_digest = head
-            .as_ref()
-            .map(|(uid, _)| self.chain_digest_of(uid))
-            .transpose()?;
-        let row = VersionRow::project(version, contribution_uid, previous_digest, None)?;
-        let created_container = head.is_none();
-
-        let mut client = self.client.borrow_mut();
-        let mut transaction = client.transaction().map_err(|e| engine(&e))?;
-
-        if created_container {
-            let created =
-                StoredInstant::from_date_time(version.commit_audit().time_committed().value());
-            let created_utc = Self::utc_seconds_to_timestamptz(created.utc_seconds)?;
-            transaction
-                .execute(
-                    "INSERT INTO openehr_versioned_object \
-                     (uid, ehr_id, rm_type, time_created_text, time_created_utc) \
-                     VALUES ($1, $2, $3, $4, $5)",
-                    &[
-                        &container_uid,
-                        &ehr_id.to_string(),
-                        &"COMPOSITION",
-                        &created.text,
-                        &created_utc,
-                    ],
+            let container_uid = version.uid().object_id().to_string();
+            let head: Option<(String, i64)> = this
+                .client
+                .borrow_mut()
+                .query_opt(
+                    "SELECT uid, trunk_version FROM openehr_version \
+                     WHERE versioned_object_uid = $1 \
+                     ORDER BY trunk_version DESC, branch_number DESC, branch_version DESC LIMIT 1",
+                    &[&container_uid],
                 )
+                .map_err(|e| engine(&e))?
+                .map(|row| (row.get(0), row.get(1)));
+
+            // `db:H5.19`: the `EHR` named here must own the container this version
+            // joins; refused as an absent container is, before anything is written
+            // (`db:D-19`). Same rule, same placement, as `SqliteStore`.
+            if head.is_some() {
+                let container = HierObjectId::new(version.uid().object_id().clone(), None)?;
+                openehr_store::require_owned(
+                    this,
+                    ehr_id,
+                    &container,
+                    "COMPOSITION",
+                    "versioned_object",
+                    &container_uid,
+                )?;
+            }
+
+            let uid = version.uid().to_string();
+            let already = this
+                .client
+                .borrow_mut()
+                .query_opt("SELECT uid FROM openehr_version WHERE uid = $1", &[&uid])
                 .map_err(|e| engine(&e))?;
-        }
+            check_commit_rules(
+                head.as_ref(),
+                already.is_some(),
+                version.preceding_version_uid(),
+            )?;
+            // `db:H5.22`, as `SqliteStore` checks it: after the commit rules.
+            let declared = this
+                .client
+                .borrow_mut()
+                .query_opt(
+                    "SELECT ehr_id, versions_json FROM openehr_contribution WHERE uid = $1",
+                    &[&contribution_uid],
+                )
+                .map_err(|e| engine(&e))?
+                .map(|row| -> Result<(String, String)> {
+                    Ok((column(&row, "ehr_id")?, column(&row, "versions_json")?))
+                })
+                .transpose()?;
+            openehr_store::check_membership(declared, &ehr_id.to_string(), contribution_uid, &uid)?;
 
-        insert_version(&mut transaction, &row)?;
+            let previous_digest = head
+                .as_ref()
+                .map(|(uid, _)| this.chain_digest_of(uid))
+                .transpose()?;
+            let row = VersionRow::project(version, contribution_uid, previous_digest, None)?;
+            let created_container = head.is_none();
 
-        if let Some(composition) = version.data() {
-            let index = CompositionIndexRow::project(&row.uid, &ehr_id.to_string(), composition)?;
-            insert_composition_index(&mut transaction, &index)?;
-        }
+            let mut client = this.client.borrow_mut();
+            if created_container {
+                let created =
+                    StoredInstant::from_date_time(version.commit_audit().time_committed().value());
+                let created_utc = Self::utc_seconds_to_timestamptz(created.utc_seconds)?;
+                client
+                    .execute(
+                        "INSERT INTO openehr_versioned_object \
+                         (uid, ehr_id, rm_type, time_created_text, time_created_utc) \
+                         VALUES ($1, $2, $3, $4, $5)",
+                        &[
+                            &container_uid,
+                            &ehr_id.to_string(),
+                            &"COMPOSITION",
+                            &created.text,
+                            &created_utc,
+                        ],
+                    )
+                    .map_err(|e| engine(&e))?;
+            }
 
-        transaction.commit().map_err(|e| engine(&e))?;
-        Ok(CommitOutcome {
-            version_uid: version.uid().clone(),
-            created_container,
+            insert_version(&mut *client, &row)?;
+
+            if let Some(composition) = version.data() {
+                let index =
+                    CompositionIndexRow::project(&row.uid, &ehr_id.to_string(), composition)?;
+                insert_composition_index(&mut *client, &index)?;
+            }
+
+            Ok(CommitOutcome {
+                version_uid: version.uid().clone(),
+                created_container,
+            })
         })
     }
 
@@ -695,75 +744,76 @@ impl Store for PostgresqlStore {
         contribution_uid: &str,
     ) -> Result<CommitOutcome> {
         version.validate_ok()?;
-        self.get_ehr(ehr_id)?;
+        self.with_write_tx(|this| {
+            this.lock_ehr(ehr_id)?;
+            let ehr = this.get_ehr(ehr_id)?;
 
-        let container_uid = version.uid().object_id().to_string();
-        let head: Option<(String, i64)> = self
-            .client
-            .borrow_mut()
-            .query_opt(
-                "SELECT uid, trunk_version FROM openehr_version \
-                 WHERE versioned_object_uid = $1 \
-                 ORDER BY trunk_version DESC, branch_number DESC, branch_version DESC LIMIT 1",
-                &[&container_uid],
-            )
-            .map_err(|e| engine(&e))?
-            .map(|row| (row.get(0), row.get(1)));
+            let container_uid = version.uid().object_id().to_string();
+            openehr_store::require_ehr_status_container(&ehr, &container_uid)?;
+            let head: Option<(String, i64)> = this
+                .client
+                .borrow_mut()
+                .query_opt(
+                    "SELECT uid, trunk_version FROM openehr_version \
+                     WHERE versioned_object_uid = $1 \
+                     ORDER BY trunk_version DESC, branch_number DESC, branch_version DESC LIMIT 1",
+                    &[&container_uid],
+                )
+                .map_err(|e| engine(&e))?
+                .map(|row| (row.get(0), row.get(1)));
 
-        // `db:H5.19`: the `EHR` named here must own the container this version
-        // joins; refused as an absent container is, before anything is written
-        // (`db:D-19`). Same rule, same placement, as `SqliteStore`.
-        if head.is_some() {
-            let container = HierObjectId::new(version.uid().object_id().clone(), None)?;
-            openehr_store::require_owned(
-                self,
-                ehr_id,
-                &container,
-                "EHR_STATUS",
-                "versioned_object",
-                &container_uid,
+            // `db:H5.19`: the `EHR` named here must own the container this version
+            // joins; refused as an absent container is, before anything is written
+            // (`db:D-19`). Same rule, same placement, as `SqliteStore`.
+            if head.is_some() {
+                let container = HierObjectId::new(version.uid().object_id().clone(), None)?;
+                openehr_store::require_owned(
+                    this,
+                    ehr_id,
+                    &container,
+                    "EHR_STATUS",
+                    "versioned_object",
+                    &container_uid,
+                )?;
+            }
+
+            let uid = version.uid().to_string();
+            let already = this
+                .client
+                .borrow_mut()
+                .query_opt("SELECT uid FROM openehr_version WHERE uid = $1", &[&uid])
+                .map_err(|e| engine(&e))?;
+            check_commit_rules(
+                head.as_ref(),
+                already.is_some(),
+                version.preceding_version_uid(),
             )?;
-        }
+            // `db:H5.22`, as `SqliteStore` checks it: after the commit rules.
+            let declared = this
+                .client
+                .borrow_mut()
+                .query_opt(
+                    "SELECT ehr_id, versions_json FROM openehr_contribution WHERE uid = $1",
+                    &[&contribution_uid],
+                )
+                .map_err(|e| engine(&e))?
+                .map(|row| -> Result<(String, String)> {
+                    Ok((column(&row, "ehr_id")?, column(&row, "versions_json")?))
+                })
+                .transpose()?;
+            openehr_store::check_membership(declared, &ehr_id.to_string(), contribution_uid, &uid)?;
 
-        let uid = version.uid().to_string();
-        let already = self
-            .client
-            .borrow_mut()
-            .query_opt("SELECT uid FROM openehr_version WHERE uid = $1", &[&uid])
-            .map_err(|e| engine(&e))?;
-        check_commit_rules(
-            head.as_ref(),
-            already.is_some(),
-            version.preceding_version_uid(),
-        )?;
-        // `db:H5.22`, as `SqliteStore` checks it: after the commit rules.
-        let declared = self
-            .client
-            .borrow_mut()
-            .query_opt(
-                "SELECT ehr_id, versions_json FROM openehr_contribution WHERE uid = $1",
-                &[&contribution_uid],
-            )
-            .map_err(|e| engine(&e))?
-            .map(|row| -> Result<(String, String)> {
-                Ok((column(&row, "ehr_id")?, column(&row, "versions_json")?))
-            })
-            .transpose()?;
-        openehr_store::check_membership(declared, &ehr_id.to_string(), contribution_uid, &uid)?;
+            let previous_digest = head
+                .as_ref()
+                .map(|(uid, _)| this.chain_digest_of(uid))
+                .transpose()?;
+            let row = VersionRow::project(version, contribution_uid, previous_digest, None)?;
+            let created_container = head.is_none();
 
-        let previous_digest = head
-            .as_ref()
-            .map(|(uid, _)| self.chain_digest_of(uid))
-            .transpose()?;
-        let row = VersionRow::project(version, contribution_uid, previous_digest, None)?;
-        let created_container = head.is_none();
-
-        let container_created = created_container.then(|| {
-            StoredInstant::from_date_time(version.commit_audit().time_committed().value())
-        });
-        let mut client = self.client.borrow_mut();
-        if self.creating.get() {
-            // Inside `create_ehr_with_status`'s transaction (`db:H5.23`).
+            let container_created = created_container.then(|| {
+                StoredInstant::from_date_time(version.commit_audit().time_committed().value())
+            });
+            let mut client = this.client.borrow_mut();
             write_status(
                 &mut *client,
                 ehr_id,
@@ -771,20 +821,10 @@ impl Store for PostgresqlStore {
                 container_created,
                 &row,
             )?;
-        } else {
-            let mut transaction = client.transaction().map_err(|e| engine(&e))?;
-            write_status(
-                &mut transaction,
-                ehr_id,
-                &container_uid,
-                container_created,
-                &row,
-            )?;
-            transaction.commit().map_err(|e| engine(&e))?;
-        }
-        Ok(CommitOutcome {
-            version_uid: version.uid().clone(),
-            created_container,
+            Ok(CommitOutcome {
+                version_uid: version.uid().clone(),
+                created_container,
+            })
         })
     }
 
@@ -1171,7 +1211,7 @@ fn insert_version(transaction: &mut impl GenericClient, row: &VersionRow) -> Res
 
 /// Inserts one `openehr_composition_index` row.
 fn insert_composition_index(
-    transaction: &mut postgres::Transaction<'_>,
+    transaction: &mut impl GenericClient,
     index: &CompositionIndexRow,
 ) -> Result<()> {
     let start_utc = PostgresqlStore::utc_seconds_to_timestamptz(

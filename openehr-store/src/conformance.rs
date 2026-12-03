@@ -281,8 +281,8 @@ pub fn sample_ehr_status(is_modifiable: bool) -> EhrStatus {
 /// The container's own id is `EHR_STATUS_RECORD`, matching the `ObjectRef`
 /// [`sample_ehr`] gives `EHR.ehr_status` — not `RECORD`, which names the EHR
 /// itself and, separately, the container `sample_version`'s compositions use.
-/// `commit_ehr_status` does not itself check this, so a caller could choose
-/// otherwise, but nothing in this suite does.
+/// [`Store::commit_ehr_status`] enforces that match
+/// ([`crate::require_ehr_status_container`]).
 ///
 /// # Panics
 ///
@@ -1476,6 +1476,40 @@ pub fn run_ehr_status_binding<S: Store>(store: &mut S) -> Result<()> {
     );
     assert!(crate::ehr_status_container(&unnamed).is_none());
     assert!(crate::ehr_is_modifiable(store, &unnamed)?);
+
+    // 4. `commit_ehr_status` refuses an orphan container that does not match
+    //    `ehr.ehr_status()`.
+    let orphan_container = "20000000-0000-0000-0000-0000000000d9";
+    let orphan_version_uid = format!("{orphan_container}::{SYSTEM}::1");
+    let orphan_contribution = "66666666-7777-8888-9999-000000000029";
+    store.create_contribution(
+        fresh.ehr_id(),
+        &sample_contribution_declaring(orphan_contribution, &[orphan_version_uid]),
+    )?;
+    let orphan_status: Version<EhrStatus> = serde_json::from_str(
+        &serde_json::to_string(&sample_ehr_status_version(1, None, 25, false))
+            .expect("fixture serialises")
+            .replace(EHR_STATUS_RECORD, orphan_container),
+    )
+    .expect("fixture deserialises");
+    assert!(
+        matches!(
+            store.commit_ehr_status(fresh.ehr_id(), &orphan_status, orphan_contribution),
+            Err(crate::StoreError::Conflict {
+                kind: "ehr_status",
+                ..
+            })
+        ),
+        "{engine}: committing an EHR_STATUS to a container other than ehr.ehr_status() must fail"
+    );
+    let orphan_id = HierObjectId::from_uid_str(orphan_container).expect("literal");
+    assert!(
+        matches!(
+            store.latest_version(&orphan_id),
+            Err(crate::StoreError::NotFound { .. })
+        ),
+        "{engine}: a refused orphan EHR_STATUS commit must write nothing"
+    );
     Ok(())
 }
 
@@ -1695,6 +1729,9 @@ pub fn run_aql<S: Store>(store: &mut S) -> Result<()> {
     ];
 
     use openehr::aql::{AqlQuery, Literal};
+    use openehr::rm::data_structures::{Element, ItemSingle};
+    use openehr::rm::data_types::{DataValue, DvBoolean, DvText};
+    use openehr::rm::ehr::{AdminEntry, EntryAttrs};
     use std::collections::HashMap;
 
     let engine = store.engine();
@@ -1722,7 +1759,12 @@ pub fn run_aql<S: Store>(store: &mut S) -> Result<()> {
         &sample_contribution_declaring(contribution_uid, &declared),
     )?;
 
-    for (i, container) in CONTAINERS.iter().enumerate() {
+    let responses = [
+        DataValue::Boolean(DvBoolean::new(true)),
+        DataValue::Text(DvText::new("pending").expect("fixture")),
+        DataValue::Boolean(DvBoolean::new(false)),
+    ];
+    for (i, (container, response)) in CONTAINERS.iter().zip(responses).enumerate() {
         let n = u32::try_from(i).expect("three fits");
         let id: ObjectVersionId = format!("{container}::{SYSTEM}::1")
             .parse()
@@ -1738,11 +1780,25 @@ pub fn run_aql<S: Store>(store: &mut S) -> Result<()> {
                 .into(),
         )
         .expect("fixture");
+        let archetype = "openEHR-EHR-ADMIN_ENTRY.admission.v1";
+        let admission = AdminEntry::new(
+            LocatableAttrs::named("Admission", archetype)?
+                .with_archetype_details(Archetyped::new(archetype, "1.1.0")?),
+            EntryAttrs::about_subject(
+                CodePhrase::new("ISO_639-1", "en")?,
+                CodePhrase::new("IANA_character-sets", "UTF-8")?,
+            ),
+            ItemSingle::new(
+                LocatableAttrs::named("Data", "at0001")?,
+                Element::new(LocatableAttrs::named("Response", "at0002")?, response),
+            )
+            .into(),
+        );
         let version: Version<Composition> = OriginalVersion::new(
             id,
             None,
             version_lifecycle_state::COMPLETE,
-            Some(sample_composition(&format!("Encounter {n}"))),
+            Some(sample_composition(&format!("Encounter {n}")).with_content(admission.into())),
             audit,
             owner,
         )
@@ -1842,6 +1898,23 @@ pub fn run_aql<S: Store>(store: &mut S) -> Result<()> {
          — 'Encounter 3' must not appear, its container having since been \
          deleted (above)"
     );
+
+    // db:P6.23: the same path yields true, "pending", false in index order.
+    // A cross-family tie used to leave the first and last booleans out of order.
+    let response = "c/content/data/item/value/value";
+    for (direction, expected) in [
+        ("ASC", crate::aql::Cell::Boolean(false)),
+        ("DESC", crate::aql::Cell::Str("pending".to_owned())),
+    ] {
+        let query: AqlQuery = format!(
+            "SELECT {response} FROM EHR e[ehr_id/value=$ehrUid] \
+             CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] \
+             ORDER BY {response} {direction} LIMIT 1"
+        )
+        .parse()?;
+        let result = crate::aql::execute(store, &query, &params(&ehr_id.to_string()))?;
+        assert_eq!(result.rows, vec![vec![expected]], "{engine}: {direction}");
+    }
 
     // `WHERE`, narrowing to one.
     let filtered: AqlQuery = "
@@ -2827,7 +2900,9 @@ mod store_tests {
             contribution_uid: &str,
         ) -> Result<CommitOutcome> {
             version.validate_ok()?;
-            self.get_ehr(ehr_id)?;
+            let ehr = self.get_ehr(ehr_id)?;
+            let container_uid = version.uid().object_id().to_string();
+            crate::require_ehr_status_container(&ehr, &container_uid)?;
             let (row, created_container) =
                 self.prepare(ehr_id, "EHR_STATUS", version, contribution_uid)?;
             self.owners

@@ -68,14 +68,13 @@
 //! # What it deliberately does not do
 //!
 //! **Verification is not authorization.** Knowing that a caller is
-//! `clinician-4417` says nothing about which records they may open; that needs
-//! the patient–clinician relationship, the care team, the consent directives,
-//! and the break-glass rules — a model this repository does not have. A service
-//! that checked a `roles` claim and felt finished would be enforcing an access
-//! policy nobody wrote (`db:PR12.18`).
+//! `clinician-4417` says nothing on its own about which records they may open;
+//! that policy is supplied by the issuer in the token's `openehr_grants` claim
+//! and enforced per route by [`crate::authz`] (`db:PR12.18`), while write
+//! routes also bind commit attribution to `principal.subject` (`db:PR12.19`).
 //!
-//! So every route below `/openehr/v1` demands a valid token and **none** of
-//! them consult who it names.
+//! This module verifies the token and extracts [`Principal`]; access decisions
+//! live in [`crate::authz`].
 
 use std::sync::Arc;
 
@@ -395,9 +394,15 @@ impl Principal {
         // grant-less: guessing either way would be a policy nobody wrote.
         let grants = crate::authz::Grants::from_claim(claims.get_claim(crate::authz::GRANTS_CLAIM))
             .map_err(|_| Denial::Invalid)?;
+        // An empty or whitespace-only `sub` names nobody (and cannot become a
+        // valid `DV_IDENTIFIER.id` on `POST`/`PUT /ehr`); an empty `name` is
+        // treated as absent so `PartyIdentified::new` does not reject it.
+        let subject = string("sub")
+            .filter(|s| !s.trim().is_empty())
+            .ok_or(Denial::NoSubject)?;
         Ok(Self {
-            subject: string("sub").ok_or(Denial::NoSubject)?,
-            name: string("name"),
+            subject,
+            name: string("name").filter(|s| !s.is_empty()),
             issuer: string("iss"),
             token_id: string("jti"),
             grants,
@@ -463,6 +468,7 @@ impl FromRequestParts<AppContext> for Principal {
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::{
         AUDIENCE_VAR, ConfigError, Denial, HeaderMap, HeaderValue, IMPLICIT_VAR, ISSUER_VAR,
@@ -576,6 +582,22 @@ mod tests {
             verifier.verify(&signed(&pair, &Claims::new().expect("claims"))),
             Err(Denial::NoSubject)
         );
+        // A whitespace-only `sub` names nobody even though `pasetors` accepts it.
+        let mut blank = Claims::new().expect("claims");
+        blank.subject("   ").expect("sub");
+        assert_eq!(
+            verifier.verify(&signed(&pair, &blank)),
+            Err(Denial::NoSubject),
+            "whitespace-only subject must be refused"
+        );
+        // An empty `name` claim is treated as absent rather than causing a 500
+        // when constructing `PARTY_IDENTIFIED` on `POST /ehr`.
+        let mut empty_name = subject_claims("clinician-4417");
+        empty_name.add_additional("name", "").expect("name");
+        let principal = verifier
+            .verify(&signed(&pair, &empty_name))
+            .expect("empty name is absent");
+        assert_eq!(principal.name, None);
     }
 
     #[test]

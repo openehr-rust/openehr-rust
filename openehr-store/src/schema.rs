@@ -8,7 +8,7 @@
 //!
 //! openEHR does not. A `COMPOSITION` contains whatever its **archetype** says,
 //! archetypes are authored after the software ships, and this crate does not
-//! implement them (`S1.4`). A schema shredded from the Reference Model alone
+//! validate against them (`lib:A-40`). A schema shredded from the Reference Model alone
 //! would have one column per RM attribute and a generic key/value table for
 //! everything clinically interesting — which is a document store with extra
 //! joins.

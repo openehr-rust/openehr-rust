@@ -214,13 +214,13 @@ impl FromStr for Date {
         if year_text.len() != 4 || !year_text.bytes().all(|b| b.is_ascii_digit()) {
             return Err(bad("year is not four digits"));
         }
-        let year: i32 = year_text.parse().map_err(|_| bad("year is not a number"))?;
+        let year = ascii_4digits(year_text.as_bytes());
 
         let two = |text: &str, what| -> Result<u8, ParseError> {
             if text.len() != 2 || !text.bytes().all(|b| b.is_ascii_digit()) {
                 return Err(bad(what));
             }
-            text.parse().map_err(|_| bad(what))
+            Ok(ascii_2digits(text.as_bytes()))
         };
 
         let (month, day) = match parts.as_slice() {
@@ -428,7 +428,7 @@ impl FromStr for Time {
             if text.len() != 2 || !text.bytes().all(|b| b.is_ascii_digit()) {
                 return Err(bad(what));
             }
-            text.parse().map_err(|_| bad(what))
+            Ok(ascii_2digits(text.as_bytes()))
         };
 
         let (hour, minute, second) = match parts.as_slice() {
@@ -1001,6 +1001,19 @@ impl SemanticOrd for Duration {
     fn semantic_cmp(&self, other: &Self) -> Option<Ordering> {
         Self::semantic_cmp(self, other)
     }
+}
+
+/// Converts 4 already-validated ASCII digit bytes to `i32`.
+fn ascii_4digits(b: &[u8]) -> i32 {
+    i32::from(b[0] - b'0') * 1000
+        + i32::from(b[1] - b'0') * 100
+        + i32::from(b[2] - b'0') * 10
+        + i32::from(b[3] - b'0')
+}
+
+/// Converts 2 already-validated ASCII digit bytes to `u8`.
+fn ascii_2digits(b: &[u8]) -> u8 {
+    (b[0] - b'0') * 10 + (b[1] - b'0')
 }
 
 #[cfg(test)]

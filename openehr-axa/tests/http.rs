@@ -583,6 +583,8 @@ async fn deletion_by_http_verb_is_refused_and_says_what_to_send_instead() {
 
     assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
     // The refusal has to be actionable, or it is just a wall.
+    assert!(body.contains("PUT"), "{body}");
+    assert!(body.contains("If-Match"), "{body}");
     assert!(body.contains("AUDIT_DETAILS"), "{body}");
     assert!(body.contains("preceding_version_uid"), "{body}");
 
@@ -590,6 +592,87 @@ async fn deletion_by_http_verb_is_refused_and_says_what_to_send_instead() {
     // half-applied would be worse than a 200.
     let (after, _, _) = served.get(&served.composition(LIVE)).await;
     assert_eq!(after, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_composition_can_be_deleted_via_put_with_if_match_and_then_answers_410() {
+    let served = Served::new();
+    let delete_uid = format!("{LIVE}::{SYSTEM}::2");
+    let contribution_uid = "A1B2C3D4-0000-4000-8000-000000000001";
+    let audit = AuditDetails::new(
+        SYSTEM,
+        DvDateTime::new("2026-08-01T09:05:00Z").expect("literal"),
+        audit_change_type::DELETED,
+        committer("clinician-4417"),
+    )
+    .expect("audit");
+    let contribution = openehr::rm::common::Contribution::new(
+        HierObjectId::from_uid_str(contribution_uid).expect("literal"),
+        vec![delete_uid.parse().expect("version uid")],
+        audit,
+    )
+    .expect("contribution");
+    let (contrib_status, contrib_body, _) = served
+        .send(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/openehr/v1/ehr/{}/contribution", served.ehr_id))
+                .header(header::AUTHORIZATION, &served.authorization)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(serde_json::to_vec(&contribution).expect("json")))
+                .expect("request"),
+        )
+        .await;
+    assert_eq!(contrib_status, StatusCode::CREATED, "{contrib_body}");
+
+    let response = served
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(format!(
+                    "{}?contribution={contribution_uid}",
+                    served.composition(LIVE)
+                ))
+                .header(header::AUTHORIZATION, &served.authorization)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::IF_MATCH, format!("W/\"{LIVE}::{SYSTEM}::1\""))
+                .body(Body::from(
+                    serde_json::to_vec(&version(LIVE, 2, Some(1), true)).expect("json"),
+                ))
+                .expect("request"),
+        )
+        .await
+        .expect("infallible");
+    let status = response.status();
+    let headers = response.headers().clone();
+    let bytes = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    let body = String::from_utf8_lossy(&bytes);
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert!(body.is_empty(), "{body}");
+    assert_eq!(
+        headers.get(header::ETAG).and_then(|v| v.to_str().ok()),
+        Some(format!("W/\"{delete_uid}\"").as_str())
+    );
+    assert_eq!(
+        headers.get(header::LOCATION).and_then(|v| v.to_str().ok()),
+        Some(format!("/openehr/v1/ehr/{}/composition/{delete_uid}", served.ehr_id).as_str())
+    );
+
+    let (after_read, _, _) = served.get(&served.composition(LIVE)).await;
+    assert_eq!(after_read, StatusCode::GONE);
+
+    let (history_status, history_body, _) = served
+        .get(&format!("{}/_history", served.composition(LIVE)))
+        .await;
+    assert_eq!(history_status, StatusCode::OK, "{history_body}");
+    let page: serde_json::Value = serde_json::from_str(&history_body).expect("json");
+    assert_eq!(page["total"], 2);
+    assert_eq!(page["items"][1]["is_deleted"], true);
+    assert!(page["items"][1]["data"].is_null());
 }
 
 // --- readiness ------------------------------------------------------------
@@ -1399,6 +1482,78 @@ async fn an_aql_query_outside_the_bounded_subset_is_refused_with_400() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert!(body.contains("DISTINCT"), "{body}");
+}
+
+#[tokio::test]
+async fn a_minimum_integer_literal_matches_only_its_exact_parameter() {
+    let served = Served::new();
+    for (threshold, rows) in [
+        (i64::MIN, serde_json::json!([["Encounter 1"]])),
+        (i64::MIN + 1, serde_json::json!([])),
+    ] {
+        let (status, body, _) = post_json(
+            &served,
+            "/openehr/v1/query/aql",
+            &serde_json::json!({
+                "q": "SELECT c/name/value FROM EHR e[ehr_id/value=$ehrUid] \
+                      CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] \
+                      WHERE $threshold = -9223372036854775808 LIMIT 1",
+                "query_parameters": { "ehrUid": served.ehr_id(), "threshold": threshold }
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let response: serde_json::Value = serde_json::from_str(&body).expect("json");
+        assert_eq!(response["rows"], rows);
+    }
+}
+
+#[tokio::test]
+async fn a_large_integer_query_parameter_cannot_match_its_rounded_neighbor() {
+    let path = temp_log("aql-integer-overflow");
+    let mut served = Served::with_log(AccessLog::at(&path).expect("log"));
+    let request = serde_json::json!({
+        "q": "SELECT c/name/value FROM EHR e[ehr_id/value=$ehrUid] \
+                  CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] \
+                  WHERE $threshold = 9223372036854775808.0 LIMIT 1",
+        "query_parameters": { "ehrUid": served.ehr_id(), "threshold": 9_223_372_036_854_775_809_u64 }
+    });
+    let (status, body, _) = post_json(&served, "/openehr/v1/query/aql", &request).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(body.contains("query_parameters.threshold"), "{body}");
+
+    served.authorization = served.token_granting(&serde_json::Value::Null);
+    let (status, body, _) = post_json(&served, "/openehr/v1/query/aql", &request).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+
+    let records = lines(&path);
+    assert_eq!(records.len(), 2);
+    assert_eq!(records[0]["outcome"], "refused");
+    assert_eq!(records[1]["outcome"], "denied");
+    for record in records {
+        assert_eq!(record["action"], "query");
+        assert_eq!(record["ehr"], served.ehr_id());
+        assert!(!record.to_string().contains("9223372036854775809"));
+    }
+    std::fs::remove_file(path).expect("remove test log");
+}
+
+#[tokio::test]
+async fn a_missing_where_parameter_is_a_bad_request_even_on_an_empty_result() {
+    let served = Served::new();
+    let (status, body, _) = post_json(
+        &served,
+        "/openehr/v1/query/aql",
+        &serde_json::json!({
+            "q": "SELECT c/name/value FROM EHR e[ehr_id/value=$ehrUid] \
+                  CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.absent.v1] \
+                  WHERE c/name/value = $wanted LIMIT 1",
+            "query_parameters": { "ehrUid": served.ehr_id() }
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(body.contains("missing parameter: $wanted"), "{body}");
 }
 
 #[tokio::test]
@@ -2882,20 +3037,76 @@ impl Served {
 
 #[tokio::test]
 async fn a_stored_committer_that_does_not_decode_is_500_and_quotes_nothing() {
-    let served = Served::new();
-    served.damage(&format!(
-        "UPDATE openehr_version SET audit_committer_json = '{{\"secret\": 1' \
-         WHERE uid = '{LIVE}::{SYSTEM}::1'"
-    ));
-    let (status, body, _) = served
-        .get(&format!(
-            "{}/version/{LIVE}::{SYSTEM}::1",
-            served.composition(LIVE)
-        ))
-        .await;
-    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
-    assert!(body.contains("committer"), "names what failed: {body}");
-    assert!(!body.contains("secret"), "quotes nothing stored: {body}");
+    let path = temp_log("unreadable-committer");
+    let served = Served::build(AccessLog::at(&path).expect("log"), Some(true));
+    let composition = served.composition(LIVE);
+    let routes = [
+        format!("{composition}/version/{LIVE}::{SYSTEM}::1"),
+        format!("{composition}/_history"),
+        served.revision_history(),
+    ];
+    let damaged_values = [
+        "{}",
+        "[]",
+        "null",
+        r#"{"name":"secret"}"#,
+        r#"{"_type":null}"#,
+        r#"{"_type":"secret"}"#,
+        r#"{"_type":"PARTY_RELATED","relationship":"secret"}"#,
+        r#"{"_type":"PARTY_SELF","_type":"PARTY_IDENTIFIED","name":"secret"}"#,
+        r#"{"secret":1"#,
+    ];
+    for damaged in damaged_values {
+        served.damage(&format!(
+            "UPDATE openehr_version SET audit_committer_json = '{damaged}'"
+        ));
+        for route in &routes {
+            let (status, body, _) = served.get(route).await;
+            assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{route}: {body}");
+            assert!(body.contains("committer"), "{route}: {body}");
+            assert!(!body.contains("secret"), "{route}: {body}");
+        }
+    }
+    let records = lines(&path);
+    assert_eq!(records.len(), damaged_values.len() * routes.len());
+    assert!(records.iter().all(|record| record["outcome"] == "error"));
+    std::fs::remove_file(path).expect("remove test log");
+}
+
+#[tokio::test]
+async fn a_stored_committer_keeps_its_explicit_party_class() {
+    use openehr::rm::common::{PartyProxy, PartyRelated, PartySelf};
+    use openehr::terminology::subject_relationship;
+
+    let served = Served::with_ehr_status(true);
+    let version = format!("{}/version/{LIVE}::{SYSTEM}::1", served.composition(LIVE));
+    let related = PartyRelated::new(
+        PartyIdentified::named("Parent").expect("name"),
+        subject_relationship::MOTHER,
+    )
+    .expect("relationship");
+    for party in [
+        PartyProxy::from(PartySelf::anonymous()),
+        committer("clinician-1"),
+        related.into(),
+    ] {
+        let expected = serde_json::to_value(party).expect("canonical party");
+        let mut stored = expected.clone();
+        stored["additional_attribute"] = serde_json::json!("extension");
+        served.damage(&format!(
+            "UPDATE openehr_version SET audit_committer_json = '{stored}'"
+        ));
+
+        let (status, body, _) = served.get(&version).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let view: serde_json::Value = serde_json::from_str(&body).expect("version view");
+        assert_eq!(view["committer"], stored);
+
+        let (status, body, _) = served.get(&served.revision_history()).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let history: serde_json::Value = serde_json::from_str(&body).expect("revision history");
+        assert_eq!(history["items"][0]["audits"][0]["committer"], expected);
+    }
 }
 
 #[tokio::test]
@@ -2918,9 +3129,8 @@ async fn a_status_revision_history_carries_a_stored_description() {
 #[tokio::test]
 async fn a_status_revision_history_over_a_damaged_row_is_500_not_a_partial_list() {
     for (column, value) in [
-        // Not `'{}'` or `'[]'`: both decode as PARTY_SELF by the library's
-        // shape inference, so a damaged committer can read back as the patient
-        // (`lib:A-87`, open). A string is no party at all.
+        // An empty array used to attribute the change to the patient (lib:A-87).
+        ("audit_committer_json", "'[]'"),
         ("audit_committer_json", "'\"x\"'"),
         ("audit_time_committed_text", "'not a time'"),
         ("audit_change_type_code", "''"),
@@ -3101,4 +3311,358 @@ fn metadata_answers_while_a_store_request_waits_for_the_lock() {
         assert_eq!(waiting.await.expect("task"), StatusCode::OK);
     });
     holder.join().expect("holder");
+}
+
+#[tokio::test]
+async fn an_unauthorized_read_refuses_without_waiting_for_the_store_lock() {
+    let path = temp_log("unauth-no-lock");
+    let served = Served::with_log(AccessLog::at(&path).expect("log"));
+    let denied_token = served.token_granting(&serde_json::json!([]));
+
+    // Hold the store mutex on a background thread across the unauthorized
+    // reads: none of them may touch or wait on the store lock.
+    let store = served
+        .ctx
+        .shared_store
+        .get::<SharedOpenehrStore>()
+        .expect("store");
+    let (held_tx, held_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+    let holder = std::thread::spawn(move || {
+        let _guard = store.lock().expect("lock");
+        held_tx.send(()).expect("signal");
+        let _ = release_rx.recv_timeout(std::time::Duration::from_secs(15));
+    });
+    held_rx.recv().expect("the lock is held");
+
+    for uri in [
+        served.composition(LIVE),
+        "/openehr/v1/ehr/two%20words".to_owned(),
+    ] {
+        let response = served
+            .router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(&uri)
+                    .header(header::AUTHORIZATION, &denied_token)
+                    .body(Body::empty())
+                    .expect("request"),
+            )
+            .await
+            .expect("infallible");
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{uri}");
+    }
+
+    let aql = served
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/openehr/v1/query/aql")
+                .header(header::AUTHORIZATION, &denied_token)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(r#"{"q":"SELECT FROM WHERE"}"#))
+                .expect("request"),
+        )
+        .await
+        .expect("infallible");
+    assert_eq!(aql.status(), StatusCode::FORBIDDEN);
+
+    // An authorised malformed `ehr_id` still answers 400 and records `refused`,
+    // also without waiting on the store lock.
+    let bad_id = served
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/openehr/v1/ehr/two%20words")
+                .header(header::AUTHORIZATION, &served.authorization)
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("infallible");
+    assert_eq!(bad_id.status(), StatusCode::BAD_REQUEST);
+
+    release_tx.send(()).expect("release");
+    holder.join().expect("holder");
+
+    let entries = lines(&path);
+    assert_eq!(entries.len(), 4, "{entries:?}");
+    assert_eq!(entries[0]["outcome"], "denied");
+    assert_eq!(entries[1]["outcome"], "denied");
+    assert_eq!(entries[2]["outcome"], "denied");
+    assert_eq!(entries[3]["outcome"], "refused");
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn outcome_of_logs_server_errors_as_error() {
+    use openehr_axa::controllers::outcome_of;
+    use openehr_store::StoreError;
+
+    assert_eq!(outcome_of::<()>(&Ok(())), "ok");
+    assert_eq!(
+        outcome_of::<()>(&Err(StoreError::NotFound {
+            kind: "ehr",
+            id: "x".to_owned(),
+        })),
+        "not_found"
+    );
+    assert_eq!(
+        outcome_of::<()>(&Err(StoreError::Engine {
+            engine: "sqlite",
+            message: "busy".to_owned(),
+        })),
+        "error"
+    );
+    assert_eq!(
+        outcome_of::<()>(&Err(StoreError::SchemaVersionMismatch {
+            found: 5,
+            expected: 6,
+        })),
+        "error"
+    );
+    assert_eq!(
+        outcome_of::<()>(&Err(StoreError::AqlUnsupported("bad".to_owned()))),
+        "refused"
+    );
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn composition_update_without_preceding_uid_and_ehr_status_edge_cases_answer_cleanly() {
+    use openehr::base::GenericId;
+    use openehr::rm::ehr::Ehr;
+
+    let served = Served::new();
+
+    // PUT with a matching If-Match but no preceding_version_uid is rejected with 400 naming "absent".
+    let no_pred = version(LIVE, 1, None, false);
+    let response = served
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(format!(
+                    "/openehr/v1/ehr/{}/composition/{LIVE}?contribution={CONTRIBUTION}",
+                    served.ehr_id
+                ))
+                .header(header::AUTHORIZATION, &served.authorization)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::IF_MATCH, format!("W/\"{LIVE}::{SYSTEM}::1\""))
+                .body(Body::from(serde_json::to_vec(&no_pred).expect("json")))
+                .expect("request"),
+        )
+        .await
+        .expect("infallible");
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let body = String::from_utf8(
+        to_bytes(response.into_body(), 8192)
+            .await
+            .expect("body")
+            .to_vec(),
+    )
+    .expect("utf8");
+    assert!(body.contains("absent"), "{body}");
+
+    // Reading a nonexistent version_uid via /composition/{version_uid} answers 404.
+    let missing_v = served
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/openehr/v1/ehr/{}/composition/{ABSENT}::{SYSTEM}::1",
+                    served.ehr_id
+                ))
+                .header(header::AUTHORIZATION, &served.authorization)
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("infallible");
+    assert_eq!(missing_v.status(), StatusCode::NOT_FOUND);
+
+    // Revision history of a nonexistent EHR answers 404.
+    let missing_ehr_hist = served
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/openehr/v1/ehr/{ABSENT}/versioned_ehr_status/revision_history"
+                ))
+                .header(header::AUTHORIZATION, &served.authorization)
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("infallible");
+    assert_eq!(missing_ehr_hist.status(), StatusCode::NOT_FOUND);
+
+    // Revision history of an EHR with 0 committed EHR_STATUS versions answers 404.
+    let empty_hist = served
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/openehr/v1/ehr/{}/versioned_ehr_status/revision_history",
+                    served.ehr_id
+                ))
+                .header(header::AUTHORIZATION, &served.authorization)
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("infallible");
+    assert_eq!(empty_hist.status(), StatusCode::NOT_FOUND);
+
+    // Revision history of an EHR whose EHR_STATUS container exists with 0 versions
+    // answers 404 naming "has no EHR_STATUS version".
+    let db_path = temp_log("empty-status-container");
+    let mut file_store = SqliteStore::open(&db_path).expect("open");
+    file_store.install().expect("install");
+    let sample = conformance::sample_ehr();
+    file_store.create_ehr(&sample).expect("create ehr");
+    drop(file_store);
+    {
+        let conn = openehr_sqlite::rusqlite::Connection::open(&db_path).expect("conn");
+        conn.execute(
+            "INSERT INTO openehr_versioned_object \
+             (uid, ehr_id, rm_type, time_created_text, time_created_utc) \
+             VALUES (?1, ?2, 'EHR_STATUS', '2026-08-01T09:00:00Z', 1785574800)",
+            openehr_sqlite::rusqlite::params![
+                conformance::EHR_STATUS_RECORD,
+                sample.ehr_id().to_string(),
+            ],
+        )
+        .expect("insert empty status container");
+    }
+    let reopened = SqliteStore::open(&db_path).expect("reopen");
+    let empty_ctx = axa::AppContext::for_test(()).expect("ctx");
+    empty_ctx
+        .shared_store
+        .insert::<SharedOpenehrStore>(Arc::new(Mutex::new(reopened)));
+    empty_ctx.shared_store.insert::<SharedVerifier>(Arc::new(
+        PasetoVerifier::new(&served.paserk, None, None, None).expect("verifier"),
+    ));
+    empty_ctx
+        .shared_store
+        .insert::<SharedAccessLog>(Arc::new(AccessLog::off()));
+    let empty_router = openehr_axa::app::routes()
+        .into_app(empty_ctx)
+        .expect("router");
+    let empty_container_hist = empty_router
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/openehr/v1/ehr/{}/versioned_ehr_status/revision_history",
+                    sample.ehr_id()
+                ))
+                .header(header::AUTHORIZATION, &served.authorization)
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("infallible");
+    assert_eq!(empty_container_hist.status(), StatusCode::NOT_FOUND);
+    let empty_body = String::from_utf8(
+        to_bytes(empty_container_hist.into_body(), 8192)
+            .await
+            .expect("body")
+            .to_vec(),
+    )
+    .expect("utf8");
+    assert!(
+        empty_body.contains("has no EHR_STATUS version"),
+        "{empty_body}"
+    );
+    let _ = std::fs::remove_file(&db_path);
+
+    // An EHR whose ehr_status reference carries a GenericId (no HIER_OBJECT_ID container)
+    // answers 404 on both ehr_status and revision_history.
+    let generic_ehr_id =
+        HierObjectId::from_uid_str("AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE").expect("uid");
+    let generic_ehr = Ehr::new(
+        HierObjectId::from_uid_str(SYSTEM).expect("system"),
+        generic_ehr_id.clone(),
+        ObjectRef::new(
+            "local",
+            "VERSIONED_EHR_STATUS",
+            ObjectId::GenericId(GenericId::new("legacy-status", "local").expect("generic")),
+        )
+        .expect("ref"),
+        ObjectRef::new(
+            "local",
+            "VERSIONED_EHR_ACCESS",
+            ObjectId::HierObjectId(
+                HierObjectId::from_uid_str("BBBBBBBB-CCCC-4DDD-8EEE-FFFFFFFFFFFF").expect("uid"),
+            ),
+        )
+        .expect("ref"),
+        DvDateTime::new("2026-08-01T09:00:00Z").expect("time"),
+    )
+    .expect("ehr");
+    {
+        let handle = served
+            .ctx
+            .shared_store
+            .get::<SharedOpenehrStore>()
+            .expect("store");
+        let mut guard = handle.lock().expect("lock");
+        guard.create_ehr(&generic_ehr).expect("create ehr");
+    }
+    for uri in [
+        format!("/openehr/v1/ehr/{generic_ehr_id}/ehr_status"),
+        format!("/openehr/v1/ehr/{generic_ehr_id}/versioned_ehr_status/revision_history"),
+    ] {
+        let resp = served
+            .router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(&uri)
+                    .header(header::AUTHORIZATION, &served.authorization)
+                    .body(Body::empty())
+                    .expect("request"),
+            )
+            .await
+            .expect("infallible");
+        assert_eq!(resp.status(), StatusCode::NOT_FOUND, "{uri}");
+    }
+}
+
+#[tokio::test]
+async fn an_unscoped_aql_query_is_recorded_under_the_unscoped_placeholder() {
+    let path = temp_log("unscoped-aql");
+    let served = Served::with_log(AccessLog::at(&path).expect("log"));
+
+    let response = served
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/openehr/v1/query/aql")
+                .header(header::AUTHORIZATION, &served.authorization)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    r#"{"q":"SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c"}"#,
+                ))
+                .expect("request"),
+        )
+        .await
+        .expect("infallible");
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+    let entries = lines(&path);
+    assert_eq!(entries.len(), 1, "{entries:?}");
+    assert_eq!(entries[0]["ehr"], "(unscoped)");
+    assert_eq!(entries[0]["outcome"], "refused");
+    let _ = std::fs::remove_file(&path);
 }

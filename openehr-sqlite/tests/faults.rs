@@ -163,6 +163,30 @@ fn a_healthy_store_answers_the_battery_without_an_engine_error() {
     assert!(engine_errors.is_empty(), "{engine_errors:?}");
 }
 
+#[test]
+fn a_page_containing_an_unreadable_row_returns_an_engine_error() {
+    let store = seeded();
+    store.connection().execute_batch(
+        "DROP TRIGGER trg_openehr_version_no_update;
+         UPDATE openehr_version SET chain_digest = x'00' WHERE trunk_version = 2;
+         UPDATE openehr_composition_index SET context_start_text = x'ff' WHERE version_uid LIKE '%::2';"
+    ).expect("damage the second row of each page");
+    let id = container();
+    assert!(matches!(
+        store.versions_page_in(&id, &id, "COMPOSITION", 0, 3),
+        Err(StoreError::Engine { .. })
+    ));
+    assert!(matches!(
+        store.find_compositions_by_archetype_page(
+            &id,
+            "openEHR-EHR-COMPOSITION.encounter.v1",
+            0,
+            3
+        ),
+        Err(StoreError::Engine { .. })
+    ));
+}
+
 /// A fault, as the SQL that causes it. Triggers and foreign keys are removed
 /// first where a fault needs to rewrite append-only rows: this models someone
 /// with file access, as `tamper.rs` does.

@@ -1757,4 +1757,57 @@ mod tests {
         assert_eq!(checked_whole_seconds(f64::NEG_INFINITY), None);
         assert_eq!(checked_whole_seconds(0.5), None);
     }
+
+    #[test]
+    fn interval_start_time_refuses_partial_dates_and_overflowing_widths() {
+        use crate::rm::data_types::{DvDateTime, DvDuration};
+
+        let make = |time: &str, width: &str| {
+            IntervalEvent::new(
+                LocatableAttrs::named("Interval", "at0002").unwrap(),
+                DvDateTime::new(time).unwrap(),
+                ItemStructure::Single(ItemSingle::new(
+                    LocatableAttrs::named("Data", "at0003").unwrap(),
+                    Element::new_null(
+                        LocatableAttrs::named("Item", "at0004").unwrap(),
+                        crate::terminology::null_flavour::UNKNOWN,
+                    )
+                    .unwrap(),
+                )),
+                DvDuration::new(width).unwrap(),
+                crate::terminology::event_math_function::MEAN,
+            )
+            .unwrap()
+        };
+
+        let partial = make("2026-08", "PT1H");
+        assert!(matches!(
+            partial.interval_start_time(),
+            Err(crate::Error::Unsupported { .. })
+        ));
+
+        let overflow = make("2026-08-01T09:00:00Z", "PT9223372036854775808S");
+        assert!(matches!(
+            overflow.interval_start_time(),
+            Err(crate::Error::Unsupported { .. })
+        ));
+
+        let elem = Item::Element(
+            Element::new_null(
+                LocatableAttrs::named("Leaf", "at0004").unwrap(),
+                crate::terminology::null_flavour::UNKNOWN,
+            )
+            .unwrap(),
+        );
+        assert_eq!(elem.name().value(), "Leaf");
+        let row =
+            Cluster::new(LocatableAttrs::named("Row", "at0002").unwrap(), vec![elem]).unwrap();
+        let table = ItemTable::new(LocatableAttrs::named("Table", "at0001").unwrap(), vec![row]);
+        assert_eq!(
+            table
+                .element_at_cell(0, 0)
+                .map(|e| e.locatable.name().value()),
+            Some("Leaf")
+        );
+    }
 }

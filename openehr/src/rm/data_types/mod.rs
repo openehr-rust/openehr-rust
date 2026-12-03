@@ -215,12 +215,15 @@ impl DataValue {
             Self::CodedText(v) => v.value().to_owned(),
             Self::Ordinal(v) => v.symbol().value().to_owned(),
             Self::Scale(v) => v.symbol().value().to_owned(),
-            Self::Quantity(v) => format!("{} {}", trim_float(v.magnitude()), v.units()),
-            Self::Count(v) => v.magnitude().to_string(),
+            Self::Quantity(v) => qualified(
+                v.magnitude_status(),
+                format!("{} {}", v.magnitude_real().as_str(), v.units()),
+            ),
+            Self::Count(v) => qualified(v.magnitude_status(), v.magnitude().to_string()),
             Self::Proportion(v) => format!(
                 "{}/{}",
-                trim_float(v.numerator()),
-                trim_float(v.denominator())
+                v.numerator_real().as_str(),
+                v.denominator_real().as_str()
             ),
             Self::Date(v) => v.as_str().to_owned(),
             Self::Time(v) => v.as_str().to_owned(),
@@ -258,33 +261,14 @@ impl DataValue {
     }
 }
 
-/// Formats a float without a trailing `.0`, so `184.0 mm[Hg]` reads as
-/// `184 mm[Hg]` — which is how it was measured and how it is charted.
-///
-/// `Display` for `f64` already does exactly this, and that is the whole
-/// function. It used to read:
-///
-/// ```text
-/// if v.fract() == 0.0 && v.abs() < 1e15 { format!("{v:.0}") } else { format!("{v}") }
-/// ```
-///
-/// Mutation testing survived every change to that comparison — `<` replaced by
-/// `==`, `>`, and `<=` — which looked like an untested bound and was not. The
-/// two branches produce the **same string for every finite `f64`**, checked
-/// across 3,952 values spanning `1e-20` to `f64::MAX` in both signs (`W-18`).
-///
-/// Both halves of the guard were load-bearing against a version of the problem
-/// that `Display` had already solved. `{:.0}` was there to drop the `.0`, which
-/// `Display` does; and `v.abs() < 1e15` was there to stop `{:.0}` printing a
-/// large float's *exact binary value* — `9876543209999998976` where `Display`
-/// writes `9876543210000000000` — which is sixteen digits of noise implying
-/// precision the value does not have.
-///
-/// So the guard protected a branch that was never needed. It is gone, and the
-/// property it was aiming at is pinned by
-/// `a_whole_number_loses_its_decimal_point_and_a_huge_one_gains_no_digits`.
-fn trim_float(v: f64) -> String {
-    format!("{v}")
+/// Prepends a non-exact `magnitude_status` qualifier (`<`, `<=`, `>`, `>=`, `~`)
+/// so human display never turns a bounded or approximate clinical measurement
+/// such as `< 0.01 ng/mL` into an exact value.
+fn qualified(status: Option<MagnitudeStatus>, rendered: String) -> String {
+    match status {
+        None | Some(MagnitudeStatus::Equal) => rendered,
+        Some(status) => format!("{} {rendered}", status.as_str()),
+    }
 }
 
 /// `SemanticOrd` for every type an `INTERVAL<T>` is used over here (`D3.18c`).
@@ -426,7 +410,7 @@ mod tests {
             (
                 r#"{"_type":"DV_PROPORTION","numerator":1.0,"denominator":2.0,"type":0}"#,
                 "DV_PROPORTION",
-                Some("1/2"),
+                Some("1.0/2.0"),
             ),
             (
                 r#"{"_type":"DV_DATE","value":"2024-05"}"#,
@@ -604,18 +588,23 @@ mod tests {
     /// start reading `184.0 mm[Hg]`, or `9876543209999998976`.
     #[test]
     fn a_whole_number_loses_its_decimal_point_and_a_huge_one_gains_no_digits() {
-        assert_eq!(trim_float(184.0), "184");
-        assert_eq!(trim_float(0.0), "0");
-        assert_eq!(trim_float(-3.0), "-3");
-        assert_eq!(trim_float(2.5), "2.5", "a real keeps its fraction");
+        let render = |v: f64| {
+            DataValue::Quantity(DvQuantity::new(v, "u").unwrap())
+                .display_value()
+                .unwrap()
+        };
+        assert_eq!(render(184.0), "184 u");
+        assert_eq!(render(0.0), "0 u");
+        assert_eq!(render(-3.0), "-3 u");
+        assert_eq!(render(2.5), "2.5 u", "a real keeps its fraction");
 
         // The case the deleted `v.abs() < 1e15` guard existed for. `{:.0}`
         // renders this float's exact binary value, `9876543209999998976`;
         // shortest-round-trip renders what was meant.
-        assert_eq!(trim_float(9.876_543_21e18), "9876543210000000000");
+        assert_eq!(render(9.876_543_21e18), "9876543210000000000 u");
         assert_ne!(
-            trim_float(9.876_543_21e18),
-            format!("{:.0}", 9.876_543_21e18),
+            render(9.876_543_21e18),
+            format!("{:.0} u", 9.876_543_21e18),
             "the exact-binary form leaked into a rendered value"
         );
     }
@@ -678,6 +667,32 @@ mod tests {
         assert_eq!(f.display_value().as_deref(), Some("36.6 Cel"));
     }
 
+    #[test]
+    fn display_value_preserves_magnitude_status_and_measured_precision() {
+        for (status, expected_q, expected_c) in [
+            (MagnitudeStatus::Equal, "0.01 ng/mL", "5"),
+            (MagnitudeStatus::LessThan, "< 0.01 ng/mL", "< 5"),
+            (MagnitudeStatus::LessOrEqual, "<= 0.01 ng/mL", "<= 5"),
+            (MagnitudeStatus::GreaterThan, "> 0.01 ng/mL", "> 5"),
+            (MagnitudeStatus::GreaterOrEqual, ">= 0.01 ng/mL", ">= 5"),
+            (MagnitudeStatus::Approximate, "~ 0.01 ng/mL", "~ 5"),
+        ] {
+            let q = DataValue::Quantity(
+                DvQuantity::new(0.01, "ng/mL")
+                    .unwrap()
+                    .with_magnitude_status(status),
+            );
+            assert_eq!(q.display_value().as_deref(), Some(expected_q));
+            let c = DataValue::Count(DvCount::new(5).with_magnitude_status(status));
+            assert_eq!(c.display_value().as_deref(), Some(expected_c));
+        }
+
+        let fine: DataValue =
+            serde_json::from_str(r#"{"_type":"DV_QUANTITY","magnitude":1.50,"units":"mg"}"#)
+                .unwrap();
+        assert_eq!(fine.display_value().as_deref(), Some("1.50 mg"));
+    }
+
     /// `type_name` is the `_type` the value serialises with, for the kinds the
     /// other tests here never build, and `From<Text>` keeps its two kinds.
     ///
@@ -735,5 +750,32 @@ mod tests {
         assert_eq!(o.display_value().as_deref(), Some("severe"));
         let sc = DataValue::Scale(DvScale::new(2.5, symbol()).unwrap());
         assert_eq!(sc.display_value().as_deref(), Some("severe"));
+    }
+
+    #[test]
+    fn proportion_display_value_preserves_measured_precision() {
+        let from_f64 = DvProportion::new(1.0, 2.0, ProportionKind::Ratio).unwrap();
+        assert_eq!(
+            DataValue::Proportion(from_f64).display_value().as_deref(),
+            Some("1/2")
+        );
+        let prop: DvProportion = serde_json::from_str(
+            r#"{"_type":"DV_PROPORTION","numerator":1.50,"denominator":100,"type":2}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            DataValue::Proportion(prop).display_value().as_deref(),
+            Some("1.50/100")
+        );
+    }
+
+    #[test]
+    fn from_conversions_wrap_concrete_data_values() {
+        let wrapped: DataValue = DvBoolean::new(true).into();
+        assert_eq!(wrapped.type_name(), "DV_BOOLEAN");
+        let count: DataValue = DvCount::new(7).into();
+        assert_eq!(count.type_name(), "DV_COUNT");
+        let text: DataValue = DvText::new("ok").unwrap().into();
+        assert_eq!(text.type_name(), "DV_TEXT");
     }
 }

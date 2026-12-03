@@ -317,3 +317,62 @@ fn a_refused_contribution_insert_is_an_engine_error_unless_the_id_is_taken() {
         "a taken id is a conflict, got {again:?}"
     );
 }
+
+#[test]
+fn empty_chain_checkpoint_and_corrupt_stored_ehr_identifiers_are_handled() {
+    let mut store = SqliteStore::in_memory().expect("open");
+    store.install().expect("install");
+
+    let absent: openehr::base::HierObjectId =
+        "6BA7B810-9DAD-11D1-80B4-00C04FD430C8".parse().unwrap();
+    let checkpoint = store.chain_checkpoint(&absent).expect("empty checkpoint");
+    assert!(checkpoint.contains("entries=0 "), "{checkpoint}");
+    assert!(checkpoint.contains(&"0".repeat(64)), "{checkpoint}");
+
+    let ehr = conformance::sample_ehr();
+    store.create_ehr(&ehr).expect("create ehr");
+    store
+        .connection()
+        .execute(
+            "UPDATE openehr_ehr SET ehr_status_uid = 'not a uid' WHERE ehr_id = ?1",
+            [ehr.ehr_id().to_string()],
+        )
+        .expect("corrupt status uid");
+    assert!(
+        store.get_ehr(ehr.ehr_id()).is_err(),
+        "corrupt stored ehr_status_uid must fail cleanly"
+    );
+
+    // Corrupting an existing EHR_STATUS version's chain_digest causes the next
+    // status commit's chain_digest_of lookup to fail cleanly.
+    let mut s2 = SqliteStore::in_memory().expect("open");
+    s2.install().expect("install");
+    let ehr2 = conformance::sample_ehr();
+    let ehr2_id = ehr2.ehr_id().clone();
+    s2.create_ehr(&ehr2).expect("ehr");
+    s2.create_contribution(
+        &ehr2_id,
+        &conformance::sample_contribution_of(CONTRIBUTION, &[], &[1, 2]),
+    )
+    .expect("contribution");
+    s2.commit_ehr_status(
+        &ehr2_id,
+        &conformance::sample_ehr_status_version(1, None, 1, true),
+        CONTRIBUTION,
+    )
+    .expect("v1");
+    s2.connection()
+        .execute_batch(
+            "DROP TRIGGER IF EXISTS trg_openehr_version_no_update; \
+             UPDATE openehr_version SET chain_digest = X'0102';",
+        )
+        .expect("corrupt digest");
+    let err = s2
+        .commit_ehr_status(
+            &ehr2_id,
+            &conformance::sample_ehr_status_version(2, Some(1), 2, true),
+            CONTRIBUTION,
+        )
+        .expect_err("corrupt previous digest must fail");
+    assert!(matches!(err, StoreError::Engine { .. }), "{err:?}");
+}

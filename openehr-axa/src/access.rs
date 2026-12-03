@@ -42,8 +42,8 @@
 //! record was read is what an investigation needs; a record quoting what it said
 //! is a second copy of the data with weaker protection than the first.
 
-use std::fs::{File, OpenOptions};
-use std::io::Write as _;
+use std::fs::OpenOptions;
+use std::io::Write;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -84,7 +84,7 @@ pub struct Access<'a> {
     pub ehr: &'a str,
     /// What within it — a container, a version, or a search filter.
     pub target: &'a str,
-    /// How it ended: `ok`, `not_found`, `gone`, `refused`.
+    /// How it ended: `ok`, `not_found`, `gone`, `denied`, `error`, or `refused`.
     ///
     /// A failed lookup is recorded too, and deliberately. Someone probing for
     /// records they cannot see is exactly what an investigation is looking for,
@@ -93,7 +93,6 @@ pub struct Access<'a> {
 }
 
 /// Appends access records, or refuses.
-#[derive(Debug)]
 pub struct AccessLog {
     /// `None` when auditing is off.
     ///
@@ -103,7 +102,15 @@ pub struct AccessLog {
     /// nothing failing (`lib:A-09`). A log's location is the deployment's to
     /// know; this type's business is whether it is recording and whether the
     /// write succeeded.
-    file: Option<Mutex<File>>,
+    file: Option<Mutex<Box<dyn Write + Send>>>,
+}
+
+impl std::fmt::Debug for AccessLog {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AccessLog")
+            .field("recording", &self.is_recording())
+            .finish()
+    }
 }
 
 impl AccessLog {
@@ -164,8 +171,15 @@ impl AccessLog {
             .open(path)
             .map_err(|e| format!("{LOG_VAR} at {} cannot be appended to: {e}", path.display()))?;
         Ok(Self {
-            file: Some(Mutex::new(file)),
+            file: Some(Mutex::new(Box::new(file))),
         })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn from_writer(writer: impl Write + Send + 'static) -> Self {
+        Self {
+            file: Some(Mutex::new(Box::new(writer))),
+        }
     }
 
     /// Whether reads are being recorded.
@@ -185,7 +199,10 @@ impl AccessLog {
         let Some(file) = &self.file else {
             return Ok(());
         };
-        let mut line = serde_json::to_string(access).map_err(|e| e.to_string())?;
+        let mut line = match serde_json::to_string(access) {
+            Ok(json) => json,
+            Err(e) => return Err(e.to_string()),
+        };
         line.push('\n');
 
         let mut handle = file
@@ -239,4 +256,82 @@ pub fn now_rfc3339() -> String {
     OffsetDateTime::now_utc()
         .format(&Rfc3339)
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod tests {
+    use super::{AccessLog, access};
+    use crate::auth::Principal;
+    use crate::authz::Grants;
+    use std::io::{self, Write};
+    use std::sync::Arc;
+
+    struct FailWrite;
+    impl Write for FailWrite {
+        fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
+            Err(io::Error::other("disk full"))
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    struct FailFlush;
+    impl Write for FailFlush {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Err(io::Error::other("sync failed"))
+        }
+    }
+
+    struct PanicOnWrite;
+    impl Write for PanicOnWrite {
+        fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
+            panic!("writer panicked while holding the mutex");
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn sample_principal() -> Principal {
+        Principal {
+            subject: "clinician-1".to_owned(),
+            name: None,
+            issuer: None,
+            token_id: None,
+            grants: Grants::default(),
+        }
+    }
+
+    #[test]
+    fn record_reports_write_flush_and_poisoned_lock_failures() {
+        let p = sample_principal();
+        let entry = access(&p, "read", "ehr-1", "comp-1", "ok");
+
+        let write_err = AccessLog::from_writer(FailWrite)
+            .record(&entry)
+            .expect_err("write error");
+        assert!(write_err.contains("could not be written"), "{write_err}");
+
+        let flush_err = AccessLog::from_writer(FailFlush)
+            .record(&entry)
+            .expect_err("flush error");
+        assert!(flush_err.contains("could not be flushed"), "{flush_err}");
+
+        let log = Arc::new(AccessLog::from_writer(PanicOnWrite));
+        assert!(format!("{log:?}").contains("recording: true"));
+        let log_for_thread = Arc::clone(&log);
+        let _ = std::thread::spawn(move || {
+            let p2 = sample_principal();
+            let e2 = access(&p2, "read", "ehr-1", "comp-1", "ok");
+            let _ = log_for_thread.record(&e2);
+        })
+        .join();
+        let poison_err = log.record(&entry).expect_err("poisoned");
+        assert!(poison_err.contains("poisoned"), "{poison_err}");
+    }
 }

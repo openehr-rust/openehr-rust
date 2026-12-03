@@ -27,15 +27,13 @@ fuzz_target!(|text: &str| {
     // reports, or it is clean.
     let _ = query.check();
 
-    // Normalisation must round-trip: rendering a parsed query and reparsing it
-    // must yield a query that renders identically. A normaliser that is not
-    // idempotent silently rewrites a caller's query into a different one.
+    // Rendering must preserve the query tree, including each operand's type (Q12.15).
     let rendered = query.to_string();
-    if let Ok(again) = rendered.parse::<AqlQuery>() {
-        assert_eq!(
-            again.to_string(),
-            rendered,
-            "AQL normalisation is not idempotent"
-        );
-    }
+    let again: AqlQuery = rendered.parse().expect("rendered AQL must parse");
+    assert_eq!(again, query, "rendering changed the AQL tree");
+    assert_eq!(
+        again.to_string(),
+        rendered,
+        "AQL rendering must be idempotent"
+    );
 });

@@ -45,10 +45,11 @@ async fn create(
 ) -> Result<(StatusCode, Json<Contribution>), Refusal> {
     authorize(&principal, &ehr_id, Action::Write)?;
     check_committer(contribution.audit().committer(), &principal)?;
+    let owner = parse_id(&ehr_id)?;
     let handle = store(&ctx)?;
     let mut guard = lock(&handle)?;
     guard
-        .create_contribution(&parse_id(&ehr_id)?, &contribution)
+        .create_contribution(&owner, &contribution)
         .map_err(|e| status_for(&e))?;
     Ok((StatusCode::CREATED, Json(contribution)))
 }

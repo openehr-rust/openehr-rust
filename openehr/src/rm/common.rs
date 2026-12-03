@@ -694,11 +694,10 @@ impl PartyRelated {
 ///
 /// # Reading a payload with no `_type`
 ///
-/// `relationship` implies `PARTY_RELATED`; `name` or `identifiers` imply
-/// `PARTY_IDENTIFIED`; anything else is `PARTY_SELF`. The order matters for
-/// the same reason it does in [`Text`]: reading a `PARTY_RELATED` as a
-/// `PARTY_IDENTIFIED` would drop the relationship, and the relationship is the
-/// attribute that says whom the data is about.
+/// In a JSON object, `relationship` implies `PARTY_RELATED`, then `name` or
+/// `identifiers` imply `PARTY_IDENTIFIED`, and the fallback is `PARTY_SELF`.
+/// Checking the relationship first preserves whom the data is about when the
+/// object also carries a name or identifiers.
 #[derive(Debug, Clone, PartialEq)]
 // See the note on the variants' sizes above.
 #[allow(clippy::large_enum_variant)]
@@ -844,7 +843,23 @@ impl<'de> Deserialize<'de> for PartyProxy {
             relationship: Option<DvCodedText>,
         }
 
-        let wire = Wire::deserialize(d)?;
+        // Serde also reads a derived struct from positional fields. Require a
+        // map before inferring a party so that [] cannot name the patient (lib:A-87).
+        struct PartyObject;
+
+        impl<'de> serde::de::Visitor<'de> for PartyObject {
+            type Value = Wire;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("a PARTY_PROXY object")
+            }
+
+            fn visit_map<A: serde::de::MapAccess<'de>>(self, map: A) -> Result<Wire, A::Error> {
+                Wire::deserialize(serde::de::value::MapAccessDeserializer::new(map))
+            }
+        }
+
+        let wire = d.deserialize_map(PartyObject)?;
         let kind = match wire.ty.as_deref() {
             Some(known @ ("PARTY_SELF" | "PARTY_IDENTIFIED" | "PARTY_RELATED")) => known,
             Some(other) => {
@@ -2777,5 +2792,44 @@ mod tests {
         let anonymous = PartySelf::anonymous();
         assert_eq!(anonymous.external_ref(), None);
         assert_eq!(anonymous, PartySelf::default());
+
+        // VERSIONED_OBJECT: committing a version with a preceding_version_uid into an empty
+        // container is refused as PrecedingVersionMismatch.
+        let container_uid: HierObjectId = "87284370-2D4B-4E3D-A3F3-F303D2F4F34B".parse().unwrap();
+        let owner = ObjectRef::new(
+            "local",
+            "EHR",
+            ObjectId::HierObjectId(container_uid.clone()),
+        )
+        .unwrap();
+        let mut vo: VersionedObject<String> = VersionedObject::new(
+            container_uid.clone(),
+            owner.clone(),
+            DvDateTime::new("2026-08-01T09:00:00Z").unwrap(),
+        );
+        let v1_uid: ObjectVersionId = format!("{container_uid}::ehr1.example.org::1")
+            .parse()
+            .unwrap();
+        let v2_uid: ObjectVersionId = format!("{container_uid}::ehr1.example.org::2")
+            .parse()
+            .unwrap();
+        let audit = AuditDetails::new(
+            "ehr1.example.org",
+            DvDateTime::new("2026-08-01T09:00:00Z").unwrap(),
+            terminology::audit_change_type::AMENDMENT,
+            PartyIdentified::named("Dr A").unwrap().into(),
+        )
+        .unwrap();
+        let v2: Version<String> = OriginalVersion::new(
+            v2_uid,
+            Some(v1_uid),
+            terminology::version_lifecycle_state::COMPLETE,
+            Some("v2".to_owned()),
+            audit,
+            owner,
+        )
+        .unwrap()
+        .into();
+        assert_eq!(vo.commit(v2), Err(CommitError::PrecedingVersionMismatch));
     }
 }

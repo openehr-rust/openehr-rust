@@ -60,11 +60,20 @@ pub enum Condition {
 
 impl fmt::Display for Condition {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::NodeId(v) => write!(f, "archetype_node_id='{v}'"),
-            Self::Name(v) => write!(f, "name/value='{v}'"),
-            Self::Index(i) => write!(f, "{i}"),
+        let (attribute, value) = match self {
+            Self::NodeId(value) => ("archetype_node_id", value),
+            Self::Name(value) => ("name/value", value),
+            Self::Index(i) => return write!(f, "{i}"),
+        };
+        write!(f, "{attribute}=")?;
+        for &delimiter in b"'\"" {
+            if can_quote(value, delimiter) {
+                let quote = char::from(delimiter);
+                return write!(f, "{quote}{value}{quote}");
+            }
         }
+        // An unquoted value with balanced interior quotes can require its original bare form.
+        f.write_str(value)
     }
 }
 
@@ -162,14 +171,15 @@ impl core::str::FromStr for Path {
 }
 
 fn parse_path(input: &str) -> Result<Path, PathError> {
-    let trimmed = input.trim();
+    let without_trailing_space = input.trim_end();
+    let trimmed = without_trailing_space.trim_start();
     if trimmed.is_empty() || trimmed == "/" {
         return Ok(Path {
             segments: Vec::new(),
         });
     }
     let body = trimmed.strip_prefix('/').unwrap_or(trimmed);
-    let base = trimmed.len() - body.len();
+    let base = without_trailing_space.len() - body.len();
 
     let mut segments = Vec::new();
     let bytes = body.as_bytes();
@@ -201,11 +211,8 @@ fn parse_path(input: &str) -> Result<Path, PathError> {
                         reason: "unclosed `[`",
                     });
                 }
-                match (quote, bytes[i]) {
-                    (None, b'\'' | b'"') => quote = Some(bytes[i]),
-                    (Some(q), c) if c == q => quote = None,
-                    (None, b']') => break,
-                    _ => {}
+                if outside_quotes(bytes[i], &mut quote) && bytes[i] == b']' {
+                    break;
                 }
                 i += 1;
             }
@@ -239,51 +246,54 @@ fn parse_predicate(text: &str, offset: usize) -> Result<Vec<Condition>, PathErro
     let mut conditions = Vec::new();
     // `and` and `,` are both conjunctions here: openEHR's shorthand
     // `[at0004, 'Systolic']` and the long form `[a and b]` mean the same thing.
-    for part in split_conjunctions(text) {
-        let part = part.trim();
-        if part.is_empty() {
-            return Err(PathError::Malformed {
-                offset,
-                reason: "empty predicate term",
-            });
-        }
-        conditions.push(parse_condition(part, offset)?);
-    }
-    if conditions.is_empty() {
-        return Err(PathError::Malformed {
-            offset,
-            reason: "empty predicate",
-        });
-    }
-    Ok(conditions)
-}
-
-fn split_conjunctions(text: &str) -> Vec<&str> {
-    let mut parts = Vec::new();
     let bytes = text.as_bytes();
     let mut quote: Option<u8> = None;
     let mut start = 0usize;
     let mut i = 0usize;
     while i < bytes.len() {
-        match (quote, bytes[i]) {
-            (None, b'\'' | b'"') => quote = Some(bytes[i]),
-            (Some(q), c) if c == q => quote = None,
-            (None, b',') => {
-                parts.push(&text[start..i]);
-                start = i + 1;
-            }
-            (None, b'a') if text[i..].starts_with("and") && is_word_boundary(text, i, 3) => {
-                parts.push(&text[start..i]);
-                i += 3;
+        if outside_quotes(bytes[i], &mut quote) {
+            let separator = conjunction_len(text, i);
+            if separator > 0 {
+                conditions.push(parse_condition(&text[start..i], offset + start)?);
+                i += separator;
                 start = i;
                 continue;
             }
-            _ => {}
         }
         i += 1;
     }
-    parts.push(&text[start..]);
-    parts
+    conditions.push(parse_condition(&text[start..], offset + start)?);
+    Ok(conditions)
+}
+
+fn outside_quotes(byte: u8, quote: &mut Option<u8>) -> bool {
+    match *quote {
+        Some(q) if byte == q => *quote = None,
+        None if matches!(byte, b'\'' | b'"') => *quote = Some(byte),
+        _ => return quote.is_none(),
+    }
+    false
+}
+
+fn conjunction_len(text: &str, i: usize) -> usize {
+    match text.as_bytes()[i] {
+        b',' => 1,
+        b'a' if text[i..].starts_with("and") && is_word_boundary(text, i, 3) => 3,
+        _ => 0,
+    }
+}
+
+fn can_quote(value: &str, delimiter: u8) -> bool {
+    if !value.as_bytes().contains(&delimiter) {
+        return true;
+    }
+    let mut quote = Some(delimiter);
+    for (i, byte) in value.bytes().enumerate() {
+        if outside_quotes(byte, &mut quote) && (byte == b']' || conjunction_len(value, i) > 0) {
+            return false;
+        }
+    }
+    quote == Some(delimiter)
 }
 
 fn is_word_boundary(text: &str, at: usize, len: usize) -> bool {
@@ -293,9 +303,22 @@ fn is_word_boundary(text: &str, at: usize, len: usize) -> bool {
 }
 
 fn parse_condition(text: &str, offset: usize) -> Result<Condition, PathError> {
-    if let Some((lhs, rhs)) = text.split_once('=') {
-        let value = unquote(rhs.trim());
-        return match lhs.trim() {
+    let term = text.trim_start();
+    let offset = offset + (text.len() - term.len());
+    let text = term.trim_end();
+    if text.is_empty() {
+        return Err(PathError::Malformed {
+            offset,
+            reason: "empty predicate term",
+        });
+    }
+    let mut quote = None;
+    if let Some(operator) = text
+        .bytes()
+        .position(|b| outside_quotes(b, &mut quote) && b == b'=')
+    {
+        let value = unquote(&text[operator + 1..]);
+        return match text[..operator].trim() {
             "archetype_node_id" => Ok(Condition::NodeId(value)),
             "name/value" | "name" => Ok(Condition::Name(value)),
             _ => Err(PathError::Malformed {
@@ -1296,6 +1319,40 @@ mod tests {
         assert_eq!(reparsed, p);
     }
 
+    #[test]
+    fn quoted_predicate_shorthand_keeps_equals_signs_in_names() {
+        for (text, name) in [
+            ("/items['Lead=II']", "Lead=II"),
+            (r#"/items["Échelle=A and B, C]"]"#, "Échelle=A and B, C]"),
+        ] {
+            let path: Path = text.parse().expect(text);
+            assert_eq!(
+                path.segments()[0].conditions,
+                [Condition::Name(name.into())]
+            );
+            assert_eq!(path.to_string().parse::<Path>().unwrap(), path);
+        }
+        assert!("/items['left'='right']".parse::<Path>().is_err());
+    }
+
+    #[test]
+    fn rendering_preserves_quotes_in_predicate_values() {
+        for text in [
+            r#"/items["Patient's reading"]"#,
+            r#"/items[archetype_node_id="O'Brien"]"#,
+            r#"/items['A "quoted" name']"#,
+            r#"/items[name/value="a'b"c"d"]/value"#,
+            r#"/items[name/value=a'b'"c"]/value"#,
+            r#"/items[name/value=a'"']/value"#,
+            r#"/items["'one]two'"]/value"#,
+            r#"/items["'a and b'"]/value"#,
+        ] {
+            let path: Path = text.parse().expect(text);
+            let rendered = path.to_string();
+            assert_eq!(rendered.parse::<Path>().expect(&rendered), path, "{text}");
+        }
+    }
+
     /// Renders whatever a navigation step returned, so a table can state the
     /// expected result as one string.
     ///
@@ -1774,6 +1831,34 @@ mod tests {
         }
     }
 
+    #[test]
+    fn malformed_path_offsets_refer_to_the_original_input() {
+        // The marker is the expected location in the input after removing it.
+        for marked in [
+            "  /items|[at0001",
+            "\u{2003}items|[at0001",
+            "  /items/|  ",
+            "/items[  |unknown='x']",
+            "/items['Échelle, A and B', \u{2003}|unknown='x']",
+            " /items[at0001 and name='ü' and\t|unknown='x'] ",
+            "/items[at0001, \t|, at0002]",
+            "/items[at0001 and \u{2003}|]",
+            "/items[  |]",
+        ] {
+            let (prefix, suffix) = marked.split_once('|').unwrap();
+            let text = format!("{prefix}{suffix}");
+            let error = text.parse::<Path>().expect_err(&text);
+            let PathError::Malformed { offset, .. } = error else {
+                panic!("expected a syntax error for {text:?}: {error}");
+            };
+            assert_eq!(offset, prefix.len(), "{text:?}");
+            assert!(
+                error.to_string().contains(&format!("byte {offset}:")),
+                "{error}"
+            );
+        }
+    }
+
     /// The path parser's predicate scanner, and the offsets it reports.
     ///
     /// Fourteen mutants in `parse_path` survived (`lib:A-09`): every `+` and
@@ -1835,7 +1920,7 @@ mod tests {
 
     /// A predicate holding more than one condition.
     ///
-    /// `split_conjunctions` and `is_word_boundary` are eleven surviving
+    /// Predicate splitting and `is_word_boundary` accounted for eleven surviving
     /// mutants between them. They decide where one condition ends and the next
     /// begins, and they must not split inside a quoted value — a name
     /// containing the word "and", or a comma, is ordinary text.
@@ -1964,5 +2049,69 @@ mod tests {
         assert!(!c.path_unique(many).unwrap());
         // None.
         assert!(!c.path_unique("/content/nonesuch").unwrap());
+    }
+
+    #[test]
+    fn node_helpers_cover_clusters_plain_text_archetype_details_and_unknown_attributes() {
+        use crate::base::Interval;
+        use crate::rm::data_structures::{Cluster, Item, ItemStructure, ItemTree};
+        use crate::rm::data_types::{CodePhrase, DvCodedText, DvCount, DvText, ReferenceRange};
+
+        let plain = DvText::new("note").unwrap();
+        assert_eq!(Node::PlainText(&plain).type_name(), "DV_TEXT");
+        assert!(Node::PlainText(&plain).children("nonesuch").is_empty());
+
+        let coded = DvCodedText::new("ok", CodePhrase::new("local", "at0001").unwrap()).unwrap();
+        assert!(Node::CodedText(&coded).children("nonesuch").is_empty());
+
+        let text = crate::rm::data_types::Text::Plain(plain.clone());
+        assert!(Node::Text(&text).children("nonesuch").is_empty());
+
+        let rr = ReferenceRange::new(
+            plain.clone(),
+            Interval::closed(
+                DataValue::Count(DvCount::new(1)),
+                DataValue::Count(DvCount::new(5)),
+            )
+            .unwrap(),
+        );
+        assert!(Node::ReferenceRange(&rr).children("nonesuch").is_empty());
+        assert!(
+            Node::Scalar(Scalar::Boolean(true))
+                .archetype_details()
+                .is_none()
+        );
+
+        let c = blood_pressure();
+        let events = c.items_at_path("/content/data/events").unwrap();
+        assert!(events[0].archetype_details().is_none());
+        assert!(events[0].children("nonesuch").is_empty());
+        let data_nodes = c.items_at_path("/content/data/events/data").unwrap();
+        assert!(data_nodes[0].archetype_details().is_none());
+
+        let cluster = Cluster::new(
+            LocatableAttrs::named("Group", "at0010").unwrap(),
+            vec![Item::Element(Element::new(
+                LocatableAttrs::named("Leaf", "at0011").unwrap(),
+                DataValue::Count(DvCount::new(9)),
+            ))],
+        )
+        .unwrap();
+        let structure = ItemStructure::Tree(ItemTree::new(
+            LocatableAttrs::named("Tree", "at0001").unwrap(),
+            vec![Item::Cluster(cluster)],
+        ));
+        let hits = structure
+            .items_at_path("/items[at0010]/items[at0011]/value/magnitude")
+            .unwrap();
+        assert_eq!(hits.len(), 1);
+
+        let qty_no_prec =
+            DataValue::Quantity(crate::rm::data_types::DvQuantity::new(120.0, "mm[Hg]").unwrap());
+        assert!(
+            Node::DataValue(&qty_no_prec)
+                .children("precision")
+                .is_empty()
+        );
     }
 }

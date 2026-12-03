@@ -63,6 +63,7 @@ tower_governor = { version = "0.8.0", default-features = false, features = ["axu
 [lints.rust]
 missing_docs = "deny"
 unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage_nightly)'] }
 
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }

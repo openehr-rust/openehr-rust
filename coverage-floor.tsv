@@ -2,8 +2,6 @@
 # A transitional ratchet (W0.41a), read by scripts/check-coverage.py. A workspace
 # listed here may not fall below its floor AND must lower the floor when it
 # beats it, so a gain is kept. A workspace not listed owes the full 100% of W0.41.
-# Measured 2026-11-24 with `cargo +nightly llvm-cov --lib --tests --lcov`.
-openehr	168	37	not yet 100%: cadl.rs/validation.rs error arms, path.rs Node arms (W-23)
-openehr-sqlite	3	1	get_ehr's stored-identifier parse arms, and the status chain_digest_of arm. Deterministic since 2026-11-26: the database-level NotLatest/DuplicateVersion arms were reached only when concurrency.rs's race overlapped, so the count flickered 6/8; tests/uncovered_paths.rs now forces both. The error closures are one `engine` adapter, so a `.map_err(engine)?` line reads as covered on its success path alone (W-23)
-openehr-store	1	0	record.rs:166 `?` on tag_mac_bytes: Chain::append only yields 32-byte MACs, so no safe input reaches the error arm; covering it needs a seam, not a test (W-23)
-openehr-axa	67	29	added 2026-11-27 (72/32), lowered the same day by db:D-33's fault test (70/30) and db:D-34's contended-lock test (67/29). Left: defensive arms no input reaches through SQLite (poisoned locks, serialisation of owned values, a non-HIER_OBJECT_ID status reference), the never-reached rate-limiter refusal, and store-error arms of the operator tasks (W-23)
+# All four CI-measured workspaces (openehr, openehr-store, openehr-sqlite, openehr-axa)
+# reached 100.00% executable lines and 100.00% functions on 2026-11-30 and now owe the
+# full 100% gate of W0.41.

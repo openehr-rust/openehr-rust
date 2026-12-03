@@ -7,6 +7,159 @@ together.
 
 ## Unreleased
 
+- `DvMultimedia`'s base64 decoder now rejects trailing characters after `=`,
+  excess or incomplete padding, dangling 6-bit symbols, and non-zero trailing
+  pad bits (RFC 4648 §3.5) rather than silently truncating corrupted payloads.
+  `DvMultimedia::verify_integrity` also returns
+  `IntegrityCheck::UnsupportedAlgorithm` instead of guessing `SHA-256` when
+  `integrity_check_algorithm` is absent.
+
+- `openehr::aql::AqlQuery::from_str` now enforces a maximum AST nesting /
+  chain depth (`128`) across parenthesised expressions, `NOT`, nested function
+  calls, `CONTAINS`, and `AND`/`OR` chains, preventing stack-overflow DoS on
+  untrusted AQL queries submitted to `POST /openehr/v1/query/aql`.
+
+- `openehr-axa` token verification (`Principal::from_trusted`) now refuses
+  empty or whitespace-only `sub` claims as `Denial::NoSubject` and treats an
+  empty `name` claim as absent, preventing empty read-audit subjects and `500`
+  errors when constructing `PARTY_IDENTIFIED` on `POST`/`PUT /ehr`.
+
+- `openehr::security::audit_chain::Chain::verify` now returns
+  `ChainStatus::MissingTag { at }` instead of `ChainStatus::Verified` when a
+  chain mixes tagged and untagged entries (`lib:X11.13`). Previously, stripping
+  tags from a suffix of a keyed chain and recomputing SHA-256 digests still
+  verified as `ChainStatus::Verified`.
+
+- `openehr_store::integrity::verify_versions` now reports
+  `Integrity::MalformedTag { at, uid }` when only one of `chain_tag_key_id` or
+  `chain_tag_mac` is populated (previously `.zip()` silently dropped half-tags
+  to unkeyed) and `Integrity::MissingTag { at, uid }` for mixed keyed/unkeyed
+  chains (`lib:X11.13`). Neither counts as intact.
+
+- `openehr::security::access::AccessControlSettings` now refuses a non-string
+  `scheme` and rejects unknown fields on `GroupSettings` (`deny_unknown_fields`),
+  preventing untagged or foreign policies from silently degrading into an empty
+  reference policy (`lib:X11.3`, `lib:X11.3a`).
+
+- `DataValue::display_value` for `DV_PROPORTION` now preserves recorded `Real`
+  precision on numerator and denominator (`lib:D3.18e`).
+
+- `openehr::security::redact::Redactor` now strips `feeder_audit` on every
+  masked `ELEMENT` and below any matched `RedactionRule::ArchetypeRoot`, and
+  under `ArchetypeRoot` also masks `INSTRUCTION.narrative` and strips optional
+  `INSTRUCTION.wf_definition` and `ACTIVITY.timing` while keeping redacted
+  compositions valid (`lib:X11.20`–`X11.25`).
+
+- `Store::commit_ehr_status` (`SqliteStore`, `PostgresqlStore`, and the owner
+  conformance store) now enforces that the committed version's container matches
+  `ehr.ehr_status()` (`openehr_store::require_ehr_status_container`, `db:H5.20`),
+  preventing orphan `EHR_STATUS` containers. `check_schema_version` now queries
+  `SELECT MAX(version) FROM openehr_schema_version` instead of unordered
+  `LIMIT 1`.
+
+- `openehr-store::execute_aql` now scopes candidate reads through
+  `Store::latest_version_in(&ehr_id, &container, "COMPOSITION")` and checks the
+  candidate budget (`db:P6.26`) via a zero-row count page before materialising
+  index rows.
+
+- `openehr-axa` read handlers now authorise and validate path/query inputs
+  before acquiring the store mutex and release the store mutex before
+  synchronous access-log disk flushes; `outcome_of` now delegates to
+  `outcome_of_status` so `5xx` store failures log `"error"` consistently
+  (`db:PR12.23`).
+
+- `SqliteStore` and `PostgresqlStore` now run all pre-commit reads
+  (`ehr_is_modifiable`, container head, contribution membership, and
+  predecessor chain digest) inside the write transaction (`BEGIN IMMEDIATE`
+  with a five-second busy timeout on SQLite; per-EHR `SELECT ... FOR UPDATE`
+  inside `BEGIN` on PostgreSQL) (`db:H5.4`, `db:H5.17`). Previously, two
+  concurrent writers with distinct tree positions naming the same predecessor
+  could both commit and break the container's append-only hash chain, and a
+  composition commit could race past an `EHR_STATUS` deactivation.
+
+- `DataValue::display_value` now preserves non-exact `magnitude_status`
+  qualifiers (`<`, `<=`, `>`, `>=`, `~`) on `DV_QUANTITY` and `DV_COUNT` and
+  keeps `DV_QUANTITY`'s recorded decimal precision (`lib:D3.14b`, `lib:D3.18e`).
+  Previously `< 0.01 ng/mL` rendered as `"0.01 ng/mL"` and `1.50 mg` as
+  `"1.5 mg"`.
+
+- `openehr-axa` startup now refuses empty, whitespace-only, and `:memory:`
+  values for `OPENEHR_SQLITE_PATH` (`db:PR12.24`). Previously an empty setting
+  passed `""` to SQLite, opening a temporary database deleted on process exit.
+
+- `openehr-axa` `PUT /openehr/v1/ehr/{ehr_id}/composition/{uid}` now answers
+  `204 No Content` with `ETag` and `Location` when committing a logical
+  deletion (`db:H5.2`, `db:S1.23`), and `DELETE` now directs callers to `PUT`
+  with `If-Match` instead of `POST`. Previously `PUT` committed the deletion
+  and returned `410 Gone` without headers.
+
+- `openehr-axa` `POST /openehr/v1/query/aql` and `openehr-store::execute_aql`
+  no longer echo caller-supplied non-scalar or wrong-typed parameter values in
+  error messages (`lib:X11.7a`, `db:M3.38`).
+
+- `openehr-axa`'s rate limiter now exempts `/_health/*` probes (`db:O10.21`)
+  and is configurable via `OPENEHR_RATE_LIMIT_BURST` (default `50`) and
+  `OPENEHR_RATE_LIMIT_PER_SECOND` (default `25`), refusing zero or malformed
+  values at startup (`db:PR12.24`).
+
+- Malformed openEHR paths now report byte offsets in the original input
+  (`lib:Q12.2`). Previously, leading whitespace shifted the reported
+  location, and an invalid second predicate term pointed to the first.
+
+- openEHR paths now accept an equals sign in a quoted shorthand name such as
+  `/items['Lead=II']`. Rendering `/items["Patient's reading"]` now preserves
+  the name when the path is parsed again (`lib:Q12.1`, `lib:Q12.8`).
+
+- AQL static checking now reports unbound aliases inside function arguments
+  and `MATCHES` set members (`lib:Q12.14`). Previously, a query such as
+  `SELECT COUNT(o/value) FROM COMPOSITION c` passed the check.
+
+- AQL now accepts paths such as `e/items['phase [A']/value` that contain
+  brackets inside a quoted name. An unfinished path predicate in `ORDER BY`
+  previously parsed and absorbed the sort direction when rendered. It now
+  reports the byte offset of the opening bracket (`lib:Q12.9`).
+
+- AQL rejects decimal literals that overflow to infinity and reports the first
+  digit of the literal (`lib:Q12.9e`). Previously these values could enter a
+  comparison and render as `inf.0`, which the parser reads as a name.
+
+- AQL queries now accept `-9223372036854775808`, the smallest signed 64-bit
+  integer (`lib:Q12.9b`). The parser previously rejected its digits before
+  applying the minus sign.
+
+- AQL HTTP parameters written as integers now require a signed 64-bit value
+  (`db:P6.22`). The service used to round larger integers to floating point,
+  so a query comparing `9223372036854775809` with `9223372036854775808.0`
+  could return a matching record. An authorized request with an out-of-range
+  integer now receives HTTP 400 naming the parameter. With read auditing
+  enabled, the service records the refusal against the resolved EHR.
+
+- AQL `ORDER BY` now orders mixed scalar values consistently (`db:P6.23`).
+  Sorting `true`, `"pending"`, and `false` ascending previously returned
+  `true` as the first row. The executor now sorts NULLs, booleans, numbers,
+  then strings. In `WHERE`, a NaN supplied through the Rust API satisfies
+  only inequality against a non-null operand.
+
+- AQL now reports a missing `WHERE` parameter before reading the archetype
+  index (`db:P6.24`). Previously an empty result or a short-circuited
+  condition could hide the missing binding. The HTTP endpoint returns 400
+  and names the parameter in both cases.
+
+- Composition version reads, composition history, and EHR status revision
+  history now require the stored committer to decode as an explicitly tagged
+  party (`db:PR12.25`). An empty object in storage previously came back as
+  `{}` in a composition version and as the patient in status history. Both
+  now return HTTP 500 and record the failed read when access logging is enabled.
+
+- SQLite history and archetype-search pages now return rows and a total from
+  the same snapshot (`db:P6.25`). A commit on a second connection could
+  previously make a page contain two rows while its total was one.
+
+- `PartyProxy` now rejects JSON arrays (`lib:M5.12`, `lib:A-87`). An empty
+  array in a stored committer used to appear in revision history as the
+  patient. Reading that history now returns HTTP 500. Untagged JSON objects
+  still follow the documented party inference rules.
+
 - **`GET /ehr/{ehr_id}/versioned_ehr_status/revision_history`** (`db:S1.24`): ITS-REST's
   revision history for the status, with each version's commit audit and
   committer. It is where a status version's committer is readable, now that

@@ -19,7 +19,7 @@ use std::collections::HashMap;
 use crate::auth::Principal;
 use crate::authz::{Action, authorize};
 use crate::controllers::composition::lock;
-use crate::controllers::{Refusal, outcome_of, record_read, status_for, store};
+use crate::controllers::{Refusal, outcome_of, record_read, store, store_error};
 
 /// The request body ITS-REST's own `POST /query/aql` specifies: `q` is the
 /// query text, `query_parameters` binds its `$name` references.
@@ -55,19 +55,32 @@ fn json_to_literal(name: &str, value: &serde_json::Value) -> Result<Literal, (St
     match value {
         serde_json::Value::String(s) => Ok(Literal::String(s.clone())),
         serde_json::Value::Bool(b) => Ok(Literal::Boolean(*b)),
-        serde_json::Value::Number(n) => n
-            .as_i64()
-            .map(Literal::Integer)
-            .or_else(|| n.as_f64().map(Literal::Number))
-            .ok_or_else(|| {
+        // Preserve the JSON number's lexical kind (db:P6.22). Retrying an
+        // overflowing integer as f64 can make adjacent integers compare equal.
+        serde_json::Value::Number(n) if n.as_str().contains(['.', 'e', 'E']) => {
+            n.as_f64().map(Literal::Number).ok_or_else(|| {
                 (
                     StatusCode::BAD_REQUEST,
                     format!("query_parameters.{name} is not a representable number"),
                 )
-            }),
+            })
+        }
+        serde_json::Value::Number(n) => n.as_i64().map(Literal::Integer).ok_or_else(|| {
+            (
+                StatusCode::BAD_REQUEST,
+                format!("query_parameters.{name} is outside the signed 64-bit integer range"),
+            )
+        }),
         other => Err((
             StatusCode::BAD_REQUEST,
-            format!("query_parameters.{name} must be a string, number, or boolean, not {other}"),
+            format!(
+                "query_parameters.{name} must be a string, number, or boolean, not {}",
+                match other {
+                    serde_json::Value::Null => "null",
+                    serde_json::Value::Array(_) => "an array",
+                    _ => "an object",
+                }
+            ),
         )),
     }
 }
@@ -98,14 +111,31 @@ async fn query(
     principal: Principal,
     Json(body): Json<AqlRequest>,
 ) -> Result<(StatusCode, Json<AqlResponse>), Refusal> {
-    let parsed: AqlQuery = body
-        .q
-        .parse()
-        .map_err(|e: openehr::aql::AqlError| (StatusCode::BAD_REQUEST, e.to_string()))?;
+    let parsed: AqlQuery = match body.q.parse() {
+        Ok(parsed) => parsed,
+        Err(error) => {
+            if let Err(denied) = authorize(&principal, "(unscoped)", Action::Read) {
+                record_read(&ctx, &principal, "query", "(unscoped)", "aql", "denied")?;
+                return Err(denied.into());
+            }
+            record_read(&ctx, &principal, "query", "(unscoped)", "aql", "refused")?;
+            return Err((StatusCode::BAD_REQUEST, error.to_string()).into());
+        }
+    };
 
     let mut params = HashMap::with_capacity(body.query_parameters.len());
-    for (name, value) in &body.query_parameters {
-        params.insert(name.clone(), json_to_literal(name, value)?);
+    let mut invalid_parameter = None;
+    for (name, value) in body.query_parameters {
+        // Keep the scope binding even if another parameter fails, so the
+        // access record names the EHR regardless of map iteration order.
+        match json_to_literal(&name, &value) {
+            Ok(literal) => {
+                params.insert(name, literal);
+            }
+            Err(error) => {
+                invalid_parameter.get_or_insert(error);
+            }
+        }
     }
 
     // A query that names no resolvable EHR returns nothing, so there is no
@@ -122,12 +152,16 @@ async fn query(
         record_read(&ctx, &principal, "query", &ehr, "aql", "denied")?;
         return Err(denied.into());
     }
+    if let Some(error) = invalid_parameter {
+        record_read(&ctx, &principal, "query", &ehr, "aql", "refused")?;
+        return Err(error.into());
+    }
 
     let handle = store(&ctx)?;
-    let guard = lock(&handle)?;
-    let executed = openehr_store::execute_aql(&*guard, &parsed, &params);
-    // Before the rows leave this function. A log that cannot be written turns
-    // the answer into a 503 and the rows are dropped, as for every other read.
+    let executed = openehr_store::execute_aql(&*lock(&handle)?, &parsed, &params);
+    // The store lock drops before the synchronous access-log flush. Before the
+    // rows leave this function, a log that cannot be written turns the answer
+    // into a 503 and the rows are dropped, as for every other read.
     record_read(
         &ctx,
         &principal,
@@ -136,7 +170,7 @@ async fn query(
         "aql",
         outcome_of(&executed),
     )?;
-    let result = executed.map_err(|e| status_for(&e))?;
+    let result = executed.map_err(store_error)?;
 
     Ok((
         StatusCode::OK,
@@ -165,6 +199,7 @@ pub fn routes() -> Routes {
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 mod conversion_tests {
     use super::{Cell, Literal, cell_to_json, json_to_literal};
     use axum::http::StatusCode;
@@ -181,18 +216,55 @@ mod conversion_tests {
         assert!(
             matches!(literal(json!(2.5)), Literal::Number(n) if (n - 2.5).abs() < f64::EPSILON)
         );
-        // Past `i64`, still a number, not a refusal and not a wrapped integer.
-        assert!(matches!(literal(json!(u64::MAX)), Literal::Number(_)));
+        for integer in [i64::MIN, 9_007_199_254_740_993, i64::MAX] {
+            assert_eq!(literal(json!(integer)), Literal::Integer(integer));
+        }
+        for (text, expected) in [
+            ("1e2", 100.0),
+            ("9223372036854775808.0", 9_223_372_036_854_775_808.0),
+        ] {
+            assert_eq!(
+                literal(serde_json::from_str(text).unwrap()),
+                Literal::Number(expected)
+            );
+        }
+    }
+
+    #[test]
+    fn out_of_range_query_numbers_are_refused_by_name() {
+        for text in [
+            "-9223372036854775809",
+            "9223372036854775808",
+            "9223372036854775809",
+            "18446744073709551616",
+            "1e400",
+        ] {
+            let number = serde_json::from_str(text).unwrap();
+            let (status, message) = json_to_literal("threshold", &number).expect_err(text);
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+            assert!(message.contains("query_parameters.threshold"), "{message}");
+            assert!(!message.contains(text), "{message}");
+        }
     }
 
     /// An array, an object or `null` is not an operand, and the refusal names
-    /// the parameter so the caller can find it.
+    /// the parameter and kind without echoing caller content (`lib:X11.7a`).
     #[test]
     fn a_query_parameter_that_is_not_a_scalar_is_refused_by_name() {
-        for value in [json!([1]), json!({"a": 1}), serde_json::Value::Null] {
+        for (value, kind, secret) in [
+            (json!(["secret-array"]), "an array", "secret-array"),
+            (
+                json!({"patient": "secret-object"}),
+                "an object",
+                "secret-object",
+            ),
+            (serde_json::Value::Null, "null", "never-present"),
+        ] {
             let (status, message) = json_to_literal("ehrUid", &value).expect_err("refused");
             assert_eq!(status, StatusCode::BAD_REQUEST);
             assert!(message.contains("query_parameters.ehrUid"), "{message}");
+            assert!(message.contains(kind), "{message}");
+            assert!(!message.contains(secret), "leaked value: {message}");
         }
     }
 

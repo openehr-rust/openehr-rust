@@ -8,25 +8,102 @@ use axa::{
     server,
     task::Tasks,
 };
-use axum::Router as AxumRouter;
+use axum::{
+    Router as AxumRouter,
+    body::Body,
+    http::{Request, StatusCode},
+    middleware::{self, Next},
+    response::IntoResponse as _,
+};
 use openehr_sqlite::SqliteStore;
 use openehr_store::Store as _;
+use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex};
-use tower_governor::{
-    GovernorLayer, governor::GovernorConfigBuilder, key_extractor::GlobalKeyExtractor,
-};
+use std::time::Duration;
+use tower_governor::{governor::GovernorConfigBuilder, key_extractor::GlobalKeyExtractor};
 
 use crate::access::{AccessLog, SharedAccessLog};
 use crate::auth::{PasetoVerifier, SharedVerifier};
 
-/// A burst of this many requests is let through before the limiter starts
-/// answering `429`.
+/// Default burst of clinical requests let through before the limiter answers
+/// `429`. Overridable with [`RATE_LIMIT_BURST_VAR`].
 const RATE_LIMIT_BURST: u32 = 50;
 
-/// One request-worth of quota is replenished every this many seconds after a
-/// burst is spent — so, at steady state, `1.0 / RATE_LIMIT_PERIOD_SECS as f64`
-/// requests per second.
-const RATE_LIMIT_PERIOD_SECS: u64 = 1;
+/// Default steady-state clinical requests per second replenished after a burst
+/// is spent. Overridable with [`RATE_LIMIT_PER_SECOND_VAR`].
+const RATE_LIMIT_PER_SECOND: u32 = 25;
+
+/// Environment variable overriding the rate limiter's burst size. Optional.
+pub const RATE_LIMIT_BURST_VAR: &str = "OPENEHR_RATE_LIMIT_BURST";
+
+/// Environment variable overriding the rate limiter's steady-state requests
+/// per second. Optional.
+pub const RATE_LIMIT_PER_SECOND_VAR: &str = "OPENEHR_RATE_LIMIT_PER_SECOND";
+
+/// Clinical request rate-limit settings (`db:O10.21`, `db:PR12.24`).
+///
+/// Applied to clinical routes only — `/_health/*` probes are exempt so
+/// orchestrator liveness and readiness checks cannot be starved into `429` by
+/// clinical traffic or unauthenticated floods.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RateLimit {
+    /// Burst size before `429` begins.
+    pub burst: NonZeroU32,
+    /// Steady-state requests per second replenished after a burst.
+    pub per_second: NonZeroU32,
+}
+
+impl Default for RateLimit {
+    fn default() -> Self {
+        Self {
+            burst: NonZeroU32::new(RATE_LIMIT_BURST).expect("default burst is non-zero"),
+            per_second: NonZeroU32::new(RATE_LIMIT_PER_SECOND)
+                .expect("default per-second rate is non-zero"),
+        }
+    }
+}
+
+impl RateLimit {
+    /// Reads optional rate-limit overrides from the process environment.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message naming the variable if either setting is not valid
+    /// Unicode or is not a positive integer in `1..=1_000_000_000`.
+    pub fn from_env() -> std::result::Result<Self, String> {
+        Self::from_lookup(&|name| std::env::var_os(name))
+    }
+
+    /// [`RateLimit::from_env`], reading through `lookup` (`db:PR12.24`).
+    ///
+    /// # Errors
+    ///
+    /// As [`RateLimit::from_env`].
+    pub fn from_lookup(
+        lookup: &impl Fn(&str) -> Option<std::ffi::OsString>,
+    ) -> std::result::Result<Self, String> {
+        let parse = |name: &str, default: NonZeroU32| -> std::result::Result<NonZeroU32, String> {
+            let Some(raw) = crate::settings::claim(name, lookup)? else {
+                return Ok(default);
+            };
+            let value = raw
+                .trim()
+                .parse::<u32>()
+                .ok()
+                .filter(|&n| (1..=1_000_000_000).contains(&n))
+                .and_then(NonZeroU32::new)
+                .ok_or_else(|| {
+                    format!("{name} must be a positive integer (1..=1000000000); refusing to start")
+                })?;
+            Ok(value)
+        };
+        let defaults = Self::default();
+        Ok(Self {
+            burst: parse(RATE_LIMIT_BURST_VAR, defaults.burst)?,
+            per_second: parse(RATE_LIMIT_PER_SECOND_VAR, defaults.per_second)?,
+        })
+    }
+}
 
 /// The store, shared across requests.
 ///
@@ -60,19 +137,41 @@ pub fn open_store() -> Result<SqliteStore> {
 
 /// The database path the service uses: `OPENEHR_SQLITE_PATH`, or
 /// `openehr.sqlite3` when it is unset.
+///
+/// An empty value or `:memory:` is refused (`db:PR12.24`): `sqlite3_open("")`
+/// silently opens a private temporary database deleted on close, and
+/// `:memory:` discards every committed clinical record on restart.
 fn configured_path() -> Result<std::path::PathBuf> {
-    let path = match std::env::var("OPENEHR_SQLITE_PATH") {
-        Ok(path) => path,
+    configured_path_from(&|name| std::env::var_os(name)).map_err(axa::Error::Message)
+}
+
+fn configured_path_from(
+    lookup: &impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> std::result::Result<std::path::PathBuf, String> {
+    match lookup("OPENEHR_SQLITE_PATH") {
         // RCA-IN-3: absent only. An unset variable means the default file.
-        Err(std::env::VarError::NotPresent) => "openehr.sqlite3".to_owned(),
-        // RCA-IN-4: a supplied but unusable setting stops startup.
-        Err(std::env::VarError::NotUnicode(_)) => {
-            return Err(axa::Error::Message(
-                "OPENEHR_SQLITE_PATH is not valid Unicode".to_owned(),
-            ));
+        None => Ok(std::path::PathBuf::from("openehr.sqlite3")),
+        Some(raw) => {
+            // RCA-IN-4: a supplied but unusable setting stops startup.
+            let path = raw
+                .into_string()
+                .map_err(|_| "OPENEHR_SQLITE_PATH is not valid Unicode".to_owned())?;
+            let trimmed = path.trim();
+            if trimmed.is_empty() {
+                return Err(
+                    "OPENEHR_SQLITE_PATH is set but empty; give it a file path, or unset it for the default"
+                        .to_owned(),
+                );
+            }
+            if trimmed.eq_ignore_ascii_case(":memory:") {
+                return Err(
+                    "OPENEHR_SQLITE_PATH cannot be :memory:; clinical records require a persistent file"
+                        .to_owned(),
+                );
+            }
+            Ok(std::path::PathBuf::from(path))
         }
-    };
-    Ok(std::path::PathBuf::from(path))
+    }
 }
 
 /// Opens an existing store **read-only**, for the inspection tasks
@@ -190,6 +289,10 @@ pub fn prepare(ctx: &AppContext) -> Result<()> {
         .map_err(axa::Error::Message)?;
     ctx.shared_store.insert(system_id);
 
+    // Rate-limit overrides (`db:PR12.24`), refused if malformed or zero.
+    let rate_limit = RateLimit::from_env().map_err(axa::Error::Message)?;
+    ctx.shared_store.insert(rate_limit);
+
     install(ctx, verifier, access_log, open_store()?);
     Ok(())
 }
@@ -219,24 +322,49 @@ pub fn prepare(ctx: &AppContext) -> Result<()> {
 /// unauthenticated ones a flood is made of, so it cannot be keyed on a
 /// claim this early.
 ///
+/// Layers the default clinical request-rate limit over `router`, exempting
+/// `/_health/*` probes (`db:O10.21`).
+///
 /// # Errors
 ///
-/// Only if `RATE_LIMIT_BURST` or `RATE_LIMIT_PERIOD_SECS` were ever
-/// changed to zero — [`GovernorConfigBuilder::finish`]'s one failure
-/// mode, unreachable with the constants above but checked because a
-/// silently-absent rate limiter is worse than a refusal to start
-/// (`db:PR12.16`'s same reasoning, applied here).
+/// As [`with_rate_limit_config`].
 pub fn with_rate_limit(router: AxumRouter) -> Result<AxumRouter> {
+    with_rate_limit_config(router, RateLimit::default())
+}
+
+/// Layers a configured clinical request-rate limit over `router`, exempting
+/// `/_health/*` probes so orchestrator health checks cannot be starved into
+/// `429` by clinical traffic or unauthenticated floods (`db:O10.21`).
+///
+/// # Errors
+///
+/// Returns [`axa::Error::Message`] if `governor` rejects the period or burst.
+pub fn with_rate_limit_config(router: AxumRouter, limit: RateLimit) -> Result<AxumRouter> {
+    let period = Duration::from_nanos(1_000_000_000 / u64::from(limit.per_second.get()));
     let mut builder = GovernorConfigBuilder::default().key_extractor(GlobalKeyExtractor);
-    builder
-        .per_second(RATE_LIMIT_PERIOD_SECS)
-        .burst_size(RATE_LIMIT_BURST);
-    let governor_config = builder.finish().ok_or_else(|| {
-        axa::Error::Message(
-            "rate limiter: RATE_LIMIT_BURST and RATE_LIMIT_PERIOD_SECS must be non-zero".to_owned(),
-        )
-    })?;
-    Ok(router.layer(GovernorLayer::new(governor_config)))
+    builder.period(period).burst_size(limit.burst.get());
+    let governor_config = Arc::new(builder.finish().ok_or_else(|| {
+        axa::Error::Message("rate limiter: burst and per-second rate must be non-zero".to_owned())
+    })?);
+    Ok(router.layer(middleware::from_fn(
+        move |request: Request<Body>, next: Next| {
+            let config = Arc::clone(&governor_config);
+            async move {
+                let path = request.uri().path();
+                if path == "/_health" || path.starts_with("/_health/") {
+                    return next.run(request).await;
+                }
+                if config.limiter().check_key(&()).is_err() {
+                    return axa::Error::with_detail(
+                        StatusCode::TOO_MANY_REQUESTS,
+                        "rate limit exceeded".to_owned(),
+                    )
+                    .into_response();
+                }
+                next.run(request).await
+            }
+        },
+    )))
 }
 
 /// The settings Axa reads, with this service's own defaults.
@@ -267,7 +395,8 @@ pub fn defaults() -> Defaults {
 ///
 /// As [`with_rate_limit`], or if the middleware cannot be applied.
 pub fn router(ctx: &AppContext) -> Result<AxumRouter> {
-    service_routes().into_app_with(ctx.clone(), with_rate_limit)
+    let limit = ctx.shared_store.get::<RateLimit>().unwrap_or_default();
+    service_routes().into_app_with(ctx.clone(), |r| with_rate_limit_config(r, limit))
 }
 
 /// Runs one command line: serve, run a task, check the configuration, or ask a
@@ -366,6 +495,7 @@ fn install(ctx: &AppContext, verifier: PasetoVerifier, access_log: AccessLog, st
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::{
         SharedAccessLog, SharedOpenehrStore, SharedVerifier, app_name, app_version, defaults,
@@ -524,9 +654,10 @@ mod tests {
         assert!(ctx.shared_store.get::<SharedOpenehrStore>().is_none());
     }
 
-    /// The finished router answers its health check, and a limiter refusal
-    /// carries the request id — which only holds if the limiter is layered
-    /// *inside* Axa's standard middleware (the order `router` documents).
+    /// The finished router answers its health check, a clinical limiter refusal
+    /// carries the request id (layered *inside* Axa's standard middleware), and
+    /// `/_health/live` stays `200 OK` even after the clinical burst is spent
+    /// (`db:O10.21`).
     #[tokio::test]
     async fn the_limiters_refusal_carries_the_standard_middlewares_request_id() {
         use axum::{
@@ -554,7 +685,7 @@ mod tests {
         for _ in 0..=super::RATE_LIMIT_BURST {
             last = Some(
                 app.clone()
-                    .oneshot(get("/_health/live"))
+                    .oneshot(get("/openehr/v1/metadata"))
                     .await
                     .expect("infallible"),
             );
@@ -565,5 +696,101 @@ mod tests {
             refused.headers().contains_key("x-request-id"),
             "the 429 has no request id: the limiter sits outside the standard middleware"
         );
+
+        // Health probes must not be starved by an exhausted clinical quota.
+        let still_live = app
+            .clone()
+            .oneshot(get("/_health/live"))
+            .await
+            .expect("infallible");
+        assert_eq!(
+            still_live.status(),
+            StatusCode::OK,
+            "/_health/live was starved by the clinical rate limiter"
+        );
+    }
+
+    #[test]
+    fn configured_path_refuses_empty_and_memory_paths() {
+        use super::configured_path_from;
+        use std::ffi::OsString;
+
+        let only = |v: Option<OsString>| move |_: &str| v.clone();
+        assert_eq!(
+            configured_path_from(&only(None)),
+            Ok(std::path::PathBuf::from("openehr.sqlite3"))
+        );
+        assert_eq!(
+            configured_path_from(&only(Some("/tmp/a.sqlite3".into()))),
+            Ok(std::path::PathBuf::from("/tmp/a.sqlite3"))
+        );
+        for bad in ["", "   ", ":memory:", " :MEMORY: "] {
+            let err = configured_path_from(&only(Some(bad.into()))).expect_err(bad);
+            assert!(err.contains("OPENEHR_SQLITE_PATH"), "{err}");
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStringExt as _;
+            let invalid = OsString::from_vec(vec![0x66, 0xff, 0x6f]);
+            let err = configured_path_from(&only(Some(invalid))).expect_err("non-unicode");
+            assert!(err.contains("not valid Unicode"), "{err}");
+        }
+    }
+
+    #[test]
+    fn open_store_at_refuses_a_directory_and_read_only_defaults_when_path_omitted() {
+        assert!(super::open_store_at(&std::env::temp_dir()).is_err());
+        if std::env::var_os("OPENEHR_SQLITE_PATH").is_none() {
+            assert!(super::open_store_read_only(None).is_err());
+        }
+    }
+
+    #[test]
+    fn with_rate_limit_config_refuses_a_period_that_truncates_to_zero() {
+        use std::num::NonZeroU32;
+        let limit = super::RateLimit {
+            burst: NonZeroU32::MIN,
+            per_second: NonZeroU32::MAX,
+        };
+        let err = super::with_rate_limit_config(axum::Router::new(), limit)
+            .expect_err("zero-nanosecond period");
+        assert!(err.to_string().contains("rate limiter"), "{err}");
+    }
+
+    #[test]
+    fn rate_limit_settings_default_override_and_refuse_invalid_values() {
+        use super::{RATE_LIMIT_BURST_VAR, RATE_LIMIT_PER_SECOND_VAR, RateLimit};
+        use std::ffi::OsString;
+
+        let map = |pairs: Vec<(&'static str, OsString)>| {
+            move |name: &str| {
+                pairs
+                    .iter()
+                    .find(|(k, _)| *k == name)
+                    .map(|(_, v)| v.clone())
+            }
+        };
+
+        assert_eq!(
+            RateLimit::from_lookup(&map(vec![])).expect("defaults"),
+            RateLimit::default()
+        );
+        let custom = RateLimit::from_lookup(&map(vec![
+            (RATE_LIMIT_BURST_VAR, "100".into()),
+            (RATE_LIMIT_PER_SECOND_VAR, "40".into()),
+        ]))
+        .expect("overrides");
+        assert_eq!(custom.burst.get(), 100);
+        assert_eq!(custom.per_second.get(), 40);
+
+        for (var, bad) in [
+            (RATE_LIMIT_BURST_VAR, "0"),
+            (RATE_LIMIT_BURST_VAR, "not-a-number"),
+            (RATE_LIMIT_PER_SECOND_VAR, "0"),
+            (RATE_LIMIT_PER_SECOND_VAR, "2000000000"),
+        ] {
+            let err = RateLimit::from_lookup(&map(vec![(var, bad.into())])).expect_err(bad);
+            assert!(err.contains(var), "{err}");
+        }
     }
 }

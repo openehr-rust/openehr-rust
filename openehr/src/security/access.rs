@@ -149,6 +149,7 @@ pub enum DenyReason {
 /// assert!(!settings.decide(&AccessRequest { operation: Operation::Read, groups: &ig, is_subject: false }).is_permit());
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct GroupSettings {
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     read_groups: Vec<String>,
@@ -300,10 +301,11 @@ impl<'de> Deserialize<'de> for AccessControlSettings {
         use serde::de::Error as _;
 
         let mut map = serde_json::Map::<String, serde_json::Value>::deserialize(d)?;
-        let scheme = map
-            .get("scheme")
-            .and_then(serde_json::Value::as_str)
-            .map(str::to_owned);
+        let scheme = match map.get("scheme") {
+            None => None,
+            Some(serde_json::Value::String(s)) => Some(s.clone()),
+            Some(_) => return Err(D::Error::custom("access control scheme must be a string")),
+        };
         match scheme.as_deref() {
             None | Some(GroupSettings::SCHEME) => {
                 map.remove("scheme");
@@ -471,6 +473,30 @@ mod tests {
             Decision::Deny(DenyReason::SchemeNotImplemented {
                 scheme: "nl.nictiz.opt-out.v2".to_owned()
             })
+        );
+    }
+
+    #[test]
+    fn non_string_scheme_and_unknown_untagged_fields_are_refused() {
+        // A non-string `scheme` must never silently fall back to `GroupSettings`.
+        assert!(
+            serde_json::from_str::<AccessControlSettings>(r#"{"scheme":42,"rules":["deny-all"]}"#)
+                .is_err()
+        );
+        // An untagged foreign policy object must not have its fields silently
+        // discarded into an empty `GroupSettings` (`lib:X11.3a`).
+        assert!(
+            serde_json::from_str::<AccessControlSettings>(
+                r#"{"policy_id":"nhs-spine","consent":"opt-out"}"#
+            )
+            .is_err()
+        );
+        // A misspelled field in the reference scheme is refused, not dropped.
+        assert!(
+            serde_json::from_str::<AccessControlSettings>(
+                r#"{"scheme":"openehr-rs.group-list.v1","read_group":["care-team"]}"#
+            )
+            .is_err()
         );
     }
 

@@ -175,5 +175,8 @@ mod tests {
 
         let error = serde_json::from_str::<TemplateId>("42").unwrap_err();
         assert!(error.to_string().contains("a string or a"), "{error}");
+
+        let missing = serde_json::from_str::<TemplateId>(r#"{"_type":"TEMPLATE_ID"}"#).unwrap_err();
+        assert!(missing.to_string().contains("value"), "{missing}");
     }
 }

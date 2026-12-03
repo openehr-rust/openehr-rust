@@ -133,6 +133,29 @@ fn a_database_path_that_is_not_unicode_refuses_startup() {
     assert!(out.contains("OPENEHR_SQLITE_PATH"), "{out}");
 }
 
+#[test]
+fn an_empty_or_memory_database_path_refuses_startup() {
+    for value in ["", "   ", ":memory:"] {
+        let (ok, out) = start_with(&[("OPENEHR_SQLITE_PATH", value.into())])
+            .expect("an ephemeral database path must refuse startup, not serve");
+        assert!(!ok, "{value:?}: {out}");
+        assert!(out.contains("OPENEHR_SQLITE_PATH"), "{value:?}: {out}");
+    }
+}
+
+#[test]
+fn an_invalid_rate_limit_setting_refuses_startup() {
+    for (var, value) in [
+        ("OPENEHR_RATE_LIMIT_BURST", "0"),
+        ("OPENEHR_RATE_LIMIT_PER_SECOND", "not-a-number"),
+    ] {
+        let (ok, out) = start_with(&[(var, value.into())])
+            .expect("an invalid rate-limit setting must refuse startup, not serve");
+        assert!(!ok, "{var}={value}: {out}");
+        assert!(out.contains(var), "{var}={value}: {out}");
+    }
+}
+
 /// The positive twin: correctly configured, it starts, serves, and stops
 /// cleanly when asked (`SIGTERM`, which is what a container runtime sends).
 #[cfg(unix)]

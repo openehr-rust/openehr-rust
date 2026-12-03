@@ -49,7 +49,8 @@ publication** (*Common Information Model*, Rev 2.1.1, 20 Dec 2008, §3.2, §4.3,
 - **M5.12** `PARTY_PROXY` MUST admit `PARTY_SELF`, `PARTY_IDENTIFIED`, and
   `PARTY_RELATED`, and MUST infer the class where `_type` is absent by looking
   for `relationship`, then `name`/`identifiers`, then defaulting to
-  `PARTY_SELF`.
+  `PARTY_SELF`. This inference applies only to JSON objects. A reader MUST
+  reject an array, including an empty array or one containing positional fields.
 - **M5.13** Reading a `PARTY_RELATED` as a `PARTY_IDENTIFIED` MUST NOT be
   possible: the relationship is the attribute that says whom the data is about.
 - **M5.13a** `PARTY_RELATED.relationship` MUST come from the openEHR
