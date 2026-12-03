@@ -1618,6 +1618,20 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
 - [x] **Publish 0.12.0.** All eight on crates.io 2026-12-03, verified against
       the registry; tagged `v0.12.0`; the publish-age waiver is recorded in
       `spec/audit.md`.
+- [ ] **Explain two one-off coverage failures.** On 2026-12-03
+      `bin/test-coverage` failed once for `openehr-store` and once for
+      `openehr` on a loaded machine; neither recurred in 12 reruns and no log
+      was kept of the cause. Keep the full output when it happens again. — **S**
+- [ ] **Decide on the AQL stack cost in unoptimised builds** (`lib:A-88`). The
+      deepest accepted query needs about 3 MiB, above a spawned thread's 2 MiB
+      default; optimised builds need under 512 KiB. Either accept it for good or
+      shrink the parser's frames or limit. — **S**
+- [ ] **Review the documentation in full.** The 2026-12-03 pass corrected
+      versions, counts, and release statements; it did not reread `README.md`,
+      `index.md`, `CONTRIBUTING.md`, the tutorials, or the skills for accuracy.
+      — **M**
+- [ ] **Delete the merged branch** `production-readiness-2026-11-27` on the four
+      remotes once nobody needs it. — **S**, owner
 - [ ] **`pnpm run sync:lily` is broken.** `bin/sync-lily.mjs` deletes the
       vendored files and then fails on a missing helper
       (`lily-design-system-svelte-theme-picker/ThemePicker.svelte`). Fix the
