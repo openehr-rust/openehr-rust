@@ -19,7 +19,16 @@ publish a crate with an open finding against its claims (`W0.21`).
 
 ## State today
 
-**Local is 0.12.0 and NOT yet published.** 0.12.0 carries the 2026-11/12
+**Local is 0.12.0 and NOT yet published.**
+
+**Partly published, 2026-12-03:** `openehr` 0.12.0 is on crates.io, from
+`1fa7aa7` (CI run 47183521142, 60 of 60 green). The other seven are not:
+`cargo publish` of `openehr-store` refused `openehr` 0.12.0 as newer than the
+maintainer's 2-day `global-min-publish-age`. That setting applies to this
+repository's own crates, so a release needs either a wait between dependency
+levels or an explicit, per-release exception. Do not tag until all eight are out.
+
+0.12.0 carries the 2026-11/12
 remediation work (`CHANGELOG.md`): inputs that used to be accepted are now
 refused and public enums gained variants, hence minor.
 

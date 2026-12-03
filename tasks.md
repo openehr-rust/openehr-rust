@@ -1613,6 +1613,27 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       above — a one-off manual read does not need Rust reflection, because
       a person did the field-matching; a repeatable one does.
 
+### Release 0.12.0, 2026-12-03
+
+- [ ] **Finish publishing 0.12.0** (owner decision). Only `openehr` is out. The
+      other seven are blocked by the 2-day minimum publish age; see
+      [`agents/publishing.md`](agents/publishing.md). Order: `openehr-store`,
+      the five dialect crates, then `openehr-sqlite`. Then record it, update
+      `CITATION.cff`, and tag `v0.12.0`. — **S**
+- [ ] **`pnpm run sync:lily` is broken.** `bin/sync-lily.mjs` deletes the
+      vendored files and then fails on a missing helper
+      (`lily-design-system-svelte-theme-picker/ThemePicker.svelte`). Fix the
+      source paths before running it; `git checkout` restores the files. — **S**
+- [ ] **Re-resolve the remaining lockfiles.** A full `cargo update` in
+      `openehr-assets`, `-axa`, `-sqlite`, `-postgresql` and the PostgreSQL fuzz
+      crate failed on 2026-12-03 because a needed `pin-project-lite` was younger
+      than the publish-age limit. — **S**
+- [ ] **Run the mutation check before a long-lived branch merges.** CI runs it
+      only for pull requests and pushes to `main`, so weeks of branch commits
+      reached it at once with 21 misses and timeouts. — **S**
+- [ ] **Reply on issue #3** (the FerroEHR author), open since 2026-09-01; the
+      last comment is the owner's. — **S**, owner
+
 ### Audit intake 2026-11-25 — three external audits, unverified until reproduced
 
 Taken from three audit reports at commit `320e1e8` (since removed from
@@ -1622,7 +1643,7 @@ reproduce go to the audit register (`W0.4`) before any fix lands.
 
 **Software engineering / VS Code audit** (GPT-6.2 Astra, high):
 
-- [ ] **Nightly fuzz and coverage jobs select the stable compiler.** All eight
+- [x] **Nightly fuzz and coverage jobs select the stable compiler.** All eight
       fuzz jobs failed at "Build fuzz targets": `rust-toolchain.toml` outranks
       `rustup default nightly`, so `-Zsanitizer=address` is rejected. Set
       `RUSTUP_TOOLCHAIN=nightly` on the fuzz and coverage invocations and
@@ -1635,7 +1656,9 @@ reproduce go to the audit register (`W0.4`) before any fix lands.
       the fuzz install/build/run steps and the coverage job in `ci.yml`. Close
       this only after a pushed run shows nightly in `rustc -Vv` and the fuzz
       matrix reaching its run step.
-- [ ] **The documented pre-PR loop exits 0 on failure.** The `echo "FAIL $d"`
+      *Verified 2026-12-03:* CI run 47183521142 on `1fa7aa7`:
+      all fuzz and coverage jobs green.
+- [x] **The documented pre-PR loop exits 0 on failure.** The `echo "FAIL $d"`
       loop in `CLAUDE.md`/`CONTRIBUTING.md`/`INSTALL.md` takes `echo`'s status.
       Give per-crate clippy+test one script accepting a crate directory,
       aggregate failures as `bin/make-ci-minimum-supported-rust-version`
@@ -1646,7 +1669,9 @@ reproduce go to the audit register (`W0.4`) before any fix lands.
       all-pass exits 0. The six loops in `INSTALL.md`, `CONTRIBUTING.md`,
       `AGENTS.md`, `CLAUDE.md`, `agents/auditing.md`, `agents/publishing.md`
       now call it. CI's matrix has not been switched to it yet.
-- [ ] **Six fuzz lockfiles fail `cargo metadata --locked`** (`openehr-fuzz`,
+      *Verified 2026-12-03:* `bin/check-crates` is committed and
+      passes over all ten crates.
+- [x] **Six fuzz lockfiles fail `cargo metadata --locked`** (`openehr-fuzz`,
       `-store-fuzz`, `-mariadb-`, `-mssql-`, `-mysql-`, `-oracle-fuzz`; the
       `openehr` dependency recorded at 0.10.0, manifest says 0.11.0). The
       working tree already has uncommitted lock edits: review and commit
@@ -1657,6 +1682,7 @@ reproduce go to the audit register (`W0.4`) before any fix lands.
       and nothing else, and with them all 18 resolve. `bin/check-locks`
       added, a step in the CI `claims` job, and a note in
       `agents/publishing.md`. Commit the six locks with it.
+      *Verified 2026-12-03:* `bin/check-locks` resolves all 18; committed.
 - [ ] **VS Code setup.** Recommend `rust-lang.rust-analyzer` in
       `.vscode/extensions.json`; document Open Folder at root vs single
       crate; do not set `linkedProjects` without a measured need. Add a
@@ -1691,7 +1717,7 @@ reproduce go to the audit register (`W0.4`) before any fix lands.
       `openehr/target/` did not reach a `COPY openehr` in a throwaway
       Dockerfile (count 0). Not tested: Podman reading `.containerignore`
       first, as before.
-- [ ] **Coverage is not comparable local vs CI.** `make test-coverage` runs
+- [x] **Coverage is not comparable local vs CI.** `make test-coverage` runs
       Tarpaulin for `openehr` only; CI uses nightly LLVM coverage and the
       `coverage-floor.tsv` ratchet. One command producing LCOV and calling
       `scripts/check-coverage.py`, for the three CI workspaces; confirm a
@@ -1705,6 +1731,8 @@ reproduce go to the audit register (`W0.4`) before any fix lands.
       `openehr` and `openehr-sqlite` not yet run through it; `openehr`'s
       `cadl_contract` failure is in the uncommitted lexer work and is a
       separate follow-up. The CI run is the remaining evidence.
+      *Verified 2026-12-03:* `bin/test-coverage` and the CI
+      `coverage` job pass at 100% in all four workspaces.
 - [ ] **First-contribution text is stale.** `CONTRIBUTING.md` asks for first
       SQL Server and Oracle runs and says there is no script; the SQLite
       tutorial calls SQLite the only verified store. The matrix records both
@@ -1717,7 +1745,7 @@ reproduce go to the audit register (`W0.4`) before any fix lands.
       PostgreSQL as Verified too). Doctests and examples still build.
       Still open: the `check-docs.py` extension — a rule that catches
       "only … Verified"-style claims against the matrix.
-- [ ] **CI "claims" job failed on audit-summary counts** at the reviewed
+- [x] **CI "claims" job failed on audit-summary counts** at the reviewed
       commit. Read the last run, fix, and say what drifted. — **S**
       *Fixed 2026-11-25 (not committed):* the failing step was "The audit
       summary counts itself correctly" (run 45506501991): paragraph said 76
@@ -1731,7 +1759,7 @@ reproduce go to the audit register (`W0.4`) before any fix lands.
       `cadl_contract` failure, and `fuzz`/`coverage` (the toolchain item
       above). Nothing checks the *prose* about which findings are open —
       only the numbers — so that half of this drift can recur.
-
+      *Verified 2026-12-03:* the job is green on `1fa7aa7`.
 **Clinical safety audit** (GPT-6.2 Astra; synthetic-data evaluation only
 recommended until the first three close):
 

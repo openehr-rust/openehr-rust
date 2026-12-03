@@ -7,7 +7,8 @@ together.
 
 ## 0.12.0 — 2026-12-03
 
-All eight crates move to 0.12.0. A minor bump because inputs that were accepted
+All eight crates move to 0.12.0 (`openehr` published 2026-12-03; the other
+seven pending). A minor bump because inputs that were accepted
 are now refused (below) and public enums gained variants.
 
 - Only `openehr` 0.11.0 was ever on crates.io; the other seven go from 0.10.0
