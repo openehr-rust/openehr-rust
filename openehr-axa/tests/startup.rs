@@ -8,6 +8,7 @@ use pasetors::{
     paserk::FormatAsPaserk as _,
     version4::V4,
 };
+use std::io::{BufRead as _, BufReader};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -174,16 +175,28 @@ fn a_configured_service_starts_and_stops_on_sigterm() {
         .stderr(Stdio::piped())
         .spawn()
         .expect("the binary runs");
-    // Serving once the store exists: `prepare` installs it before listening.
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !db.exists() {
-        assert!(
-            child.try_wait().expect("wait").is_none(),
-            "it exited instead of serving"
-        );
-        assert!(Instant::now() < deadline, "it never opened its store");
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    // Serving once it says it is listening. The store file appearing is not
+    // that: it is created before the socket is bound, and the `SIGTERM`
+    // handler is installed only after, so a loaded machine could signal a
+    // process that still had the default disposition and see it killed.
+    let (seen, listening) = std::sync::mpsc::channel();
+    let stdout = child.stdout.take().expect("piped");
+    // Reads to the end, so the child never blocks on a full pipe.
+    let reader = std::thread::spawn(move || {
+        let mut all = String::new();
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if line.contains("listening") {
+                let _ = seen.send(());
+            }
+            all.push_str(&line);
+            all.push('\n');
+        }
+        all
+    });
+    listening
+        .recv_timeout(Duration::from_secs(60))
+        .expect("it never said it was listening");
+    // The handler is installed by a task spawned just after that line.
     std::thread::sleep(Duration::from_millis(500));
     assert!(
         child.try_wait().expect("wait").is_none(),
@@ -209,7 +222,7 @@ fn a_configured_service_starts_and_stops_on_sigterm() {
     assert!(
         status.success(),
         "{status}: {}{}",
-        String::from_utf8_lossy(&output.stdout),
+        reader.join().expect("reader"),
         String::from_utf8_lossy(&output.stderr)
     );
 }
