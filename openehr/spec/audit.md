@@ -15,7 +15,7 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**86 findings, 86 in the table below: 8 High, 47 Medium, 31 Low. 79 fixed or
+**87 findings, 87 in the table below: 8 High, 48 Medium, 31 Low. 80 fixed or
 classified, 7 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
@@ -175,6 +175,7 @@ in the documentation, which is the class this register most exists to catch.
 | A-85 | Medium | `am::cadl`'s ISO-8601 scanner included every comma in a temporal token, so the comma separating two `C_DATE` values was handed to `Date::from_str` as part of the first value and every temporal primitive list was effectively unreadable. Removing comma wholesale would instead reject the ISO-8601 comma decimal sign required by `D3.10b`. Found by the production-only external `parse_definition` coverage suite. | **fixed** (`K15.33`) — the scanner consumes a comma only when the surrounding text makes it a fractional-second decimal sign; otherwise it remains the cADL list token. Tests cover no-whitespace lists and comma-decimal time, date-time, and duration values. |
 | A-86 | High | `DvOrdered::is_abnormal` compares a quantity's magnitude as if it were exact: `magnitude_status` (`<`, `>`, `~`…) is ignored, so against a 3–5 mg/L range `< 4 mg/L` and `> 4 mg/L` both answer "inside" (`Some(false)`), and `< 6 mg/L` answers "outside" although the value could be 4. The validator's flag-agreement check (`D3.24b`) uses the same answer. Found by an external clinical-safety audit; reproduced. | **fixed** (2026-11-26): `D3.14b`, `DvOrdered::range_position`, `RangePosition`/`Indeterminate`; `is_abnormal` is now "not established inside" |
 | A-87 | Low | The damaged-row tests found that both `{}` and `[]` in a stored committer decoded as the patient (`db:D-28`). The reader inferred `PARTY_SELF` from the absence of identifying fields, including when serde supplied them from an empty sequence. | **open** for library input — an empty object still denotes `PARTY_SELF` under `M5.12`. The library refuses arrays, and the service requires an explicit party class on stored committers (`db:PR12.25`). |
+| A-88 | Medium | The AQL depth limit counted parentheses and tree levels in one budget, so the rendering of an accepted query could be refused (`Q12.15`). Found by the `aql` fuzz target in CI run 47121241361, 2026-12-03. The counter also reset per chain, so it did not bound tree height. | **fixed** 2026-12-03 (`Q12.15c`) |
 
 
 ---
@@ -4988,3 +4989,23 @@ returns HTTP 500 on all three routes. The HTTP regression is
 **Still open for library input.** An empty object still denotes the anonymous subject under
 `M5.12`. Refusing it would change the documented contract for producers
 that omit `_type`.
+
+## A-88 — one depth budget refused the rendering of an accepted query
+
+**Severity:** Medium. **Requirement:** `Q12.15`, `Q12.15c`.
+
+The limit added against stack exhaustion counted every parenthesis and every
+tree level against one budget of 128. `SELECT c FROM E e OR E e …` at the
+limit parsed, rendered with one parenthesis per level, and was then refused.
+The CI fuzz job found it before release; 0.12.0 never carried it to crates.io.
+The counter also restarted for each chain inside parentheses, so a tree could
+be much higher than 128.
+
+**Fixed 2026-12-03.** Height is computed as each node is built and refused past
+128; parentheses are counted separately, per `FROM` clause and per class
+predicate; recursion keeps its own counter. The test that found no overflow at
+first did: all three counters at their limits need about 3 MiB in an
+unoptimised build and under 512 KiB with optimisation. The unoptimised figure
+is above a spawned thread's 2 MiB default and is left standing: a service runs
+optimised.
+

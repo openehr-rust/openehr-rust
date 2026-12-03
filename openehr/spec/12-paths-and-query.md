@@ -155,6 +155,16 @@ Requirement prefix: `Q12`.
   query still renders as `EHR e CONTAINS COMPOSITION c` rather than
   `(EHR e) CONTAINS (COMPOSITION c)`.
 
+- **Q12.15c** *(added 2026-12-03)* The parser MUST refuse a query whose `FROM`
+  tree or condition tree is more than 128 nodes high, or whose grouping
+  parentheses nest more than 128 deep, so that untrusted text cannot exhaust
+  the stack. It MUST bound the two **separately**: a rendering carries
+  parentheses its author did not write (`Q12.15a`), and one shared budget
+  refused the rendering of a query it had accepted, breaking `Q12.15`
+  (`A-88`). In an optimised build the deepest accepted query MUST parse and
+  render within 1 MiB of stack; an unoptimised build needs about 3 MiB. The renderer adds at most one level of parentheses per tree
+  level, so every accepted query's rendering is accepted.
+
 - **Q12.15b** *(added 2026-08-21)* Lexing a string literal MUST preserve it
   exactly, and rendering one MUST escape whatever the lexer treats as special.
 

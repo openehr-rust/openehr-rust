@@ -440,6 +440,7 @@ Process requirements; they govern this specification rather than the code.
 | Q12.14 | • | `guarantees::aql_catches_a_path_rooted_at_an_unbound_alias`, `aql::tests::check_validates_aliases_in_function_arguments_and_set_members` |
 | Q12.15 | • | `aql::tests::a_parsed_query_reparses_from_its_own_rendering`; `guarantees::aql_rendering_round_trips_through_the_parser`, which compares the **tree** and not only the text; cosmetic spacing difference noted in **A-05** |
 | Q12.15a | • | `guarantees::aql_rendering_round_trips_through_the_parser` over the `CONTAINS`/`OR` shapes that broke it (**A-37**) |
+| Q12.15c | • | `aql::tests::deeply_nested_or_chained_queries_fail_cleanly_instead_of_overflowing_the_stack`, `aql::tests::a_query_at_the_depth_limit_still_reparses_from_its_rendering`, `aql::tests::the_deepest_accepted_query_fits_on_a_small_stack` (1 MiB under `--release`, run by hand 2026-12-03) (**A-88**) |
 | Q12.15b | • | `guarantees::an_aql_string_literal_is_not_mangled_by_the_lexer` (**A-37**) |
 
 ## §13 Conformance testing — `T13`

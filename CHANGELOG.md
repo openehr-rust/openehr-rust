@@ -14,6 +14,8 @@ are now refused (below) and public enums gained variants.
   to 0.12.0, so their 0.11.0 notes below apply to this release too.
 - Integration tests are one binary per crate (`tests/main.rs`); run one suite
   with `cargo test --test main <module>::`.
+- The AQL depth limit bounds tree height and parenthesis nesting separately
+  (`lib:Q12.15c`, `lib:A-88`): the rendering of an accepted query is accepted.
 - Toolchain pin 1.100.1; `sha2` 0.11.3; `openehr-axa` takes `axa` 0.24.2.
 - `openehr-axa`'s `SIGTERM` startup test waits for the "listening" line; it
   raced the signal handler on a loaded machine.
