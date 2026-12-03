@@ -11,6 +11,8 @@ keywords = ["openehr", "ehr", "postgresql", "healthcare", "sql"]
 categories = ["database"]
 repository = "https://github.com/openehr-rust/openehr-rust"
 readme = "README.md"
+# One integration binary, tests/main.rs; see its header.
+autotests = false
 
 [dependencies]
 openehr = { path = "../openehr", version = "0.11.0" }
@@ -34,6 +36,10 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "
 # only through `postgres`'s own `ToSql`/`FromSql` impls.
 time = "0.3.55"
 
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
 
 [lints.rust]
 missing_docs = "deny"

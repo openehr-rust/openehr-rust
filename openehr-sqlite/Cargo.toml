@@ -11,6 +11,8 @@ keywords = ["openehr", "ehr", "sqlite", "healthcare", "sql"]
 categories = ["database"]
 repository = "https://github.com/openehr-rust/openehr-rust"
 readme = "README.md"
+# One integration binary, tests/main.rs; see its header.
+autotests = false
 
 [dependencies]
 openehr = { path = "../openehr", version = "0.11.0" }
@@ -20,6 +22,10 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "
 # ships. The generated DDL and the JSON1 functions the store uses are
 # version-dependent, so the engine is pinned rather than discovered.
 rusqlite = { version = "0.43", features = ["bundled"] }
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
 
 [dev-dependencies]
 # Schedule a second connection's commit during a paged read (db:P6.25).

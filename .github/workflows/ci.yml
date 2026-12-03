@@ -531,7 +531,7 @@ jobs:
       - uses: actions/checkout@v7
 
       # `rustup default nightly` is NOT enough: the checked-in
-      # `rust-toolchain.toml` (1.100.0) outranks the default, so every cargo
+      # `rust-toolchain.toml` (1.100.1) outranks the default, so every cargo
       # call here ran on stable and rejected `-Zsanitizer=address`. The
       # `RUSTUP_TOOLCHAIN` environment variable outranks the file and reaches
       # child cargo processes. The `rustc -Vv` line is printed under the same

@@ -19,7 +19,7 @@
 //! ```sh
 //! git clone --depth 1 https://github.com/ehrbase/openEHR_SDK /some/where
 //! OPENEHR_JSON_CORPUS=/some/where/test-data/src/main/resources/composition/canonical_json \
-//!   cargo test --test json_corpus -- --ignored --nocapture
+//!   cargo test --test main json_corpus:: -- --ignored --nocapture
 //! # optionally, a per-file TSV:
 //! OPENEHR_JSON_CORPUS_REPORT=/tmp/json_corpus.tsv ...
 //! ```

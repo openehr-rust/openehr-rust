@@ -11,7 +11,7 @@
 //! `#[ignore]`d: it needs podman and builds an image. Run it with
 //!
 //! ```sh
-//! cargo test --test ingress -- --ignored --nocapture
+//! cargo test --test main ingress:: -- --ignored --nocapture
 //! ```
 //!
 //! It mints its own throwaway keypair, starts the stack with that public key,

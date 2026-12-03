@@ -13,7 +13,7 @@
 //!
 //! ```sh
 //! OPENEHR_ADL_CORPUS=/path/to/adl-archetypes \
-//!   cargo test --test adl_corpus -- --ignored --nocapture
+//!   cargo test --test main adl_corpus:: -- --ignored --nocapture
 //! # optionally, a per-file TSV:
 //! OPENEHR_ADL_CORPUS_REPORT=/tmp/corpus.tsv ...
 //! ```

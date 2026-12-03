@@ -28,5 +28,5 @@ slow-timeout = { period = "60s", terminate-after = 10 }
 live-db = { max-threads = 1 }
 
 [[profile.default.overrides]]
-filter = 'package(openehr-postgresql) & kind(test) & binary(/^(store|concurrency|tls)$/)'
+filter = 'package(openehr-postgresql) & kind(test) & test(/^(store|concurrency|tls|restore_drill)::/)'
 test-group = "live-db"

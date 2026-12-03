@@ -33,7 +33,7 @@ git -C /some/where rev-parse HEAD                 # record this with the run
 cd openehr
 OPENEHR_JSON_CORPUS=/some/where/test-data/src/main/resources/composition/canonical_json \
 OPENEHR_JSON_CORPUS_REPORT=/some/where/report.tsv \
-  cargo test --test json_corpus -- --ignored --nocapture
+  cargo test --test main json_corpus:: -- --ignored --nocapture
 ```
 
 The TSV has one row per file: the relative path, then either `valid`,

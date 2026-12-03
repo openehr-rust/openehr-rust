@@ -15,6 +15,8 @@ keywords = ["openehr", "ehr", "healthcare", "axum", "axa"]
 categories = ["web-programming::http-server"]
 repository = "https://github.com/openehr-rust/openehr-rust"
 readme = "README.md"
+# One integration binary, tests/main.rs; see its header.
+autotests = false
 # Not published. This crate sits outside the conformance ladder — every rung
 # there is defined by DDL, a `Store`, or a database server (`W0.32`) — so it
 # states evidence rather than a level, in README.md and in lib.rs. The status
@@ -79,6 +81,10 @@ missing_panics_doc = "deny"
 result_large_err = "allow"
 
 [workspace]
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
 
 [dev-dependencies]
 tower = { version = "0.5.3", features = ["util"] }

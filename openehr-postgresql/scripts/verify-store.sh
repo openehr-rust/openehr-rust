@@ -133,5 +133,5 @@ export OPENEHR_POSTGRESQL_WRONG_CA="$TLS_DIR/wrong-ca.crt"
 # *test functions* the harness runs at once, not threads a test spawns
 # itself.
 cargo test --manifest-path "$ROOT/openehr-postgresql/Cargo.toml" \
-    --test store --test concurrency --test tls --test restore_drill -- \
+    --test main -- \
     --ignored --test-threads=1

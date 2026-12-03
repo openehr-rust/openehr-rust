@@ -15,6 +15,8 @@ keywords = ["openehr", "ehr", "healthcare", "archetype", "aql"]
 categories = ["data-structures", "science", "encoding"]
 repository = "https://github.com/openehr-rust/openehr-rust"
 readme = "README.md"
+# One integration binary, tests/main.rs; see its header.
+autotests = false
 
 [dependencies]
 # Canonical openEHR JSON (ITS-JSON) is the interchange format every openEHR
@@ -41,6 +43,10 @@ subtle = "2"
 # Chain keys are scrubbed on drop; freed memory is not, and a key otherwise
 # lingers in the heap and in any core dump.
 zeroize = { version = "1", features = ["zeroize_derive"] }
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
 
 [dev-dependencies]
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
