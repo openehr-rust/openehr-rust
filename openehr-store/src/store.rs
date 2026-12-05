@@ -250,14 +250,15 @@ fn version_uid_at_time_iter(
     use openehr::base::iso8601::DateTime;
     use std::cmp::Ordering;
 
-    let mut latest: Option<(DateTime, (u32, u32, u32), String)> = None;
+    let mut latest: Option<(DateTime, (u32, u32, u32), ObjectVersionId)> = None;
     for candidate in candidates {
         // The trunk number alone cannot order a branch against its trunk
         // version, so the tie is broken on the whole tree position.
         let (uid, text, _trunk) = candidate?;
-        let position = tree_position(&uid.parse().map_err(|_| {
+        let uid: ObjectVersionId = uid.parse().map_err(|_| {
             openehr::ParseError::invariant("OBJECT_VERSION_ID", "invalid stored version uid")
-        })?);
+        })?;
+        let position = tree_position(&uid);
         let time: DateTime = text.parse().map_err(|_| {
             openehr::ParseError::invariant("DV_DATE_TIME", "invalid stored commit time")
         })?;
@@ -275,16 +276,7 @@ fn version_uid_at_time_iter(
             latest = Some((time, position, uid));
         }
     }
-    latest
-        .map(|(_, _, uid)| {
-            uid.parse().map_err(|_| {
-                StoreError::Parse(openehr::ParseError::invariant(
-                    "OBJECT_VERSION_ID",
-                    "invalid stored version uid",
-                ))
-            })
-        })
-        .transpose()
+    Ok(latest.map(|(_, _, uid)| uid))
 }
 
 /// What a successful commit produced.
@@ -739,6 +731,32 @@ mod tests {
         format!("87284370-2D4B-4E3D-A3F3-F303D2F4F34B::ehr1.example.org::{v}")
             .parse()
             .expect("literal")
+    }
+
+    #[test]
+    fn each_unkept_ehr_reference_is_refused_on_its_own() {
+        // `db:H5.24`: the builders set `folders` and `directory` together, so
+        // only a decoded `EHR` shows that either alone is refused.
+        let base = serde_json::to_value(crate::conformance::sample_ehr()).expect("serializes");
+        let reference = serde_json::to_value(crate::conformance::sample_ehr().ehr_status())
+            .expect("serializes");
+        for (field, value) in [
+            ("compositions", serde_json::json!([reference.clone()])),
+            ("contributions", serde_json::json!([reference.clone()])),
+            ("folders", serde_json::json!([reference.clone()])),
+            ("directory", reference.clone()),
+        ] {
+            let mut json = base.clone();
+            json[field] = value;
+            let ehr = serde_json::from_value(json).expect("decodes");
+            assert!(
+                matches!(
+                    crate::require_storable_ehr("test", &ehr),
+                    Err(StoreError::Unsupported { .. })
+                ),
+                "{field} alone was not refused"
+            );
+        }
     }
 
     #[test]

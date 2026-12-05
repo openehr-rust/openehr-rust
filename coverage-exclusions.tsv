@@ -4,9 +4,9 @@ openehr-store	openehr-store/src/aql.rs	72	32b7297e6e486bf9c802b1518355b4afb4edda
 openehr-store	openehr-store/src/aql.rs	73	7df1d9b8bfd924e984c456be1c9aee34c01efce3a3c83738e27ebc5e097dafb9	external non_exhaustive Scalar fallback diagnostic continuation
 openehr-store	openehr-store/src/aql.rs	74	01135df3c3081feb3d59756dcb036616c2c2bc5733b9838fd14694c0adf90e8a	external non_exhaustive Scalar fallback diagnostic continuation
 openehr-store	openehr-store/src/integrity.rs	280	2d6a1cff9924c25c20ce2340e219dcb8fb1ab81cf1dfdecc5b5a4c057b15682b	external non_exhaustive ChainStatus fallback reports Unrecognised rather than success
-openehr-store	openehr-store/src/record.rs	170	171adfa26a1cec2a440fe95fac89ba041b0581b94256ddbb2aa3cdaf5eba0320	Chain::append always produces a 32-byte HMAC-SHA256 MAC so tag_mac_bytes error arm is unreachable here
-openehr-sqlite	openehr-sqlite/src/store.rs	498	6b5d9cdef12ec9c6f20d9e6c4e9513c44e1ce6c5cde582fec8b074a9ad5bb5af	ObjectRef::new receives hardcoded non-empty namespace and type literals so its Err arm is unreachable
-openehr-sqlite	openehr-sqlite/src/store.rs	506	da4d656a204afe2df766bdc136fb39bab9b441bd583a02284d559fe702590745	Ehr::new receives ObjectRefs constructed immediately above with required VERSIONED_EHR_STATUS and VERSIONED_EHR_ACCESS types
+openehr-store	openehr-store/src/record.rs	201	171adfa26a1cec2a440fe95fac89ba041b0581b94256ddbb2aa3cdaf5eba0320	Chain::append always produces a 32-byte HMAC-SHA256 MAC so tag_mac_bytes error arm is unreachable here
+openehr-sqlite	openehr-sqlite/src/store.rs	501	6b5d9cdef12ec9c6f20d9e6c4e9513c44e1ce6c5cde582fec8b074a9ad5bb5af	ObjectRef::new receives hardcoded non-empty namespace and type literals so its Err arm is unreachable
+openehr-sqlite	openehr-sqlite/src/store.rs	509	da4d656a204afe2df766bdc136fb39bab9b441bd583a02284d559fe702590745	Ehr::new receives ObjectRefs constructed immediately above with required VERSIONED_EHR_STATUS and VERSIONED_EHR_ACCESS types
 openehr-axa	openehr-axa/src/access.rs	204	921b8d81c9fbb89d58a6fa9578d8a26e25e16f2ebb20aad9b6448ff40bc3c83c	serde_json::to_string cannot fail on Access whose fields are all String/&str/Option<&str>
 openehr-axa	openehr-axa/src/app.rs	435	fbc849698959f2ff26612062b6fa779275ad7d7f7d8ae1b73d4ec409793355e2	Command::Check and Command::Health are already answered and returned by axa::cli::answer above
 openehr-axa	openehr-axa/src/auth.rs	223	e6b04491469722e8363a94e4044538e013a2a217e36b1e568ba60acb7b4c8f2e	WWW-Authenticate challenge is built exclusively from static ASCII literals so HeaderValue::from_str cannot fail

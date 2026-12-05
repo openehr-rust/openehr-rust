@@ -93,6 +93,19 @@ jobs:
         working-directory: openehr-axa
         run: |
           set -euo pipefail
+          # Ubuntu 26.04 confines pasta, podman's network helper, with an
+          # AppArmor profile that refuses podman's SIGTERM, so `compose down`
+          # fails with "kill network process: permission denied". Allow that
+          # one signal on this throwaway runner.
+          profile=/etc/apparmor.d/usr.bin.pasta
+          if [ -f "$profile" ] && ! sudo grep -q 'peer=podman' "$profile"; then
+            sudo sed -i 's|^  include <abstractions/pasta>|&\n  signal (receive) set=(term) peer=podman,|' "$profile"
+            sudo grep -q 'peer=podman' "$profile" || {
+              echo "::error::the pasta profile was not amended"
+              exit 1
+            }
+            sudo apparmor_parser -r "$profile"
+          fi
           systemctl --user start podman.socket
           podman compose version
           cargo test --all-features --test main ingress:: -- --ignored --nocapture \

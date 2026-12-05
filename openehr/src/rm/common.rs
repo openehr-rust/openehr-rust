@@ -2037,8 +2037,16 @@ mod tests {
             unreachable!("version() builds an original")
         };
         let import_audit = audit(terminology::audit_change_type::CREATION);
+        let import_contribution = ObjectRef::new(
+            "local",
+            "CONTRIBUTION",
+            ObjectId::HierObjectId(
+                HierObjectId::from_uid_str("66666666-7777-8888-9999-000000000001").unwrap(),
+            ),
+        )
+        .unwrap();
         let imported: Version<String> =
-            ImportedVersion::new(inner, import_audit.clone(), owner.clone()).into();
+            ImportedVersion::new(inner, import_audit.clone(), import_contribution.clone()).into();
         assert_eq!(imported.uid(), original.uid());
         assert_eq!(imported.preceding_version_uid(), None);
         assert_eq!(imported.attestations(), original.attestations());
@@ -2049,6 +2057,9 @@ mod tests {
         assert_eq!(imported.signature(), None);
         assert_eq!(imported.data(), original.data());
         assert_eq!(imported.commit_audit(), &import_audit);
+        // The wrapper's contribution and the original's own, which differ.
+        assert_eq!(imported.contribution(), &import_contribution);
+        assert_eq!(original.contribution(), &owner);
         assert_eq!(
             imported.lifecycle_state_code(),
             original.lifecycle_state_code()
@@ -2384,6 +2395,45 @@ mod tests {
         assert_eq!(at("2026-07-31T09:15:00Z"), Some(id(1)));
         assert_eq!(at("2026-07-31T09:07:00Z"), Some(id(2)));
         assert_eq!(at("2026-07-31T09:00:00Z"), None);
+    }
+
+    #[test]
+    fn version_at_time_breaks_an_equal_instant_by_tree_position() {
+        // `lib:A-89`: the later tree position wins, not the later commit, so a
+        // branch committed last does not displace a later trunk version.
+        let latest = |trees: &[&str]| {
+            let (mut vo, owner) = versioned();
+            let id = |tree: &str| -> ObjectVersionId {
+                format!("87284370-2D4B-4E3D-A3F3-F303D2F4F34B::ehr1.example.org::{tree}")
+                    .parse()
+                    .unwrap()
+            };
+            for (n, tree) in trees.iter().enumerate() {
+                let version = OriginalVersion::new(
+                    id(tree),
+                    n.checked_sub(1).map(|p| id(trees[p])),
+                    terminology::version_lifecycle_state::COMPLETE,
+                    Some("content".to_owned()),
+                    audit(terminology::audit_change_type::CREATION),
+                    owner.clone(),
+                )
+                .unwrap();
+                vo.commit(version.into()).unwrap();
+            }
+            let at = DvDateTime::new("2026-07-31T10:00:00Z").unwrap();
+            vo.version_at_time(&at).map(|v| v.uid().clone()).unwrap()
+        };
+        let expect = |tree: &str| format!("::{tree}");
+        for (trees, winner) in [
+            (["1", "2", "1.1.1"], "2"),
+            (["1", "1.2.1", "1.1.1"], "1.2.1"),
+            (["1", "1.1.2", "1.1.1"], "1.1.2"),
+        ] {
+            assert!(
+                latest(&trees).to_string().ends_with(&expect(winner)),
+                "{trees:?}"
+            );
+        }
     }
 
     #[test]

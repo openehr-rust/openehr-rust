@@ -1712,7 +1712,8 @@ pub fn run_historical_agreement<S: Store>(store: &mut S) -> Result<()> {
                 audit_change_type::AMENDMENT
             },
             model.commit_audit().committer().clone(),
-        )?;
+        )
+        .expect("literal");
         let version: Version<Composition> = in_contribution(
             &OriginalVersion::new(
                 id(tree)?,
@@ -1721,7 +1722,8 @@ pub fn run_historical_agreement<S: Store>(store: &mut S) -> Result<()> {
                 model.data().cloned(),
                 audit,
                 sample_reference(),
-            )?
+            )
+            .expect("literal")
             .into(),
             contribution,
         );
@@ -2014,7 +2016,8 @@ pub fn run_append_order<S: Store>(store: &mut S) -> Result<()> {
             model.data().cloned(),
             model.commit_audit().clone(),
             sample_reference(),
-        )?
+        )
+        .expect("literal")
         .into())
     };
     let container = HierObjectId::from_uid_str(RECORD)?;
@@ -3480,6 +3483,8 @@ mod store_tests {
         version_reads: Cell<usize>,
         fail_history_read: bool,
         refuse_reactivated_content: bool,
+        refuse_creation: bool,
+        compositions_before_failure: Option<usize>,
         contributions: HashMap<String, crate::record::ContributionRow>,
     }
 
@@ -3554,6 +3559,12 @@ mod store_tests {
         }
 
         fn create_ehr(&mut self, ehr: &Ehr) -> Result<()> {
+            if self.refuse_creation {
+                return Err(StoreError::Engine {
+                    engine: "owner-memory",
+                    message: "injected refusal to create".to_owned(),
+                });
+            }
             ehr.validate_ok()?;
             crate::require_storable_ehr(self.engine(), ehr)?;
             let id = ehr.ehr_id().to_string();
@@ -3596,6 +3607,12 @@ mod store_tests {
             version: &Version<Composition>,
             contribution_uid: &str,
         ) -> Result<CommitOutcome> {
+            if let Some(left) = self.compositions_before_failure.as_mut() {
+                *left = left.checked_sub(1).ok_or_else(|| StoreError::Engine {
+                    engine: "owner-memory",
+                    message: "injected commit failure".to_owned(),
+                })?;
+            }
             version.validate_ok()?;
             let ehr = self.get_ehr(ehr_id)?;
             if !crate::ehr_is_modifiable(self, &ehr)? {
@@ -3873,6 +3890,64 @@ mod store_tests {
         assert!(crate::ehr_is_modifiable(&store, &ehr).expect("gate"));
         store.versions.last_mut().expect("the status row").data_json = None;
         assert!(!crate::ehr_is_modifiable(&store, &ehr).expect("gate"));
+    }
+
+    #[test]
+    fn a_story_does_not_pass_against_a_store_that_cannot_write() {
+        // Only that each story reaches the store and reports its failure; what
+        // each one discriminates is shown by the engines that run it.
+        for story in [
+            run_language_validation::<MemoryStore>,
+            run_historical_agreement,
+            run_contribution_identity,
+            run_append_order,
+            run_deletion_content,
+        ] {
+            let mut broken = MemoryStore {
+                refuse_creation: true,
+                ..MemoryStore::default()
+            };
+            assert!(matches!(story(&mut broken), Err(StoreError::Engine { .. })));
+        }
+        // This one first expects refusals, so the broken store fails it by
+        // giving the wrong error.
+        let mut broken = MemoryStore {
+            refuse_creation: true,
+            ..MemoryStore::default()
+        };
+        assert!(
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                run_ehr_round_trip(&mut broken)
+            }))
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn a_story_passes_only_when_every_commit_it_makes_succeeds() {
+        for story in [run_append_order::<MemoryStore>, run_deletion_content] {
+            let passed: Vec<bool> = (0..12)
+                .map(|allowed| {
+                    let mut store = MemoryStore {
+                        compositions_before_failure: Some(allowed),
+                        ..MemoryStore::default()
+                    };
+                    let run = std::panic::AssertUnwindSafe(|| story(&mut store));
+                    matches!(std::panic::catch_unwind(run), Ok(Ok(())))
+                })
+                .collect();
+            assert!(!passed[0] && passed[11], "{passed:?}");
+            assert!(passed.is_sorted(), "{passed:?}");
+        }
+
+        let mut history_failure = MemoryStore {
+            fail_history_read: true,
+            ..MemoryStore::default()
+        };
+        assert!(matches!(
+            run_historical_agreement(&mut history_failure),
+            Err(StoreError::Engine { .. })
+        ));
     }
 
     #[test]
