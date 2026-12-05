@@ -99,7 +99,9 @@ fn hex(bytes: &[u8; 32]) -> String {
 /// version and quoting none of it, recorded as `error` (`db:PR12.23`). A row
 /// with no document (a tombstone) is still `data: null`.
 pub(crate) fn view(row: &VersionRow) -> Result<VersionView, (StatusCode, String)> {
-    let data = match row.data_json.as_deref() {
+    // A row that says deleted shows no content, whatever it holds: a row
+    // written before `db:D-37` was fixed can hold a document (`db:H5.2`).
+    let data = match row.data_json.as_deref().filter(|_| !row.is_deleted) {
         None => None,
         Some(json) => Some(serde_json::from_str(json).map_err(|_| {
             (
@@ -130,7 +132,7 @@ pub(crate) fn view(row: &VersionRow) -> Result<VersionView, (StatusCode, String)
 /// A version that records a deletion holds none, and is `410` (`db:S1.20`). A
 /// stored document that does not decode is `500`, never `null` (`db:D-28`).
 pub(crate) fn resource(row: &VersionRow) -> Result<serde_json::Value, (StatusCode, String)> {
-    let Some(json) = row.data_json.as_deref() else {
+    let Some(json) = row.data_json.as_deref().filter(|_| !row.is_deleted) else {
         return Err((
             StatusCode::GONE,
             format!(
@@ -683,9 +685,28 @@ pub fn routes() -> Routes {
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod paging_tests {
-    use super::{Paging, lock};
+    use super::{Paging, lock, resource, view};
     use axum::http::StatusCode;
+    use openehr_store::record::VersionRow;
     use std::sync::{Arc, Mutex, mpsc};
+
+    #[test]
+    fn a_row_that_says_deleted_shows_no_content_whatever_it_holds() {
+        // `db:H5.2`, `db:D-37`: the shape a row written before the fix can
+        // have. The store refuses to write it now, so it is made by hand.
+        let version = openehr_store::conformance::sample_version(1, None, 0);
+        let mut row = VersionRow::project(
+            &openehr_store::conformance::in_contribution(&version, "c1"),
+            "c1",
+            None,
+            None,
+        )
+        .expect("projects");
+        row.is_deleted = true;
+        assert!(row.data_json.is_some());
+        assert_eq!(resource(&row).unwrap_err().0, StatusCode::GONE);
+        assert!(view(&row).expect("a view").data.is_none());
+    }
 
     /// RCA-TEST-8: absent takes the declared default; supplied out of range is
     /// refused, never clamped (RCA-IN-2).

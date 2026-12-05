@@ -82,6 +82,26 @@ jobs:
         working-directory: ${{ matrix.crate }}
         run: cargo test --all-features
 
+      # The one test that drives the image `Containerfile` builds, through
+      # `compose.yaml` and its published port (`db:PR12.18`). It is
+      # `#[ignore]`d because it needs podman, and until `W-25` nothing ran it.
+      # `podman compose` hands off to an external provider that talks to the
+      # podman socket. The last line is the guard: a renamed test would leave
+      # the filter matching nothing, which cargo reports as success (`C0.13`).
+      - name: Container test of the deployed service
+        if: matrix.crate == 'openehr-axa'
+        working-directory: openehr-axa
+        run: |
+          set -euo pipefail
+          systemctl --user start podman.socket
+          podman compose version
+          cargo test --all-features --test main ingress:: -- --ignored --nocapture \
+            2>&1 | tee /tmp/ingress.log
+          grep -q 'test result: ok. 1 passed' /tmp/ingress.log || {
+            echo "::error::the container test did not run exactly once"
+            exit 1
+          }
+
       # Doctests are claims that compile and run. A crate whose examples stop
       # working has documentation that is wrong, which is the defect class this
       # repository's audit register is mostly about.
@@ -681,6 +701,11 @@ jobs:
       - name: Every Cargo.lock resolves unchanged
         run: bin/check-locks
 
+      # `W0.42`: a new cryptographic dependency, or `ring` coming back, must
+      # not arrive unnoticed.
+      - name: Cryptography inventory matches the tree
+        run: python3 scripts/check-crypto-inventory.py
+
       # `openehr-oracle` left this loop 2026-09-06 (`schema / oracle`,
       # `M14.7`), `openehr-mssql` the same day (`schema / mssql`, `M14.6`,
       # `D-12`) — every engine crate now has a `schema` job backing its
@@ -1001,9 +1026,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: [openehr, openehr-store, openehr-sqlite, openehr-axa]
+        crate: [openehr, openehr-store, openehr-sqlite, openehr-postgresql, openehr-axa]
     steps:
       - uses: actions/checkout@v7
+      # `openehr-postgresql`'s store is exercised only against live servers,
+      # which `verify-store.sh` provisions with podman. Fail, never skip
+      # (`C0.13`).
+      - name: Require podman
+        if: matrix.crate == 'openehr-postgresql'
+        run: podman --version
       # See the fuzz job: `rustup default` loses to `rust-toolchain.toml`.
       - name: Install Rust
         env:
@@ -1046,11 +1077,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: [openehr, openehr-store, openehr-sqlite, openehr-axa]
+        crate: [openehr, openehr-store, openehr-sqlite, openehr-postgresql, openehr-axa]
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+
+      # `openehr-postgresql`'s store is exercised only against live servers,
+      # which `verify-store.sh` provisions with podman. Fail, never skip
+      # (`C0.13`).
+      - name: Require podman
+        if: matrix.crate == 'openehr-postgresql'
+        run: podman --version
 
       # `cargo-mutants` builds a separate copy of the crate per mutant it
       # tests, which is real disk weight independent of anything `rust-cache`
@@ -1174,6 +1212,13 @@ jobs:
             # the real tree and restores it, and cannot run mutants in
             # parallel — `-j` is dropped for this crate only.
             cargo mutants --in-diff /tmp/pr.diff --in-place --timeout 300 --output /tmp/mutants
+          elif [ "${{ matrix.crate }}" = "openehr-postgresql" ]; then
+            # Against the same live servers the coverage and schema jobs use,
+            # ignored tests included. One mutant and one test at a time: they
+            # all share one database.
+            sh scripts/verify-store.sh \
+              cargo mutants --in-diff /tmp/pr.diff --timeout 300 --output /tmp/mutants \
+              -- -- --include-ignored --test-threads=1
           else
             cargo mutants --in-diff /tmp/pr.diff -j 2 --timeout 300 --output /tmp/mutants
           fi

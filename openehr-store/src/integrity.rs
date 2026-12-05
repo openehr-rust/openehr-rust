@@ -308,7 +308,13 @@ mod tests {
         let mut out = Vec::new();
         for v in 1..=n {
             let version = sample_version(v, (v > 1).then(|| v - 1), v * 5);
-            let row = VersionRow::project(&version, "c1", previous, None).expect("projects");
+            let row = VersionRow::project(
+                &crate::conformance::in_contribution(&version, "c1"),
+                "c1",
+                previous,
+                None,
+            )
+            .expect("projects");
             previous = Some(row.chain.digest);
             out.push(row);
         }
@@ -431,8 +437,13 @@ mod tests {
             let mut out = Vec::new();
             for v in 1..=n {
                 let version = sample_version(v, (v > 1).then(|| v - 1), v * 5);
-                let row =
-                    VersionRow::project(&version, "c1", previous, Some(&key)).expect("projects");
+                let row = VersionRow::project(
+                    &crate::conformance::in_contribution(&version, "c1"),
+                    "c1",
+                    previous,
+                    Some(&key),
+                )
+                .expect("projects");
                 previous = Some(row.chain.digest);
                 out.push(row);
             }

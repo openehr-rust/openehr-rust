@@ -73,6 +73,16 @@ right to; the mistake was assuming one flat namespace.
   | `W0` | this file |
   | `RV` | [`rust-msrv-n-minus-2/index.md`](rust-msrv-n-minus-2/index.md) — the Rust MSRV |
 
+## Cryptography inventory
+
+- **W0.42** *(added 2026-12-04)* Every cryptographic dependency in any crate's
+  lock file MUST be named in
+  [the cryptography inventory](post-quantum-cryptography/inventory.md), and the
+  `ring` provider, which has no post-quantum key exchange, MUST NOT be built by
+  any crate the inventory does not except. CI checks both
+  (`scripts/check-crypto-inventory.py`). No document may describe this project
+  as "quantum-safe", "post-quantum compliant", or "quantum-ready".
+
 ## Conformance levels
 
 Two ladders existed: `Dialect / Schema / Store / Verified` in the persistence

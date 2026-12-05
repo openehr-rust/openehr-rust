@@ -15,7 +15,7 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**87 findings, 87 in the table below: 8 High, 48 Medium, 31 Low. 80 fixed or
+**95 findings, 95 in the table below: 12 High, 51 Medium, 32 Low. 88 fixed or
 classified, 7 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
@@ -176,6 +176,14 @@ in the documentation, which is the class this register most exists to catch.
 | A-86 | High | `DvOrdered::is_abnormal` compares a quantity's magnitude as if it were exact: `magnitude_status` (`<`, `>`, `~`…) is ignored, so against a 3–5 mg/L range `< 4 mg/L` and `> 4 mg/L` both answer "inside" (`Some(false)`), and `< 6 mg/L` answers "outside" although the value could be 4. The validator's flag-agreement check (`D3.24b`) uses the same answer. Found by an external clinical-safety audit; reproduced. | **fixed** (2026-11-26): `D3.14b`, `DvOrdered::range_position`, `RangePosition`/`Indeterminate`; `is_abnormal` is now "not established inside" |
 | A-87 | Low | The damaged-row tests found that both `{}` and `[]` in a stored committer decoded as the patient (`db:D-28`). The reader inferred `PARTY_SELF` from the absence of identifying fields, including when serde supplied them from an empty sequence. | **open** for library input — an empty object still denotes `PARTY_SELF` under `M5.12`. The library refuses arrays, and the service requires an explicit party class on stored committers (`db:PR12.25`). |
 | A-88 | Medium | The AQL depth limit counted parentheses and tree levels in one budget, so the rendering of an accepted query could be refused (`Q12.15`). Found by the `aql` fuzz target in CI run 47121241361, 2026-12-03. The counter also reset per chain, so it did not bound tree height. | **fixed** 2026-12-03 (`Q12.15c`) |
+| A-89 | Medium | `VersionedObject::version_at_time` answered in commit order, so with a backdated version it disagreed with the stores (`db:H5.13`). An external audit, reproduced 2026-12-04. The stores in turn could not order a branch against its trunk version at one instant. | **fixed** 2026-12-04 (`V8.6`), not released |
+| A-90 | High | `display_value` dropped `magnitude_status` and recorded precision. External audit, 2026-11-30. | **fixed** 2026-11-30 (`D3.14b`, `D3.18e`) |
+| A-91 | Medium | Redaction left feeder audit, instruction narrative and timing readable. External audit, 2026-11-30. | **fixed** 2026-11-30 (`X11.20`–`X11.25`) |
+| A-92 | High | A foreign access policy silently became an empty reference policy. External audit, 2026-11-30. | **fixed** 2026-11-30 (`X11.3`, `X11.3a`) |
+| A-93 | High | A keyed chain with an untagged, rewritten suffix verified. External audit, 2026-11-30. | **fixed** 2026-11-30 (`X11.13`) |
+| A-94 | High | The AQL parser recursed without bound on untrusted input. External audit, 2026-11-30. | **fixed** 2026-11-30 (`Q12.15`) |
+| A-95 | Medium | The base64 decoder silently truncated corrupt payloads. External audit, 2026-11-30. | **fixed** 2026-11-30 (`D3.29`) |
+| A-96 | Low | Integrity checking assumed SHA-256 when no algorithm was recorded. External audit, 2026-11-30. | **fixed** 2026-11-30 (`D3.26`) |
 
 
 ---
@@ -5009,3 +5017,91 @@ unoptimised build and under 512 KiB with optimisation. The unoptimised figure
 is above a spawned thread's 2 MiB default and is left standing: a service runs
 optimised.
 
+
+## A-89 — the in-memory historical read follows insertion order
+
+**Severity:** Medium. **Requirement:** `V8.6`.
+
+With version 1 committed at 09:10 and its successor at 09:05,
+`VersionedObject::version_at_time(09:15)` answers version 2 and
+`SqliteStore::version_at_time` answers version 1. The library walks backwards
+through insertion order; the stores take the greatest eligible instant
+(`db:H5.13`). From an external audit (Codex, 2026-12-03); reproduced
+2026-12-04.
+
+**Fixed 2026-12-04**, not released. `V8.6` now says the greatest eligible
+instant, and among equal instants the later tree position. The library takes
+that; the shared candidate resolver breaks ties on the whole tree position,
+where it had used the trunk number alone. Held by
+`openehr_store::conformance::run_historical_agreement`, which failed on SQLite
+before the change. A behaviour change in a published library.
+
+## A-90 — display text dropped a result's qualifier and precision
+
+**Severity:** High. **Requirement:** `D3.14b`, `D3.18e`. From an external audit (Antigravity, 2026-11-30), `AG-07, AG-18`.
+
+`DataValue::display_value` rendered `< 0.01 ng/mL` as `0.01 ng/mL`, and `1.50 mg` as `1.5 mg`; proportions lost precision the same way.
+
+The qualifier and the recorded digits are kept. Held by `rm::data_types::tests::display_value_preserves_magnitude_status_and_measured_precision` and `proportion_display_value_preserves_measured_precision`.
+
+**Fixed 2026-11-30**, in 0.12.0. Register entry written 2026-12-05 (`W0.4`), from the external audit's remediation record, checked against the tree and its tests; the failure on unfixed code was not re-run.
+
+## A-91 — redaction left clinical text outside element values
+
+**Severity:** Medium. **Requirement:** `X11.20`–`X11.25`. From an external audit (Antigravity, 2026-11-30), `AG-09`.
+
+Masking covered `ELEMENT.value`, leaving `feeder_audit`, `INSTRUCTION.narrative` and timing readable.
+
+Those are stripped or masked under the rule, and the scope is stated. Held by `security::redact::tests::an_archetype_root_rule_also_withholds_instruction_narrative_timing_and_feeder_audit`. Runtime `name` values, which the audit also named, were not checked for this entry.
+
+**Fixed 2026-11-30**, in 0.12.0. Register entry written 2026-12-05 (`W0.4`), from the external audit's remediation record, checked against the tree and its tests; the failure on unfixed code was not re-run.
+
+## A-92 — a foreign access policy decoded as an empty one
+
+**Severity:** High. **Requirement:** `X11.3`, `X11.3a`. From an external audit (Antigravity, 2026-11-30), `AG-17`.
+
+A non-string `scheme` read as absent and unknown fields were dropped, so a policy this crate cannot evaluate became the empty reference policy.
+
+Both are refused. Held by `security::access::tests::non_string_scheme_and_unknown_untagged_fields_are_refused`.
+
+**Fixed 2026-11-30**, in 0.12.0. Register entry written 2026-12-05 (`W0.4`), from the external audit's remediation record, checked against the tree and its tests; the failure on unfixed code was not re-run.
+
+## A-93 — stripping tags from a chain still verified
+
+**Severity:** High. **Requirement:** `X11.13`. From an external audit (Antigravity, 2026-11-30), `AG-19`.
+
+`Chain::verify` answered `Verified` if any entry was tagged, so a rewritten and untagged suffix passed.
+
+`ChainStatus::MissingTag`. Held by `security::audit_chain::tests::stripping_tags_from_a_keyed_chain_never_verifies`.
+
+**Fixed 2026-11-30**, in 0.12.0. Register entry written 2026-12-05 (`W0.4`), from the external audit's remediation record, checked against the tree and its tests; the failure on unfixed code was not re-run.
+
+## A-94 — a nested query could overflow the stack
+
+**Severity:** High. **Requirement:** `Q12.15`. From an external audit (Antigravity, 2026-11-30), `AG-21`.
+
+The AQL parser recursed without bound, reachable over HTTP before authorisation.
+
+A depth limit of 128. Held by `aql::tests::deeply_nested_or_chained_queries_fail_cleanly_instead_of_overflowing_the_stack`. `A-88` later corrected how the limit counts.
+
+**Fixed 2026-11-30**, in 0.12.0. Register entry written 2026-12-05 (`W0.4`), from the external audit's remediation record, checked against the tree and its tests; the failure on unfixed code was not re-run.
+
+## A-95 — corrupt base64 decoded as a shorter payload
+
+**Severity:** Medium. **Requirement:** `D3.29`. From an external audit (Antigravity, 2026-11-30), `AG-22`.
+
+The decoder stopped at the first `=` and accepted trailing text, bad padding and non-zero pad bits.
+
+All are refused (RFC 4648 §3.5). Held by `rm::data_types::encapsulated::tests::base64_round_trips_including_padding_lengths`.
+
+**Fixed 2026-11-30**, in 0.12.0. Register entry written 2026-12-05 (`W0.4`), from the external audit's remediation record, checked against the tree and its tests; the failure on unfixed code was not re-run.
+
+## A-96 — an unnamed digest algorithm was assumed
+
+**Severity:** Low. **Requirement:** `D3.26`. From an external audit (Antigravity, 2026-11-30), `AG-23`.
+
+`verify_integrity` assumed SHA-256 when none was recorded, so a sound SHA-512 digest could report as tampered.
+
+It answers `UnsupportedAlgorithm`. Held by the integrity-outcome tests in `rm::data_types::encapsulated`.
+
+**Fixed 2026-11-30**, in 0.12.0. Register entry written 2026-12-05 (`W0.4`), from the external audit's remediation record, checked against the tree and its tests; the failure on unfixed code was not re-run.

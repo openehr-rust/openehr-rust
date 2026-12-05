@@ -149,6 +149,51 @@ fn a_record_reads_and_gates_on_only_a_status_it_owns() {
     conformance::run_ehr_status_binding(&mut store).expect("EHR status binding suite");
 }
 
+/// `db:H5.2`, `db:D-37`: the same deletion suite `openehr-sqlite` runs.
+#[test]
+#[ignore = "needs a real PostgreSQL server, see this file's own module doc"]
+fn a_deletion_carries_no_content() {
+    let mut store = connect();
+    reset(&mut store);
+    conformance::run_deletion_content(&mut store).expect("deletion suite");
+}
+
+/// `db:H5.8`, `db:D-38`: the same append-order suite `openehr-sqlite` runs.
+#[test]
+#[ignore = "needs a real PostgreSQL server, see this file's own module doc"]
+fn an_accepted_successor_is_the_head() {
+    let mut store = connect();
+    reset(&mut store);
+    conformance::run_append_order(&mut store).expect("append order suite");
+}
+
+/// `db:H5.22`, `db:D-39`: the same identity suite `openehr-sqlite` runs.
+#[test]
+#[ignore = "needs a real PostgreSQL server, see this file's own module doc"]
+fn a_version_is_committed_into_the_contribution_it_names() {
+    let mut store = connect();
+    reset(&mut store);
+    conformance::run_contribution_identity(&mut store).expect("contribution identity suite");
+}
+
+/// `db:H5.24`, `db:D-40`: the same round-trip suite `openehr-sqlite` runs.
+#[test]
+#[ignore = "needs a real PostgreSQL server, see this file's own module doc"]
+fn an_accepted_ehr_reads_back_as_given() {
+    let mut store = connect();
+    reset(&mut store);
+    conformance::run_ehr_round_trip(&mut store).expect("EHR round trip suite");
+}
+
+/// `db:H5.13`, `lib:A-89`: the same agreement suite `openehr-sqlite` runs.
+#[test]
+#[ignore = "needs a real PostgreSQL server, see this file's own module doc"]
+fn the_store_and_the_library_agree_on_history() {
+    let mut store = connect();
+    reset(&mut store);
+    conformance::run_historical_agreement(&mut store).expect("historical agreement suite");
+}
+
 /// Installing twice must be safe: a deployment runs migrations on every
 /// boot. `SqliteStore`'s own suite checks this inline (`conformance::run`);
 /// checked again here because `install`'s idempotence rests on
@@ -213,7 +258,10 @@ fn the_database_itself_refuses_to_mutate_a_version() {
     store
         .commit_composition(
             ehr.ehr_id(),
-            &conformance::sample_version(1, None, 5),
+            &openehr_store::conformance::in_contribution(
+                &conformance::sample_version(1, None, 5),
+                "22222222-3333-4444-5555-666666666666",
+            ),
             "22222222-3333-4444-5555-666666666666",
         )
         .expect("commit");
@@ -290,7 +338,10 @@ fn an_invalid_composition_is_refused_before_it_is_written() {
 
     let result = store.commit_composition(
         ehr.ehr_id(),
-        &version.into(),
+        &openehr_store::conformance::in_contribution(
+            &version.into(),
+            "22222222-3333-4444-5555-666666666666",
+        ),
         "22222222-3333-4444-5555-666666666666",
     );
     assert!(
@@ -364,7 +415,10 @@ fn the_derived_utc_instant_round_trips_to_the_exact_value_committed() {
     store
         .commit_composition(
             ehr.ehr_id(),
-            &conformance::sample_version(1, None, 5),
+            &openehr_store::conformance::in_contribution(
+                &conformance::sample_version(1, None, 5),
+                contribution,
+            ),
             contribution,
         )
         .expect("commit");
@@ -406,7 +460,10 @@ fn the_chain_links_versions_and_notices_a_rewrite() {
         store
             .commit_composition(
                 ehr.ehr_id(),
-                &conformance::sample_version(n, preceding, n),
+                &openehr_store::conformance::in_contribution(
+                    &conformance::sample_version(n, preceding, n),
+                    "c1",
+                ),
                 "c1",
             )
             .unwrap_or_else(|e| panic!("commit {n}: {e}"));
@@ -561,7 +618,10 @@ fn a_truncated_chain_verifies_clean_and_only_the_checkpoint_notices() {
         store
             .commit_composition(
                 ehr.ehr_id(),
-                &conformance::sample_version(n, (n > 1).then(|| n - 1), n),
+                &openehr_store::conformance::in_contribution(
+                    &conformance::sample_version(n, (n > 1).then(|| n - 1), n),
+                    "c1",
+                ),
                 "c1",
             )
             .expect("commit");
@@ -691,7 +751,10 @@ fn a_checkpoint_carries_a_real_digest_and_the_store_names_itself() {
     store
         .commit_composition(
             &ehr_id,
-            &conformance::sample_version(1, None, 5),
+            &openehr_store::conformance::in_contribution(
+                &conformance::sample_version(1, None, 5),
+                contribution,
+            ),
             contribution,
         )
         .expect("commit");

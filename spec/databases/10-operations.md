@@ -90,6 +90,27 @@ Requirement prefix: `O10`.
   malformed bundle before opening a socket. Neither path offers an
   accept-invalid-certificate or accept-invalid-hostname switch.
 
+- **O10.22** *(added 2026-12-04, `D-35`)* A network engine's TLS client MUST
+  offer the hybrid key-exchange group `X25519MLKEM768` ahead of any classical
+  group, from a crypto provider it names itself rather than the process's
+  default, and MUST still reach a server that offers only classical groups. It
+  MUST NOT pin a group list of its own. The verification run MUST show the
+  hybrid negotiated against a server that offers nothing else, show a client
+  without it refused there, and show a classical-only server reached.
+
+  Recorded traffic can be decrypted later, so key exchange is the part of
+  post-quantum migration that cannot wait for a machine to exist
+  ([guidance](../post-quantum-cryptography/index.md)). Losing the hybrid is
+  silent: the connection still succeeds. This requirement is not a claim that
+  anything is "quantum-safe"; certificates remain classical.
+
+  Server configuration is the deployer's. PostgreSQL 18 does not offer the
+  group until `ssl_groups` names it.
+
+- **O10.23** *(added 2026-12-04)* A SQLite store, an inspector (`O10.20`)
+  included, MUST wait for another connection's lock for at least five seconds
+  before reporting the database busy.
+
 ## Backup
 
 - **O10.6** Backup and restore is the engine's own — `pg_dump` and PITR, a copied

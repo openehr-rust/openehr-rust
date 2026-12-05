@@ -182,17 +182,26 @@ fn create_record(
     let version_uid: openehr::base::ObjectVersionId = format!("{status_container}::{system}::1")
         .parse()
         .map_err(internal)?;
+    // Minted before the version, which names the contribution it is part of
+    // (`db:H5.22`).
+    let contribution_uid = mint()?;
     let version: Version<EhrStatus> = OriginalVersion::new(
         version_uid.clone(),
         None,
         version_lifecycle_state::COMPLETE,
         Some(status),
         audit.clone(),
-        ObjectRef::new("local", "EHR", ObjectId::HierObjectId(ehr_id.clone())).map_err(internal)?,
+        ObjectRef::new(
+            "local",
+            "CONTRIBUTION",
+            ObjectId::HierObjectId(contribution_uid.clone()),
+        )
+        .map_err(internal)?,
     )
     .map_err(internal)?
     .into();
-    let contribution = Contribution::new(mint()?, vec![version_uid], audit).map_err(internal)?;
+    let contribution =
+        Contribution::new(contribution_uid, vec![version_uid], audit).map_err(internal)?;
 
     // Everything checked before the first write: a status that is not valid
     // RM is refused with nothing created (`db:S1.22`).

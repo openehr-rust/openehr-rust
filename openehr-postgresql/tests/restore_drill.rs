@@ -116,7 +116,10 @@ fn a_dump_restores_in_isolation_as_a_verifiable_prefix_of_the_history() {
     for (n, preceding) in [(1, None), (2, Some(1)), (3, Some(2))] {
         live.commit_composition(
             &ehr_id,
-            &conformance::sample_version(n, preceding, n * 5),
+            &openehr_store::conformance::in_contribution(
+                &conformance::sample_version(n, preceding, n * 5),
+                CONTRIBUTION,
+            ),
             CONTRIBUTION,
         )
         .expect("commit");
@@ -142,7 +145,10 @@ fn a_dump_restores_in_isolation_as_a_verifiable_prefix_of_the_history() {
     let backup_elapsed = started.elapsed();
     live.commit_composition(
         &ehr_id,
-        &conformance::sample_version(4, Some(3), 20),
+        &openehr_store::conformance::in_contribution(
+            &conformance::sample_version(4, Some(3), 20),
+            CONTRIBUTION,
+        ),
         CONTRIBUTION,
     )
     .expect("a commit after the backup");

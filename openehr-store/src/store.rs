@@ -22,7 +22,7 @@
 
 use crate::error::{Result, StoreError};
 use crate::record::{CompositionIndexRow, VersionRow};
-use openehr::base::{HierObjectId, ObjectId, ObjectVersionId};
+use openehr::base::{HierObjectId, ObjectId, ObjectRef, ObjectVersionId};
 use openehr::rm::common::{CommitError, Contribution, Version};
 use openehr::rm::data_types::DvDateTime;
 use openehr::rm::ehr::{Composition, Ehr, EhrStatus};
@@ -94,6 +94,48 @@ pub fn ehr_status_container(ehr: &Ehr) -> Option<HierObjectId> {
         ObjectId::HierObjectId(uid) => Some(uid.clone()),
         _ => None,
     }
+}
+
+/// Refuses an `EHR` this schema could not give back as it was given
+/// (`db:H5.24`, `db:D-40`). Every engine's `create_ehr` calls it before
+/// writing.
+///
+/// The `EHR` row holds the identifier text of `ehr_status` and `ehr_access`
+/// and the lexical form of `time_created`. A namespace other than `local`, an
+/// identifier that is not a `HIER_OBJECT_ID`, any composition, contribution or
+/// folder reference, or another attribute of `time_created` would be dropped or
+/// changed, or would leave a record nothing could read.
+///
+/// # Errors
+///
+/// Returns [`StoreError::Unsupported`], naming what could not be kept.
+pub fn require_storable_ehr(engine: &'static str, ehr: &Ehr) -> Result<()> {
+    let kept =
+        |r: &ObjectRef| r.namespace() == "local" && matches!(r.id(), ObjectId::HierObjectId(_));
+    let what = if !kept(ehr.ehr_status()) || !kept(ehr.ehr_access()) {
+        Some("an EHR reference that is not a local HIER_OBJECT_ID")
+    } else if !ehr.compositions().is_empty()
+        || !ehr.contributions().is_empty()
+        || !ehr.folders().is_empty()
+        || ehr.directory().is_some()
+    {
+        Some("an EHR's composition, contribution or folder references")
+    } else if DvDateTime::new(&ehr.time_created().value().to_string())
+        .ok()
+        .as_ref()
+        != Some(ehr.time_created())
+    {
+        Some("an attribute of EHR.time_created other than its value")
+    } else {
+        None
+    };
+    what.map_or(Ok(()), |what| {
+        Err(StoreError::Unsupported {
+            engine,
+            what,
+            spec_ref: "db:H5.24",
+        })
+    })
 }
 
 /// Checks that an `EHR_STATUS` commit addresses the container `ehr.ehr_status()`
@@ -208,24 +250,29 @@ fn version_uid_at_time_iter(
     use openehr::base::iso8601::DateTime;
     use std::cmp::Ordering;
 
-    let mut latest: Option<(DateTime, i64, String)> = None;
+    let mut latest: Option<(DateTime, (u32, u32, u32), String)> = None;
     for candidate in candidates {
-        let (uid, text, trunk) = candidate?;
+        // The trunk number alone cannot order a branch against its trunk
+        // version, so the tie is broken on the whole tree position.
+        let (uid, text, _trunk) = candidate?;
+        let position = tree_position(&uid.parse().map_err(|_| {
+            openehr::ParseError::invariant("OBJECT_VERSION_ID", "invalid stored version uid")
+        })?);
         let time: DateTime = text.parse().map_err(|_| {
             openehr::ParseError::invariant("DV_DATE_TIME", "invalid stored commit time")
         })?;
         if !time.semantic_cmp(at.value()).is_some_and(Ordering::is_le) {
             continue;
         }
-        let replaces = latest.as_ref().is_none_or(|(best_time, best_trunk, _)| {
+        let replaces = latest.as_ref().is_none_or(|(best_time, best_position, _)| {
             // Eligible instants at the same position can have different precision.
             time.semantic_cmp(best_time)
                 .unwrap_or(Ordering::Equal)
-                .then_with(|| trunk.cmp(best_trunk))
+                .then_with(|| position.cmp(best_position))
                 .is_gt()
         });
         if replaces {
-            latest = Some((time, trunk, uid));
+            latest = Some((time, position, uid));
         }
     }
     latest
@@ -250,13 +297,20 @@ pub struct CommitOutcome {
 }
 
 /// The commit rules every engine enforces, for every versioned class: refuse
-/// a duplicate, a version belonging to another container, or one that does
-/// not name the current head (`V8.1`–`V8.5`, see the module header).
+/// a duplicate, a version belonging to another container, one that does not
+/// name the current head (`V8.1`–`V8.5`, see the module header), or one that
+/// would not become the head (`db:H5.8`, `db:D-38`).
 ///
 /// Pure and connection-agnostic — `head` is the container's current head, if
 /// any, as `(uid, trunk_version)`; `already_exists` is whether a version
-/// with this exact uid is already stored; `preceding_version_uid` is what
-/// the version being committed claims to follow. An engine resolves these
+/// with this exact uid is already stored; `uid` is the identifier of the
+/// version being committed and `preceding_version_uid` what it claims to
+/// follow.
+///
+/// The head is the greatest tree position, trunk then branch, so a successor
+/// must be greater than it. Otherwise a store would accept a version that is
+/// never the latest, and its history would read back in an order the digest
+/// chain was not built in. An engine resolves these
 /// however it stores versions and then asks this one question.
 ///
 /// # Errors
@@ -265,6 +319,7 @@ pub struct CommitOutcome {
 pub fn check_commit_rules(
     head: Option<&(String, i64)>,
     already_exists: bool,
+    uid: &ObjectVersionId,
     preceding_version_uid: Option<&ObjectVersionId>,
 ) -> Result<()> {
     if already_exists {
@@ -276,13 +331,28 @@ pub fn check_commit_rules(
             Err(StoreError::Commit(CommitError::PrecedingVersionMismatch))
         }
         (Some((latest, _)), Some(preceding)) => {
-            if latest == &preceding.to_string() {
+            if latest != &preceding.to_string() {
+                return Err(StoreError::Commit(CommitError::NotLatest));
+            }
+            // `preceding` names the head, so it is the head's tree position.
+            if tree_position(uid) > tree_position(preceding) {
                 Ok(())
             } else {
-                Err(StoreError::Commit(CommitError::NotLatest))
+                Err(StoreError::Commit(CommitError::NotAfterLatest))
             }
         }
     }
+}
+
+/// A version's place in the tree, ordered as every engine finds its head: a
+/// trunk version has zero for both branch numbers (`db:H5.6`).
+fn tree_position(uid: &ObjectVersionId) -> (u32, u32, u32) {
+    let tree = uid.version_tree_id();
+    (
+        tree.trunk_version(),
+        tree.branch_number().unwrap_or(0),
+        tree.branch_version().unwrap_or(0),
+    )
 }
 
 /// A persistent openEHR repository.
@@ -742,13 +812,13 @@ mod tests {
     /// branch, directly.
     #[test]
     fn the_first_version_of_a_new_container_is_admitted() {
-        assert!(check_commit_rules(None, false, None).is_ok());
+        assert!(check_commit_rules(None, false, &uid(1), None).is_ok());
     }
 
     #[test]
     fn a_first_version_naming_a_predecessor_is_refused() {
         assert!(matches!(
-            check_commit_rules(None, false, Some(&uid(1))),
+            check_commit_rules(None, false, &uid(2), Some(&uid(1))),
             Err(StoreError::Commit(CommitError::PrecedingVersionMismatch))
         ));
     }
@@ -757,7 +827,7 @@ mod tests {
     fn a_successor_naming_no_predecessor_is_refused() {
         let head = (uid(1).to_string(), 1);
         assert!(matches!(
-            check_commit_rules(Some(&head), false, None),
+            check_commit_rules(Some(&head), false, &uid(2), None),
             Err(StoreError::Commit(CommitError::PrecedingVersionMismatch))
         ));
     }
@@ -765,15 +835,44 @@ mod tests {
     #[test]
     fn a_successor_naming_the_current_head_is_admitted() {
         let head = (uid(1).to_string(), 1);
-        assert!(check_commit_rules(Some(&head), false, Some(&uid(1))).is_ok());
+        assert!(check_commit_rules(Some(&head), false, &uid(3), Some(&uid(1))).is_ok());
     }
 
     #[test]
     fn a_successor_naming_a_stale_predecessor_is_refused() {
         let head = (uid(2).to_string(), 2);
         assert!(matches!(
-            check_commit_rules(Some(&head), false, Some(&uid(1))),
+            check_commit_rules(Some(&head), false, &uid(3), Some(&uid(1))),
             Err(StoreError::Commit(CommitError::NotLatest))
+        ));
+    }
+
+    #[test]
+    fn a_successor_that_would_not_become_the_head_is_refused() {
+        // `db:D-38`: it names the head, and sorts behind or beside it.
+        let head = (uid(3).to_string(), 3);
+        for behind in [uid(2), uid(3)] {
+            assert!(matches!(
+                check_commit_rules(Some(&head), false, &behind, Some(&uid(3))),
+                Err(StoreError::Commit(CommitError::NotAfterLatest))
+            ));
+        }
+    }
+
+    #[test]
+    fn a_branch_follows_the_trunk_version_it_leaves_and_precedes_the_next() {
+        let branch: ObjectVersionId = uid(3)
+            .to_string()
+            .replace("::3", "::3.1.1")
+            .parse()
+            .expect("a branch uid");
+        let head = (uid(3).to_string(), 3);
+        assert!(check_commit_rules(Some(&head), false, &branch, Some(&uid(3))).is_ok());
+        let head = (branch.to_string(), 3);
+        assert!(check_commit_rules(Some(&head), false, &uid(4), Some(&branch)).is_ok());
+        assert!(matches!(
+            check_commit_rules(Some(&head), false, &uid(3), Some(&branch)),
+            Err(StoreError::Commit(CommitError::NotAfterLatest))
         ));
     }
 
@@ -783,7 +882,7 @@ mod tests {
     #[test]
     fn a_duplicate_uid_is_refused_even_as_a_first_version() {
         assert!(matches!(
-            check_commit_rules(None, true, None),
+            check_commit_rules(None, true, &uid(1), None),
             Err(StoreError::Commit(CommitError::DuplicateVersion))
         ));
     }

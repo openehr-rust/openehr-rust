@@ -245,6 +245,7 @@ let ehr = conformance::sample_ehr();
 store.create_ehr(&ehr)?;
 
 store.create_contribution(ehr.ehr_id(), &contribution)?;
+// `version.contribution()` names that CONTRIBUTION; one that names another is refused.
 let outcome = store.commit_composition(ehr.ehr_id(), &version, "contribution-uid")?;
 
 // The one query the index exists for — AQL's `CONTAINS COMPOSITION c[...]`

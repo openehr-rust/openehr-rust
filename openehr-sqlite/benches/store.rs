@@ -65,7 +65,10 @@ fn commit(c: &mut Criterion) {
                 store
                     .commit_composition(
                         &ehr_id,
-                        &conformance::sample_version(1, None, 5),
+                        &openehr_store::conformance::in_contribution(
+                            &conformance::sample_version(1, None, 5),
+                            CONTRIBUTOR,
+                        ),
                         CONTRIBUTOR,
                     )
                     .expect("commit")
@@ -84,7 +87,10 @@ fn read(c: &mut Criterion) {
     store
         .commit_composition(
             &ehr_id,
-            &conformance::sample_version(1, None, 5),
+            &openehr_store::conformance::in_contribution(
+                &conformance::sample_version(1, None, 5),
+                CONTRIBUTOR,
+            ),
             CONTRIBUTOR,
         )
         .expect("commit");

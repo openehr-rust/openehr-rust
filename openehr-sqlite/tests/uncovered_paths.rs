@@ -48,7 +48,11 @@ fn an_event_context_is_indexed_and_read_back_with_both_instants() {
         )
         .expect("contribution");
     store
-        .commit_composition(&ehr_id, &contextual_version(), CONTRIBUTION)
+        .commit_composition(
+            &ehr_id,
+            &openehr_store::conformance::in_contribution(&contextual_version(), CONTRIBUTION),
+            CONTRIBUTION,
+        )
         .expect("commit");
 
     let rows = store
@@ -144,7 +148,11 @@ fn seeded_failing_at_commit() -> (SqliteStore, openehr::base::HierObjectId) {
 fn a_composition_commit_refused_at_commit_is_an_engine_error_and_writes_nothing() {
     let (mut store, ehr_id) = seeded_failing_at_commit();
     let error = store
-        .commit_composition(&ehr_id, &contextual_version(), CONTRIBUTION)
+        .commit_composition(
+            &ehr_id,
+            &openehr_store::conformance::in_contribution(&contextual_version(), CONTRIBUTION),
+            CONTRIBUTION,
+        )
         .expect_err("the deferred violation refuses the commit");
     assert!(matches!(error, StoreError::Engine { .. }), "{error:?}");
     let container =
@@ -170,7 +178,11 @@ fn an_ehr_status_commit_refused_at_commit_is_an_engine_error_and_writes_nothing(
     let (mut store, ehr_id) = seeded_failing_at_commit();
     let version = conformance::sample_ehr_status_version(1, None, 1, true);
     let error = store
-        .commit_ehr_status(&ehr_id, &version, CONTRIBUTION)
+        .commit_ehr_status(
+            &ehr_id,
+            &openehr_store::conformance::in_contribution(&version, CONTRIBUTION),
+            CONTRIBUTION,
+        )
         .expect_err("the deferred violation refuses the commit");
     assert!(matches!(error, StoreError::Engine { .. }), "{error:?}");
     let container = openehr::base::HierObjectId::new(version.uid().object_id().clone(), None)
@@ -219,7 +231,10 @@ fn seeded_with_one_version() -> (SqliteStore, openehr::base::HierObjectId) {
     store
         .commit_composition(
             &ehr_id,
-            &conformance::sample_version(1, None, 1),
+            &openehr_store::conformance::in_contribution(
+                &conformance::sample_version(1, None, 1),
+                CONTRIBUTION,
+            ),
             CONTRIBUTION,
         )
         .expect("first version");
@@ -236,7 +251,10 @@ fn a_rival_at_the_same_tree_position_is_not_latest_not_an_engine_error() {
     let error = store
         .commit_composition(
             &ehr_id,
-            &conformance::sample_version(2, Some(1), 2),
+            &openehr_store::conformance::in_contribution(
+                &conformance::sample_version(2, Some(1), 2),
+                CONTRIBUTION,
+            ),
             CONTRIBUTION,
         )
         .expect_err("the position is taken");
@@ -261,7 +279,10 @@ fn a_rival_with_the_same_identity_is_a_duplicate_version() {
     let error = store
         .commit_composition(
             &ehr_id,
-            &conformance::sample_version(2, Some(1), 2),
+            &openehr_store::conformance::in_contribution(
+                &conformance::sample_version(2, Some(1), 2),
+                CONTRIBUTION,
+            ),
             CONTRIBUTION,
         )
         .expect_err("the identity is taken");
@@ -357,7 +378,10 @@ fn empty_chain_checkpoint_and_corrupt_stored_ehr_identifiers_are_handled() {
     .expect("contribution");
     s2.commit_ehr_status(
         &ehr2_id,
-        &conformance::sample_ehr_status_version(1, None, 1, true),
+        &openehr_store::conformance::in_contribution(
+            &conformance::sample_ehr_status_version(1, None, 1, true),
+            CONTRIBUTION,
+        ),
         CONTRIBUTION,
     )
     .expect("v1");
@@ -370,7 +394,10 @@ fn empty_chain_checkpoint_and_corrupt_stored_ehr_identifiers_are_handled() {
     let err = s2
         .commit_ehr_status(
             &ehr2_id,
-            &conformance::sample_ehr_status_version(2, Some(1), 2, true),
+            &openehr_store::conformance::in_contribution(
+                &conformance::sample_ehr_status_version(2, Some(1), 2, true),
+                CONTRIBUTION,
+            ),
             CONTRIBUTION,
         )
         .expect_err("corrupt previous digest must fail");

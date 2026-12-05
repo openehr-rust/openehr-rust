@@ -80,7 +80,10 @@ fn seeded() -> SqliteStore {
         store
             .commit_composition(
                 &ehr_id,
-                &conformance::sample_version(n, preceding, n * 5),
+                &openehr_store::conformance::in_contribution(
+                    &conformance::sample_version(n, preceding, n * 5),
+                    CONTRIBUTION,
+                ),
                 CONTRIBUTION,
             )
             .expect("commit");
@@ -112,7 +115,10 @@ fn battery(store: &mut SqliteStore) -> Vec<StoreError> {
         store
             .commit_composition(
                 &ehr_id,
-                &conformance::sample_version(4, Some(3), 20),
+                &openehr_store::conformance::in_contribution(
+                    &conformance::sample_version(4, Some(3), 20),
+                    CONTRIBUTION,
+                ),
                 CONTRIBUTION,
             )
             .map(drop),
@@ -121,7 +127,10 @@ fn battery(store: &mut SqliteStore) -> Vec<StoreError> {
         store
             .commit_ehr_status(
                 &ehr_id,
-                &conformance::sample_ehr_status_version(1, None, 1, true),
+                &openehr_store::conformance::in_contribution(
+                    &conformance::sample_ehr_status_version(1, None, 1, true),
+                    CONTRIBUTION,
+                ),
                 CONTRIBUTION,
             )
             .map(drop),
@@ -131,7 +140,14 @@ fn battery(store: &mut SqliteStore) -> Vec<StoreError> {
     note(store.create_ehr(&another_ehr()));
     note(
         store
-            .commit_composition(&ehr_id, &version_in_new_container(), CONTRIBUTION)
+            .commit_composition(
+                &ehr_id,
+                &openehr_store::conformance::in_contribution(
+                    &version_in_new_container(),
+                    CONTRIBUTION,
+                ),
+                CONTRIBUTION,
+            )
             .map(drop),
     );
     note(store.get_version(&uid).map(drop));

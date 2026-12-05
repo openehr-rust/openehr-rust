@@ -5,6 +5,44 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
+## Unreleased
+
+- `openehr-postgresql` offers the hybrid TLS key exchange `X25519MLKEM768`
+  first, from the `aws-lc-rs` provider it names itself, and still reaches
+  servers with classical groups only (`db:O10.22`, `db:D-35`). It replaces
+  `ring`, so **building the crate now needs a C compiler**. The server must
+  offer the group: PostgreSQL 18 needs `ssl_groups` set. Certificates are
+  unchanged, and the negotiated group is not reported (`db:D-36`).
+- **A deletion that carries content is now refused** (`db:H5.2`, `db:D-37`).
+  0.12.0 accepted it and its AQL executor returned the content as current.
+  Rows already written cannot be changed; queries and resource reads now ignore
+  their content, and `db:D-37` gives the SQL that finds them.
+- **A successor that would not become the head is now refused** (`db:H5.8`,
+  `db:D-38`), with the new `CommitError::NotAfterLatest`. 0.12.0 accepted trunk
+  versions in the order 1, 3, 2 and the history then failed verification.
+  **Breaking:** `openehr_store::check_commit_rules` takes the identifier of the
+  version being committed.
+- **A version must name the contribution it is committed into** (`db:H5.22`,
+  `db:D-39`): its `contribution` reference must be of type `CONTRIBUTION` and
+  match, or the commit is refused (`409` over HTTP). **Check your callers:**
+  0.12.0 ignored the reference, and its own sample versions and `openehr-axa`
+  put an `EHR` reference there. `openehr_store::conformance` gains
+  `CONTRIBUTION` and `in_contribution`, and `openehr` gains
+  `Version::contribution`.
+- **An `EHR` that could not be read back is now refused** (`db:H5.24`,
+  `db:D-40`): a non-`local` or non-`HIER_OBJECT_ID` status or access
+  reference, any composition, contribution or folder reference, or an extra
+  attribute of `time_created`. 0.12.0 accepted these and dropped them, or
+  stored a record it could not read. New:
+  `openehr_store::require_storable_ehr`, which a third-party `Store` should
+  call.
+- **`version_at_time` answers by commit time, not commit order**
+  (`lib:V8.6`, `lib:A-89`): `VersionedObject` returns the greatest instant at or
+  before the one asked, as the stores did. Among equal instants, the library and
+  the stores take the later tree position.
+- A cryptography inventory, and a CI check that fails when it is behind the tree
+  or `ring` is built outside `openehr-axa` (`W0.42`).
+
 ## 0.12.0 — 2026-12-03
 
 All eight crates move to 0.12.0, published 2026-12-03. A minor bump because inputs that were accepted

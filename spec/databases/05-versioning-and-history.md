@@ -43,10 +43,19 @@ Requirement prefix: `H5`.
   redundant. It is what keeps two systems' "version 2" distinct when both were
   authored offline and later merged. A version tree without it is ambiguous
   exactly when it matters most.
-- **H5.8** A commit MUST be refused when the version does not belong at the head
-  of its container: a version belonging to another container, a duplicate
-  position in the version tree, or a missing or stale predecessor
-  (`lib:V8.1`–`lib:V8.5`).
+- **H5.8** *(amended)* A commit MUST be refused when the version does not belong
+  at the head of its container: a version belonging to another container, a
+  duplicate position in the version tree, a missing or stale predecessor
+  (`lib:V8.1`–`lib:V8.5`), or a tree position that does not sort after the
+  head's.
+
+  Tree positions are ordered by trunk version, then branch number, then branch
+  version, a trunk version counting as zero for both. The head is the greatest,
+  so an accepted successor MUST become it. A branch off the head follows the
+  head, and a later trunk version follows the branch. Trunk numbers need not be
+  consecutive. This is narrower than openEHR's version tree, which does not
+  order a branch against the trunk: it is what a single, linear digest chain per
+  container can hold (`db:D-38`).
 
   These are not database constraints that happen to be convenient. They are the
   difference between a history that connects and one that reads back and does
@@ -72,6 +81,13 @@ Requirement prefix: `H5`.
 - **H5.2** *(amended)* Deletion MUST be recorded as a **new version** whose
   lifecycle state marks it deleted, with `data_json` `NULL`. It MUST NOT remove
   or alter the version it supersedes.
+
+  A store MUST refuse a version that is in the deleted state and carries
+  content, before writing anything. This is a storage rule: it does not require
+  the library's `Version` to refuse the value. A reader that answers with
+  current content (a query, a resource read) MUST treat a row marked deleted as
+  having none, even where the row holds some, because an append-only table
+  keeps rows written before the refusal existed (`db:D-37`).
 
   This is the same rule as `M3.17` seen from the model's side: a correction is a
   new version, and the version it corrects stays. A store permitting a hard
@@ -136,8 +152,10 @@ Requirement prefix: `H5`.
   uses all authored fractional digits. Existing databases already hold them
   in the authoritative text. Use the UTC index to bound the candidates to
   the query second and the most recent occupied earlier second, then compare
-  their parsed instants. For equal eligible instants prefer the higher trunk
-  version, as in the whole-second lookup.
+  their parsed instants. *(amended 2026-12-04, `lib:A-89`)* For equal eligible
+  instants prefer the later tree position, trunk then branch, as `lib:V8.6`
+  states it; the trunk number alone cannot order a branch against its trunk
+  version.
 
 ## Contributions
 
@@ -267,7 +285,11 @@ Added 2026-08-02, when `openehr-axa` gained an update endpoint. These bind a
   nothing, unless:
   - that contribution exists;
   - it belongs to the same `EHR`;
-  - it declared this version among its `versions`.
+  - it declared this version among its `versions`;
+  - the version's own `contribution` reference is of type `CONTRIBUTION` and
+    names it (*amended 2026-12-04*, `db:D-39`). For an imported version this is
+    the wrapper's reference. The row records one identifier, so a second one
+    that disagreed would be discarded unseen.
 
   A contribution's declared version list is stored with it, and a version
   row carries a foreign key to its contribution, so the change set is
@@ -287,6 +309,16 @@ Added 2026-08-02, when `openehr-axa` gained an update endpoint. These bind a
   Found reproduced over HTTP: a `PUT` to one composition, with that
   composition's current version as `If-Match`, committed a new version of a
   different composition in the same chart.
+
+- **H5.24** *(added 2026-12-04, `D-40`)* An `EHR` a store accepts MUST read
+  back as it was given. A store whose tables cannot hold a part of it MUST refuse
+  the whole, writing nothing, and leave its identifier free. The schema of this
+  specification holds, of an `EHR`: its identifier, `system_id`, the lexical
+  form of `time_created`, and the identifier of `ehr_status` and
+  `ehr_access`, each a `local` reference to a `HIER_OBJECT_ID`. Another
+  namespace or identifier kind, any composition, contribution or folder
+  reference, and any other attribute of `time_created` are refused. Holding them
+  needs a schema change, which is not made here.
 
 ## Withdrawn
 

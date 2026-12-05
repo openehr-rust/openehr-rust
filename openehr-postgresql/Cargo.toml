@@ -26,10 +26,15 @@ openehr-store = { path = "../openehr-store", version = "0.12.0" }
 postgres = { version = "0.19.14", features = ["with-time-0_3"] }
 # TLS is mandatory for the network store (`db:O10.7`, `db:O10.18`). Rustls
 # gives the crate one cross-platform verifier with no OpenSSL runtime
-# dependency; the adapter implements `postgres`'s existing TLS trait. `ring`
-# fixes the crypto provider rather than relying on process-global selection.
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-tokio-postgres-rustls = { version = "0.14", default-features = false, features = ["native-certs", "ring"] }
+# dependency; the adapter implements `postgres`'s existing TLS trait. The
+# crypto provider is aws-lc-rs, passed explicitly rather than relying on
+# process-global selection (a host such as an Axa application installs `ring`
+# for the process), and `prefer-post-quantum` puts the hybrid group
+# X25519MLKEM768 first (`db:O10.22`). `ring` has no post-quantum group. Building
+# aws-lc-rs needs a C compiler.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
+rustls-native-certs = "0.8"
+tokio-postgres-rustls = { version = "0.14", default-features = false, features = ["aws-lc-rs"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
 # The other half of `with-time-0_3` above: this crate's own conversion code
 # calls `OffsetDateTime::from_unix_timestamp`/`unix_timestamp` directly, not

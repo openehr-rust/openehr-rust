@@ -337,7 +337,7 @@ Process requirements; they govern this specification rather than the code.
 | V8.2 | • | `common::tests::a_duplicate_version_id_is_refused` |
 | V8.3 | • | doctest on `VersionedObject` |
 | V8.4–V8.5 | • | `common::tests::concurrent_writes_are_refused_rather_than_silently_ordered` |
-| V8.6 | • | `common::tests::version_at_time_skips_incomparable_commit_times` |
+| V8.6 | • | `common::tests::version_at_time_skips_incomparable_commit_times`, `common::tests::version_at_time_takes_the_greatest_instant_not_the_last_committed`; agreement with the stores held by `openehr_store::conformance::run_historical_agreement` |
 | V8.7, V8.7a, V8.7b | • | `invariants::an_empty_history_has_no_revision_history_at_all` — order, most-recent, and commit time |
 | V8.8–V8.9 | • | `common::tests::a_deleted_version_may_have_no_data_and_others_may_not` |
 | V8.10 | • | `canonical_json::a_versioned_composition_round_trips_with_its_audit_trail` |

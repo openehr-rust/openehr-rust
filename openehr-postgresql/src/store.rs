@@ -10,6 +10,7 @@ use openehr_store::record::{CompositionIndexRow, StoredInstant, VersionRow};
 use openehr_store::store::{version_at_time_candidates_sql, version_uid_at_time};
 use openehr_store::{
     CommitOutcome, Placeholder, Result, Store, StoreError, check_commit_rules, ddl_script,
+    require_storable_ehr,
 };
 use postgres::error::SqlState;
 use postgres::fallible_iterator::FallibleIterator as _;
@@ -69,12 +70,12 @@ impl PostgresqlStore {
     /// server name. Negotiation failure never falls back to plaintext
     /// (`db:O10.7`, `db:O10.18`).
     pub fn connect(params: &str) -> Result<Self> {
-        let (tls, errors) =
-            MakeRustlsConnect::with_native_certs().map_err(|_| tls_roots_error())?;
-        if !errors.is_empty() {
-            return Err(tls_roots_error());
-        }
-        Self::connect_with(params, tls)
+        // Loaded here, not by `MakeRustlsConnect::with_native_certs`: that
+        // takes the process-default crypto provider, which this crate does
+        // not control and which may offer no hybrid group (`db:O10.22`).
+        let loaded = rustls_native_certs::load_native_certs();
+        let roots = platform_roots(loaded.certs, loaded.errors.is_empty())?;
+        Self::connect_with(params, MakeRustlsConnect::new(client_config(roots)?))
     }
 
     /// Connects with one or more PEM-encoded private CA certificates.
@@ -98,13 +99,7 @@ impl PostgresqlStore {
         for certificate in certificates {
             roots.add(certificate).map_err(|_| tls_roots_error())?;
         }
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
-        let config = ClientConfig::builder_with_provider(provider)
-            .with_safe_default_protocol_versions()
-            .map_err(|_| tls_configuration_error())?
-            .with_root_certificates(roots)
-            .with_no_client_auth();
-        Self::connect_with(params, MakeRustlsConnect::new(config))
+        Self::connect_with(params, MakeRustlsConnect::new(client_config(roots)?))
     }
 
     fn connect_with(params: &str, tls: MakeRustlsConnect) -> Result<Self> {
@@ -397,6 +392,33 @@ impl PostgresqlStore {
     }
 }
 
+/// The platform trust store, refused when it is empty or was only partly read.
+fn platform_roots(
+    certificates: Vec<CertificateDer<'static>>,
+    complete: bool,
+) -> Result<RootCertStore> {
+    if certificates.is_empty() || !complete {
+        return Err(tls_roots_error());
+    }
+    let mut roots = RootCertStore::empty();
+    roots.add_parsable_certificates(certificates);
+    Ok(roots)
+}
+
+/// The one TLS configuration both constructors use (`db:O10.22`).
+///
+/// The provider's own group list is taken as it is, never pinned: with
+/// `prefer-post-quantum` it leads with `X25519MLKEM768` and keeps classical
+/// groups for a server that has no hybrid.
+fn client_config(roots: RootCertStore) -> Result<ClientConfig> {
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    Ok(ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|_| tls_configuration_error())?
+        .with_root_certificates(roots)
+        .with_no_client_auth())
+}
+
 fn tls_roots_error() -> StoreError {
     StoreError::Engine {
         engine: ENGINE,
@@ -500,6 +522,8 @@ impl Store for PostgresqlStore {
         // `lib:A-23`, as `SqliteStore`: `Ehr::new` checks two of these six
         // reference types and deserialization checks none.
         ehr.validate_ok()?;
+        // `db:H5.24`: only what `get_ehr` can give back.
+        require_storable_ehr(self.engine(), ehr)?;
         let id = ehr.ehr_id().to_string();
         let existing = self
             .client
@@ -672,6 +696,7 @@ impl Store for PostgresqlStore {
             check_commit_rules(
                 head.as_ref(),
                 already.is_some(),
+                version.uid(),
                 version.preceding_version_uid(),
             )?;
             // `db:H5.22`, as `SqliteStore` checks it: after the commit rules.
@@ -786,6 +811,7 @@ impl Store for PostgresqlStore {
             check_commit_rules(
                 head.as_ref(),
                 already.is_some(),
+                version.uid(),
                 version.preceding_version_uid(),
             )?;
             // `db:H5.22`, as `SqliteStore` checks it: after the commit rules.
@@ -1245,4 +1271,34 @@ fn insert_composition_index(
         )
         .map_err(|e| engine(&e))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tls_tests {
+    use super::{client_config, platform_roots};
+    use rustls::pki_types::CertificateDer;
+    use rustls::{NamedGroup, RootCertStore};
+
+    #[test]
+    fn an_empty_or_partly_read_trust_store_is_refused() {
+        // Not a certificate: `add_parsable_certificates` skips it, which is
+        // enough to tell the three branches apart without a fixture.
+        let one = || vec![CertificateDer::from(vec![0u8])];
+        assert!(platform_roots(Vec::new(), true).is_err());
+        assert!(platform_roots(one(), false).is_err());
+        assert!(platform_roots(one(), true).is_ok());
+    }
+
+    #[test]
+    fn the_hybrid_group_is_preferred_and_a_classical_one_is_kept() {
+        let config = client_config(RootCertStore::empty()).expect("config");
+        let groups: Vec<NamedGroup> = config
+            .crypto_provider()
+            .kx_groups
+            .iter()
+            .map(|group| group.name())
+            .collect();
+        assert_eq!(groups.first(), Some(&NamedGroup::X25519MLKEM768));
+        assert!(groups.contains(&NamedGroup::X25519));
+    }
 }

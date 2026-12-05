@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Production-source coverage, measured and gated exactly as CI does (W0.41).
 #
-#   bin/test-coverage                 the four workspaces CI measures
+#   bin/test-coverage                 the five workspaces CI measures
+#   (openehr-postgresql also needs podman: its tests run against live servers)
 #   bin/test-coverage openehr-store   one of them
 #
 # For each workspace: nightly `cargo llvm-cov --lib --tests` writes LCOV, then
@@ -17,7 +18,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT}"
 
-if [[ $# -gt 0 ]]; then workspaces=("$@"); else workspaces=(openehr openehr-store openehr-sqlite openehr-axa); fi
+if [[ $# -gt 0 ]]; then workspaces=("$@"); else workspaces=(openehr openehr-store openehr-sqlite openehr-postgresql openehr-axa); fi
 
 # `RUSTUP_TOOLCHAIN` outranks the checked-in rust-toolchain.toml; `rustup
 # default` does not. RUSTFLAGS is empty on purpose: this measures, it does
@@ -30,9 +31,17 @@ trap 'rm -rf "${tmp}"' EXIT
 failed=()
 for w in "${workspaces[@]}"; do
   echo "== coverage ${w}"
-  if ! ( cd "${w}" && cargo llvm-cov --lib --tests --lcov \
-           --ignore-filename-regex '/\.cargo/registry/|/rustc/' \
-           --output-path "${tmp}/${w}.lcov" ) \
+  # openehr-postgresql's store is exercised only by `#[ignore]`d tests that
+  # need servers, so it is measured inside the script that provisions them,
+  # one test at a time because they share one database.
+  run=(cargo llvm-cov --lib --tests --lcov
+       --ignore-filename-regex '/\.cargo/registry/|/rustc/'
+       --output-path "${tmp}/${w}.lcov")
+  if [[ "${w}" == openehr-postgresql ]]; then
+    run=(sh "${ROOT}/openehr-postgresql/scripts/verify-store.sh" "${run[@]}"
+         -- --include-ignored --test-threads=1)
+  fi
+  if ! ( cd "${w}" && "${run[@]}" ) \
      || ! python3 scripts/check-coverage.py --workspace "${w}" --lcov "${tmp}/${w}.lcov"; then
     echo "FAIL ${w}" >&2
     failed+=("${w}")

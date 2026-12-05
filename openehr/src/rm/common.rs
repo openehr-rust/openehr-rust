@@ -1394,6 +1394,18 @@ impl<T> Version<T> {
         }
     }
 
+    /// The `CONTRIBUTION` this version names as the change set it belongs to.
+    ///
+    /// For an imported version this is the **import's** contribution, on the
+    /// wrapper; the wrapped original keeps its own.
+    #[must_use]
+    pub fn contribution(&self) -> &ObjectRef {
+        match self {
+            Self::Original(v) => &v.contribution,
+            Self::Imported(v) => &v.contribution,
+        }
+    }
+
     /// The lifecycle state code.
     #[must_use]
     pub fn lifecycle_state_code(&self) -> &str {
@@ -1637,6 +1649,26 @@ pub enum CommitError {
     /// so this refusal is the point at which a caller must decide.
     #[error("preceding version is not the current latest (concurrent modification)")]
     NotLatest,
+
+    /// The version's tree position does not sort after the latest version's.
+    ///
+    /// Raised by a persistent store, which finds the latest version by tree
+    /// position: an append that sorted behind its predecessor would be
+    /// accepted and never be the head (`db:H5.8`, `db:D-38`).
+    /// [`VersionedObject`] keeps versions in commit order and does not raise it.
+    #[error("version tree position does not follow the latest version")]
+    NotAfterLatest,
+}
+
+/// A version's place in the tree; a trunk version has zero for both branch
+/// numbers.
+fn tree_position(uid: &ObjectVersionId) -> (u32, u32, u32) {
+    let tree = uid.version_tree_id();
+    (
+        tree.trunk_version(),
+        tree.branch_number().unwrap_or(0),
+        tree.branch_version().unwrap_or(0),
+    )
 }
 
 /// The container for all versions of one logical object.
@@ -1768,8 +1800,10 @@ impl<T> VersionedObject<T> {
 
     /// The version that was current at a given time.
     ///
-    /// Returns the latest version whose `time_committed` is at or before
-    /// `time`. Returns `None` if the object had no version yet — which is a
+    /// Returns the version with the greatest `time_committed` at or before
+    /// `time`, whatever order the versions were committed in; among equal
+    /// instants, the later tree position (trunk, then branch). A store answers
+    /// the same way (`db:H5.13`).  Returns `None` if the object had no version yet — which is a
     /// different answer from "the object was empty", and the caller needs the
     /// difference to answer "what did the clinician see at 09:15?".
     ///
@@ -1778,12 +1812,22 @@ impl<T> VersionedObject<T> {
     /// to be before it. See [`crate::base::iso8601`].
     #[must_use]
     pub fn version_at_time(&self, time: &DvDateTime) -> Option<&Version<T>> {
-        self.versions.iter().rfind(|v| {
-            matches!(
-                v.commit_audit().time_committed().semantic_cmp(time),
-                Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
-            )
-        })
+        self.versions
+            .iter()
+            .filter(|v| {
+                matches!(
+                    v.commit_audit().time_committed().semantic_cmp(time),
+                    Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
+                )
+            })
+            .max_by(|a, b| {
+                // Both are comparable with `time`, so with each other.
+                a.commit_audit()
+                    .time_committed()
+                    .semantic_cmp(b.commit_audit().time_committed())
+                    .unwrap_or(core::cmp::Ordering::Equal)
+                    .then_with(|| tree_position(a.uid()).cmp(&tree_position(b.uid())))
+            })
     }
 
     /// Whether the object had any version at a given time.
@@ -2297,6 +2341,49 @@ mod tests {
         )
         .unwrap();
         assert!(PartyProxy::Related(self_related).is_subject());
+    }
+
+    #[test]
+    fn version_at_time_takes_the_greatest_instant_not_the_last_committed() {
+        // `lib:A-89`: version 2 is backdated to before version 1.
+        let owner = versioned().1;
+        let uid = HierObjectId::from_uid_str("87284370-2D4B-4E3D-A3F3-F303D2F4F34B").unwrap();
+        let mut vo: VersionedObject<String> = VersionedObject::new(
+            uid,
+            owner.clone(),
+            DvDateTime::new("2026-07-31T09:00:00Z").unwrap(),
+        );
+        let id = |n: u32| -> ObjectVersionId {
+            format!("87284370-2D4B-4E3D-A3F3-F303D2F4F34B::ehr1.example.org::{n}")
+                .parse()
+                .unwrap()
+        };
+        for (n, at) in [(1, "2026-07-31T09:10:00Z"), (2, "2026-07-31T09:05:00Z")] {
+            let audit = AuditDetails::new(
+                "ehr1.example.org",
+                DvDateTime::new(at).unwrap(),
+                terminology::audit_change_type::CREATION,
+                PartyIdentified::named("Dr A Nurse").unwrap().into(),
+            )
+            .unwrap();
+            let version = OriginalVersion::new(
+                id(n),
+                (n > 1).then(|| id(n - 1)),
+                terminology::version_lifecycle_state::COMPLETE,
+                Some("content".to_owned()),
+                audit,
+                owner.clone(),
+            )
+            .unwrap();
+            vo.commit(version.into()).unwrap();
+        }
+        let at = |t: &str| {
+            vo.version_at_time(&DvDateTime::new(t).unwrap())
+                .map(|v| v.uid().clone())
+        };
+        assert_eq!(at("2026-07-31T09:15:00Z"), Some(id(1)));
+        assert_eq!(at("2026-07-31T09:07:00Z"), Some(id(2)));
+        assert_eq!(at("2026-07-31T09:00:00Z"), None);
     }
 
     #[test]

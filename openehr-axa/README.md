@@ -83,6 +83,10 @@ found" stops looking (`S1.20`).
 | `GET` | `…/composition/{uid}/version/{version_uid}` | vread |
 | `DELETE` | `…/composition/{uid}` | `501` — see below |
 
+The `contribution` of a submitted version must be a reference of type
+`CONTRIBUTION` to the one the query parameter names, or the commit is `409`
+(`db:H5.22`).
+
 Every endpoint except `/metadata` requires a token — see
 [Verifying the caller](#verifying-the-caller). `/metadata` is open because a
 caller has to be able to discover how to authenticate before it can, and nothing
@@ -343,6 +347,11 @@ because a certificate held by this process would be one more thing to rotate
 in a component that already holds no other secret (see "Public key only",
 above).
 
+For key exchange that resists later decryption of recorded traffic, configure
+that proxy for TLS 1.3 with `X25519MLKEM768` preferred, and measure what it
+negotiates; this process takes no part in it
+([inventory](../spec/post-quantum-cryptography/inventory.md)).
+
 **Access is per record and per action, as the token grants it.** One PASETO
 key set verifies who is asking, and the token's `openehr_grants` claim says
 which records they may read or write (see Configuration). "Clinician A may see
@@ -464,3 +473,4 @@ running service has open.
 
 Any of these, at your option — MIT, Apache-2.0, BSD-3-Clause, GPL-2.0-only, GPL-3.0-only, OGL-UK-3.0, or
 CC-BY-SA-4.0. See [`LICENSE.md`](../LICENSE.md).
+

@@ -5,6 +5,11 @@
 
 use openehr_postgresql::PostgresqlStore;
 use openehr_store::StoreError;
+use rustls::pki_types::CertificateDer;
+use rustls::pki_types::pem::PemObject as _;
+use rustls::{ClientConfig, RootCertStore};
+use std::sync::Arc;
+use tokio_postgres_rustls::MakeRustlsConnect;
 
 fn bytes(name: &str) -> Vec<u8> {
     std::fs::read(
@@ -85,4 +90,49 @@ fn a_plaintext_only_server_is_refused_without_fallback() {
         "sslmode=disable overrode the connector's mandatory TLS policy",
     );
     assert!(!error.to_string().contains("openehr_Passw0rd"));
+}
+
+#[test]
+#[ignore = "needs the hybrid-only server provisioned by scripts/verify-store.sh"]
+fn a_server_offering_only_the_hybrid_group_is_reached() {
+    // The main server's `ssl_groups` is `X25519MLKEM768` alone, so a
+    // connection exists only if that group was negotiated (`db:O10.22`).
+    let mut store = PostgresqlStore::connect_with_ca(
+        &params("OPENEHR_POSTGRESQL_URL"),
+        &bytes("OPENEHR_POSTGRESQL_CA"),
+    )
+    .expect("hybrid key exchange");
+    store.client().simple_query("SELECT 1").expect("query");
+}
+
+#[test]
+#[ignore = "needs the classical-group server provisioned by scripts/verify-store.sh"]
+fn a_server_offering_only_classical_groups_is_still_reached() {
+    let mut store = PostgresqlStore::connect_with_ca(
+        &params("OPENEHR_POSTGRESQL_CLASSICAL_URL"),
+        &bytes("OPENEHR_POSTGRESQL_CA"),
+    )
+    .expect("classical fallback");
+    store.client().simple_query("SELECT 1").expect("query");
+}
+
+#[test]
+#[ignore = "needs the hybrid-only server provisioned by scripts/verify-store.sh"]
+fn the_hybrid_only_server_refuses_a_client_without_the_hybrid() {
+    // The negative control for the test above: without it, a server that
+    // ignored `ssl_groups` would let that test pass on a classical group.
+    let mut provider = rustls::crypto::aws_lc_rs::default_provider();
+    provider.kx_groups = vec![rustls::crypto::aws_lc_rs::kx_group::X25519];
+    let mut roots = RootCertStore::empty();
+    for certificate in CertificateDer::pem_slice_iter(&bytes("OPENEHR_POSTGRESQL_CA")) {
+        roots.add(certificate.expect("pem")).expect("root");
+    }
+    let tls = ClientConfig::builder_with_provider(Arc::new(provider))
+        .with_safe_default_protocol_versions()
+        .expect("versions")
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let mut config: postgres::Config = params("OPENEHR_POSTGRESQL_URL").parse().expect("params");
+    config.ssl_mode(postgres::config::SslMode::Require);
+    assert!(config.connect(MakeRustlsConnect::new(tls)).is_err());
 }

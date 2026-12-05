@@ -92,10 +92,12 @@ fn version_by(
             .parse()
             .expect("literal")
     };
+    // Names the contribution the suite commits into (`db:H5.22`); a test that
+    // uses another takes the version through `in_contribution`.
     let owner = ObjectRef::new(
         "local",
-        "EHR",
-        ObjectId::HierObjectId(HierObjectId::from_uid_str(container).expect("literal")),
+        "CONTRIBUTION",
+        ObjectId::HierObjectId(HierObjectId::from_uid_str(CONTRIBUTION).expect("literal")),
     )
     .expect("literal");
     let audit = AuditDetails::new(
@@ -209,21 +211,45 @@ impl Served {
             .expect("contribution");
 
         store
-            .commit_composition(&ehr_id, &version(LIVE, 1, None, false), CONTRIBUTION)
+            .commit_composition(
+                &ehr_id,
+                &openehr_store::conformance::in_contribution(
+                    &version(LIVE, 1, None, false),
+                    CONTRIBUTION,
+                ),
+                CONTRIBUTION,
+            )
             .expect("live v1");
         store
-            .commit_composition(&ehr_id, &version(GONE, 1, None, false), CONTRIBUTION)
+            .commit_composition(
+                &ehr_id,
+                &openehr_store::conformance::in_contribution(
+                    &version(GONE, 1, None, false),
+                    CONTRIBUTION,
+                ),
+                CONTRIBUTION,
+            )
             .expect("gone v1");
         // The deletion is a *commit*, not a removal. Version 1 stays readable.
         store
-            .commit_composition(&ehr_id, &version(GONE, 2, Some(1), true), CONTRIBUTION)
+            .commit_composition(
+                &ehr_id,
+                &openehr_store::conformance::in_contribution(
+                    &version(GONE, 2, Some(1), true),
+                    CONTRIBUTION,
+                ),
+                CONTRIBUTION,
+            )
             .expect("gone v2");
 
         if let Some(is_modifiable) = ehr_status {
             store
                 .commit_ehr_status(
                     &ehr_id,
-                    &conformance::sample_ehr_status_version(1, None, 30, is_modifiable),
+                    &openehr_store::conformance::in_contribution(
+                        &conformance::sample_ehr_status_version(1, None, 30, is_modifiable),
+                        CONTRIBUTION,
+                    ),
                     CONTRIBUTION,
                 )
                 .expect("ehr_status v1");
@@ -639,7 +665,11 @@ async fn a_composition_can_be_deleted_via_put_with_if_match_and_then_answers_410
                 .header(header::CONTENT_TYPE, "application/json")
                 .header(header::IF_MATCH, format!("W/\"{LIVE}::{SYSTEM}::1\""))
                 .body(Body::from(
-                    serde_json::to_vec(&version(LIVE, 2, Some(1), true)).expect("json"),
+                    serde_json::to_vec(&openehr_store::conformance::in_contribution(
+                        &version(LIVE, 2, Some(1), true),
+                        contribution_uid,
+                    ))
+                    .expect("json"),
                 ))
                 .expect("request"),
         )
@@ -1266,7 +1296,7 @@ async fn a_version_is_committed_only_into_a_contribution_that_declared_it() {
         .send_json(
             "PUT",
             &format!("{}?contribution={uid}", served.composition(LIVE)),
-            &version(LIVE, 2, Some(1), false),
+            &openehr_store::conformance::in_contribution(&version(LIVE, 2, Some(1), false), uid),
             Some(("if-match", before.as_deref().expect("etag"))),
         )
         .await;
@@ -2902,7 +2932,10 @@ async fn the_status_revision_history_is_oldest_first_and_scoped() {
         guard
             .commit_ehr_status(
                 ehr.ehr_id(),
-                &conformance::sample_ehr_status_version(2, Some(1), 40, false),
+                &openehr_store::conformance::in_contribution(
+                    &conformance::sample_ehr_status_version(2, Some(1), 40, false),
+                    CONTRIBUTION,
+                ),
                 CONTRIBUTION,
             )
             .expect("status v2");
@@ -3466,7 +3499,6 @@ fn outcome_of_logs_server_errors_as_error() {
 #[tokio::test]
 #[allow(clippy::too_many_lines)]
 async fn composition_update_without_preceding_uid_and_ehr_status_edge_cases_answer_cleanly() {
-    use openehr::base::GenericId;
     use openehr::rm::ehr::Ehr;
 
     let served = Served::new();
@@ -3616,8 +3648,9 @@ async fn composition_update_without_preceding_uid_and_ehr_status_edge_cases_answ
     );
     let _ = std::fs::remove_file(&db_path);
 
-    // An EHR whose ehr_status reference carries a GenericId (no HIER_OBJECT_ID container)
-    // answers 404 on both ehr_status and revision_history.
+    // An EHR whose ehr_status reference names a container nothing was committed
+    // to answers 404 on both ehr_status and revision_history. This seeded a
+    // GenericId until `db:H5.24` refused one; it read back as this anyway.
     let generic_ehr_id =
         HierObjectId::from_uid_str("AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE").expect("uid");
     let generic_ehr = Ehr::new(
@@ -3626,7 +3659,7 @@ async fn composition_update_without_preceding_uid_and_ehr_status_edge_cases_answ
         ObjectRef::new(
             "local",
             "VERSIONED_EHR_STATUS",
-            ObjectId::GenericId(GenericId::new("legacy-status", "local").expect("generic")),
+            ObjectId::HierObjectId(HierObjectId::from_uid_str("legacy-status").expect("uid")),
         )
         .expect("ref"),
         ObjectRef::new(

@@ -15,12 +15,12 @@
 use crate::dialect::Dialect;
 use crate::error::Result;
 use crate::store::Store;
-use openehr::base::{HierObjectId, ObjectId, ObjectRef, ObjectVersionId};
+use openehr::base::{GenericId, HierObjectId, ObjectId, ObjectRef, ObjectVersionId};
 use openehr::rm::common::{
     Archetyped, AuditDetails, CommitError, Contribution, LocatableAttrs, OriginalVersion,
-    PartyIdentified, PartySelf, Version,
+    PartyIdentified, PartySelf, Version, VersionedObject,
 };
-use openehr::rm::data_types::{CodePhrase, DvDateTime};
+use openehr::rm::data_types::{CodePhrase, DvDateTime, MagnitudeStatus};
 use openehr::rm::ehr::{Composition, Ehr, EhrStatus};
 use openehr::terminology::{audit_change_type, composition_category, version_lifecycle_state};
 
@@ -40,6 +40,18 @@ pub const RECORD: &str = "87284370-2D4B-4E3D-A3F3-F303D2F4F34B";
 pub const EHR_STATUS_RECORD: &str = "5B1FBA00-6C2E-4E9B-9A9C-DDEDD8B87C43";
 /// The committing system the suite uses.
 pub const SYSTEM: &str = "ehr1.example.org";
+/// The contribution the sample versions name as theirs. A commit into any other
+/// takes the version through [`in_contribution`] (`db:H5.22`).
+pub const CONTRIBUTION: &str = "22222222-3333-4444-5555-666666666666";
+
+fn sample_reference() -> ObjectRef {
+    ObjectRef::new(
+        "local",
+        "CONTRIBUTION",
+        ObjectId::HierObjectId(HierObjectId::from_uid_str(CONTRIBUTION).expect("literal")),
+    )
+    .expect("literal")
+}
 
 /// Builds the suite's EHR.
 ///
@@ -148,12 +160,6 @@ fn sample_version_at(
             .parse()
             .expect("fixture creating system")
     };
-    let owner = ObjectRef::new(
-        "local",
-        "EHR",
-        ObjectId::HierObjectId(HierObjectId::from_uid_str(RECORD).expect("literal")),
-    )
-    .expect("literal");
     let audit = AuditDetails::new(
         creating_system_id,
         DvDateTime::new(committed).expect("fixture time"),
@@ -173,7 +179,7 @@ fn sample_version_at(
         version_lifecycle_state::COMPLETE,
         Some(sample_composition(&format!("Encounter {n}"))),
         audit,
-        owner,
+        sample_reference(),
     )
     .expect("literal")
     .into()
@@ -299,12 +305,6 @@ pub fn sample_ehr_status_version(
             .parse()
             .expect("literal")
     };
-    let owner = ObjectRef::new(
-        "local",
-        "EHR",
-        ObjectId::HierObjectId(HierObjectId::from_uid_str(RECORD).expect("literal")),
-    )
-    .expect("literal");
     let audit = AuditDetails::new(
         SYSTEM,
         DvDateTime::new(&format!("2026-08-01T09:{minute:02}:00Z")).expect("literal"),
@@ -324,7 +324,7 @@ pub fn sample_ehr_status_version(
         version_lifecycle_state::COMPLETE,
         Some(sample_ehr_status(is_modifiable)),
         audit,
-        owner,
+        sample_reference(),
     )
     .expect("literal")
     .into()
@@ -384,7 +384,11 @@ pub fn run<S: Store>(store: &mut S) -> Result<()> {
     store.create_contribution(&ehr_id, &sample_contribution(contribution_uid, &[1, 2]))?;
 
     // --- the commit rules, which are the reason this suite exists -----------
-    let first = store.commit_composition(&ehr_id, &sample_version(1, None, 5), contribution_uid)?;
+    let first = store.commit_composition(
+        &ehr_id,
+        &in_contribution(&sample_version(1, None, 5), contribution_uid),
+        contribution_uid,
+    )?;
     assert!(
         first.created_container,
         "{engine}: first commit did not create a container"
@@ -393,7 +397,11 @@ pub fn run<S: Store>(store: &mut S) -> Result<()> {
     // A duplicate version id.
     assert!(
         matches!(
-            store.commit_composition(&ehr_id, &sample_version(1, None, 6), contribution_uid),
+            store.commit_composition(
+                &ehr_id,
+                &in_contribution(&sample_version(1, None, 6), contribution_uid),
+                contribution_uid
+            ),
             Err(crate::StoreError::Commit(CommitError::DuplicateVersion))
         ),
         "{engine}: a duplicate version id was accepted"
@@ -430,7 +438,10 @@ pub fn run<S: Store>(store: &mut S) -> Result<()> {
         matches!(
             store.commit_composition(
                 &ehr_id,
-                &rootless("3F2504E0-4F89-11D3-9A0C-0305E82C3301"),
+                &in_contribution(
+                    &rootless("3F2504E0-4F89-11D3-9A0C-0305E82C3301"),
+                    contribution_uid
+                ),
                 contribution_uid
             ),
             Err(crate::StoreError::Invalid(_))
@@ -443,15 +454,22 @@ pub fn run<S: Store>(store: &mut S) -> Result<()> {
     // is that it is still refused.
     assert!(
         matches!(
-            store.commit_composition(&ehr_id, &rootless(RECORD), contribution_uid),
+            store.commit_composition(
+                &ehr_id,
+                &in_contribution(&rootless(RECORD), contribution_uid),
+                contribution_uid
+            ),
             Err(crate::StoreError::Invalid(_)
                 | crate::StoreError::Commit(CommitError::PrecedingVersionMismatch))
         ),
         "{engine}: a rootless successor was accepted"
     );
 
-    let second =
-        store.commit_composition(&ehr_id, &sample_version(2, Some(1), 10), contribution_uid)?;
+    let second = store.commit_composition(
+        &ehr_id,
+        &in_contribution(&sample_version(2, Some(1), 10), contribution_uid),
+        contribution_uid,
+    )?;
     assert!(!second.created_container);
 
     // The concurrent-write case: two clients both read version 1 and both write
@@ -459,7 +477,11 @@ pub fn run<S: Store>(store: &mut S) -> Result<()> {
     // overwrite, so the store must refuse and let the caller decide.
     assert!(
         matches!(
-            store.commit_composition(&ehr_id, &sample_version(3, Some(1), 12), contribution_uid),
+            store.commit_composition(
+                &ehr_id,
+                &in_contribution(&sample_version(3, Some(1), 12), contribution_uid),
+                contribution_uid
+            ),
             Err(crate::StoreError::Commit(CommitError::NotLatest))
         ),
         "{engine}: a stale predecessor was accepted — concurrent writes are being lost"
@@ -718,7 +740,10 @@ pub fn run_fractional_history<S: Store>(store: &mut S) -> Result<()> {
         let previous = (n > 1).then(|| n - 1);
         store.commit_composition(
             ehr.ehr_id(),
-            &sample_version_at(n, previous, committed, SYSTEM, SYSTEM),
+            &in_contribution(
+                &sample_version_at(n, previous, committed, SYSTEM, SYSTEM),
+                contribution,
+            ),
             contribution,
         )?;
     }
@@ -829,10 +854,18 @@ pub fn run_language_validation<S: Store>(store: &mut S) -> Result<()> {
         .into()
     };
 
-    store.commit_composition(ehr.ehr_id(), &version(1, "es"), CONTRIBUTION)?;
+    store.commit_composition(
+        ehr.ehr_id(),
+        &in_contribution(&version(1, "es"), CONTRIBUTION),
+        CONTRIBUTION,
+    )?;
     assert!(
         matches!(
-            store.commit_composition(ehr.ehr_id(), &version(2, "en"), CONTRIBUTION),
+            store.commit_composition(
+                ehr.ehr_id(),
+                &in_contribution(&version(2, "en"), CONTRIBUTION),
+                CONTRIBUTION
+            ),
             Err(crate::StoreError::Invalid(_))
         ),
         "{}: accepted Spanish rubric text explicitly declared English",
@@ -877,7 +910,10 @@ pub fn run_ehr_status<S: Store>(store: &mut S) -> Result<()> {
     // mind.
     let first = store.commit_ehr_status(
         &ehr_id,
-        &sample_ehr_status_version(1, None, 10, true),
+        &in_contribution(
+            &sample_ehr_status_version(1, None, 10, true),
+            contribution_uid,
+        ),
         contribution_uid,
     )?;
     assert!(
@@ -911,7 +947,10 @@ pub fn run_ehr_status<S: Store>(store: &mut S) -> Result<()> {
         matches!(
             store.commit_ehr_status(
                 &ehr_id,
-                &sample_ehr_status_version(1, None, 11, true),
+                &in_contribution(
+                    &sample_ehr_status_version(1, None, 11, true),
+                    contribution_uid
+                ),
                 contribution_uid,
             ),
             Err(crate::StoreError::Commit(CommitError::DuplicateVersion))
@@ -923,7 +962,10 @@ pub fn run_ehr_status<S: Store>(store: &mut S) -> Result<()> {
     // oldest first, exactly as it already is for compositions (`V8.7a`).
     let second = store.commit_ehr_status(
         &ehr_id,
-        &sample_ehr_status_version(2, Some(1), 20, false),
+        &in_contribution(
+            &sample_ehr_status_version(2, Some(1), 20, false),
+            contribution_uid,
+        ),
         contribution_uid,
     )?;
     assert!(
@@ -977,17 +1019,28 @@ pub fn run_is_modifiable_gate<S: Store>(store: &mut S) -> Result<()> {
 
     // No `EHR_STATUS` has ever been committed for this EHR: a freshly created
     // record is modifiable by default, so this commit succeeds.
-    store.commit_composition(&ehr_id, &sample_version(1, None, 5), contribution_uid)?;
+    store.commit_composition(
+        &ehr_id,
+        &in_contribution(&sample_version(1, None, 5), contribution_uid),
+        contribution_uid,
+    )?;
 
     // Deactivate. A content commit that follows must now be refused.
     store.commit_ehr_status(
         &ehr_id,
-        &sample_ehr_status_version(1, None, 6, false),
+        &in_contribution(
+            &sample_ehr_status_version(1, None, 6, false),
+            contribution_uid,
+        ),
         contribution_uid,
     )?;
     assert!(
         matches!(
-            store.commit_composition(&ehr_id, &sample_version(2, Some(1), 7), contribution_uid),
+            store.commit_composition(
+                &ehr_id,
+                &in_contribution(&sample_version(2, Some(1), 7), contribution_uid),
+                contribution_uid
+            ),
             Err(crate::StoreError::NotModifiable { .. })
         ),
         "{engine}: a content commit against a deactivated EHR was not refused"
@@ -999,11 +1052,18 @@ pub fn run_is_modifiable_gate<S: Store>(store: &mut S) -> Result<()> {
     // refused moments earlier, before the reactivation landed.
     store.commit_ehr_status(
         &ehr_id,
-        &sample_ehr_status_version(2, Some(1), 8, true),
+        &in_contribution(
+            &sample_ehr_status_version(2, Some(1), 8, true),
+            contribution_uid,
+        ),
         contribution_uid,
     )?;
     store
-        .commit_composition(&ehr_id, &sample_version(2, Some(1), 9), contribution_uid)
+        .commit_composition(
+            &ehr_id,
+            &in_contribution(&sample_version(2, Some(1), 9), contribution_uid),
+            contribution_uid,
+        )
         .unwrap_or_else(|e| {
             panic!(
                 "{engine}: a content commit after reactivation, later in the same \
@@ -1051,7 +1111,11 @@ pub fn run_paging<S: Store>(store: &mut S) -> Result<()> {
         (4, Some(3), 12),
         (5, Some(4), 15),
     ] {
-        store.commit_composition(&ehr_id, &sample_version(n, preceding, hour), contribution)?;
+        store.commit_composition(
+            &ehr_id,
+            &in_contribution(&sample_version(n, preceding, hour), contribution),
+            contribution,
+        )?;
     }
     let container = HierObjectId::from_uid_str(RECORD).expect("literal");
     let archetype = "openEHR-EHR-COMPOSITION.encounter.v1";
@@ -1143,8 +1207,16 @@ pub fn run_contribution_membership<S: Store>(store: &mut S) -> Result<()> {
     // One act, two versions of two containers: a composition and the status.
     let act = "66666666-7777-8888-9999-000000000051";
     store.create_contribution(&ehr_id, &sample_contribution_of(act, &[1], &[1]))?;
-    store.commit_composition(&ehr_id, &sample_version(1, None, 5), act)?;
-    store.commit_ehr_status(&ehr_id, &sample_ehr_status_version(1, None, 6, true), act)?;
+    store.commit_composition(
+        &ehr_id,
+        &in_contribution(&sample_version(1, None, 5), act),
+        act,
+    )?;
+    store.commit_ehr_status(
+        &ehr_id,
+        &in_contribution(&sample_ehr_status_version(1, None, 6, true), act),
+        act,
+    )?;
 
     // Another record's contribution, declaring the very version we try.
     let foreign = "66666666-7777-8888-9999-000000000052";
@@ -1158,13 +1230,17 @@ pub fn run_contribution_membership<S: Store>(store: &mut S) -> Result<()> {
     };
     // Not declared: the act named version 1 only.
     refused(
-        store.commit_composition(&ehr_id, &sample_version(2, Some(1), 7), act),
+        store.commit_composition(
+            &ehr_id,
+            &in_contribution(&sample_version(2, Some(1), 7), act),
+            act,
+        ),
         "an undeclared version",
     );
     refused(
         store.commit_ehr_status(
             &ehr_id,
-            &sample_ehr_status_version(2, Some(1), 8, true),
+            &in_contribution(&sample_ehr_status_version(2, Some(1), 8, true), act),
             act,
         ),
         "an undeclared status version",
@@ -1173,14 +1249,21 @@ pub fn run_contribution_membership<S: Store>(store: &mut S) -> Result<()> {
     refused(
         store.commit_composition(
             &ehr_id,
-            &sample_version(2, Some(1), 7),
+            &in_contribution(
+                &sample_version(2, Some(1), 7),
+                "66666666-7777-8888-9999-000000000059",
+            ),
             "66666666-7777-8888-9999-000000000059",
         ),
         "an absent contribution",
     );
     // Another record's, although it declares the version.
     refused(
-        store.commit_composition(&ehr_id, &sample_version(2, Some(1), 7), foreign),
+        store.commit_composition(
+            &ehr_id,
+            &in_contribution(&sample_version(2, Some(1), 7), foreign),
+            foreign,
+        ),
         "another record's contribution",
     );
 
@@ -1218,6 +1301,7 @@ pub fn run_contribution_membership<S: Store>(store: &mut S) -> Result<()> {
 /// # Panics
 ///
 /// Panics when the engine fails a conformance assertion.
+#[allow(clippy::too_many_lines)]
 pub fn run_atomic_creation<S: Store>(store: &mut S) -> Result<()> {
     let engine = store.engine();
     store.install()?;
@@ -1251,7 +1335,10 @@ pub fn run_atomic_creation<S: Store>(store: &mut S) -> Result<()> {
     let result = store.create_ehr_with_status(
         &ehr,
         &sample_contribution_of(taken, &[], &[1]),
-        &sample_ehr_status_version(1, None, 30, true),
+        &in_contribution(
+            &sample_ehr_status_version(1, None, 30, true),
+            &sample_contribution_of(taken, &[], &[1]).uid().to_string(),
+        ),
     );
     assert!(
         matches!(result, Err(crate::StoreError::Conflict { .. })),
@@ -1263,7 +1350,10 @@ pub fn run_atomic_creation<S: Store>(store: &mut S) -> Result<()> {
     let result = store.create_ehr_with_status(
         &ehr,
         &sample_contribution_of(act, &[], &[2]),
-        &sample_ehr_status_version(1, None, 30, true),
+        &in_contribution(
+            &sample_ehr_status_version(1, None, 30, true),
+            &sample_contribution_of(act, &[], &[2]).uid().to_string(),
+        ),
     );
     assert!(
         matches!(result, Err(crate::StoreError::NotInContribution { .. })),
@@ -1275,7 +1365,10 @@ pub fn run_atomic_creation<S: Store>(store: &mut S) -> Result<()> {
     let result = store.create_ehr_with_status(
         &ehr,
         &sample_contribution_of(act, &[], &[2]),
-        &sample_ehr_status_version(2, Some(1), 31, true),
+        &in_contribution(
+            &sample_ehr_status_version(2, Some(1), 31, true),
+            &sample_contribution_of(act, &[], &[2]).uid().to_string(),
+        ),
     );
     assert!(
         matches!(result, Err(crate::StoreError::Commit(_))),
@@ -1288,7 +1381,10 @@ pub fn run_atomic_creation<S: Store>(store: &mut S) -> Result<()> {
     let outcome = store.create_ehr_with_status(
         &ehr,
         &sample_contribution_of(act, &[], &[1]),
-        &sample_ehr_status_version(1, None, 30, false),
+        &in_contribution(
+            &sample_ehr_status_version(1, None, 30, false),
+            &sample_contribution_of(act, &[], &[1]).uid().to_string(),
+        ),
     )?;
     assert!(
         outcome.created_container,
@@ -1309,7 +1405,12 @@ pub fn run_atomic_creation<S: Store>(store: &mut S) -> Result<()> {
     let again = store.create_ehr_with_status(
         &ehr,
         &sample_contribution_of("66666666-7777-8888-9999-000000000063", &[], &[1]),
-        &sample_ehr_status_version(1, None, 32, true),
+        &in_contribution(
+            &sample_ehr_status_version(1, None, 32, true),
+            &sample_contribution_of("66666666-7777-8888-9999-000000000063", &[], &[1])
+                .uid()
+                .to_string(),
+        ),
     );
     assert!(
         matches!(again, Err(crate::StoreError::Conflict { .. })),
@@ -1373,10 +1474,14 @@ pub fn run_ehr_status_binding<S: Store>(store: &mut S) -> Result<()> {
     store.create_ehr(&owner)?;
     let contribution = "66666666-7777-8888-9999-000000000011";
     store.create_contribution(&owner_id, &sample_contribution_of(contribution, &[1], &[1]))?;
-    store.commit_composition(&owner_id, &sample_version(1, None, 5), contribution)?;
+    store.commit_composition(
+        &owner_id,
+        &in_contribution(&sample_version(1, None, 5), contribution),
+        contribution,
+    )?;
     store.commit_ehr_status(
         &owner_id,
-        &sample_ehr_status_version(1, None, 10, false),
+        &in_contribution(&sample_ehr_status_version(1, None, 10, false), contribution),
         contribution,
     )?;
     let status_container = HierObjectId::from_uid_str(EHR_STATUS_RECORD).expect("literal");
@@ -1428,7 +1533,7 @@ pub fn run_ehr_status_binding<S: Store>(store: &mut S) -> Result<()> {
         .expect("fixture deserialises");
         assert!(
             matches!(
-                store.commit_composition(&ehr_id, &version, &own),
+                store.commit_composition(&ehr_id, &in_contribution(&version, &own), &own),
                 Err(crate::StoreError::Conflict {
                     kind: "ehr_status",
                     ..
@@ -1495,7 +1600,11 @@ pub fn run_ehr_status_binding<S: Store>(store: &mut S) -> Result<()> {
     .expect("fixture deserialises");
     assert!(
         matches!(
-            store.commit_ehr_status(fresh.ehr_id(), &orphan_status, orphan_contribution),
+            store.commit_ehr_status(
+                fresh.ehr_id(),
+                &in_contribution(&orphan_status, orphan_contribution),
+                orphan_contribution
+            ),
             Err(crate::StoreError::Conflict {
                 kind: "ehr_status",
                 ..
@@ -1547,6 +1656,587 @@ pub fn second_ehr() -> Ehr {
     .expect("literal")
 }
 
+/// The store and the library answer "which version was current at this time"
+/// alike (`db:H5.13`, `lib:V8.6`, `lib:A-89`): the greatest eligible instant, not
+/// the last committed, and among equal instants the later tree position.
+///
+/// # Errors
+///
+/// Returns the first unexpected engine error. A conformance failure panics.
+///
+/// # Panics
+///
+/// Panics when the engine or the library fails a conformance assertion.
+pub fn run_historical_agreement<S: Store>(store: &mut S) -> Result<()> {
+    let engine = store.engine();
+    store.install()?;
+    let ehr = sample_ehr();
+    let ehr_id = ehr.ehr_id().clone();
+    store.create_ehr(&ehr)?;
+    // Committed in this order; the times are not.
+    let commits = [
+        ("1", "2026-08-01T09:10:00Z"),
+        ("2", "2026-08-01T09:05:00Z"),
+        ("3", "2026-08-01T09:10:00Z"),
+        ("3.1.1", "2026-08-01T09:10:00Z"),
+        ("4", "2026-08-01T09:20:00.500Z"),
+        // Backdated and committed last: the greatest instant, not this, answers.
+        ("5", "2026-08-01T09:01:00Z"),
+    ];
+    let id = |tree: &str| format!("{RECORD}::{SYSTEM}::{tree}").parse::<ObjectVersionId>();
+    let contribution = "99999999-2222-3333-4444-777777777777";
+    let declared: Vec<String> = commits
+        .iter()
+        .map(|(tree, _)| format!("{RECORD}::{SYSTEM}::{tree}"))
+        .collect();
+    store.create_contribution(
+        &ehr_id,
+        &sample_contribution_declaring(contribution, &declared),
+    )?;
+
+    let container = HierObjectId::from_uid_str(RECORD)?;
+    let mut in_memory: VersionedObject<Composition> = VersionedObject::new(
+        container.clone(),
+        sample_reference(),
+        DvDateTime::new("2026-08-01T09:00:00Z")?,
+    );
+    let mut preceding = None;
+    for (tree, committed) in commits {
+        let model = sample_version(1, None, 0);
+        let audit = AuditDetails::new(
+            SYSTEM,
+            DvDateTime::new(committed)?,
+            if preceding.is_none() {
+                audit_change_type::CREATION
+            } else {
+                audit_change_type::AMENDMENT
+            },
+            model.commit_audit().committer().clone(),
+        )?;
+        let version: Version<Composition> = in_contribution(
+            &OriginalVersion::new(
+                id(tree)?,
+                preceding.clone(),
+                version_lifecycle_state::COMPLETE,
+                model.data().cloned(),
+                audit,
+                sample_reference(),
+            )?
+            .into(),
+            contribution,
+        );
+        store.commit_composition(&ehr_id, &version, contribution)?;
+        in_memory.commit(version)?;
+        preceding = Some(id(tree)?);
+    }
+
+    for (at, expected) in [
+        ("2026-08-01T09:00:00Z", None),
+        ("2026-08-01T09:02:00Z", Some("5")),
+        ("2026-08-01T09:07:00Z", Some("2")),
+        ("2026-08-01T09:15:00Z", Some("3.1.1")),
+        ("2026-08-01T09:20:00.400Z", Some("3.1.1")),
+        ("2026-08-01T09:20:00.500Z", Some("4")),
+        ("2026-08-01T10:00:00Z", Some("4")),
+        // Local time against times in UTC: nothing is established.
+        ("2026-08-01T10:00:00", None),
+    ] {
+        let expected = expected.map(id).transpose()?;
+        let time = DvDateTime::new(at)?;
+        assert_eq!(
+            in_memory.version_at_time(&time).map(Version::uid),
+            expected.as_ref(),
+            "the library at {at}"
+        );
+        let stored = match store.version_at_time(&container, &time) {
+            Ok(row) => Some(row.uid),
+            Err(crate::StoreError::NotFound { .. }) => None,
+            Err(other) => return Err(other),
+        };
+        assert_eq!(
+            stored,
+            expected.map(|uid| uid.to_string()),
+            "{engine} at {at}"
+        );
+    }
+    Ok(())
+}
+
+/// An accepted `EHR` reads back as it was given (`db:H5.24`, `db:D-40`): a shape
+/// the tables cannot hold is refused before anything is written, and the
+/// identifier it asked for stays free.
+///
+/// # Errors
+///
+/// Returns the first unexpected engine error. A conformance failure panics.
+///
+/// # Panics
+///
+/// Panics when the engine fails a conformance assertion.
+pub fn run_ehr_round_trip<S: Store>(store: &mut S) -> Result<()> {
+    let engine = store.engine();
+    store.install()?;
+
+    let base = sample_ehr();
+    let ehr_id = base.ehr_id().clone();
+    let reference = |namespace: &str, type_name: &str, id: ObjectId| {
+        ObjectRef::new(namespace, type_name, id).expect("a reference")
+    };
+    let generic = ObjectId::GenericId(GenericId::new("local status #4", "legacy")?);
+    let record = |status: &ObjectRef, access: &ObjectRef, created: DvDateTime| {
+        Ehr::new(
+            base.system_id().clone(),
+            ehr_id.clone(),
+            status.clone(),
+            access.clone(),
+            created,
+        )
+    };
+    let (status, access, created) = (base.ehr_status(), base.ehr_access(), base.time_created());
+    let elsewhere = |r: &ObjectRef| reference("unknown", r.type_name(), r.id().clone());
+    let other_kind = |r: &ObjectRef| reference("local", r.type_name(), generic.clone());
+    let composition = reference(
+        "local",
+        "VERSIONED_COMPOSITION",
+        ObjectId::HierObjectId(HierObjectId::from_uid_str(RECORD)?),
+    );
+    let contribution = reference(
+        "local",
+        "CONTRIBUTION",
+        ObjectId::HierObjectId(HierObjectId::from_uid_str(CONTRIBUTION)?),
+    );
+
+    let refused = [
+        (
+            "a status namespace",
+            record(&elsewhere(status), access, created.clone())?,
+        ),
+        (
+            "an access namespace",
+            record(status, &elsewhere(access), created.clone())?,
+        ),
+        (
+            "a status identifier kind",
+            record(&other_kind(status), access, created.clone())?,
+        ),
+        (
+            "an access identifier kind",
+            record(status, &other_kind(access), created.clone())?,
+        ),
+        (
+            "a composition list",
+            base.clone().with_composition(composition),
+        ),
+        (
+            "a contribution list",
+            base.clone().with_contribution(contribution.clone()),
+        ),
+        (
+            "a folder list",
+            base.clone().with_folders(vec![reference(
+                "local",
+                "VERSIONED_FOLDER",
+                contribution.id().clone(),
+            )])?,
+        ),
+        (
+            "an attribute of time_created",
+            record(
+                status,
+                access,
+                created
+                    .clone()
+                    .with_magnitude_status(MagnitudeStatus::Approximate),
+            )?,
+        ),
+    ];
+    for (what, ehr) in &refused {
+        assert!(
+            matches!(
+                store.create_ehr(ehr),
+                Err(crate::StoreError::Unsupported { .. })
+            ),
+            "{engine}: an EHR with {what} was not refused"
+        );
+        assert!(
+            matches!(
+                store.get_ehr(&ehr_id),
+                Err(crate::StoreError::NotFound { .. })
+            ),
+            "{engine}: a refused EHR with {what} was written"
+        );
+    }
+
+    store.create_ehr(&base)?;
+    assert_eq!(
+        store.get_ehr(&ehr_id)?,
+        base,
+        "{engine}: an accepted EHR did not read back as given"
+    );
+    Ok(())
+}
+
+/// A version is committed into the contribution it names (`db:H5.22`,
+/// `db:D-39`): one whose own reference names another contribution, or is not a
+/// reference to a `CONTRIBUTION`, is refused before anything is written.
+///
+/// # Errors
+///
+/// Returns the first unexpected engine error. A conformance failure panics.
+///
+/// # Panics
+///
+/// Panics when the engine fails a conformance assertion.
+pub fn run_contribution_identity<S: Store>(store: &mut S) -> Result<()> {
+    let engine = store.engine();
+    store.install()?;
+    let ehr = sample_ehr();
+    let ehr_id = ehr.ehr_id().clone();
+    store.create_ehr(&ehr)?;
+    let named = "66666666-7777-8888-9999-000000000071";
+    let other = "66666666-7777-8888-9999-000000000072";
+    // Both declare the versions, so only the version's own reference differs.
+    for contribution in [named, other] {
+        store.create_contribution(&ehr_id, &sample_contribution_of(contribution, &[1], &[1]))?;
+    }
+
+    let refused = |outcome: Result<crate::CommitOutcome>| {
+        matches!(outcome, Err(crate::StoreError::NotInContribution { .. }))
+    };
+    let version = sample_version(1, None, 0);
+    let status = sample_ehr_status_version(1, None, 10, true);
+    for (reference, why) in [
+        (("CONTRIBUTION", other), "another contribution"),
+        (("EHR", named), "a reference that is not to a CONTRIBUTION"),
+    ] {
+        assert!(
+            refused(store.commit_composition(
+                &ehr_id,
+                &referring_to(&version, reference.0, reference.1),
+                named,
+            )),
+            "{engine}: a composition naming {why} was not refused"
+        );
+        assert!(
+            refused(store.commit_ehr_status(
+                &ehr_id,
+                &referring_to(&status, reference.0, reference.1),
+                named,
+            )),
+            "{engine}: an EHR_STATUS naming {why} was not refused"
+        );
+    }
+    let container = HierObjectId::from_uid_str(RECORD)?;
+    assert!(
+        store
+            .all_versions(&container)
+            .map_or(true, |v| v.is_empty()),
+        "{engine}: a refused commit wrote a version"
+    );
+
+    store.commit_composition(&ehr_id, &in_contribution(&version, named), named)?;
+    store.commit_ehr_status(&ehr_id, &in_contribution(&status, named), named)?;
+    assert_eq!(
+        store.latest_version(&container)?.contribution_uid,
+        named,
+        "{engine}: the row does not record the named contribution"
+    );
+    Ok(())
+}
+
+/// `version` naming `contribution` as the change set it belongs to, which is
+/// what a store requires of the version committed into it (`db:H5.22`).
+///
+/// # Panics
+///
+/// Panics if `contribution` is not a valid identifier.
+#[must_use]
+pub fn in_contribution<T>(version: &Version<T>, contribution: &str) -> Version<T>
+where
+    T: Clone + serde::Serialize + serde::de::DeserializeOwned,
+{
+    referring_to(version, "CONTRIBUTION", contribution)
+}
+
+/// `version` with its `contribution` reference replaced. There is no setter,
+/// so it goes through canonical JSON, which keeps every other attribute.
+fn referring_to<T>(version: &Version<T>, type_name: &str, id: &str) -> Version<T>
+where
+    T: Clone + serde::Serialize + serde::de::DeserializeOwned,
+{
+    let reference = ObjectRef::new(
+        "local",
+        type_name,
+        ObjectId::HierObjectId(HierObjectId::from_uid_str(id).expect("a contribution identifier")),
+    )
+    .expect("a reference");
+    let mut json = serde_json::to_value(version).expect("a version serializes");
+    json["contribution"] = serde_json::to_value(reference).expect("a reference serializes");
+    serde_json::from_value(json).expect("the version reads back")
+}
+
+/// An accepted successor is the new head (`db:H5.8`, `db:D-38`): one whose
+/// tree position does not sort after the head's is refused before anything is
+/// written, even though it names the head as its predecessor.
+///
+/// # Errors
+///
+/// Returns the first unexpected engine error. A conformance failure panics.
+///
+/// # Panics
+///
+/// Panics when the engine fails a conformance assertion.
+#[allow(clippy::too_many_lines)]
+pub fn run_append_order<S: Store>(store: &mut S) -> Result<()> {
+    let engine = store.engine();
+    store.install()?;
+    let ehr = sample_ehr();
+    let ehr_id = ehr.ehr_id().clone();
+    store.create_ehr(&ehr)?;
+    let contribution_uid = "99999999-2222-3333-4444-666666666666";
+    let ids: Vec<String> = ["1", "2", "3", "3.1.1", "4"]
+        .iter()
+        .map(|tree| format!("{RECORD}::{SYSTEM}::{tree}"))
+        .chain([1, 2, 3].iter().map(|n| status_version_uid(*n)))
+        .collect();
+    store.create_contribution(
+        &ehr_id,
+        &sample_contribution_declaring(contribution_uid, &ids),
+    )?;
+
+    let at = |tree: &str, preceding: &str| -> Result<Version<Composition>> {
+        let id = |t: &str| format!("{RECORD}::{SYSTEM}::{t}").parse::<ObjectVersionId>();
+        let model = sample_version(2, Some(1), 5);
+        Ok(OriginalVersion::new(
+            id(tree)?,
+            Some(id(preceding)?),
+            version_lifecycle_state::COMPLETE,
+            model.data().cloned(),
+            model.commit_audit().clone(),
+            sample_reference(),
+        )?
+        .into())
+    };
+    let container = HierObjectId::from_uid_str(RECORD)?;
+    let refused = |outcome: Result<crate::CommitOutcome>| {
+        matches!(
+            outcome,
+            Err(crate::StoreError::Commit(CommitError::NotAfterLatest))
+        )
+    };
+
+    store.commit_composition(
+        &ehr_id,
+        &in_contribution(&sample_version(1, None, 0), contribution_uid),
+        contribution_uid,
+    )?;
+    store.commit_composition(
+        &ehr_id,
+        &in_contribution(&at("3", "1")?, contribution_uid),
+        contribution_uid,
+    )?;
+    assert!(
+        refused(store.commit_composition(
+            &ehr_id,
+            &in_contribution(&at("2", "3")?, contribution_uid),
+            contribution_uid
+        )),
+        "{engine}: a successor sorting behind its predecessor was not refused"
+    );
+    assert_eq!(
+        store.all_versions(&container)?.len(),
+        2,
+        "{engine}: a refused successor was written"
+    );
+
+    // A branch off the head follows it, and the trunk continues past both.
+    for (tree, preceding) in [("3.1.1", "3"), ("4", "3.1.1")] {
+        store.commit_composition(
+            &ehr_id,
+            &in_contribution(&at(tree, preceding)?, contribution_uid),
+            contribution_uid,
+        )?;
+        assert!(
+            store
+                .latest_version(&container)?
+                .uid
+                .ends_with(&format!("::{tree}")),
+            "{engine}: an accepted successor is not the head"
+        );
+    }
+    let history = store.all_versions(&container)?;
+    assert!(
+        crate::integrity::verify_versions(&history, &[]).is_intact(),
+        "{engine}: an accepted history does not verify"
+    );
+
+    store.commit_ehr_status(
+        &ehr_id,
+        &in_contribution(
+            &sample_ehr_status_version(1, None, 10, true),
+            contribution_uid,
+        ),
+        contribution_uid,
+    )?;
+    store.commit_ehr_status(
+        &ehr_id,
+        &in_contribution(
+            &sample_ehr_status_version(3, Some(1), 11, true),
+            contribution_uid,
+        ),
+        contribution_uid,
+    )?;
+    assert!(
+        refused(store.commit_ehr_status(
+            &ehr_id,
+            &in_contribution(
+                &sample_ehr_status_version(2, Some(3), 12, true),
+                contribution_uid
+            ),
+            contribution_uid,
+        )),
+        "{engine}: an EHR_STATUS successor sorting behind its predecessor was not refused"
+    );
+    Ok(())
+}
+
+/// A deletion carries no content (`db:H5.2`, `db:D-37`): a version in the
+/// deleted state that still holds content is refused before anything is
+/// written, for compositions and for `EHR_STATUS`, and a deletion without
+/// content leaves queries empty and history intact.
+///
+/// # Errors
+///
+/// Returns the first unexpected engine error. A conformance failure panics.
+///
+/// # Panics
+///
+/// Panics when the engine fails a conformance assertion.
+pub fn run_deletion_content<S: Store>(store: &mut S) -> Result<()> {
+    use openehr::aql::{AqlQuery, Literal};
+    use std::collections::HashMap;
+
+    let engine = store.engine();
+    store.install()?;
+    let ehr = sample_ehr();
+    let ehr_id = ehr.ehr_id().clone();
+    store.create_ehr(&ehr)?;
+    let contribution_uid = "99999999-2222-3333-4444-555555555555";
+    store.create_contribution(
+        &ehr_id,
+        &sample_contribution_of(contribution_uid, &[1, 2], &[1, 2]),
+    )?;
+
+    let query: AqlQuery = "
+        SELECT c/name/value AS name
+        FROM EHR e[ehr_id/value=$ehrUid]
+            CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]
+        LIMIT 10
+    "
+    .parse()?;
+    let params = HashMap::from([("ehrUid".to_owned(), Literal::String(ehr_id.to_string()))]);
+
+    let created = sample_version(1, None, 0);
+    store.commit_composition(
+        &ehr_id,
+        &in_contribution(&created, contribution_uid),
+        contribution_uid,
+    )?;
+    let container = HierObjectId::from_uid_str(RECORD)?;
+    let refused = store.commit_composition(
+        &ehr_id,
+        &in_contribution(
+            &deletion_of(
+                &created,
+                &sample_version(2, Some(1), 5),
+                created.data().cloned(),
+            )?,
+            contribution_uid,
+        ),
+        contribution_uid,
+    );
+    assert!(
+        matches!(refused, Err(crate::StoreError::Parse(_))),
+        "{engine}: a deletion carrying a composition was not refused"
+    );
+    assert_eq!(
+        store.all_versions(&container)?.len(),
+        1,
+        "{engine}: a refused deletion wrote a version"
+    );
+    assert_eq!(
+        crate::aql::execute(store, &query, &params)?.rows.len(),
+        1,
+        "{engine}: a refused deletion changed what a query answers"
+    );
+
+    store.commit_composition(
+        &ehr_id,
+        &in_contribution(
+            &deletion_of(&created, &sample_version(2, Some(1), 5), None)?,
+            contribution_uid,
+        ),
+        contribution_uid,
+    )?;
+    assert!(
+        crate::aql::execute(store, &query, &params)?.rows.is_empty(),
+        "{engine}: a query answered with a deleted composition"
+    );
+    let history = store.all_versions(&container)?;
+    assert!(
+        history[0].data_json.is_some() && history[1].data_json.is_none(),
+        "{engine}: a deletion altered history or kept content"
+    );
+
+    let status = sample_ehr_status_version(1, None, 10, true);
+    store.commit_ehr_status(
+        &ehr_id,
+        &in_contribution(&status, contribution_uid),
+        contribution_uid,
+    )?;
+    let refused = store.commit_ehr_status(
+        &ehr_id,
+        &in_contribution(
+            &deletion_of(
+                &status,
+                &sample_ehr_status_version(2, Some(1), 20, true),
+                status.data().cloned(),
+            )?,
+            contribution_uid,
+        ),
+        contribution_uid,
+    );
+    assert!(
+        matches!(refused, Err(crate::StoreError::Parse(_))),
+        "{engine}: a deletion carrying an EHR_STATUS was not refused"
+    );
+    assert_eq!(
+        store
+            .all_versions(&HierObjectId::from_uid_str(EHR_STATUS_RECORD)?)?
+            .len(),
+        1,
+        "{engine}: a refused EHR_STATUS deletion wrote a version"
+    );
+    Ok(())
+}
+
+/// `successor`'s identity and audit, in the deleted state, holding `data`.
+fn deletion_of<T: Clone + openehr::validation::Validate>(
+    previous: &Version<T>,
+    successor: &Version<T>,
+    data: Option<T>,
+) -> Result<Version<T>> {
+    Ok(OriginalVersion::new(
+        successor.uid().clone(),
+        Some(previous.uid().clone()),
+        version_lifecycle_state::DELETED,
+        data,
+        successor.commit_audit().clone(),
+        sample_reference(),
+    )?
+    .into())
+}
+
 /// Chart ownership (`db:H5.18`, `db:H5.19`; `db:D-19`): two `EHR`s, one
 /// composition in the first.
 ///
@@ -1588,7 +2278,11 @@ pub fn run_ehr_scope<S: Store>(store: &mut S) -> Result<()> {
     let other_contribution = "66666666-7777-8888-9999-000000000002";
     store.create_contribution(&other_id, &sample_contribution(other_contribution, &[1, 2]))?;
 
-    store.commit_composition(&owner_id, &sample_version(1, None, 10), contribution)?;
+    store.commit_composition(
+        &owner_id,
+        &in_contribution(&sample_version(1, None, 10), contribution),
+        contribution,
+    )?;
     let container = HierObjectId::from_uid_str(RECORD).expect("literal");
     let v1: ObjectVersionId = format!("{RECORD}::{SYSTEM}::1").parse().expect("literal");
 
@@ -1673,7 +2367,11 @@ pub fn run_ehr_scope<S: Store>(store: &mut S) -> Result<()> {
     let amendment = sample_version(2, Some(1), 11);
     let wrong_commit = shown(
         store
-            .commit_composition(&other_id, &amendment, other_contribution)
+            .commit_composition(
+                &other_id,
+                &in_contribution(&amendment, other_contribution),
+                other_contribution,
+            )
             .map(|_| ()),
     );
     assert!(
@@ -1689,7 +2387,11 @@ pub fn run_ehr_scope<S: Store>(store: &mut S) -> Result<()> {
     );
 
     // 5. The owner's own amendment still goes through.
-    store.commit_composition(&owner_id, &amendment, contribution)?;
+    store.commit_composition(
+        &owner_id,
+        &in_contribution(&amendment, contribution),
+        contribution,
+    )?;
     assert_eq!(
         store
             .all_versions_in(&owner_id, &container, "COMPOSITION")?
@@ -1805,7 +2507,11 @@ pub fn run_aql<S: Store>(store: &mut S) -> Result<()> {
         )
         .expect("fixture")
         .into();
-        store.commit_composition(&ehr_id, &version, contribution_uid)?;
+        store.commit_composition(
+            &ehr_id,
+            &in_contribution(&version, contribution_uid),
+            contribution_uid,
+        )?;
     }
 
     // A fourth container, committed and then logically deleted (`db:H5.2`).
@@ -1846,7 +2552,11 @@ pub fn run_aql<S: Store>(store: &mut S) -> Result<()> {
     )
     .expect("fixture")
     .into();
-    store.commit_composition(&ehr_id, &create, contribution_uid)?;
+    store.commit_composition(
+        &ehr_id,
+        &in_contribution(&create, contribution_uid),
+        contribution_uid,
+    )?;
     let delete: Version<Composition> = OriginalVersion::new(
         v2,
         Some(v1),
@@ -1865,7 +2575,11 @@ pub fn run_aql<S: Store>(store: &mut S) -> Result<()> {
     )
     .expect("fixture")
     .into();
-    store.commit_composition(&ehr_id, &delete, contribution_uid)?;
+    store.commit_composition(
+        &ehr_id,
+        &in_contribution(&delete, contribution_uid),
+        contribution_uid,
+    )?;
 
     let params = |ehr: &str| -> HashMap<String, Literal> {
         let mut p = HashMap::new();
@@ -2065,7 +2779,11 @@ pub fn run_aql<S: Store>(store: &mut S) -> Result<()> {
         )
         .expect("fixture")
         .into();
-        store.commit_composition(&ehr_id, &version, contribution_uid)?;
+        store.commit_composition(
+            &ehr_id,
+            &in_contribution(&version, contribution_uid),
+            contribution_uid,
+        )?;
     }
     for twin in [
         "10000000-0000-0000-0000-000000000006",
@@ -2091,7 +2809,11 @@ pub fn run_aql<S: Store>(store: &mut S) -> Result<()> {
         )
         .expect("fixture")
         .into();
-        store.commit_composition(&ehr_id, &version, contribution_uid)?;
+        store.commit_composition(
+            &ehr_id,
+            &in_contribution(&version, contribution_uid),
+            contribution_uid,
+        )?;
     }
 
     let rows_where = |store: &S, name: &str| -> Result<usize> {
@@ -2133,7 +2855,7 @@ pub fn run_aql<S: Store>(store: &mut S) -> Result<()> {
     // of its index rows still name the archetype.
     store.commit_composition(
         &ehr_id,
-        &amendment(&ehr_id, amended, 4, None, 24),
+        &in_contribution(&amendment(&ehr_id, amended, 4, None, 24), contribution_uid),
         contribution_uid,
     )?;
     assert_eq!(
@@ -2149,17 +2871,23 @@ pub fn run_aql<S: Store>(store: &mut S) -> Result<()> {
     let report = "openEHR-EHR-COMPOSITION.report.v1";
     store.commit_composition(
         &ehr_id,
-        &amendment(&ehr_id, changed, 1, Some(sample_composition("Changed")), 25),
+        &in_contribution(
+            &amendment(&ehr_id, changed, 1, Some(sample_composition("Changed")), 25),
+            contribution_uid,
+        ),
         contribution_uid,
     )?;
     store.commit_composition(
         &ehr_id,
-        &amendment(
-            &ehr_id,
-            changed,
-            2,
-            Some(composition_of("Changed", report)),
-            26,
+        &in_contribution(
+            &amendment(
+                &ehr_id,
+                changed,
+                2,
+                Some(composition_of("Changed", report)),
+                26,
+            ),
+            contribution_uid,
         ),
         contribution_uid,
     )?;
@@ -2717,9 +3445,13 @@ mod store_tests {
     //! `openehr-sqlite`.
 
     use super::{
-        EHR_STATUS_RECORD, run, run_aql, run_atomic_creation, run_contribution_membership,
-        run_ehr_scope, run_ehr_status, run_ehr_status_binding, run_fractional_history,
-        run_is_modifiable_gate, run_language_validation, run_paging,
+        EHR_STATUS_RECORD, run, run_append_order, run_aql, run_atomic_creation,
+        run_contribution_membership, run_deletion_content, run_ehr_scope, run_ehr_status,
+        run_ehr_status_binding, run_fractional_history, run_is_modifiable_gate,
+        run_language_validation, run_paging,
+    };
+    use super::{
+        in_contribution, run_contribution_identity, run_ehr_round_trip, run_historical_agreement,
     };
     use crate::record::{CompositionIndexRow, VersionRow};
     use crate::{CommitOutcome, Result, Store, StoreError, check_commit_rules};
@@ -2792,6 +3524,7 @@ mod store_tests {
                 self.versions
                     .iter()
                     .any(|row| row.uid == version.uid().to_string()),
+                version.uid(),
                 version.preceding_version_uid(),
             )?;
             // `db:H5.22`: after the commit rules, as every engine orders it.
@@ -2822,6 +3555,7 @@ mod store_tests {
 
         fn create_ehr(&mut self, ehr: &Ehr) -> Result<()> {
             ehr.validate_ok()?;
+            crate::require_storable_ehr(self.engine(), ehr)?;
             let id = ehr.ehr_id().to_string();
             if self.ehrs.contains_key(&id) {
                 return Err(crate::StoreError::Conflict { kind: "ehr", id });
@@ -2932,8 +3666,12 @@ mod store_tests {
                 .create_contribution(&ehr_id, contribution)
                 .map_err(|e| (e, false))
                 .and_then(|()| {
-                    self.commit_ehr_status(&ehr_id, status, &contribution_uid)
-                        .map_err(|e| (e, true))
+                    self.commit_ehr_status(
+                        &ehr_id,
+                        &in_contribution(status, &contribution_uid),
+                        &contribution_uid,
+                    )
+                    .map_err(|e| (e, true))
                 });
             rest.map_err(|(error, contributed)| {
                 if contributed {
@@ -3067,6 +3805,11 @@ mod store_tests {
             run_paging,
             run_contribution_membership,
             run_atomic_creation,
+            run_deletion_content,
+            run_append_order,
+            run_contribution_identity,
+            run_ehr_round_trip,
+            run_historical_agreement,
         ] {
             story(&mut MemoryStore::default()).expect("owner conformance story");
         }
@@ -3120,7 +3863,10 @@ mod store_tests {
         store
             .commit_ehr_status(
                 ehr.ehr_id(),
-                &super::sample_ehr_status_version(1, None, 1, true),
+                &in_contribution(
+                    &super::sample_ehr_status_version(1, None, 1, true),
+                    "66666666-7777-8888-9999-000000000031",
+                ),
                 "66666666-7777-8888-9999-000000000031",
             )
             .expect("status");
@@ -3176,6 +3922,7 @@ mod property_tests {
 
     use super::assert_tamper_detected;
     use super::checked_total;
+    use super::in_contribution;
     use super::{
         CodePhrase, Composition, LocatableAttrs, PartyIdentified, RECORD, SYSTEM, check_col_sql,
         check_dialect, check_projection, check_quote, check_stored_instant, check_verify_versions,
@@ -3522,8 +4269,13 @@ mod property_tests {
                 .map(|r: &crate::record::VersionRow| r.chain.digest);
             let version = sample_version(n, (n > 1).then(|| n - 1), n);
             rows.push(
-                crate::record::VersionRow::project(&version, "ctrb-1", previous, None)
-                    .expect("the sample projects"),
+                crate::record::VersionRow::project(
+                    &in_contribution(&version, "ctrb-1"),
+                    "ctrb-1",
+                    previous,
+                    None,
+                )
+                .expect("the sample projects"),
             );
         }
         // A sound history passes, and the count is the evidence that the
@@ -3544,8 +4296,13 @@ mod property_tests {
         )
         .expect("deletion fixture")
         .into();
-        let deleted_row = crate::record::VersionRow::project(&deleted, "ctrb-2", None, None)
-            .expect("deletion projects");
+        let deleted_row = crate::record::VersionRow::project(
+            &in_contribution(&deleted, "ctrb-2"),
+            "ctrb-2",
+            None,
+            None,
+        )
+        .expect("deletion projects");
         assert_eq!(check_verify_versions(&[deleted_row]), 1);
         assert!(
             std::panic::catch_unwind(|| {

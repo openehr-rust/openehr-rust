@@ -20,9 +20,13 @@ that true in code rather than by convention.
   caller must decide.
 - **V8.5** Each refusal MUST be distinguishable from the others, because they
   call for different responses.
-- **V8.6** `version_at_time` MUST return the latest version committed at or
-  before the given time, and MUST skip versions whose commit time is not
-  comparable with it (`D3.14`) rather than assuming they precede it.
+- **V8.6** *(amended 2026-12-04, `A-89`)* `version_at_time` MUST return the
+  version with the greatest commit time at or before the given time, whatever
+  order the versions were committed in, and MUST skip versions whose commit time
+  is not comparable with it (`D3.14`) rather than assuming they precede it.
+  Among equal instants it MUST return the later tree position: trunk version,
+  then branch number, then branch version, a trunk version counting as zero for
+  both. A store answers the same way (`db:H5.13`).
 - **V8.7** `revision_history` MUST return nothing at all for an object with no
   versions. An empty history object would assert that the audit trail exists and
   is blank.

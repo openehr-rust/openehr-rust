@@ -26,10 +26,10 @@ generated DDL of all six dialects compared byte for byte; the three engines that
 can be provisioned locally actually provisioned and the DDL run against them;
 crates.io queried for what is already published.
 
-Twenty-three findings: three High (**W-01**, **W-02**, **W-04**), twelve Medium
+Twenty-seven findings: three High (**W-01**, **W-02**, **W-04**), fourteen Medium
 (**W-03**, **W-05**, **W-06**, **W-09**, **W-11**, **W-12**, **W-13**,
-**W-14**, **W-16**, **W-18**, **W-20**, **W-23**), eight Low (**W-07**, **W-08**, **W-10**,
-**W-15**, **W-17**, **W-19**, **W-21**, **W-22**). **Twenty-one are fixed**; **W-03** is fixed going forward only, because the
+**W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**), ten Low (**W-07**, **W-08**, **W-10**,
+**W-15**, **W-17**, **W-19**, **W-21**, **W-22**, **W-26**, **W-27**). **Twenty-three are fixed**; **W-03** is fixed going forward only, because the
 published `openehr` 0.1.0 is immutable and keeps its wrong `repository` field.
 
 **W-09 through W-18 were added on 2026-08-20 and -21**, outside the original audit date
@@ -152,7 +152,7 @@ exists. It runs, on every push and pull request:
 
 | Job | Covers |
 | --- | --- |
-| `test` | `clippy --all-targets`, `test`, and `doc` for each of the ten buildable crates separately, because each is its own workspace and a single `--workspace` invocation would silently cover one of them |
+| `test` | `clippy --all-targets`, `test`, and `doc` for each of the ten buildable crates separately, because each is its own workspace and a single `--workspace` invocation would silently cover one of them. For `openehr-axa` also its container test, which builds the image and drives it through `compose.yaml` (`db:PR12.18`) |
 | `msrv` | that the MSRV is N−2, declared identically everywhere, and **builds** — see [`rust-msrv-n-minus-2/index.md`](rust-msrv-n-minus-2/index.md) and **W-09** (fixed when the floor was N−3; the offset since raised to N−2, `RV1`) |
 | `examples` | the five runnable tutorials the README points at, plus `openehr-sqlite`'s persistence tutorial |
 | `bench` | every criterion benchmark runs once (`--test`); nothing is gated on wall-clock (`W0.35`, `W0.36`) |
@@ -163,9 +163,9 @@ exists. It runs, on every push and pull request:
 | `layering` | that `openehr` and `openehr-store` depend inward only, dev-dependencies included, against a crate list **derived** from the tree (**W-13**) |
 | `claims` | that no engine crate claims Schema or above without a `schema` job backing it (the check list emptied 2026-09-06, once `openehr-oracle` and then `openehr-mssql` each got one); that the **library** matrix covers every requirement exactly once, and that both conformance matrices do not contradict themselves — the databases matrix has no exactly-once check: it is five topic tables in which one requirement can legitimately appear more than once; that every one of the databases matrix's 221 requirements is mentioned at least once (`scripts/check-databases-matrix-coverage.py`, wired in 2026-09-10 once `db:D-11`'s own ten-batch assessment closed it — a mention is not a mark, so this floor does not replace reading the matrix); that this file's summary paragraph counts itself correctly; that the licence expression is harmonized across every crate (`W0.22`); that no requirement marked satisfied calls itself unverified (**W-17**); that the documentation's countable claims match the tree (`scripts/check-docs.py`); and that `openehr/spec/corpus-index.md` — a reverse index from a requirement or finding id to where a corpus run cites it — is current (`scripts/generate-corpus-index.py`) |
 | `trademarks` | `scripts/check-trademarks.py`: every root document and every published crate's rustdoc that uses the openEHR mark in prose carries the professionalization rule 5 notice verbatim (added 2026-08-26, once the changes it was deferred behind had landed) |
-| `coverage` | Production-source line and function coverage of `openehr`, `openehr-store`, `openehr-sqlite` and `openehr-axa`, each in its own workspace under nightly `cargo llvm-cov` (`W0.41`). A crate in `coverage-floor.tsv` may not fall below its floor and must lower it when it improves (`W0.41a`, a ratchet toward 100%); a crate not listed owes 100%. Only the crate's own `src/` counts. Does not yet cover the other crates (`W-23`) |
+| `coverage` | Production-source line and function coverage of `openehr`, `openehr-store`, `openehr-sqlite`, `openehr-postgresql` and `openehr-axa`, each in its own workspace under nightly `cargo llvm-cov` (`W0.41`); `openehr-postgresql` is measured against live servers that its `verify-store.sh` provisions. A crate in `coverage-floor.tsv` may not fall below its floor and must lower it when it improves (`W0.41a`, a ratchet toward 100%); a crate not listed owes 100%. Only the crate's own `src/` counts. Does not yet cover the other crates (`W-23`) |
 | `format` | `cargo fmt --check` in all eighteen workspaces against a crate list derived from the tree; added 2026-11-26, after two fuzz targets were found unformatted by an external review although `test` installed rustfmt |
-| `mutants` | `cargo-mutants --in-diff` over the lines a push or a pull request changed, scoped to the diff because a full run is hours per crate. Pull-request-only until **W-18**. `openehr-sqlite` uses `--in-place`, not the isolated copy every other crate in the matrix gets, since its sibling dev-dependencies do not resolve inside one (**W-20**) |
+| `mutants` | `cargo-mutants --in-diff` over the lines a push or a pull request changed, scoped to the diff because a full run is hours per crate. `openehr-postgresql` is mutated against live servers, its ignored tests included. Pull-request-only until **W-18**. `openehr-sqlite` uses `--in-place`, not the isolated copy every other crate in the matrix gets, since its sibling dev-dependencies do not resolve inside one (**W-20**) |
 
 The `schema` jobs **fail rather than skip** when no container runtime is present
 (`C0.13`), and invoke the same script a contributor runs locally rather than a
@@ -1231,6 +1231,70 @@ except `POST /query/aql`. The comparison was made by a throwaway script over
 not a numbered release, and the OpenAPI files were not vendored. The service
 describes itself as an openEHR REST API and claims no coverage of this
 surface; the gap is recorded so that the description is not read as one.
+
+**Progress 2026-12-05.** `openehr-postgresql` is under the gate, on a floor of 80
+uncovered lines and 54 uncovered functions (`W0.41a`), measured three times with
+the same lines each time, on macOS aarch64 only. The floor admits no regression:
+it is the crate's first measurement.
+
+## W-24 — Published statements are behind the tree — **Medium, open**
+
+Found 2026-12-04, checking the remediation record of an external audit dated
+2026-11-30, which listed both as dealt with or deferred.
+
+- `SECURITY.md` says this project "has no funding vehicle at all" and cites
+  `CONTRIBUTING.md` for it. `CONTRIBUTING.md` says GitHub Sponsors is open, and
+  `.github/FUNDING.yml` points there. The record marked the passage fixed.
+  *Corrected 2026-12-04.* The site below is what keeps this open.
+- The published site's repository (`openehr-rust.github.io`, `main` at
+  `5940d7b`, 2026-11-17) still names `openehr-loco` and never names
+  `openehr-axa`. The copy in this tree under `openehr-rust.github.io/` is newer.
+  The live pages were not loaded.
+
+**2026-12-05.** The site was published from `main` at `d95372e`: the sibling
+repository is at `0aae93e`, its deploy run succeeded, and the live audit page
+names `openehr-axa`. It was a merge on top of the live history rather than the
+force-push the site's README describes. Still open: the corrected `SECURITY.md`
+is not committed, and `scripts/publish-pages-subtree.py`, which that README tells
+a reader to run, is only on the unmerged branch `chore/publish-pages-via-subtree`.
+
+## W-25 — CI does not run some checks the tree provides — **Medium, open**
+
+Found 2026-12-04, the same way. In `.github/workflows/ci.yml`:
+
+- `openehr-axa/tests/ingress.rs` (container, authorization and restart
+  durability) is `#[ignore]`d and no job runs it. *Wired 2026-12-05 into the
+  `test / openehr-axa` leg. It passes on the maintainer's machine; no CI run has
+  executed it.*
+- `openehr-postgresql`, at level **Verified**, is in neither the `coverage` nor
+  the `mutants` matrix. `W-23` covers the coverage half. *Wired 2026-12-05 into
+  both, through `verify-store.sh`. Locally the coverage gate holds, and a mutation
+  run over the uncommitted `store.rs` changes tested 9 mutants: 3 caught, 6
+  unviable. No CI run has executed either. This stays open until one is green.*
+- The summary counts of `spec/databases/audit.md` are checked by nothing, unlike
+  those of this register and `openehr/spec/audit.md`. *Fixed 2026-12-04:
+  `check-docs.py` counts them, and fails when the sentence disagrees.*
+
+## W-26 — Two checks a contributor runs did not match CI — **Low, fixed**
+
+From an external audit (Antigravity, 2026-11-30), `AG-02`, `AG-03`, which rated the first High as a CI blocker.
+
+- `openehr-postgresql/tests/restore_drill.rs` failed `cargo fmt --check`, which
+  `bin/check-crates` did not run.
+- `bin/check-locks` failed under macOS `/bin/sh` with an unbound variable.
+
+Both are corrected, and `bin/check-crates` runs the format check.
+`/bin/sh bin/check-locks` passed on 2026-12-05. **Fixed 2026-11-30**, in 0.12.0. Register entry written 2026-12-05 (`W0.4`), from the external audit's remediation record, checked against the tree and its tests; the failure on unfixed code was not re-run.
+
+## W-27 — Ten passages contradicted the code — **Low, fixed**
+
+From an external audit (Antigravity, 2026-11-30), `AG-13`: stale comments and documents in `openehr-axa`,
+`openehr-store`, `PHI.md`, `SECURITY.md`, the CI workflow and the database
+register.
+
+**Fixed 2026-11-30**, except the funding sentence in `SECURITY.md`, which the
+record marked fixed and was not; that was corrected 2026-12-04 (`W-24`). Register
+entry written 2026-12-05. The other nine passages were not each re-read.
 
 ## Publish-age waivers
 

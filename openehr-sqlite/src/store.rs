@@ -10,6 +10,7 @@ use openehr_store::record::{CompositionIndexRow, StoredInstant, VersionRow};
 use openehr_store::store::{version_at_time_candidates_sql, version_uid_at_time};
 use openehr_store::{
     CommitOutcome, Placeholder, Result, RowPage, Store, StoreError, check_commit_rules, ddl_script,
+    require_storable_ehr,
 };
 use rusqlite::{Connection, OptionalExtension as _, params};
 
@@ -443,6 +444,8 @@ impl Store for SqliteStore {
         // JSON reached no check at all. A record whose `compositions` list
         // names a CONTRIBUTION is one every later reader has to cope with.
         ehr.validate_ok()?;
+        // `db:H5.24`: only what `get_ehr` can give back.
+        require_storable_ehr(self.engine(), ehr)?;
         let id = ehr.ehr_id().to_string();
         let existing: Option<String> = self
             .connection
@@ -651,6 +654,7 @@ impl Store for SqliteStore {
         check_commit_rules(
             head.as_ref(),
             already.is_some(),
+            version.uid(),
             version.preceding_version_uid(),
         )?;
         // `db:H5.22`: the named contribution exists, is this EHR's, and declared
@@ -862,6 +866,7 @@ impl Store for SqliteStore {
         check_commit_rules(
             head.as_ref(),
             already.is_some(),
+            version.uid(),
             version.preceding_version_uid(),
         )?;
         // `db:H5.22`: the named contribution exists, is this EHR's, and declared

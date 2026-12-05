@@ -2068,6 +2068,163 @@ authorization, cost, interoperability.
       crate list derived from the tree; it ran green on `3d266d2`, after
       catching an unformatted `openehr-postgresql` test on its first run. — **S**
 
+### Audit intake 2026-11-30 — Antigravity audit, remediation re-checked 2026-12-04
+
+From `doc/audits/antigravity.md` (outside this tree, removed after this
+transcription), written against `c683b09` plus uncommitted changes. It carried
+its own remediation record: `AG-01` to `AG-11`, `AG-13` and `AG-16` to `AG-23`
+marked fixed, in `4d632ab` and later.
+
+**Re-checked 2026-12-04** on the current working tree: `cargo test` passes in
+`openehr`, `openehr-store`, `openehr-sqlite` and `openehr-axa`; `rustfmt` is
+clean in all workspaces; `/bin/sh bin/check-locks` passes; the main change for
+each fix was found by search. The two PostgreSQL runs the record left pending
+(`AG-04`, `AG-11`) are covered by the 34 of 34 live tests run the same day for
+`db:O10.22`. Not repeated: the original reproductions against unfixed code,
+coverage, mutants, the container test. One claim did not hold (`AG-13`, in part).
+
+**Advice.** Nothing here outranks the 2026-12-03 findings below. The record's
+"fixed" is mostly sound; what is left is publication, CI reach and bookkeeping.
+Do the two **S** corrections first, then the `ingress` job.
+
+- [x] **Correct the funding sentence in `SECURITY.md`** *Done 2026-12-04.* (`W-24`, from `AG-13`).
+      — **S**
+- [x] **Publish the site, and decide which copy is the source** (`W-24`,
+      `AG-14`): *done 2026-12-05 from `d95372e`; live repository `0aae93e`. The
+      tracked directory is the source, as its README says.*
+- [ ] **Merge the publish script to `main`** (`W-24`):
+      `scripts/publish-pages-subtree.py` and `spec/monorepo-github-pages/` are
+      only on `chore/publish-pages-via-subtree`. It force-pushes; the 2026-12-05
+      publication merged instead, which kept the live history. Decide which, then
+      change the script to match. — **S**
+- [x] **Run `openehr-axa/tests/ingress.rs` in CI** (`W-25`, `AG-12`). *Wired
+      2026-12-05; passes locally, with no 401. Not yet run by CI.*
+- [x] **Add `openehr-postgresql` to `mutants` and `coverage`** (`W-25`, `W-23`).
+      *Wired 2026-12-05; both run locally. Not yet run by CI.*
+- [ ] **Watch the first CI run of the three new checks,** then close `W-25`. The
+      coverage floor (80 lines, 54 functions) was measured on macOS only, and the
+      ratchet fails on any difference. — **S**
+- [ ] **Raise `openehr-postgresql` coverage** from that floor (`W0.41a`). — **M**
+- [x] **Check `db` register counts in CI** (`W-25`). *Done 2026-12-04, in
+      `check-docs.py`; not yet run by CI.* — **S**
+- [x] **Register the fixed findings that have no entry.** *Done 2026-12-05:
+      `lib:A-90` to `A-96`, `db:D-41` to `D-49`, `W-26`, `W-27`.*
+- [ ] **Test the two parts of `db:D-47` that nothing holds** (schema-version read,
+      budget check before fetching), and `db:D-44`'s store-side messages. — **S**
+- [x] **Say how to run SQLite with more than one process** (`AG-04`). *Done
+      2026-12-04: `db:O10.23`, the `openehr-sqlite` README and a test.* The
+      earlier note here that `from_connection` set no busy timeout was wrong in
+      effect: `rusqlite` gives every connection five seconds. A test of a real
+      backup against a writing server, and of WAL, was not made.
+- [x] **Decide on branches in the hash chain** (`AG-04`): *ordering settled by
+      `H5.8` with `db:D-38`.* `ix_version_preceding`
+      is not unique. Settle it with `db:D-38`, not separately.
+- [ ] **Align `.devcontainer` with `rust-toolchain.toml`** (`AG-12`): image
+      `1.98`, pin `1.100.1`. Whether the container then fetches a second
+      toolchain on start was not tried. *Looked at 2026-12-04: not a free edit.
+      CI's `msrv` job requires the image to be the MSRV, so the choice is between
+      that check and one toolchain in the container.* — **S**, owner
+- [ ] **Owner decisions** (the audit's P3): whether `openehr-axa` serves from
+      PostgreSQL; template support (`lib:A-40`, already under P1); and who holds
+      the key for a keyed audit chain (`db:D-14`). — owner
+
+### Audit intake 2026-12-03 — Codex audit, all five reproduced 2026-12-04
+
+From `docs/audits/codex-2026-12-03.md` (outside this tree, removed after this
+transcription), written against 0.12.0 at `5617517`. All five reproduced on
+2026-12-04 with a throwaway probe on in-memory SQLite, with the results the
+report gives. PostgreSQL was read in the report, not run, here or there.
+Registered as `db:D-37` to `D-40` and `lib:A-89`. All five are in the
+published 0.12.0.
+
+**Advice.** Treat these as ahead of everything in P1. Do `D-37` first
+(smallest, and it shows withdrawn clinical content), then `D-38`, `D-39`,
+`D-40`, `A-89`. Each changes what is accepted or answered, so release them
+together as a minor version. Each needs its requirement amended first
+(`W0.19`), a test in the shared conformance suite that fails today, a run on
+PostgreSQL (`verify-store.sh`), and the matching conformance-matrix row
+corrected: `H5.2`, `H5.8` and `H5.12` are marked satisfied and are not.
+
+- [x] **`db:D-37` Refuse a deletion that carries content.** *Done 2026-12-04,
+      not committed or released; see the register entry.* High. Enforce at
+      the store's commit boundary, before the version or index is written (for
+      composition and status commits, both stores); `H5.2` is a storage rule,
+      so do not assume the library should refuse it too. Make AQL skip a deleted
+      head even when the row has content, because existing rows can. Shared
+      case: the refusal leaves head and index unchanged; a valid deletion then
+      gives zero AQL rows and history keeps the original. Give operators a query
+      for existing rows with `is_deleted` set and `data_json` not null; such
+      rows cannot be updated (append-only), so say what to do with them. — **S**
+- [x] **`db:D-38` Refuse a successor that would not become the head.** *Done
+      2026-12-04 as recommended, not committed or released. The branch question
+      above (`AG-04`) is settled for ordering by `H5.8`; `ix_version_preceding`
+      stays non-unique.* High.
+      Decide in `H5.8` which trunk and branch successors are legal, then pass
+      the incoming tree position to `check_commit_rules`, inside the write
+      transaction. Recommended: require every accepted append to sort after the
+      current head, rather than add a commit-order column, which is a schema
+      change with no migration before 1.0 (`db:O10.14`). Check what that does
+      to branch commits, which numeric trunk ordering handles badly. Test: each
+      acknowledged append is the head and verifies; a refused one leaves the
+      checkpoint unchanged. Say how to find existing broken histories
+      (`verify_versions`). — **M**
+- [x] **`db:D-39` Require the version's contribution reference to agree.**
+      *Done 2026-12-04, not committed or released.*
+      High. Check its type is `CONTRIBUTION` and its identifier is the one
+      passed, including the outer reference of an imported version. **This breaks
+      more than the report says:** the shared fixtures
+      (`openehr-store/src/conformance.rs`) set the field to an `EHR`
+      reference, as does `openehr-axa`'s first status
+      (`controllers/ehr.rs`, which must mint the contribution id first), so
+      callers who copied them will be refused. Fix fixtures, tutorials and the
+      controller in the same change and put it in the changelog. Test two
+      contributions, a wrong type and a match; a refusal writes nothing.
+      Discarded references in existing rows cannot be recovered. — **M**
+- [x] **`db:D-40` Do not accept an `EHR` the store cannot give back.** *Refusal
+      done 2026-12-04, not committed or released. Preserving the shapes is an
+      owner decision (schema change).* High.
+      First step, recommended now: refuse before writing every shape that does
+      not round-trip (non-`local` namespace, non-`HIER_OBJECT_ID` identifier,
+      any composition, contribution or folder reference), and document that
+      boundary. Preserving them needs a schema change; decide that separately.
+      Test `get_ehr(create_ehr(e)) == e` for each accepted shape, and that a
+      refused id can be used again. Both stores. — **S** (preserving: **M**)
+- [x] **`lib:A-89` Make `version_at_time` pick the greatest eligible
+      instant.** *Done 2026-12-04, not committed or released.* Medium. Define the tie rule once, as the stores have it (instant,
+      then trunk version), and say what it means across branches. Run one
+      backdated sequence through both, with cutoffs before, between and after, an
+      equal-instant tie and a fractional-second boundary. A behaviour change in
+      the published library. — **S**
+- [x] **Confirm service startup and shutdown.** *Confirmed 2026-12-04 on a host
+      that can bind: `a_configured_service_starts_and_stops_on_sigterm` passes.* The audit's one failing test
+      (`openehr-axa`, `SIGTERM` after "listening") failed where loopback bind
+      was refused; it is not evidence either way. Run it on a host that can
+      bind. — **S**
+
+### Post-quantum cryptography, 2026-12-04
+
+Done: the PostgreSQL client prefers `X25519MLKEM768` (`db:O10.22`,
+`db:D-35`) and the inventory is checked (`W0.42`,
+[inventory](spec/post-quantum-cryptography/inventory.md)). PostgreSQL is
+already at 18, so no upgrade was made.
+
+- [ ] **Release it.** The published 0.12.0 offers no hybrid. Check the C
+      compiler requirement on every supported platform first. — **S**, owner
+- [ ] **Record the negotiated group** (`db:D-36`). Needs a TLS connector that
+      exposes the session, or an upstream change. — **M**
+- [ ] **Ask `axa` for a provider choice,** so `openehr-axa` stops building
+      `ring`. — **S**
+- [ ] **Deployer measurements:** the reverse proxy in front of
+      `openehr-axa`, the hop behind it, and each production PostgreSQL
+      server's `ssl_groups`. — owner
+- [ ] **Have the inventory reviewed,** and decide the guidance's open questions
+      (FIPS 140, retention periods, which dates apply). — owner
+- [ ] **Sync the site** (`openehr-rust.github.io/content`) with the changed
+      README, specification and register pages. — **S**
+- [x] **Move off `pin-project-lite` 0.2.18,** *done 2026-12-04, to 0.2.19 within
+      the publish-age rule.* It was yanked
+      (`cargo audit` warns; it predates this change). — **S**
+
 ## Done (condensed; full evidence in `git show 4761700:tasks.md`)
 
 All verified on the dates given; none is re-asserted here without the source.
