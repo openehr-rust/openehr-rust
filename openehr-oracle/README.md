@@ -34,8 +34,8 @@ println!("{}", ddl_script(&OracleDialect));
 
 ```toml
 [dependencies]
-openehr-oracle = "0.12"
-openehr-store = "0.12"
+openehr-oracle = "0.13"
+openehr-store = "0.13"
 ```
 
 Requires Rust 1.98+ (edition 2024).

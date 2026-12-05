@@ -5,7 +5,11 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
-## Unreleased
+## 0.13.0 — 2026-12-05
+
+All eight crates move to 0.13.0. A minor bump: commits that 0.12.0 accepted are
+now refused, `openehr_store::check_commit_rules` changed its signature, public
+enums gained variants, and building `openehr-postgresql` needs a C compiler.
 
 - `openehr-postgresql` offers the hybrid TLS key exchange `X25519MLKEM768`
   first, from the `aws-lc-rs` provider it names itself, and still reaches

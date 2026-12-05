@@ -43,8 +43,8 @@ println!("{}", ddl_script(&MysqlDialect));
 
 ```toml
 [dependencies]
-openehr-mysql = "0.12"
-openehr-store = "0.12"
+openehr-mysql = "0.13"
+openehr-store = "0.13"
 ```
 
 Requires Rust 1.98+ (edition 2024).

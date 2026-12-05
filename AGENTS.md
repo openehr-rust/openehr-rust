@@ -302,7 +302,7 @@ version:
 ## Publishing
 
 All eight publishable crates are live on crates.io at **0.12.0**, published
-2026-12-03 — the per-crate table is in
+2026-12-03, with 0.13.0 staged locally — the per-crate table is in
 [`agents/publishing.md`](agents/publishing.md), which is the one file to trust
 on this and the one to update first.
 
