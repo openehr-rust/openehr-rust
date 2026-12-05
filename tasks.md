@@ -2097,16 +2097,15 @@ Do the two **S** corrections first, then the `ingress` job.
       only on `chore/publish-pages-via-subtree`. It force-pushes; the 2026-12-05
       publication merged instead, which kept the live history. Decide which, then
       change the script to match. — **S**
-- [x] **Run `openehr-axa/tests/ingress.rs` in CI** (`W-25`, `AG-12`). *Wired
-      2026-12-05; passes locally, with no 401. Not yet run by CI.*
+- [x] **Run `openehr-axa/tests/ingress.rs` in CI** (`W-25`, `AG-12`). *Passed in
+  CI 2026-12-05, with no 401.*
 - [x] **Add `openehr-postgresql` to `mutants` and `coverage`** (`W-25`, `W-23`).
-      *Wired 2026-12-05; both run locally. Not yet run by CI.*
-- [ ] **Watch the first CI run of the three new checks,** then close `W-25`. The
-      coverage floor (80 lines, 54 functions) was measured on macOS only, and the
-      ratchet fails on any difference. — **S**
+  *Both passed in CI 2026-12-05.*
+- [x] **Watch the first CI run of the three new checks,** then close `W-25`.
+  *Done 2026-12-05. The Linux coverage figures matched the floor.*
 - [ ] **Raise `openehr-postgresql` coverage** from that floor (`W0.41a`). — **M**
 - [x] **Check `db` register counts in CI** (`W-25`). *Done 2026-12-04, in
-      `check-docs.py`; not yet run by CI.* — **S**
+      `check-docs.py`; passed in CI 2026-12-05.* — **S**
 - [x] **Register the fixed findings that have no entry.** *Done 2026-12-05:
       `lib:A-90` to `A-96`, `db:D-41` to `D-49`, `W-26`, `W-27`.*
 - [ ] **Test the two parts of `db:D-47` that nothing holds** (schema-version read,

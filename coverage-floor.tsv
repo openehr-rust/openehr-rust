@@ -6,5 +6,5 @@
 # reached 100.00% executable lines and 100.00% functions on 2026-11-30 and now owe the
 # full 100% gate of W0.41.
 # openehr-postgresql joined the gate on 2026-12-05 (W-25). Measured three times with
-# identical results on macOS aarch64; CI's Linux runner had not yet measured it.
+# identical results on macOS aarch64, and CI's Linux runner measured the same.
 openehr-postgresql	80	54	first measurement, against live servers

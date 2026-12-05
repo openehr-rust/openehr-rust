@@ -29,7 +29,7 @@ crates.io queried for what is already published.
 Twenty-seven findings: three High (**W-01**, **W-02**, **W-04**), fourteen Medium
 (**W-03**, **W-05**, **W-06**, **W-09**, **W-11**, **W-12**, **W-13**,
 **W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**), ten Low (**W-07**, **W-08**, **W-10**,
-**W-15**, **W-17**, **W-19**, **W-21**, **W-22**, **W-26**, **W-27**). **Twenty-three are fixed**; **W-03** is fixed going forward only, because the
+**W-15**, **W-17**, **W-19**, **W-21**, **W-22**, **W-26**, **W-27**). **Twenty-four are fixed**; **W-03** is fixed going forward only, because the
 published `openehr` 0.1.0 is immutable and keeps its wrong `repository` field.
 
 **W-09 through W-18 were added on 2026-08-20 and -21**, outside the original audit date
@@ -1254,11 +1254,12 @@ Found 2026-12-04, checking the remediation record of an external audit dated
 **2026-12-05.** The site was published from `main` at `d95372e`: the sibling
 repository is at `0aae93e`, its deploy run succeeded, and the live audit page
 names `openehr-axa`. It was a merge on top of the live history rather than the
-force-push the site's README describes. Still open: the corrected `SECURITY.md`
-is not committed, and `scripts/publish-pages-subtree.py`, which that README tells
-a reader to run, is only on the unmerged branch `chore/publish-pages-via-subtree`.
+force-push the site's README describes. The corrected
+`SECURITY.md` was committed in pull request 6. Still open:
+`scripts/publish-pages-subtree.py`, which that README tells a reader to run, is
+only on the unmerged branch `chore/publish-pages-via-subtree`.
 
-## W-25 — CI does not run some checks the tree provides — **Medium, open**
+## W-25 — CI does not run some checks the tree provides — **Medium, fixed**
 
 Found 2026-12-04, the same way. In `.github/workflows/ci.yml`:
 
@@ -1274,6 +1275,13 @@ Found 2026-12-04, the same way. In `.github/workflows/ci.yml`:
 - The summary counts of `spec/databases/audit.md` are checked by nothing, unlike
   those of this register and `openehr/spec/audit.md`. *Fixed 2026-12-04:
   `check-docs.py` counts them, and fails when the sentence disagrees.*
+
+**Fixed 2026-12-05** (pull request 6). The first CI run failed in the container
+test: the test passed, and `compose down` then failed because the Ubuntu 26.04
+AppArmor profile for `pasta` refuses podman's `SIGTERM`. The job now allows that
+signal. The next run passed all 62 checks: the container test ran once (7 access
+records, 5 denied), `openehr-postgresql` coverage held at 881/961 lines and
+81/135 functions, and its mutation job tested 9 mutants and missed none.
 
 ## W-26 — Two checks a contributor runs did not match CI — **Low, fixed**
 
