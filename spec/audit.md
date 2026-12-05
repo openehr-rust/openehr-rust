@@ -1309,6 +1309,12 @@ entry written 2026-12-05. The other nine passages were not each re-read.
 The maintainer's cargo configuration refuses a version younger than 2 days.
 Each exception is recorded here.
 
+- **2026-12-05, release 0.13.0.** Approved for this release's seven crates
+  published after `openehr`, on the same terms as 0.12.0. The maintainer ran the
+  publishing script. Each packaged `Cargo.lock` was compared with the committed
+  one before upload, and again afterwards against the uploaded archives: no
+  name and version outside it, for all eight. Each archive's checksum matches
+  the registry's. No committed lockfile changed.
 - **2026-12-03, release 0.12.0.** Approved for the seven crates published after
   `openehr`, which each require a sibling released minutes earlier. Run with
   `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow`, which lifts the check for

@@ -19,12 +19,16 @@ publish a crate with an open finding against its claims (`W0.21`).
 
 ## State today
 
-**Local is 0.13.0 and NOT yet published.** 0.13.0 carries the 2026-12 audit
-remediation (`CHANGELOG.md`): writes that used to be accepted are now refused and
-a public function changed its signature, hence minor.
+**Published 2026-12-05.** All eight publishable crates are live at **0.13.0**
+on crates.io, and local matches published. Verified against the registry API:
+`max_version` and archive checksum for all eight. All went out from `44bec6e`
+(CI run 47520668772, 62 of 62 green) under a publish-age waiver
+([`spec/audit.md`](../spec/audit.md), *Publish-age waivers*). 0.13.0 carries the
+2026-12 audit remediation (`CHANGELOG.md`): writes that used to be accepted are
+now refused and a public function changed its signature, hence minor.
 
 **Published 2026-12-03.** All eight publishable crates are live at **0.12.0**
-on crates.io, and local matches published. Verified against the registry API,
+on crates.io. Verified against the registry API,
 `max_version` for all eight. 0.12.0 carries the 2026-11/12 remediation work
 (`CHANGELOG.md`): inputs that used to be accepted are now refused and public
 enums gained variants, hence minor.
@@ -138,18 +142,18 @@ formality: the run before 0.4.0's was **red**, and reading it is what produced
 
 | Crate | crates.io | Local |
 | --- | --- | --- |
-| `openehr` | 0.1.0, 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.11.0**, **0.12.0** | 0.12.0 |
-| `openehr-store` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0** | 0.12.0 |
-| `openehr-sqlite` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0** | 0.12.0 |
-| `openehr-postgresql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0** | 0.12.0 |
-| `openehr-mysql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0** | 0.12.0 |
-| `openehr-mariadb` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0** | 0.12.0 |
-| `openehr-mssql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0** | 0.12.0 |
-| `openehr-oracle` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0** | 0.12.0 |
+| `openehr` | 0.1.0, 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.11.0**, **0.12.0**, **0.13.0** | 0.13.0 |
+| `openehr-store` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0** | 0.13.0 |
+| `openehr-sqlite` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0** | 0.13.0 |
+| `openehr-postgresql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0** | 0.13.0 |
+| `openehr-mysql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0** | 0.13.0 |
+| `openehr-mariadb` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0** | 0.13.0 |
+| `openehr-mssql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0** | 0.13.0 |
+| `openehr-oracle` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0** | 0.13.0 |
 
 `openehr-axa`, `openehr-assets`, and the eight fuzz crates are `publish = false`
 and are not on crates.io. `openehr-axa`'s own version moves in lockstep with
-the published crates for consistency (0.12.0 locally) even though it is never
+the published crates for consistency (0.13.0 locally) even though it is never
 itself published.
 
 This table was wrong until 2026-08-02, and again briefly during the 0.3.0
@@ -286,6 +290,11 @@ does:**
 cd <crate>
 cargo cyclonedx --format json    # writes <crate>.cdx.json
 ```
+
+**The file names local paths.** `cargo cyclonedx` 0.5.10 writes the checkout's
+absolute path, so the home directory, into `bom-ref` and `purl`. Replace the
+repository root with `/openehr-rust` and search the result before attaching it.
+First attached at 0.13.0, to the `v0.13.0` GitHub release.
 
 Verified 2026-09-06: run against `openehr`, produces a valid CycloneDX 1.3
 document naming 31 components. `SECURITY.md`'s "no SBOM is published" line

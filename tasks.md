@@ -1613,6 +1613,17 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       above — a one-off manual read does not need Rust reflection, because
       a person did the field-matching; a repeatable one does.
 
+### Release 0.13.0, 2026-12-05
+
+- [x] **Publish 0.13.0.** All eight on crates.io 2026-12-05 from `44bec6e`,
+      checksums verified against the registry; tagged `v0.13.0`; an SBOM per
+      crate is on the GitHub release; the publish-age waiver is recorded in
+      `spec/audit.md`. It carries `db:D-37` to `D-40` and `lib:A-89`, marked
+      "not committed or released" below as of 2026-12-04.
+- [ ] **Check the C compiler requirement** of `openehr-postgresql` on every
+      supported platform. Meant to precede the release; not done separately.
+      — **S**
+
 ### Release 0.12.0, 2026-12-03
 
 - [x] **Publish 0.12.0.** All eight on crates.io 2026-12-03, verified against
@@ -2207,8 +2218,7 @@ Done: the PostgreSQL client prefers `X25519MLKEM768` (`db:O10.22`,
 [inventory](spec/post-quantum-cryptography/inventory.md)). PostgreSQL is
 already at 18, so no upgrade was made.
 
-- [ ] **Release it.** The published 0.12.0 offers no hybrid. Check the C
-      compiler requirement on every supported platform first. — **S**, owner
+- [x] **Release it.** *Released in 0.13.0, 2026-12-05.*
 - [ ] **Record the negotiated group** (`db:D-36`). Needs a TLS connector that
       exposes the session, or an upstream change. — **M**
 - [ ] **Ask `axa` for a provider choice,** so `openehr-axa` stops building
@@ -2218,8 +2228,8 @@ already at 18, so no upgrade was made.
       server's `ssl_groups`. — owner
 - [ ] **Have the inventory reviewed,** and decide the guidance's open questions
       (FIPS 140, retention periods, which dates apply). — owner
-- [ ] **Sync the site** (`openehr-rust.github.io/content`) with the changed
-      README, specification and register pages. — **S**
+- [x] **Sync the site** (`openehr-rust.github.io/content`) with the changed
+      README, specification and register pages. *Done and published with 0.13.0.*
 - [x] **Move off `pin-project-lite` 0.2.18,** *done 2026-12-04, to 0.2.19 within
       the publish-age rule.* It was yanked
       (`cargo audit` warns; it predates this change). — **S**
