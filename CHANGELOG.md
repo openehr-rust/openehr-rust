@@ -7,7 +7,7 @@ together.
 
 ## 0.13.0 — 2026-12-05
 
-All eight crates move to 0.13.0. A minor bump: commits that 0.12.0 accepted are
+All eight crates move to 0.13.0, published 2026-12-05. A minor bump: commits that 0.12.0 accepted are
 now refused, `openehr_store::check_commit_rules` changed its signature, public
 enums gained variants, and building `openehr-postgresql` needs a C compiler.
 
@@ -46,6 +46,10 @@ enums gained variants, and building `openehr-postgresql` needs a C compiler.
   the stores take the later tree position.
 - A cryptography inventory, and a CI check that fails when it is behind the tree
   or `ring` is built outside `openehr-axa` (`W0.42`).
+- Published with the 2-day minimum publish age waived, by the maintainer, for
+  this release's own crates only: each depends on another published minutes
+  before it. No third-party version in any packaged lockfile differed from the
+  committed one (`spec/audit.md`, *Publish-age waivers*).
 
 ## 0.12.0 — 2026-12-03
 

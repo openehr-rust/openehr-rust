@@ -177,7 +177,7 @@ none (`W0.3`):
   in automatically. No advisory is currently ignored in `deny.toml` (`ignore = []`):
   the three advisories previously accepted via `loco-rs` were eliminated when
   `openehr-axa` dropped that dependency.
-- **No SBOM is published**, and no release artefacts are attested. Publishing
+- **No release artefacts are attested.** Publishing
   uses a long-lived crates.io API token from the maintainer's workstation, not
   [Trusted Publishing](https://crates.io/docs/trusted-publishing)'s
   short-lived, OIDC-issued ones — stated policy rather than an oversight:
@@ -190,9 +190,10 @@ none (`W0.3`):
   **Narrowed 2026-09-06.** A CycloneDX SBOM per crate is now a documented,
   verified step in [`agents/publishing.md`](agents/publishing.md)'s
   pre-publish checklist (`cargo cyclonedx --format json`, run and read once
-  per crate against this tree — 31 components for `openehr` alone). What
-  remains open: no SBOM has yet accompanied an *actual* release (the step
-  exists, unused until the next one cuts), and `cargo auditable` — embedding
+  per crate against this tree — 31 components for `openehr` alone). From 0.13.0 the
+  files are attached to the GitHub release for the tag, one per crate, resolved
+  for `aarch64-apple-darwin` only and not signed. What remains open:
+  `cargo auditable` — embedding
   a dependency manifest into a **binary** — has no published artefact yet:
   `openehr-axa` is the one crate here that builds a binary, and although a
   `Containerfile` and `compose.yaml` exist in the repository for local/operator
