@@ -64,6 +64,9 @@ resolving.
 
 ## Open findings
 
+**49 findings: 27 High, 18 Medium, 4 Low. 46 fixed, 1 closed by decision, 2 open.** The
+documentation check counts these from the headings below.
+
 ### D-14 — The shared conformance suite never exercises a keyed chain — **Low, open**
 
 **Found 2026-09-12**, mutation-testing `openehr-postgresql::PostgresqlStore`
@@ -92,6 +95,15 @@ The chain implementation itself has keyed unit tests, but no `Store` API accepts
 a key when committing, so no shared engine suite can persist and read one back.
 Closing it needs a specified key-supply API, not an engine-specific test that
 reaches around `Store` and makes the shared blind spot harder to see.
+
+### D-36 — The negotiated key-exchange group is not recorded — **Low, open**
+
+The guidance asks for the negotiated group to be recorded, so that a fallback is
+seen. `PostgresqlStore` cannot report it: `tokio-postgres-rustls` does not
+expose the TLS session, and PostgreSQL 18's `pg_stat_ssl` names the cipher, not
+the group. A deployment whose server lacks `ssl_groups`, or whose proxy removes
+the hybrid, connects with a classical group and sees nothing. `O10.22` is
+verified against a test server only.
 
 ## Closed
 
@@ -1846,6 +1858,182 @@ considered generalization, and `C0.21` requires the distinction to be visible.
 It is not, for this pass. A future review against the primary sources is the way
 to close that — and the library register records that every such review so far
 found the primary source contradicting what had been implemented.
+
+### D-35 — The PostgreSQL client could not negotiate a hybrid key exchange — **Medium, fixed**
+
+Found 2026-12-04 while applying
+[the post-quantum guidance](../post-quantum-cryptography/index.md).
+`openehr-postgresql` built `rustls` with the `ring` provider, which has no
+post-quantum group, and `PostgresqlStore::connect` additionally took whatever
+provider the process had installed (`axa` installs `ring`). Reproduced against
+PostgreSQL 18 with `ssl_groups = 'X25519MLKEM768'`: every TLS connection failed
+in the handshake. Against a server that also offers classical groups the
+connection would have succeeded without the hybrid, and nothing would have said
+so.
+
+Fixed: both constructors name the `aws-lc-rs` provider with
+`prefer-post-quantum` (`O10.22`). The published 0.12.0 still has the old
+behaviour. The crate now needs a C compiler to build.
+
+### D-37 — A deleted version can keep queryable content — **High, fixed**
+
+`H5.2`. A `DELETED` successor that still carried a composition was accepted;
+the row read back `is_deleted = true` with `data_json`, and `aql::execute`
+returned it as current. From an external audit (Codex, 2026-12-03); reproduced
+on SQLite 2026-12-04. In the published 0.12.0.
+
+Fixed 2026-12-04, not released. `VersionRow::project`, which every engine
+passes through before writing, refuses the shape; the AQL executor and
+`openehr-axa` treat a row marked deleted as having no content. Held by
+`conformance::run_deletion_content`, which failed on SQLite before the change.
+
+**Rows already written stay.** The table is append-only. Find them with
+`SELECT uid, versioned_object_uid FROM openehr_version WHERE is_deleted <> 0
+AND data_json IS NOT NULL` (SQLite), or `WHERE is_deleted AND data_json IS NOT
+NULL` (PostgreSQL). Queries and resource reads no longer disclose their
+content, but `get_version` and `all_versions` still return it, and the database
+still holds it: whether that is acceptable is the data controller's decision.
+
+### D-38 — An accepted successor can sort behind its predecessor — **High, fixed**
+
+`H5.8`, `H5.12`. Trunk versions committed 1, 3, 2, each naming the one before,
+were all accepted. `latest_version` then answered 3 and `verify_versions`
+reported `PreviousMismatch` at version 2. Same audit; reproduced on SQLite
+2026-12-04. In the published 0.12.0.
+
+Fixed 2026-12-04, not released. `check_commit_rules` takes the incoming
+identifier and refuses one that does not sort after the head
+(`CommitError::NotAfterLatest`); `H5.8` states the order. Held by
+`conformance::run_append_order`, which failed on SQLite before the change.
+
+**Histories already broken stay broken.** The table is append-only.
+`integrity::verify_versions` (`openehr-axa task verify`) reports them as
+`PreviousMismatch`. Such a container's head is its greatest tree position, not
+its last commit, and a successor must name that head and sort after it.
+
+### D-39 — A version's own contribution reference is ignored — **High, fixed**
+
+A version whose `contribution` named another `CONTRIBUTION` was committed under
+the one passed as an argument, which is what the row records. `H5.22` checked
+membership only. Same audit; reproduced on SQLite 2026-12-04. In the published
+0.12.0.
+
+Fixed 2026-12-04, not released. `VersionRow::project` requires the reference to
+be of type `CONTRIBUTION` and to name the contribution committed into, and
+refuses with `NotInContribution`. Held by
+`conformance::run_contribution_identity`, which failed on SQLite before the
+change. This repository's own fixtures and `openehr-axa`'s first
+`EHR_STATUS` put an `EHR` reference there, so callers who copied them are now
+refused.
+
+**Rows already written keep no trace** of what their version named: the
+reference was never stored, and cannot be recovered.
+
+### D-40 — Creating an EHR loses references or makes it unreadable — **High, fixed**
+
+`create_ehr` kept only identifier text. A `VERSIONED_COMPOSITION` reference and
+an `unknown` namespace were read back as none and `local`; a `GenericId` status
+reference was accepted and every later `get_ehr` failed to parse. Same audit;
+reproduced on SQLite 2026-12-04. In the published 0.12.0.
+
+Fixed 2026-12-04, not released, by refusal: `H5.24`, `require_storable_ehr`,
+`StoreError::Unsupported`. Held by `conformance::run_ehr_round_trip`, which
+failed on SQLite before the change. The shapes are **refused, not preserved**.
+
+**Rows already written stay as they are.** What was dropped cannot be
+recovered. A record whose `ehr_status_uid` or `ehr_access_uid` is not a
+`HIER_OBJECT_ID` still fails to read; `openehr_ehr` is not one of the
+append-only tables, but this crate offers no repair.
+
+### D-41 — An empty database path opens a temporary database — **High, fixed**
+
+**Requirement:** `db:PR12.24`. From an external audit (Antigravity, 2026-11-30), `AG-01`.
+
+`OPENEHR_SQLITE_PATH=""` reached SQLite as `""`, which opens a private database deleted on close: writes answered `201` and were lost at exit.
+
+Empty, blank and `:memory:` values refuse startup. Held by `app::tests::configured_path_refuses_empty_and_memory_paths` and `startup::an_empty_or_memory_database_path_refuses_startup`.
+
+**Fixed 2026-11-30**, in 0.12.0. Register entry written 2026-12-05 (`W0.4`), from the external audit's remediation record, checked against the tree and its tests; the failure on unfixed code was not re-run.
+
+### D-42 — Commit checks ran outside the write transaction — **High, fixed**
+
+**Requirement:** `db:H5.4`, `db:H5.17`. From an external audit (Antigravity, 2026-11-30), `AG-04`.
+
+Both stores read the head, the modifiable flag, membership and the previous chain digest before the transaction began. Two writers could both succeed from one predecessor and break an append-only hash chain, or commit past a deactivation.
+
+The reads are inside `BEGIN IMMEDIATE` on SQLite, and inside a transaction holding the `EHR` row `FOR UPDATE` on PostgreSQL. Held by `concurrency::racing_non_colliding_successors_preserve_the_hash_chain` in both crates and `concurrency::pre_commit_checks_run_inside_a_write_transaction`. The PostgreSQL test passed against a live server on 2026-12-05. No test races a deactivation against a commit on PostgreSQL by itself.
+
+**Fixed 2026-11-30**, in 0.12.0. Register entry written 2026-12-05 (`W0.4`), from the external audit's remediation record, checked against the tree and its tests; the failure on unfixed code was not re-run.
+
+### D-43 — Logical deletion did not work over HTTP — **High, fixed**
+
+**Requirement:** `db:H5.2`, `db:S1.23`. From an external audit (Antigravity, 2026-11-30), `AG-05`.
+
+`DELETE` told the caller to `POST`, which refuses a predecessor; a `PUT` committed the deletion and then answered `410` with no `ETag` or `Location`.
+
+The `PUT` answers `204` with both, and `DELETE` names `PUT` with `If-Match`. Held by `http::a_composition_can_be_deleted_via_put_with_if_match_and_then_answers_410`.
+
+**Fixed 2026-11-30**, in 0.12.0. Register entry written 2026-12-05 (`W0.4`), from the external audit's remediation record, checked against the tree and its tests; the failure on unfixed code was not re-run.
+
+### D-44 — A refused query echoed the caller's parameter value — **High, fixed**
+
+**Requirement:** `db:M3.38`, `lib:X11.7a`. From an external audit (Antigravity, 2026-11-30), `AG-06`.
+
+A non-scalar or wrong-typed `query_parameters` value came back verbatim in the `400` body, where it could be patient data.
+
+The refusal names the parameter and the kind. Held by `controllers::query::tests::a_query_parameter_that_is_not_a_scalar_is_refused_by_name`, which asserts the value is absent. The matching change in `openehr-store`'s own messages has no assertion of its own that was found.
+
+**Fixed 2026-11-30**, in 0.12.0. Register entry written 2026-12-05 (`W0.4`), from the external audit's remediation record, checked against the tree and its tests; the failure on unfixed code was not re-run.
+
+### D-45 — One rate limit starved the health probes — **High, fixed**
+
+**Requirement:** `db:O10.21`, `db:PR12.24`. From an external audit (Antigravity, 2026-11-30), `AG-08`.
+
+A fixed global limit of one request a second, after a burst, covered `/_health/*` too, so a flood made the service look dead.
+
+Probes are exempt, the default is higher and both numbers are settings that refuse bad values. Held by the `app` limiter tests, `app::tests::rate_limit_settings_default_override_and_refuse_invalid_values` and `startup::an_invalid_rate_limit_setting_refuses_startup`.
+
+**Fixed 2026-11-30**, in 0.12.0. Register entry written 2026-12-05 (`W0.4`), from the external audit's remediation record, checked against the tree and its tests; the failure on unfixed code was not re-run.
+
+### D-46 — Reads took the store lock before authorising — **Medium, fixed**
+
+**Requirement:** `db:PR12.23`. From an external audit (Antigravity, 2026-11-30), `AG-10`.
+
+A caller with no grant waited for the global store mutex, and it was held across the access-log flush.
+
+Handlers authorise and parse first, and release the store before writing the log. Held by `http::an_unauthorized_read_refuses_without_waiting_for_the_store_lock`.
+
+**Fixed 2026-11-30**, in 0.12.0. Register entry written 2026-12-05 (`W0.4`), from the external audit's remediation record, checked against the tree and its tests; the failure on unfixed code was not re-run.
+
+### D-47 — Four edge gaps in persistence and read audit — **Medium, fixed**
+
+**Requirement:** `db:H5.20`, `db:O10.15`, `db:P6.26`, `db:PR12.23`. From an external audit (Antigravity, 2026-11-30), `AG-11`.
+
+A status commit ignored which container the `EHR` names; the schema version was read from an arbitrary row; a query read candidates unscoped and past its budget before refusing; a `5xx` was logged `refused`.
+
+All four changed. The first is held by `conformance::run_ehr_status_binding` and the last by `http::outcome_of_logs_server_errors_as_error`. **No test was found that holds the other two**: the unordered schema-version read and the budget check before rows are fetched.
+
+**Fixed 2026-11-30**, in 0.12.0. Register entry written 2026-12-05 (`W0.4`), from the external audit's remediation record, checked against the tree and its tests; the failure on unfixed code was not re-run.
+
+### D-48 — Half a chain tag read as no tag — **High, fixed**
+
+**Requirement:** `lib:X11.13`. From an external audit (Antigravity, 2026-11-30), `AG-16`.
+
+A row with a tag key id and no MAC, or the reverse, was treated as unkeyed and reported intact.
+
+`Integrity::MalformedTag` and `MissingTag`, neither intact. Held by `integrity::tests::a_signed_history_verifies_and_a_forged_tag_does_not`.
+
+**Fixed 2026-11-30**, in 0.12.0. Register entry written 2026-12-05 (`W0.4`), from the external audit's remediation record, checked against the tree and its tests; the failure on unfixed code was not re-run.
+
+### D-49 — A token naming nobody was accepted — **Medium, fixed**
+
+**Requirement:** `db:PR12.22`. From an external audit (Antigravity, 2026-11-30), `AG-20`.
+
+A blank `sub` wrote blank subjects to the read-audit log and failed `EHR` creation with `500`; an empty `name` did the latter.
+
+A blank `sub` is refused and an empty `name` is absent. Held by `auth::tests::a_token_naming_nobody_is_refused`.
+
+**Fixed 2026-11-30**, in 0.12.0. Register entry written 2026-12-05 (`W0.4`), from the external audit's remediation record, checked against the tree and its tests; the failure on unfixed code was not re-run.
 
 ## What this audit did not cover
 

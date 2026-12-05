@@ -319,9 +319,11 @@ pub fn execute_with_budget(
             continue;
         }
         let version = store.latest_version_in(&ehr_id, &container, "COMPOSITION")?;
-        // A logical deletion carries no content (`db:H5.2`) — not a row any
-        // query can match, the same as if it had never been committed.
-        let Some(json) = version.data_json.as_deref() else {
+        // A logical deletion (`db:H5.2`) is not a row any query can match, the
+        // same as if it had never been committed. The flag is asked as well as
+        // the content: a row written before `db:D-37` was fixed can say deleted
+        // and still hold a document, and an append-only table keeps it.
+        let Some(json) = version.data_json.as_deref().filter(|_| !version.is_deleted) else {
             continue;
         };
         let composition: Composition = serde_json::from_str(json)?;
@@ -752,7 +754,13 @@ mod tests {
     impl ReadStore {
         fn one() -> Self {
             let version = conformance::sample_version(1, None, 5);
-            let row = VersionRow::project(&version, "contribution", None, None).expect("project");
+            let row = VersionRow::project(
+                &crate::conformance::in_contribution(&version, "contribution"),
+                "contribution",
+                None,
+                None,
+            )
+            .expect("project");
             let index =
                 CompositionIndexRow::project(&row.uid, RECORD, version.data().expect("content"))
                     .expect("index");
@@ -1187,6 +1195,16 @@ mod tests {
         deleted.version.data_json = None;
         assert!(
             execute(&deleted, &query, &params())
+                .unwrap()
+                .rows
+                .is_empty()
+        );
+
+        // The row `db:D-37` left behind: deleted, with content.
+        let mut flagged = ReadStore::one();
+        flagged.version.is_deleted = true;
+        assert!(
+            execute(&flagged, &query, &params())
                 .unwrap()
                 .rows
                 .is_empty()

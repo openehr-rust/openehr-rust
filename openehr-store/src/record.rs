@@ -138,6 +138,37 @@ impl VersionRow {
         previous: Option<[u8; 32]>,
         key: Option<&ChainKey>,
     ) -> Result<Self> {
+        // `db:H5.2`, `db:D-37`: a deletion carries no content. Refused here,
+        // which every engine passes through before it writes, so no store can
+        // hold a row that says deleted and still answers with a document. A
+        // storage rule: the library's `Version` does not refuse it.
+        if version.is_deleted() && version.data().is_some() {
+            return Err(openehr::ParseError::invariant(
+                "VERSION",
+                "a deleted version carries no content (db:H5.2)",
+            )
+            .into());
+        }
+
+        // `db:H5.22`, `db:D-39`: the version names its contribution too, and the
+        // row records only the one passed in. If the two disagree, the one the
+        // version carried would be discarded without a word.
+        let named = version.contribution();
+        let reason = if named.type_name() != "CONTRIBUTION" {
+            Some("the version's contribution reference is not to a CONTRIBUTION")
+        } else if named.id().to_string() != contribution_uid {
+            Some("the version's contribution reference names another")
+        } else {
+            None
+        };
+        if let Some(reason) = reason {
+            return Err(crate::StoreError::NotInContribution {
+                version: version.uid().to_string(),
+                contribution: contribution_uid.to_owned(),
+                reason,
+            });
+        }
+
         let uid = version.uid();
         let audit = version.commit_audit();
         let data_json = version
@@ -443,17 +474,35 @@ mod tests {
     #[test]
     fn a_keyed_projection_stores_the_tag_and_an_unkeyed_one_does_not() {
         let key = openehr::security::ChainKey::new("key-1", vec![9_u8; 32]).expect("key");
-        let keyed = VersionRow::project(&version(|v| v), "c", None, Some(&key)).expect("keyed");
+        let keyed = VersionRow::project(
+            &crate::conformance::in_contribution(&version(|v| v), "c"),
+            "c",
+            None,
+            Some(&key),
+        )
+        .expect("keyed");
         assert_eq!(keyed.chain.tag_key_id.as_deref(), Some("key-1"));
         assert!(keyed.chain.tag_mac.is_some());
         // `project` is generic over the content type, and each instantiation is
         // its own code: the tag columns of an `EHR_STATUS` version are not
         // covered by those of a composition.
         let status = crate::conformance::sample_ehr_status_version(1, None, 1, true);
-        let keyed_status = VersionRow::project(&status, "c", None, Some(&key)).expect("status");
+        let keyed_status = VersionRow::project(
+            &crate::conformance::in_contribution(&status, "c"),
+            "c",
+            None,
+            Some(&key),
+        )
+        .expect("status");
         assert_eq!(keyed_status.chain.tag_key_id.as_deref(), Some("key-1"));
         assert!(keyed_status.chain.tag_mac.is_some());
-        let plain = VersionRow::project(&version(|v| v), "c", None, None).expect("plain");
+        let plain = VersionRow::project(
+            &crate::conformance::in_contribution(&version(|v| v), "c"),
+            "c",
+            None,
+            None,
+        )
+        .expect("plain");
         assert_eq!(plain.chain.tag_key_id, None);
         assert_eq!(plain.chain.tag_mac, None);
     }
@@ -552,7 +601,13 @@ mod tests {
             imported @ Version::Imported(_) => imported,
         };
 
-        let row = VersionRow::project(&v, "c1", None, None).expect("projects");
+        let row = VersionRow::project(
+            &crate::conformance::in_contribution(&v, "c1"),
+            "c1",
+            None,
+            None,
+        )
+        .expect("projects");
         assert_eq!(
             row.audit_description.as_deref(),
             Some("corrected after telephone call with the lab"),
@@ -606,9 +661,14 @@ mod tests {
             )
             .expect("literal")
             .into();
-            VersionRow::project(&v, "c1", None, None)
-                .expect("projects")
-                .audit_committer_name
+            VersionRow::project(
+                &crate::conformance::in_contribution(&v, "c1"),
+                "c1",
+                None,
+                None,
+            )
+            .expect("projects")
+            .audit_committer_name
         };
 
         assert_eq!(
@@ -631,7 +691,13 @@ mod tests {
     /// same fact, and SQL has one way to say it.
     #[test]
     fn empty_collections_are_null_rather_than_an_empty_array() {
-        let row = VersionRow::project(&version(|v| v), "c1", None, None).expect("projects");
+        let row = VersionRow::project(
+            &crate::conformance::in_contribution(&version(|v| v), "c1"),
+            "c1",
+            None,
+            None,
+        )
+        .expect("projects");
         assert!(row.attestations_json.is_none());
         assert!(row.other_input_version_uids_json.is_none());
         assert!(row.audit_description.is_none());
@@ -641,7 +707,13 @@ mod tests {
     /// `M3.16`: the first version links to the genesis digest.
     #[test]
     fn the_first_version_chains_to_genesis() {
-        let row = VersionRow::project(&version(|v| v), "c1", None, None).expect("projects");
+        let row = VersionRow::project(
+            &crate::conformance::in_contribution(&version(|v| v), "c1"),
+            "c1",
+            None,
+            None,
+        )
+        .expect("projects");
         assert_eq!(row.chain.previous, [0u8; 32], "first entry follows genesis");
         assert_ne!(row.chain.digest, [0u8; 32], "the entry has its own digest");
         assert_ne!(
@@ -656,9 +728,20 @@ mod tests {
     /// changes every digest after it.
     #[test]
     fn a_successor_links_to_its_predecessor() {
-        let first = VersionRow::project(&version(|v| v), "c1", None, None).expect("projects");
-        let second = VersionRow::project(&version(|v| v), "c1", Some(first.chain.digest), None)
-            .expect("projects");
+        let first = VersionRow::project(
+            &crate::conformance::in_contribution(&version(|v| v), "c1"),
+            "c1",
+            None,
+            None,
+        )
+        .expect("projects");
+        let second = VersionRow::project(
+            &crate::conformance::in_contribution(&version(|v| v), "c1"),
+            "c1",
+            Some(first.chain.digest),
+            None,
+        )
+        .expect("projects");
 
         assert_eq!(second.chain.previous, first.chain.digest);
         assert_eq!(
@@ -675,15 +758,33 @@ mod tests {
     /// The digest is a function of its inputs and nothing else.
     #[test]
     fn chaining_is_deterministic() {
-        let a = VersionRow::project(&version(|v| v), "c1", None, None).expect("projects");
-        let b = VersionRow::project(&version(|v| v), "c1", None, None).expect("projects");
+        let a = VersionRow::project(
+            &crate::conformance::in_contribution(&version(|v| v), "c1"),
+            "c1",
+            None,
+            None,
+        )
+        .expect("projects");
+        let b = VersionRow::project(
+            &crate::conformance::in_contribution(&version(|v| v), "c1"),
+            "c1",
+            None,
+            None,
+        )
+        .expect("projects");
         assert_eq!(a.chain.digest, b.chain.digest);
     }
 
     /// Unkeyed by default: a tag is present only when a key is supplied.
     #[test]
     fn the_chain_is_unkeyed_unless_a_key_is_given() {
-        let row = VersionRow::project(&version(|v| v), "c1", None, None).expect("projects");
+        let row = VersionRow::project(
+            &crate::conformance::in_contribution(&version(|v| v), "c1"),
+            "c1",
+            None,
+            None,
+        )
+        .expect("projects");
         assert!(row.chain.tag_key_id.is_none());
         assert!(row.chain.tag_mac.is_none());
     }

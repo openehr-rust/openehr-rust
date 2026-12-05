@@ -19,6 +19,15 @@ openehr = "0.12"
 Requires Rust 1.98+ (edition 2024). SQLite itself is compiled in — no system
 library is needed, and none is used.
 
+## More than one process
+
+A second process, such as a backup or `openehr-axa task verify`, may open the
+database file while a server writes to it. Every connection waits up to five
+seconds for a lock and then fails with `SQLITE_BUSY` (`db:O10.23`). The crate
+leaves the journal mode as SQLite's default rollback journal, so a writer
+committing blocks readers for that moment. It does not enable write-ahead
+logging, and running with it has not been tested.
+
 ## Conformance level: Verified
 
 Unlike the five dialect-only crates, this one contains a working `SqliteStore`
@@ -41,6 +50,7 @@ store.install()?;
 let ehr = conformance::sample_ehr();
 store.create_ehr(&ehr)?;
 store.create_contribution(ehr.ehr_id(), &conformance::sample_contribution(uid, &[1]))?;
+// `version.contribution()` must name `uid` as a CONTRIBUTION (`db:H5.22`).
 store.commit_composition(ehr.ehr_id(), &version, uid)?;
 
 // The record as it stood at a moment in time.

@@ -133,9 +133,10 @@ valuable one.
 5. **You are credited** by the name or handle you choose, unless you ask not to
    be.
 
-There is **no bug bounty** and no payment. This project has no funding vehicle
-at all ([`CONTRIBUTING.md`](CONTRIBUTING.md) says so plainly); nobody is being
-paid here, including the maintainer.
+There is **no bug bounty** and no payment for a report. The project can be
+sponsored through the maintainer's personal GitHub Sponsors account, and nothing
+is promised in return ([`CONTRIBUTING.md`](CONTRIBUTING.md) says what that is and
+is not).
 
 ## Known gaps in this project's own security posture
 

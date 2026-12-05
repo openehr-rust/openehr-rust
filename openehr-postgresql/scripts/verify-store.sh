@@ -10,7 +10,12 @@
 # refusing exactly what `conformance::run`/`run_ehr_status`/
 # `run_is_modifiable_gate` assert of every engine that claims it.
 #
-#   usage: sh openehr-postgresql/scripts/verify-store.sh
+#   usage: sh openehr-postgresql/scripts/verify-store.sh [command...]
+#
+# With no arguments it runs the ignored suite. With arguments it runs that
+# command instead, with the same servers up and the same variables exported:
+# `bin/test-coverage` and CI's `mutants` job use this, so there is one place
+# that knows how these servers are provisioned (`W-25`).
 #
 # Requires podman and the `openssl` command used to
 # create a short-lived private CA and server certificate. Provisions the server
@@ -35,10 +40,12 @@ PASS="openehr_Passw0rd"
 # published only to loopback so nothing outside this machine ever sees it.
 PORT=54329
 PLAIN_PORT=54330
+CLASSICAL_PORT=54331
+CLASSICAL_NAME="openehr-verify-store-postgresql-classical"
 TLS_DIR=$(mktemp -d)
 
 cleanup() {
-    $CONTAINER rm -f "$NAME" "$PLAIN_NAME" >/dev/null 2>&1 || true
+    $CONTAINER rm -f "$NAME" "$PLAIN_NAME" "$CLASSICAL_NAME" >/dev/null 2>&1 || true
     rm -rf "$TLS_DIR"
 }
 trap cleanup EXIT
@@ -105,8 +112,29 @@ $CONTAINER exec "$NAME" chmod 600 /var/lib/postgresql/server.key
 pg -c "ALTER SYSTEM SET ssl = 'on'"
 pg -c "ALTER SYSTEM SET ssl_cert_file = '/var/lib/postgresql/server.crt'"
 pg -c "ALTER SYSTEM SET ssl_key_file = '/var/lib/postgresql/server.key'"
+# The main server offers the hybrid group and nothing else (`db:O10.22`), so
+# every connection the suite makes is evidence that the client negotiates it.
+# PostgreSQL 18's own default (`X25519:prime256v1`) does not offer it at all.
+pg -c "ALTER SYSTEM SET ssl_groups = 'X25519MLKEM768'"
 $CONTAINER restart "$NAME" >/dev/null
 await pg -c 'SELECT 1'
+
+# A second TLS server left on PostgreSQL's default groups: an older peer must
+# still be reachable (`db:O10.22`).
+$CONTAINER run -d --rm --name "$CLASSICAL_NAME" -e POSTGRES_PASSWORD="$PASS" \
+    -e POSTGRES_DB=openehr -p "127.0.0.1:${CLASSICAL_PORT}:5432" "$IMAGE" >/dev/null
+pg_classical() { $CONTAINER exec -e PGPASSWORD="$PASS" "$CLASSICAL_NAME" psql -h 127.0.0.1 -U postgres -d openehr "$@"; }
+await pg_classical -c 'SELECT 1'
+$CONTAINER cp "$TLS_DIR/server.crt" "$CLASSICAL_NAME:/var/lib/postgresql/server.crt"
+$CONTAINER cp "$TLS_DIR/server.key" "$CLASSICAL_NAME:/var/lib/postgresql/server.key"
+$CONTAINER exec "$CLASSICAL_NAME" chown postgres:postgres \
+    /var/lib/postgresql/server.crt /var/lib/postgresql/server.key
+$CONTAINER exec "$CLASSICAL_NAME" chmod 600 /var/lib/postgresql/server.key
+pg_classical -c "ALTER SYSTEM SET ssl = 'on'"
+pg_classical -c "ALTER SYSTEM SET ssl_cert_file = '/var/lib/postgresql/server.crt'"
+pg_classical -c "ALTER SYSTEM SET ssl_key_file = '/var/lib/postgresql/server.key'"
+$CONTAINER restart "$CLASSICAL_NAME" >/dev/null
+await pg_classical -c 'SELECT 1'
 
 $CONTAINER run -d --rm --name "$PLAIN_NAME" -e POSTGRES_PASSWORD="$PASS" \
     -e POSTGRES_DB=openehr -p "127.0.0.1:${PLAIN_PORT}:5432" "$IMAGE" >/dev/null
@@ -117,6 +145,7 @@ export OPENEHR_POSTGRESQL_URL="host=localhost hostaddr=127.0.0.1 port=${PORT} us
 export OPENEHR_POSTGRESQL_WRONG_HOST_URL="host=wrong.example hostaddr=127.0.0.1 port=${PORT} user=postgres password=${PASS} dbname=openehr"
 export OPENEHR_POSTGRESQL_PLAINTEXT_URL="host=localhost hostaddr=127.0.0.1 port=${PLAIN_PORT} user=postgres password=${PASS} dbname=openehr sslmode=disable"
 export OPENEHR_POSTGRESQL_CA="$TLS_DIR/ca.crt"
+export OPENEHR_POSTGRESQL_CLASSICAL_URL="host=localhost hostaddr=127.0.0.1 port=${CLASSICAL_PORT} user=postgres password=${PASS} dbname=openehr"
 # For `tests/restore_drill.rs`, which runs `pg_dump`/`pg_restore` beside the
 # server, inside its container, as a backup job would.
 export OPENEHR_POSTGRESQL_CONTAINER="$NAME"
@@ -132,6 +161,10 @@ export OPENEHR_POSTGRESQL_WRONG_CA="$TLS_DIR/wrong-ca.crt"
 # own within-one-test thread pools are unaffected — this flag limits how many
 # *test functions* the harness runs at once, not threads a test spawns
 # itself.
-cargo test --manifest-path "$ROOT/openehr-postgresql/Cargo.toml" \
-    --test main -- \
-    --ignored --test-threads=1
+if [ "$#" -gt 0 ]; then
+    "$@"
+else
+    cargo test --manifest-path "$ROOT/openehr-postgresql/Cargo.toml" \
+        --test main -- \
+        --ignored --test-threads=1
+fi

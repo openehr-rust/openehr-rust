@@ -271,7 +271,14 @@ mod revision_item_tests {
             conformance::sample_contribution_of("9E107D9D-3722-4EA4-A8DB-0F79A9B4E5D2", &[], &[1]);
         let status = conformance::sample_ehr_status_version(1, None, 5, true);
         store
-            .create_ehr_with_status(&ehr, &contribution, &status)
+            .create_ehr_with_status(
+                &ehr,
+                &contribution,
+                &openehr_store::conformance::in_contribution(
+                    &status,
+                    &contribution.uid().to_string(),
+                ),
+            )
             .expect("create ehr");
         store
             .get_version(

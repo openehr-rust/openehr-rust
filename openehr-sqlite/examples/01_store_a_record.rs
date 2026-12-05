@@ -23,7 +23,9 @@ use openehr::rm::common::Version;
 use openehr::rm::data_types::DvDateTime;
 use openehr::rm::ehr::Composition;
 use openehr_sqlite::SqliteStore;
-use openehr_store::conformance::{RECORD, sample_contribution, sample_ehr, sample_version};
+use openehr_store::conformance::{
+    CONTRIBUTION, RECORD, sample_contribution, sample_ehr, sample_version,
+};
 use openehr_store::{CommitOutcome, Store, StoreError};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -42,11 +44,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     //
     // Every version belongs to a CONTRIBUTION -- openEHR's unit of change. Two
     // compositions committed by one clinician in one sitting share it, and that
-    // is how a reader later asks "what else changed at the same time".
+    // is how a reader later asks "what else changed at the same time". Each
+    // version names it too, and the store refuses one that names another
+    // (`db:H5.22`); the sample versions name `CONTRIBUTION`.
     let ehr = sample_ehr();
     let ehr_id = ehr.ehr_id().clone();
     store.create_ehr(&ehr)?;
-    store.create_contribution(&ehr_id, &sample_contribution("ctrb-0001", &[1, 2]))?;
+    store.create_contribution(&ehr_id, &sample_contribution(CONTRIBUTION, &[1, 2]))?;
 
     // ---- 3. Commit, then amend -------------------------------------------
     //
@@ -56,7 +60,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // that wrote it anyway would leave every later reader's `validate()`
     // failing on data they cannot fix.
     let first: Version<Composition> = sample_version(1, None, 0);
-    let outcome: CommitOutcome = store.commit_composition(&ehr_id, &first, "ctrb-0001")?;
+    let outcome: CommitOutcome = store.commit_composition(&ehr_id, &first, CONTRIBUTION)?;
     assert!(
         outcome.created_container,
         "the first version of a container creates it"
@@ -66,7 +70,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // A second version naming the first as its predecessor. Naming the *wrong*
     // predecessor is refused, below.
     let second: Version<Composition> = sample_version(2, Some(1), 5);
-    store.commit_composition(&ehr_id, &second, "ctrb-0001")?;
+    store.commit_composition(&ehr_id, &second, CONTRIBUTION)?;
     println!("amended    version 2");
 
     // ---- 4. Read it back -------------------------------------------------
@@ -116,7 +120,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // amending the same composition from the same starting point is the case
     // this catches, and it is a lost-update bug in any store that does not.
     let stale: Version<Composition> = sample_version(3, Some(1), 10);
-    match store.commit_composition(&ehr_id, &stale, "ctrb-0001") {
+    match store.commit_composition(&ehr_id, &stale, CONTRIBUTION) {
         Err(StoreError::Commit(e)) => println!("refused    stale predecessor: {e}"),
         other => panic!("a stale predecessor must be refused, got {other:?}"),
     }

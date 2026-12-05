@@ -69,7 +69,10 @@ fn seed(path: &Path) {
         store
             .commit_composition(
                 &ehr_id,
-                &conformance::sample_version(n, preceding, n * 5),
+                &openehr_store::conformance::in_contribution(
+                    &conformance::sample_version(n, preceding, n * 5),
+                    "22222222-3333-4444-5555-666666666666",
+                ),
                 "22222222-3333-4444-5555-666666666666",
             )
             .expect("commit");

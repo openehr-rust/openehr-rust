@@ -75,14 +75,20 @@ fn two_clinicians_with_one_name_are_told_apart_after_a_restart() {
         store
             .commit_composition(
                 &ehr_id,
-                &version_by(1, None, &clinician("clinician-0001")),
+                &openehr_store::conformance::in_contribution(
+                    &version_by(1, None, &clinician("clinician-0001")),
+                    A,
+                ),
                 A,
             )
             .expect("v1");
         store
             .commit_composition(
                 &ehr_id,
-                &version_by(2, Some(1), &clinician("clinician-0002")),
+                &openehr_store::conformance::in_contribution(
+                    &version_by(2, Some(1), &clinician("clinician-0002")),
+                    B,
+                ),
                 B,
             )
             .expect("v2");

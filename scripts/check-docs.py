@@ -53,6 +53,8 @@ WORDS = {
     12: "twelve", 13: "thirteen", 14: "fourteen", 15: "fifteen",
     16: "sixteen", 17: "seventeen", 18: "eighteen", 19: "nineteen",
     20: "twenty", 21: "twenty-one", 22: "twenty-two", 23: "twenty-three",
+    24: "twenty-four", 25: "twenty-five",
+    26: "twenty-six", 27: "twenty-seven",
 }
 # A number word or a numeral, so a document may spell it either way. Longest
 # first, so that `twenty-one` is not matched as `one` -- and every pattern is
@@ -593,6 +595,51 @@ def check_audit_summary() -> int:
 
 
 # --------------------------------------------------------------------------
+# The persistence audit register counts itself
+# --------------------------------------------------------------------------
+
+
+def check_database_audit_summary() -> int:
+    """`spec/databases/audit.md`'s counts agree with its own headings (`W-25`).
+
+    The other two registers were checked and this one was not. A heading whose
+    severity or status cannot be read fails too, so that a finding cannot drop
+    out of the count by being written differently.
+    """
+    name = "spec/databases/audit.md"
+    text = (ROOT / name).read_text()
+    every = re.findall(r"^### (D-\d+)\b", text, re.MULTILINE)
+    heads = re.findall(
+        r"^### (D-\d+) — .*? — \*\*(High|Medium|Low), ([^*]+)\*\*",
+        text, re.MULTILINE,
+    )
+    unread = sorted(set(every) - {ident for ident, _, _ in heads})
+    if not heads or unread:
+        print(f"::error file={name}::headings without a readable severity and status: {unread}")
+        return 1
+    claimed = re.search(
+        r"\*\*(\d+) findings: (\d+) High, (\d+) Medium, (\d+) Low\. (\d+) fixed, "
+        r"(\d+) closed by decision, (\d+) open\.\*\*",
+        re.sub(r"\s+", " ", text),
+    )
+    if not claimed:
+        print(f"::error file={name}::the fixed-form summary sentence was not found")
+        return 1
+    actual = [len(heads)]
+    actual += [sum(sev == s for _, sev, _ in heads) for s in ("High", "Medium", "Low")]
+    actual += [
+        sum(status.startswith(s) for _, _, status in heads)
+        for s in ("fixed", "closed", "open")
+    ]
+    said = [int(n) for n in claimed.groups()]
+    if said != actual or sum(actual[4:]) != actual[0]:
+        print(f"::error file={name}::summary says {said}, the headings say {actual}")
+        return 1
+    print(f"{name}: {actual[0]} findings, {actual[6]} open — summary agrees")
+    return 0
+
+
+# --------------------------------------------------------------------------
 # Agent-facing files stay small enough to be read whole
 # --------------------------------------------------------------------------
 
@@ -799,6 +846,7 @@ def main() -> int:
         | check_dependency_snippets()
         | check_ci_jobs()
         | check_audit_summary()
+        | check_database_audit_summary()
         | check_agent_file_sizes()
         | check_unverified_claims()
         | check_changelog_is_current()

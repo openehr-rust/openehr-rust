@@ -80,7 +80,10 @@ fn served(size: u32) -> (Router, String, String) {
         store
             .commit_composition(
                 &ehr_id,
-                &conformance::sample_version(n, (n > 1).then(|| n - 1), n % 60),
+                &openehr_store::conformance::in_contribution(
+                    &conformance::sample_version(n, (n > 1).then(|| n - 1), n % 60),
+                    CONTRIBUTION,
+                ),
                 CONTRIBUTION,
             )
             .expect("commit");

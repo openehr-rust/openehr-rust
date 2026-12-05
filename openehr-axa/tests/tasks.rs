@@ -49,7 +49,10 @@ fn seed(path: &Path) {
         store
             .commit_composition(
                 &ehr_id,
-                &conformance::sample_version(n, preceding, n * 5),
+                &openehr_store::conformance::in_contribution(
+                    &conformance::sample_version(n, preceding, n * 5),
+                    CONTRIBUTION,
+                ),
                 CONTRIBUTION,
             )
             .expect("commit");

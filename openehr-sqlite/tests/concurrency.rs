@@ -54,7 +54,14 @@ fn seeded(path: &std::path::Path) {
         )
         .expect("contribution");
     store
-        .commit_composition(ehr.ehr_id(), &conformance::sample_version(1, None, 0), "c1")
+        .commit_composition(
+            ehr.ehr_id(),
+            &openehr_store::conformance::in_contribution(
+                &conformance::sample_version(1, None, 0),
+                "c1",
+            ),
+            "c1",
+        )
         .expect("version 1");
 }
 
@@ -90,7 +97,11 @@ fn racing_commits_to_one_position_produce_one_winner() {
                         &creating_system_id,
                     );
                     barrier.wait();
-                    store.commit_composition(&ehr_id, &version, "c1")
+                    store.commit_composition(
+                        &ehr_id,
+                        &openehr_store::conformance::in_contribution(&version, "c1"),
+                        "c1",
+                    )
                 })
             })
             .collect();
@@ -149,7 +160,11 @@ fn a_reader_never_observes_a_torn_commit() {
             for n in 2..=COMMITS {
                 let version = conformance::sample_version(n, Some(n - 1), n);
                 store
-                    .commit_composition(&id, &version, "c1")
+                    .commit_composition(
+                        &id,
+                        &openehr_store::conformance::in_contribution(&version, "c1"),
+                        "c1",
+                    )
                     .unwrap_or_else(|e| panic!("writer failed at version {n}: {e}"));
             }
         });
@@ -207,7 +222,10 @@ fn check_page_snapshot(name: &str, read_page: impl Fn(&SqliteStore) -> (usize, u
                     store
                         .commit_composition(
                             &container(),
-                            &conformance::sample_version(2, Some(1), 1),
+                            &openehr_store::conformance::in_contribution(
+                                &conformance::sample_version(2, Some(1), 1),
+                                "c1",
+                            ),
                             "c1",
                         )
                         .expect("concurrent commit");
@@ -269,7 +287,11 @@ fn racing_non_colliding_successors_preserve_the_hash_chain() {
                     let mut store = SqliteStore::open(&path).expect("open");
                     let v = conformance::sample_version(2, Some(1), 10);
                     barrier.wait();
-                    store.commit_composition(&container(), &v, "c1")
+                    store.commit_composition(
+                        &container(),
+                        &openehr_store::conformance::in_contribution(&v, "c1"),
+                        "c1",
+                    )
                 })
             };
             let h2 = {
@@ -279,7 +301,11 @@ fn racing_non_colliding_successors_preserve_the_hash_chain() {
                     let mut store = SqliteStore::open(&path).expect("open");
                     let v = conformance::sample_version(3, Some(1), 11);
                     barrier.wait();
-                    store.commit_composition(&container(), &v, "c1")
+                    store.commit_composition(
+                        &container(),
+                        &openehr_store::conformance::in_contribution(&v, "c1"),
+                        "c1",
+                    )
                 })
             };
             vec![h1.join().expect("t1"), h2.join().expect("t2")]
@@ -352,7 +378,10 @@ fn pre_commit_checks_run_inside_a_write_transaction() {
                     if rival
                         .commit_composition(
                             &container(),
-                            &conformance::sample_version(3, Some(1), 12),
+                            &openehr_store::conformance::in_contribution(
+                                &conformance::sample_version(3, Some(1), 12),
+                                "c1",
+                            ),
                             "c1",
                         )
                         .is_ok()
@@ -368,7 +397,10 @@ fn pre_commit_checks_run_inside_a_write_transaction() {
     store
         .commit_composition(
             &container(),
-            &conformance::sample_version(2, Some(1), 10),
+            &openehr_store::conformance::in_contribution(
+                &conformance::sample_version(2, Some(1), 10),
+                "c1",
+            ),
             "c1",
         )
         .expect("writer a commits");

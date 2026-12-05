@@ -1394,6 +1394,18 @@ impl<T> Version<T> {
         }
     }
 
+    /// The `CONTRIBUTION` this version names as the change set it belongs to.
+    ///
+    /// For an imported version this is the **import's** contribution, on the
+    /// wrapper; the wrapped original keeps its own.
+    #[must_use]
+    pub fn contribution(&self) -> &ObjectRef {
+        match self {
+            Self::Original(v) => &v.contribution,
+            Self::Imported(v) => &v.contribution,
+        }
+    }
+
     /// The lifecycle state code.
     #[must_use]
     pub fn lifecycle_state_code(&self) -> &str {
@@ -1637,6 +1649,26 @@ pub enum CommitError {
     /// so this refusal is the point at which a caller must decide.
     #[error("preceding version is not the current latest (concurrent modification)")]
     NotLatest,
+
+    /// The version's tree position does not sort after the latest version's.
+    ///
+    /// Raised by a persistent store, which finds the latest version by tree
+    /// position: an append that sorted behind its predecessor would be
+    /// accepted and never be the head (`db:H5.8`, `db:D-38`).
+    /// [`VersionedObject`] keeps versions in commit order and does not raise it.
+    #[error("version tree position does not follow the latest version")]
+    NotAfterLatest,
+}
+
+/// A version's place in the tree; a trunk version has zero for both branch
+/// numbers.
+fn tree_position(uid: &ObjectVersionId) -> (u32, u32, u32) {
+    let tree = uid.version_tree_id();
+    (
+        tree.trunk_version(),
+        tree.branch_number().unwrap_or(0),
+        tree.branch_version().unwrap_or(0),
+    )
 }
 
 /// The container for all versions of one logical object.
@@ -1768,8 +1800,10 @@ impl<T> VersionedObject<T> {
 
     /// The version that was current at a given time.
     ///
-    /// Returns the latest version whose `time_committed` is at or before
-    /// `time`. Returns `None` if the object had no version yet — which is a
+    /// Returns the version with the greatest `time_committed` at or before
+    /// `time`, whatever order the versions were committed in; among equal
+    /// instants, the later tree position (trunk, then branch). A store answers
+    /// the same way (`db:H5.13`).  Returns `None` if the object had no version yet — which is a
     /// different answer from "the object was empty", and the caller needs the
     /// difference to answer "what did the clinician see at 09:15?".
     ///
@@ -1778,12 +1812,22 @@ impl<T> VersionedObject<T> {
     /// to be before it. See [`crate::base::iso8601`].
     #[must_use]
     pub fn version_at_time(&self, time: &DvDateTime) -> Option<&Version<T>> {
-        self.versions.iter().rfind(|v| {
-            matches!(
-                v.commit_audit().time_committed().semantic_cmp(time),
-                Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
-            )
-        })
+        self.versions
+            .iter()
+            .filter(|v| {
+                matches!(
+                    v.commit_audit().time_committed().semantic_cmp(time),
+                    Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
+                )
+            })
+            .max_by(|a, b| {
+                // Both are comparable with `time`, so with each other.
+                a.commit_audit()
+                    .time_committed()
+                    .semantic_cmp(b.commit_audit().time_committed())
+                    .unwrap_or(core::cmp::Ordering::Equal)
+                    .then_with(|| tree_position(a.uid()).cmp(&tree_position(b.uid())))
+            })
     }
 
     /// Whether the object had any version at a given time.
@@ -1993,8 +2037,16 @@ mod tests {
             unreachable!("version() builds an original")
         };
         let import_audit = audit(terminology::audit_change_type::CREATION);
+        let import_contribution = ObjectRef::new(
+            "local",
+            "CONTRIBUTION",
+            ObjectId::HierObjectId(
+                HierObjectId::from_uid_str("66666666-7777-8888-9999-000000000001").unwrap(),
+            ),
+        )
+        .unwrap();
         let imported: Version<String> =
-            ImportedVersion::new(inner, import_audit.clone(), owner.clone()).into();
+            ImportedVersion::new(inner, import_audit.clone(), import_contribution.clone()).into();
         assert_eq!(imported.uid(), original.uid());
         assert_eq!(imported.preceding_version_uid(), None);
         assert_eq!(imported.attestations(), original.attestations());
@@ -2005,6 +2057,9 @@ mod tests {
         assert_eq!(imported.signature(), None);
         assert_eq!(imported.data(), original.data());
         assert_eq!(imported.commit_audit(), &import_audit);
+        // The wrapper's contribution and the original's own, which differ.
+        assert_eq!(imported.contribution(), &import_contribution);
+        assert_eq!(original.contribution(), &owner);
         assert_eq!(
             imported.lifecycle_state_code(),
             original.lifecycle_state_code()
@@ -2297,6 +2352,88 @@ mod tests {
         )
         .unwrap();
         assert!(PartyProxy::Related(self_related).is_subject());
+    }
+
+    #[test]
+    fn version_at_time_takes_the_greatest_instant_not_the_last_committed() {
+        // `lib:A-89`: version 2 is backdated to before version 1.
+        let owner = versioned().1;
+        let uid = HierObjectId::from_uid_str("87284370-2D4B-4E3D-A3F3-F303D2F4F34B").unwrap();
+        let mut vo: VersionedObject<String> = VersionedObject::new(
+            uid,
+            owner.clone(),
+            DvDateTime::new("2026-07-31T09:00:00Z").unwrap(),
+        );
+        let id = |n: u32| -> ObjectVersionId {
+            format!("87284370-2D4B-4E3D-A3F3-F303D2F4F34B::ehr1.example.org::{n}")
+                .parse()
+                .unwrap()
+        };
+        for (n, at) in [(1, "2026-07-31T09:10:00Z"), (2, "2026-07-31T09:05:00Z")] {
+            let audit = AuditDetails::new(
+                "ehr1.example.org",
+                DvDateTime::new(at).unwrap(),
+                terminology::audit_change_type::CREATION,
+                PartyIdentified::named("Dr A Nurse").unwrap().into(),
+            )
+            .unwrap();
+            let version = OriginalVersion::new(
+                id(n),
+                (n > 1).then(|| id(n - 1)),
+                terminology::version_lifecycle_state::COMPLETE,
+                Some("content".to_owned()),
+                audit,
+                owner.clone(),
+            )
+            .unwrap();
+            vo.commit(version.into()).unwrap();
+        }
+        let at = |t: &str| {
+            vo.version_at_time(&DvDateTime::new(t).unwrap())
+                .map(|v| v.uid().clone())
+        };
+        assert_eq!(at("2026-07-31T09:15:00Z"), Some(id(1)));
+        assert_eq!(at("2026-07-31T09:07:00Z"), Some(id(2)));
+        assert_eq!(at("2026-07-31T09:00:00Z"), None);
+    }
+
+    #[test]
+    fn version_at_time_breaks_an_equal_instant_by_tree_position() {
+        // `lib:A-89`: the later tree position wins, not the later commit, so a
+        // branch committed last does not displace a later trunk version.
+        let latest = |trees: &[&str]| {
+            let (mut vo, owner) = versioned();
+            let id = |tree: &str| -> ObjectVersionId {
+                format!("87284370-2D4B-4E3D-A3F3-F303D2F4F34B::ehr1.example.org::{tree}")
+                    .parse()
+                    .unwrap()
+            };
+            for (n, tree) in trees.iter().enumerate() {
+                let version = OriginalVersion::new(
+                    id(tree),
+                    n.checked_sub(1).map(|p| id(trees[p])),
+                    terminology::version_lifecycle_state::COMPLETE,
+                    Some("content".to_owned()),
+                    audit(terminology::audit_change_type::CREATION),
+                    owner.clone(),
+                )
+                .unwrap();
+                vo.commit(version.into()).unwrap();
+            }
+            let at = DvDateTime::new("2026-07-31T10:00:00Z").unwrap();
+            vo.version_at_time(&at).map(|v| v.uid().clone()).unwrap()
+        };
+        let expect = |tree: &str| format!("::{tree}");
+        for (trees, winner) in [
+            (["1", "2", "1.1.1"], "2"),
+            (["1", "1.2.1", "1.1.1"], "1.2.1"),
+            (["1", "1.1.2", "1.1.1"], "1.1.2"),
+        ] {
+            assert!(
+                latest(&trees).to_string().ends_with(&expect(winner)),
+                "{trees:?}"
+            );
+        }
     }
 
     #[test]

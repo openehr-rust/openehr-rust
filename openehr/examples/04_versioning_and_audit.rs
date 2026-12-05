@@ -26,6 +26,15 @@ const SYSTEM: &str = "ehr1.example.org";
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let uid = HierObjectId::from_uid_str(RECORD)?;
     let owner = ObjectRef::new("local", "EHR", ObjectId::HierObjectId(uid.clone()))?;
+    // Each version names the CONTRIBUTION it was committed in, which is not
+    // the record that owns the object.
+    let contribution = ObjectRef::new(
+        "local",
+        "CONTRIBUTION",
+        ObjectId::HierObjectId(HierObjectId::from_uid_str(
+            "22222222-3333-4444-5555-666666666666",
+        )?),
+    )?;
     let mut versioned: VersionedObject<String> =
         VersionedObject::new(uid, owner.clone(), DvDateTime::new("2026-07-31T09:00:00Z")?);
 
@@ -57,7 +66,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             version_lifecycle_state::COMPLETE,
             Some(content.to_owned()),
             audit(change, &format!("2026-07-31T09:{:02}:00Z", n * 5))?,
-            owner.clone(),
+            contribution.clone(),
         )?;
         versioned.commit(version.into())?;
         chain.append(version_id(n)?.to_string(), &content, Some(&key))?;
@@ -76,7 +85,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         version_lifecycle_state::COMPLETE,
         Some("concurrent edit".to_owned()),
         audit(audit_change_type::AMENDMENT, "2026-07-31T09:20:00Z")?,
-        owner.clone(),
+        contribution.clone(),
     )?;
     assert_eq!(versioned.commit(stale.into()), Err(CommitError::NotLatest));
     println!("concurrent write refused: {}", CommitError::NotLatest);

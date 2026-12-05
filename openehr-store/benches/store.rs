@@ -33,8 +33,13 @@ fn history(n: u32) -> Vec<VersionRow> {
         let previous = rows.last().map(|r: &VersionRow| r.chain.digest);
         let version = conformance::sample_version(i, (i > 1).then(|| i - 1), i % 60);
         rows.push(
-            VersionRow::project(&version, "contribution-1", previous, None)
-                .expect("the sample projects"),
+            VersionRow::project(
+                &openehr_store::conformance::in_contribution(&version, "contribution-1"),
+                "contribution-1",
+                previous,
+                None,
+            )
+            .expect("the sample projects"),
         );
     }
     rows
@@ -61,8 +66,16 @@ fn project(c: &mut Criterion) {
     // belongs where it can be seen.
     group.bench_function("version_row", |b| {
         b.iter(|| {
-            VersionRow::project(black_box(&version), black_box("contribution-1"), None, None)
-                .expect("the sample projects")
+            VersionRow::project(
+                &openehr_store::conformance::in_contribution(
+                    black_box(&version),
+                    black_box("contribution-1"),
+                ),
+                black_box("contribution-1"),
+                None,
+                None,
+            )
+            .expect("the sample projects")
         });
     });
     group.finish();

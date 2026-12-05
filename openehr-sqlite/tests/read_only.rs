@@ -32,6 +32,38 @@ fn refused(path: &Path, why: &str) -> StoreError {
     }
 }
 
+/// `db:O10.23`: an inspector that meets a writer's lock waits for it. The wait
+/// is `rusqlite`'s default, not this crate's, so it is pinned here: with the
+/// timeout set to zero this test fails at once with `SQLITE_BUSY`.
+#[test]
+fn an_inspector_waits_for_a_writer_rather_than_failing() {
+    let path = temp_path("busy");
+    seed(&path);
+    let inspector = SqliteStore::open_read_only(&path).expect("open read-only");
+
+    let (held, locked) = std::sync::mpsc::channel();
+    let writer_path = path.clone();
+    let writer = std::thread::spawn(move || {
+        let writer = SqliteStore::open(&writer_path).expect("writer");
+        writer
+            .connection()
+            .execute_batch("BEGIN EXCLUSIVE")
+            .expect("lock");
+        held.send(()).expect("signal");
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        writer.connection().execute_batch("COMMIT").expect("unlock");
+    });
+    locked.recv().expect("the writer holds the lock");
+
+    let ehr = inspector.get_ehr(conformance::sample_ehr().ehr_id());
+    writer.join().expect("writer thread");
+    assert!(
+        ehr.is_ok(),
+        "the read failed under a writer's lock: {ehr:?}"
+    );
+    let _ = std::fs::remove_file(&path);
+}
+
 fn seed(path: &Path) {
     let mut store = SqliteStore::open(path).expect("open");
     store.install().expect("install");
@@ -48,7 +80,10 @@ fn seed(path: &Path) {
         store
             .commit_composition(
                 &ehr_id,
-                &conformance::sample_version(n, preceding, n * 5),
+                &openehr_store::conformance::in_contribution(
+                    &conformance::sample_version(n, preceding, n * 5),
+                    CONTRIBUTION,
+                ),
                 CONTRIBUTION,
             )
             .expect("commit");
