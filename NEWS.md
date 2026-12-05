@@ -3,6 +3,15 @@
 Release notes with their reasoning live in [`CHANGELOG.md`](CHANGELOG.md); this
 page is the short form, plus what is coming and how to reach a human.
 
+## 0.13.0, 2026-12-05
+
+All eight crates move to 0.13.0. Upgrade for the fixes to writes that 0.12.0
+accepted and could not read back or answered wrongly from: deletions carrying
+content, out-of-order successors, mismatched contribution references and `EHR`
+records. Check your callers before upgrading: these are now refused.
+`openehr-postgresql` now offers a post-quantum hybrid TLS key exchange and needs
+a C compiler to build. [`CHANGELOG.md`](CHANGELOG.md) has the detail.
+
 ## 0.12.0, 2026-12-03
 
 All eight crates are published at 0.12.0. Upgrade for the fixes: an AQL nesting limit

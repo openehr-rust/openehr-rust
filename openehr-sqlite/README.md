@@ -11,9 +11,9 @@ openEHR® persistence for **SQLite 3** — a complete embedded store.
 
 ```toml
 [dependencies]
-openehr-sqlite = "0.12"
-openehr-store = "0.12"
-openehr = "0.12"
+openehr-sqlite = "0.13"
+openehr-store = "0.13"
+openehr = "0.13"
 ```
 
 Requires Rust 1.98+ (edition 2024). SQLite itself is compiled in — no system

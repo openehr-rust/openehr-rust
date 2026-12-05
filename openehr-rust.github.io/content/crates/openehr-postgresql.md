@@ -15,6 +15,23 @@ trust store; `connect_with_ca` replaces it with an explicitly supplied PEM CA
 for a private deployment. Both verify the configured server name and refuse
 plaintext fallback. See [finding D-15](../spec/databases/audit.md#d-15--postgresql-connected-without-tls--high-fixed).
 
+### Key exchange
+
+The client offers the hybrid group `X25519MLKEM768` first, using the
+`aws-lc-rs` provider, and keeps classical groups for older servers
+(`db:O10.22`; building it needs a C compiler). **The server decides whether it
+is used.** PostgreSQL 18 does not offer it by default. With OpenSSL 3.5 or
+later on the server, set:
+
+```
+ssl_groups = 'X25519MLKEM768:X25519:prime256v1'
+```
+
+Test every other client of that server before and after. This crate does not
+report which group a connection negotiated (`db:D-36`), and the server's
+certificate is still classical: this is not a "quantum-safe" claim. New in
+0.13.0; the published 0.12.0 does not offer the hybrid.
+
 `PostgresqlStore` implements `openehr_store::Store` and passes the shared
 conformance suite — `conformance::run`, `run_ehr_status`,
 `run_is_modifiable_gate` — against a real PostgreSQL 18 server, plus every
@@ -29,8 +46,8 @@ run
 sh scripts/verify-store.sh
 ```
 
-Provisions disposable TLS-enabled and plaintext-only `postgres:18-alpine`
-containers with ports published to the host, runs the full suite against
+Provisions disposable `postgres:18-alpine` containers (hybrid-only TLS,
+default-group TLS, and plaintext-only) with ports published to the host, runs the full suite against
 them, and tears them down —
 reproducible from a fresh checkout, the same discipline
 `../openehr-store/scripts/verify-schema.sh` already holds this crate's DDL
@@ -54,8 +71,8 @@ println!("{}", ddl_script(&PostgresqlDialect));
 
 ```toml
 [dependencies]
-openehr-postgresql = "0.12"
-openehr-store = "0.12"
+openehr-postgresql = "0.13"
+openehr-store = "0.13"
 ```
 
 Requires Rust 1.98+ (edition 2024).

@@ -19,6 +19,10 @@ publish a crate with an open finding against its claims (`W0.21`).
 
 ## State today
 
+**Local is 0.13.0 and NOT yet published.** 0.13.0 carries the 2026-12 audit
+remediation (`CHANGELOG.md`): writes that used to be accepted are now refused and
+a public function changed its signature, hence minor.
+
 **Published 2026-12-03.** All eight publishable crates are live at **0.12.0**
 on crates.io, and local matches published. Verified against the registry API,
 `max_version` for all eight. 0.12.0 carries the 2026-11/12 remediation work

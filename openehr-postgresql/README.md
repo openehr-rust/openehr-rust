@@ -29,8 +29,8 @@ ssl_groups = 'X25519MLKEM768:X25519:prime256v1'
 
 Test every other client of that server before and after. This crate does not
 report which group a connection negotiated (`db:D-36`), and the server's
-certificate is still classical: this is not a "quantum-safe" claim. Released
-after 0.12.0; the published 0.12.0 does not offer the hybrid.
+certificate is still classical: this is not a "quantum-safe" claim. New in
+0.13.0; the published 0.12.0 does not offer the hybrid.
 
 `PostgresqlStore` implements `openehr_store::Store` and passes the shared
 conformance suite — `conformance::run`, `run_ehr_status`,
@@ -71,8 +71,8 @@ println!("{}", ddl_script(&PostgresqlDialect));
 
 ```toml
 [dependencies]
-openehr-postgresql = "0.12"
-openehr-store = "0.12"
+openehr-postgresql = "0.13"
+openehr-store = "0.13"
 ```
 
 Requires Rust 1.98+ (edition 2024).

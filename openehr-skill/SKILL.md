@@ -18,9 +18,9 @@ what this implementation decided; the specification itself is at
 
 ```toml
 [dependencies]
-openehr = "0.12"           # Reference Model, validation, paths, AQL parsing, change-control security
-openehr-store = "0.12"     # persistence core (schema, projection, commit rules, conformance suite)
-openehr-sqlite = "0.12"    # embedded Store; openehr-postgresql = "0.12" for PostgreSQL 18
+openehr = "0.13"           # Reference Model, validation, paths, AQL parsing, change-control security
+openehr-store = "0.13"     # persistence core (schema, projection, commit rules, conformance suite)
+openehr-sqlite = "0.13"    # embedded Store; openehr-postgresql = "0.12" for PostgreSQL 18
 ```
 
 Each crate is its own Cargo workspace (no repo-root workspace), so run
