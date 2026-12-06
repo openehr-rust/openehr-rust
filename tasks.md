@@ -2129,8 +2129,16 @@ Do the two **S** corrections first, then the `ingress` job.
       `check-docs.py`; passed in CI 2026-12-05.* — **S**
 - [x] **Register the fixed findings that have no entry.** *Done 2026-12-05:
       `lib:A-90` to `A-96`, `db:D-41` to `D-49`, `W-26`, `W-27`.*
-- [ ] **Test the two parts of `db:D-47` that nothing holds** (schema-version read,
+- [x] **Test the two parts of `db:D-47` that nothing holds** (schema-version read,
       budget check before fetching), and `db:D-44`'s store-side messages. — **S**
+      *Done 2026-12-06:* three tests, each seen to fail without
+      its fix. The third found `db:D-50` (AQL refusals echoed query literals),
+      fixed in the same change.
+- [ ] **Run the new PostgreSQL schema-version test** against a server
+      (`verify-store.sh`; CI will). No podman machine existed on 2026-12-06. — **S**
+- [x] **Truncate echoed identifiers in AQL refusals** (`lib:X11.7a`,
+      `db:D-50`), the library's own alias check included. — **S**
+      *Done 2026-12-06:* `lib:A-97`; tests in all three crates.
 - [x] **Say how to run SQLite with more than one process** (`AG-04`). *Done
       2026-12-04: `db:O10.23`, the `openehr-sqlite` README and a test.* The
       earlier note here that `from_connection` set no busy timeout was wrong in

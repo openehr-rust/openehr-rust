@@ -404,6 +404,40 @@ fn a_database_from_another_schema_version_is_refused() {
     }
 }
 
+/// `db:O10.15`, `db:D-47`: with more than one recorded version, the newest
+/// decides. Reading whichever row came first would accept a database that a
+/// newer build had since written.
+#[test]
+fn the_newest_recorded_schema_version_decides() {
+    use openehr_store::StoreError;
+
+    let current = openehr_store::SCHEMA_VERSION;
+    let mut store = SqliteStore::in_memory().expect("open");
+    store.install().expect("fresh install");
+    let record = "INSERT INTO openehr_schema_version (version, applied_text, applied_utc) \
+                  VALUES (?1, '1970-01-01T00:00:00Z', 0)";
+
+    // An older row beside ours is history, not a mismatch.
+    store
+        .connection()
+        .execute(record, [current - 1])
+        .expect("older row");
+    store.install().expect("the newest row is ours");
+
+    // A newer one is a mismatch, although ours is still there.
+    store
+        .connection()
+        .execute(record, [current + 1])
+        .expect("newer row");
+    assert!(
+        matches!(
+            store.install(),
+            Err(StoreError::SchemaVersionMismatch { found, .. }) if found == current + 1
+        ),
+        "a newer recorded version must refuse the database"
+    );
+}
+
 /// A database predating the version table is refused too.
 ///
 /// The absence of a version row is ambiguous — it means "fresh" or "older than

@@ -15,7 +15,7 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**95 findings, 95 in the table below: 12 High, 51 Medium, 32 Low. 88 fixed or
+**96 findings, 96 in the table below: 12 High, 51 Medium, 33 Low. 89 fixed or
 classified, 7 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
@@ -184,6 +184,7 @@ in the documentation, which is the class this register most exists to catch.
 | A-94 | High | The AQL parser recursed without bound on untrusted input. External audit, 2026-11-30. | **fixed** 2026-11-30 (`Q12.15`) |
 | A-95 | Medium | The base64 decoder silently truncated corrupt payloads. External audit, 2026-11-30. | **fixed** 2026-11-30 (`D3.29`) |
 | A-96 | Low | Integrity checking assumed SHA-256 when no algorithm was recorded. External audit, 2026-11-30. | **fixed** 2026-11-30 (`D3.26`) |
+| A-97 | Low | The AQL alias check named an unbound alias of any length, where `X11.7a` asks for truncation. Found 2026-12-06, with `db:D-50`. | **fixed** 2026-12-06 (`X11.7a`), not released; `aql::tests::an_unbound_alias_is_named_truncated` |
 
 
 ---

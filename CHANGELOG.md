@@ -5,6 +5,15 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
+## Unreleased
+
+- `openehr-store`'s AQL refusals no longer echo values from the query or its
+  parameters (`lib:X11.7`, `db:D-50`). They name the construct, the column
+  position, or a path up to its first predicate. The message text changed; the
+  error variants did not.
+- Identifiers named in an AQL refusal, from the parser's alias check too, are
+  truncated to `ParseError::MAX_ECHO` characters (`lib:X11.7a`, `lib:A-97`).
+
 ## 0.13.0 — 2026-12-05
 
 All eight crates move to 0.13.0, published 2026-12-05. A minor bump: commits that 0.12.0 accepted are

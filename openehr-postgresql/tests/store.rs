@@ -235,6 +235,40 @@ fn a_database_from_another_schema_version_is_refused() {
     }
 }
 
+/// `db:O10.15`, `db:D-47`: with more than one recorded version, the newest
+/// decides, as in `openehr-sqlite`'s test of the same name.
+#[test]
+#[ignore = "needs a real PostgreSQL server, see this file's own module doc"]
+fn the_newest_recorded_schema_version_decides() {
+    use openehr_store::StoreError;
+
+    let current = openehr_store::SCHEMA_VERSION;
+    let mut store = connect();
+    reset(&mut store);
+    store.install().expect("fresh install");
+    let record = |version: i64| {
+        format!(
+            "INSERT INTO openehr_schema_version (version, applied_text, applied_utc) \
+             VALUES ({version}, '1970-01-01T00:00:00Z', 0)"
+        )
+    };
+
+    store
+        .client()
+        .batch_execute(&record(current - 1))
+        .expect("older row");
+    store.install().expect("the newest row is ours");
+
+    store
+        .client()
+        .batch_execute(&record(current + 1))
+        .expect("newer row");
+    assert!(matches!(
+        store.install(),
+        Err(StoreError::SchemaVersionMismatch { found, .. }) if found == current + 1
+    ));
+}
+
 /// The append-only triggers `PostgresqlDialect::append_only_sql` generates
 /// actually fire against a real server — `openehr-store/scripts/
 /// verify-schema.sh` already proves this at the DDL level (`RAISE

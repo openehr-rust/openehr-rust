@@ -64,7 +64,7 @@ resolving.
 
 ## Open findings
 
-**49 findings: 27 High, 18 Medium, 4 Low. 46 fixed, 1 closed by decision, 2 open.** The
+**50 findings: 27 High, 19 Medium, 4 Low. 47 fixed, 1 closed by decision, 2 open.** The
 documentation check counts these from the headings below.
 
 ### D-14 — The shared conformance suite never exercises a keyed chain — **Low, open**
@@ -1981,7 +1981,7 @@ The `PUT` answers `204` with both, and `DELETE` names `PUT` with `If-Match`. Hel
 
 A non-scalar or wrong-typed `query_parameters` value came back verbatim in the `400` body, where it could be patient data.
 
-The refusal names the parameter and the kind. Held by `controllers::query::tests::a_query_parameter_that_is_not_a_scalar_is_refused_by_name`, which asserts the value is absent. The matching change in `openehr-store`'s own messages has no assertion of its own that was found.
+The refusal names the parameter and the kind. Held by `controllers::query::tests::a_query_parameter_that_is_not_a_scalar_is_refused_by_name`, which asserts the value is absent. The matching change in `openehr-store`'s own messages had no assertion of its own that was found; one was added on 2026-12-06, and writing it found `D-50`.
 
 **Fixed 2026-11-30**, in 0.12.0. Register entry written 2026-12-05 (`W0.4`), from the external audit's remediation record, checked against the tree and its tests; the failure on unfixed code was not re-run.
 
@@ -2011,7 +2011,7 @@ Handlers authorise and parse first, and release the store before writing the log
 
 A status commit ignored which container the `EHR` names; the schema version was read from an arbitrary row; a query read candidates unscoped and past its budget before refusing; a `5xx` was logged `refused`.
 
-All four changed. The first is held by `conformance::run_ehr_status_binding` and the last by `http::outcome_of_logs_server_errors_as_error`. **No test was found that holds the other two**: the unordered schema-version read and the budget check before rows are fetched.
+All four changed. The first is held by `conformance::run_ehr_status_binding` and the last by `http::outcome_of_logs_server_errors_as_error`. The other two had no test until 2026-12-06. The schema-version read is held by `the_newest_recorded_schema_version_decides` in `openehr-sqlite` and `openehr-postgresql` (the PostgreSQL one compiled, **not yet run against a server**), and the budget check by the index-page assertion in `aql::tests::a_query_over_its_work_budget_is_refused_before_any_content_is_read`. Both were seen to fail with the old behaviour put back, the first on SQLite.
 
 **Fixed 2026-11-30**, in 0.12.0. Register entry written 2026-12-05 (`W0.4`), from the external audit's remediation record, checked against the tree and its tests; the failure on unfixed code was not re-run.
 
@@ -2034,6 +2034,18 @@ A blank `sub` wrote blank subjects to the read-audit log and failed `EHR` creati
 A blank `sub` is refused and an empty `name` is absent. Held by `auth::tests::a_token_naming_nobody_is_refused`.
 
 **Fixed 2026-11-30**, in 0.12.0. Register entry written 2026-12-05 (`W0.4`), from the external audit's remediation record, checked against the tree and its tests; the failure on unfixed code was not re-run.
+
+### D-50 — AQL refusals echoed values from the query — **Medium, fixed**
+
+**Requirement:** `lib:X11.7`, `db:M3.38`. **Found 2026-12-06**, writing the test `D-44` lacked.
+
+Reproduced on the owner store: the bounded executor's refusals rendered the offending fragment back, so a literal in a `SELECT` column, a path predicate, the `EHR` predicate or `FROM`, and a bound `ehr_id` that did not parse, all came back in the message. `openehr-axa` returns that message in its `400` body. A literal in a query can be a patient's name or number.
+
+A refusal now names the construct or the column position, and a path only up to its first predicate. Held by `aql::tests::a_refusal_never_echoes_a_value_from_the_query_or_its_parameters`, which failed before the change.
+
+Identifiers the caller wrote (an alias, a class name, a function or parameter name, an attribute name) are still named, so the refusal can be acted on, and are truncated as `lib:X11.7a` asks, in `openehr-axa`'s parameter refusals too. Held by `aql::tests::a_refusal_truncates_every_identifier_it_names`; the library's own alias check is `lib:A-97`. A short value typed without its quotes parses as an alias, and is named as one.
+
+**Fixed 2026-12-06**, not released. The published 0.10.0 to 0.13.0 were not each re-run.
 
 ## What this audit did not cover
 
