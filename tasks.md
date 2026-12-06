@@ -1766,7 +1766,7 @@ reproduce go to the audit register (`W0.4`) before any fix lands.
       separate follow-up. The CI run is the remaining evidence.
       *Verified 2026-12-03:* `bin/test-coverage` and the CI
       `coverage` job pass at 100% in all four workspaces.
-- [ ] **First-contribution text is stale.** `CONTRIBUTING.md` asks for first
+- [x] **First-contribution text is stale.** `CONTRIBUTING.md` asks for first
       SQL Server and Oracle runs and says there is no script; the SQLite
       tutorial calls SQLite the only verified store. The matrix records both
       schema runs and a verified PostgreSQL store. Replace with links to the
@@ -1778,6 +1778,8 @@ reproduce go to the audit register (`W0.4`) before any fix lands.
       PostgreSQL as Verified too). Doctests and examples still build.
       Still open: the `check-docs.py` extension — a rule that catches
       "only … Verified"-style claims against the matrix.
+      *Done 2026-12-06:* `check_exclusive_level_claims`
+      (`W0.40` amended); it found `W-28`, now corrected.
 - [x] **CI "claims" job failed on audit-summary counts** at the reviewed
       commit. Read the last run, fix, and say what drifted. — **S**
       *Fixed 2026-11-25 (not committed):* the failing step was "The audit
@@ -2134,6 +2136,9 @@ Do the two **S** corrections first, then the `ingress` job.
       *Done 2026-12-06:* three tests, each seen to fail without
       its fix. The third found `db:D-50` (AQL refusals echoed query literals),
       fixed in the same change.
+- [ ] **Test `db:X15.10` and `X15.11` across SQLite and PostgreSQL.** The same
+      commits through both give the same logical rows, and each verifies the
+      other's chain. Testable since 2026-09-12; nothing does it (`W-28`). — **M**
 - [ ] **Run the new PostgreSQL schema-version test** against a server
       (`verify-store.sh`; CI will). No podman machine existed on 2026-12-06. — **S**
 - [x] **Truncate echoed identifiers in AQL refusals** (`lib:X11.7a`,

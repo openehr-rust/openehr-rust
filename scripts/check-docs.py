@@ -54,7 +54,8 @@ WORDS = {
     16: "sixteen", 17: "seventeen", 18: "eighteen", 19: "nineteen",
     20: "twenty", 21: "twenty-one", 22: "twenty-two", 23: "twenty-three",
     24: "twenty-four", 25: "twenty-five",
-    26: "twenty-six", 27: "twenty-seven",
+    26: "twenty-six", 27: "twenty-seven", 28: "twenty-eight", 29: "twenty-nine",
+    30: "thirty",
 }
 # A number word or a numeral, so a document may spell it either way. Longest
 # first, so that `twenty-one` is not matched as `one` -- and every pattern is
@@ -713,6 +714,58 @@ UNVERIFIED = (
 )
 
 
+def check_exclusive_level_claims() -> int:
+    """No document may call a crate the only one with a store, or at a level,
+    once the matrix has two (`W0.40`).
+
+    `check_levels` compares each stated level with the matrix, and a sentence
+    such as "the only crate with a `Store`" states no level at all. Nine files
+    went on saying it after `openehr-postgresql` reached **Verified**
+    (`spec/audit.md` **W-28**).
+
+    The patterns are literal and few. They catch the wordings that went stale,
+    not every way of saying "only"; a sentence about the past ("was the only")
+    is left alone.
+    """
+    holders = sorted(c for c, level in owned_levels().items() if level in ("Store", "Verified"))
+    if len(holders) < 2:
+        print("at most one crate has a store: exclusive claims are not checked")
+        return 0
+    # `tasks.md` quotes the stale sentences it asks someone to fix.
+    sources: list[tuple[str, str]] = [
+        (rel, text) for rel, text in documents(include_historical=False) if rel != "tasks.md"
+    ]
+    # Rustdoc and its comments reach docs.rs readers too.
+    for source in sorted(ROOT.glob("openehr*/src/**/*.rs")):
+        sources.append((source.relative_to(ROOT).as_posix(), source.read_text()))
+
+    bad = 0
+    for rel, text in sources:
+        # Comment markers, emphasis, and line wraps are not part of the claim.
+        flat = re.sub(r"^[ \t]*//[/!]? ?", "", text, flags=re.MULTILINE)
+        flat = re.sub(r"\s+", " ", re.sub(r"[*`]", "", flat))
+        for pattern in EXCLUSIVE:
+            for m in re.finditer(pattern, flat, re.IGNORECASE):
+                if flat[: m.start()].lower().endswith("was the "):
+                    continue
+                print(f"::error file={rel}::says {m.group(0)!r}, and {LEVELS_OWNER} "
+                      f"has {len(holders)} crates with a store: {', '.join(holders)}")
+                bad = 1
+    if not bad:
+        print(f"no document calls one of the {len(holders)} crates with a store the only one")
+    return bad
+
+
+# Matched against text with emphasis and backticks removed.
+EXCLUSIVE = (
+    r"\bonly (?:crate|one|engine|dialect)(?: here)? (?:with a store|at (?:this level|verified|store))\b",
+    r"\bonly openehr-[a-z]+ (?:also )?(?:has a store|may claim verified|is (?:at )?verified)\b",
+    r"\bonly verified (?:store|crate|engine)\b",
+    r"\bonly one store exists\b",
+    r"\bopenehr-[a-z]+ is at verified\. every other crate is at\b",
+)
+
+
 def check_unverified_claims() -> int:
     """A requirement marked satisfied in a matrix must not call itself unverified.
 
@@ -849,6 +902,7 @@ def main() -> int:
         | check_database_audit_summary()
         | check_agent_file_sizes()
         | check_unverified_claims()
+        | check_exclusive_level_claims()
         | check_changelog_is_current()
     )
     checked = 0

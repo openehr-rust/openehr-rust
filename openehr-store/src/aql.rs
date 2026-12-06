@@ -15,8 +15,8 @@
 //! are all this module calls, and both are already engine-agnostic trait
 //! methods. Nothing here is SQL, so nothing here needs a driver — nothing
 //! here needs to be written six times, and [`crate::conformance::run_aql`]
-//! runs it against every engine that has a [`Store`], `SQLite` first because
-//! it is the only one at *Verified* today.
+//! runs it against every engine that has a [`Store`]: `SQLite` and
+//! `PostgreSQL` today.
 //!
 //! `latest_version`, not `get_version` on the index row's own version uid:
 //! `openehr_composition_index` keeps one row per version ever committed with

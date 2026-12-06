@@ -27,7 +27,8 @@ Model. `openehr-store` holds everything about persistence that is not a SQL
 spelling — the five-table schema, the projection onto rows, the commit rules,
 and the conformance suite. Six engine crates each supply one `Dialect`, owning
 exactly four things: type spellings, identifier quoting, placeholder style,
-and append-only enforcement. Only `openehr-sqlite` also has a `Store`.
+and append-only enforcement. `openehr-sqlite` and
+`openehr-postgresql` also have a `Store`.
 `openehr-axa` puts an HTTP API in front of it, outside the conformance
 ladder (`W0.32`). `openehr-assets` regenerates the committed DDL/schema files
 and fails the build if one is stale. Eight fuzz harnesses drive 21 targets —

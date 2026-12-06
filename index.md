@@ -34,7 +34,7 @@ specification and says which one governs which code.
 | | |
 | --- | --- |
 | [Reference Model tutorials](openehr/examples/) | five runnable examples: build, validate, paths and AQL, versioning, redaction |
-| [Persistence tutorial](openehr-sqlite/examples/01_store_a_record.rs) | store and read a record — in `openehr-sqlite`, the only crate with a `Store` |
+| [Persistence tutorial](openehr-sqlite/examples/01_store_a_record.rs) | store and read a record — in `openehr-sqlite`, the embedded `Store` |
 | [`openehr-store`](openehr-store/README.md) | schema, projection, commit rules, the conformance suite |
 | [Adding an engine](agents/adding-an-engine.md) | what a dialect owns, and the five steps |
 

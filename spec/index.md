@@ -123,8 +123,8 @@ than either alone.
   `main`. A committed workflow is not a working one, and a crate MUST NOT be
   promoted on the strength of one existing.
 
-  As of green run 30713623082, 2026-08-01, `openehr-sqlite` is at **Verified** — the only crate
-  eligible, being the only one at Store level. See [`audit.md`](audit.md)
+  `openehr-sqlite` reached **Verified** with green run 30713623082, 2026-08-01,
+  when it was the only crate at Store level. See [`audit.md`](audit.md)
   **W-02**, which was closed by the run rather than by the commit that added the
   workflow.
 - **W0.12** The "with a row present" clause in **Schema** is not pedantry. A
@@ -381,6 +381,10 @@ is genuinely worse. The rules below keep the copies and make them mechanical.
   carries a Role column. What is checked is the **level**, wherever it is
   asserted. The check MUST cover the level column even when role, engine, or
   version columns precede it.
+
+  *(amended 2026-12-06)* A sentence that gives one crate alone a `Store`, or
+  alone a level, states levels for all the others. It is checked too, once the
+  table has two crates with a store.
 
 - **W0.41** *(added 2026-11-19; measurement amended 2026-11-20)* Every
   buildable crate MUST reach **100% executable-line and function coverage of

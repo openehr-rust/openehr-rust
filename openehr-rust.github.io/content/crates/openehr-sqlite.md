@@ -30,7 +30,7 @@ logging, and running with it has not been tested.
 
 ## Conformance level: Verified
 
-Unlike the five dialect-only crates, this one contains a working `SqliteStore`
+Unlike the four dialect-only crates, this one contains a working `SqliteStore`
 and runs the shared conformance suite against a **real database** in its own
 tests: every commit rule, every read, the archetype index, the append-only
 triggers, and DDL idempotence.
@@ -59,7 +59,7 @@ let then = store.version_at_time(&container, &at)?;
 
 **Verified** rather than Store because the suite runs in CI on every push
 against a bundled engine that cannot be absent, so the job cannot silently skip.
-It is the only crate at this level, being the only one with a `Store`.
+`openehr-postgresql` is the other crate at this level.
 
 ## Tutorial
 

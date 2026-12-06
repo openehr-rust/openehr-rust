@@ -6,8 +6,8 @@ rests on `T11.2`/`conformance::run` in CI, not on this annex.
 Normative only where it explicitly amends a core requirement by number
 (`C0.12`, `X15.7`). Requirement prefix for departures: `M14`.
 
-This is the only crate here with a `Store`, so it is the only annex where the
-store-level requirements are in force rather than not applicable.
+This crate has a `Store`, as `openehr-postgresql` does, so the store-level
+requirements are in force here rather than not applicable.
 
 ## 1. Engine floor (`S1.4`)
 

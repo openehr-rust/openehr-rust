@@ -72,12 +72,12 @@ this afternoon, one of the projects below is the better answer.
   it.
 - **…you want the record in a file, not a server.** `openehr-sqlite` is a
   complete store in process, with no daemon — which is what offline clinics,
-  edge devices, and reproducible test suites actually need. It is the only crate
-  here at **Verified**.
+  edge devices, and reproducible test suites actually need. It is at
+  **Verified**, as is `openehr-postgresql`.
 - **…you want to know exactly how far each claim has been checked.** The
   conformance ladder and its matrix exist because "supports six databases" is a
-  sentence anyone can write. Five of the six have had their DDL parsed by a
-  real server; one has been implemented against and re-verified in CI since;
+  sentence anyone can write. All six have had their DDL parsed by a
+  real server; two have been implemented against and re-verified in CI since;
   the matrix says exactly which is which.
 - **…you are auditing.** The requirement tree, the register of known defects, and
   the disclosure of how the code was written are all in the repository, and CI

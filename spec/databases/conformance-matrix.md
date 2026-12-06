@@ -170,7 +170,7 @@ recorded in the levels table above. The per-requirement marks here cover SQLite.
 | `O10.15` schema version recorded, mismatch refused | • | three states, all tested |
 | `M3.33` projection refuses a non-archetype-root | • | |
 | `M3.16d` content verified from the **stored bytes** | • | `tests/tamper.rs` edits a row through a second connection with the triggers dropped; `integrity`'s own unit tests catch 15 of 15 viable mutants (`lib:A-09`) |
-| `T11.6` concurrency tested adversarially, against a database the threads genuinely share | • | `openehr-sqlite/tests/concurrency.rs` — the same test `H5.4`/`R4.5` above cite; only `openehr-sqlite` has a `Store` to test this way |
+| `T11.6` concurrency tested adversarially, against a database the threads genuinely share | • | `openehr-sqlite/tests/concurrency.rs` — the same test `H5.4`/`R4.5` above cite; `openehr-postgresql/tests/concurrency.rs` does it against a server |
 | `O10.16` no recorded version but data present is refused, not treated as fresh | • | `openehr-sqlite/tests/conformance.rs`: deleting `openehr_schema_version` from a database holding data yields `SchemaVersionMismatch { found: 0, .. }`, real test |
 | `O10.17` the schema version is bumped for a schema-incompatible change, never the crate version | ? | the mechanism (`O10.15`) is real and tested; remembering to bump it whenever a change actually needs it is a discipline, not machine-enforced |
 | `O10.20` an inspection tool opens read-only, creates and installs nothing, refuses a missing database, an unrecorded or foreign schema version, and an absent container | • | `openehr-sqlite/tests/read_only.rs` (missing path stays absent; empty file left empty; other version refused; populated bytes unchanged, writes refused); `openehr-axa/tests/tasks.rs` through the binary (`D-27`) |
@@ -368,8 +368,8 @@ Listed so the gap is visible rather than inferred from silence (`W0.4`).
 
 
 | `T11.7` | redaction test over emitted logs | |
-| `X15.10` | cross-engine logical agreement | untestable: only one store exists |
-| `X15.11` | cross-engine chain verification | untestable, same reason as `X15.10`: only one store exists. `M3.16`'s chain is real, not absent — corrected here 2026-09-10, `db:D-13` |
+| `X15.10` | cross-engine logical agreement | two crates have a store; nothing compares them |
+| `X15.11` | cross-engine chain verification | not tested, same reason as `X15.10`: nothing verifies one engine's chain with the other. `M3.16`'s chain is real, not absent — corrected here 2026-09-10, `db:D-13` |
 
 ## How to read this file
 

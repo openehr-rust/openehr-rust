@@ -135,8 +135,8 @@ warnings — keep it there.**
   `main` for seventeen days, and the bug it had found was a `WHERE` clause
   silently matching nobody (`lib:A-37`). A red job on the default branch is as
   visible as a signal gets, and it was still missed.
-- **`openehr-sqlite` is at Verified.** Every other crate is at
-  Schema or Dialect and must not be promoted without evidence. Do not write text
+- **`openehr-sqlite` and `openehr-postgresql` are at Verified.** The other
+  engine crates are at Schema and must not be promoted without evidence. Do not write text
   implying more continuity than a job actually provides; a specification here
   once claimed a workflow file that never existed.
 - **`ColTy` is deliberately not `#[non_exhaustive]`.** Adding a variant *should*
