@@ -1624,6 +1624,16 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       supported platform. Meant to precede the release; not done separately.
       — **S**
 
+- [ ] **Decide the old, unmerged branches** (none touched 2026-12-05/06). On
+      GitHub, GitLab and Codeberg: `chore/publish-pages-via-subtree` (the site
+      publish script; see `W-24`), `chore/github-topics-for-outreach`,
+      `chore/publish-openehr-loco`, `chore/sync-fuzz-lockfiles-and-node-pin`,
+      `refactor/lily-design-system-npm`. Local only, so deleting loses them:
+      `feat/its-rest-versioned-composition-paths`,
+      `feat/openehr-cdr-subprojects`. Merge, rebase or delete each; compared by
+      commit, not by feature, so some may be redone on `main`. A Dependabot
+      branch for `adapter-static` 4.0.1 also remains on GitHub. — **S**, owner
+
 ### Release 0.12.0, 2026-12-03
 
 - [x] **Publish 0.12.0.** All eight on crates.io 2026-12-03, verified against
@@ -2221,8 +2231,19 @@ already at 18, so no upgrade was made.
 - [x] **Release it.** *Released in 0.13.0, 2026-12-05.*
 - [ ] **Record the negotiated group** (`db:D-36`). Needs a TLS connector that
       exposes the session, or an upstream change. — **M**
-- [ ] **Ask `axa` for a provider choice,** so `openehr-axa` stops building
-      `ring`. — **S**
+- [ ] **Move `axa` off `ring`, then drop the exception here** (owner is
+      changing `axa`, started 2026-12-06). `axa` 0.24.2 requires `rustls` with
+      `ring` and installs it as the process provider (`axa/src/tls.rs`); it is
+      the only path to `ring` in this tree (`cargo tree -i ring` in
+      `openehr-axa`; other lock files list it as optional, unbuilt). When the
+      new `axa` is released: bump `openehr-axa`; confirm `cargo tree -i ring`
+      is empty in every crate; delete the `ring` row's exception in
+      `spec/post-quantum-cryptography/inventory.md` and `RING_EXCEPTED` in
+      `scripts/check-crypto-inventory.py`; note that `openehr-axa` then needs a
+      C compiler (`Containerfile`, CI). The 2-day publish age applies to the new
+      `axa` unless the owner waives it, and record any waiver in
+      `spec/audit.md`. Nothing in this repository has been changed for it yet.
+      — **S**
 - [ ] **Deployer measurements:** the reverse proxy in front of
       `openehr-axa`, the hop behind it, and each production PostgreSQL
       server's `ssl_groups`. — owner
