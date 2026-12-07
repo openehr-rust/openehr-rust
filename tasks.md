@@ -1620,9 +1620,12 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       crate is on the GitHub release; the publish-age waiver is recorded in
       `spec/audit.md`. It carries `db:D-37` to `D-40` and `lib:A-89`, marked
       "not committed or released" below as of 2026-12-04.
-- [ ] **Check the C compiler requirement** of `openehr-postgresql` on every
+- [x] **Check the C compiler requirement** of `openehr-postgresql` on every
       supported platform. Meant to precede the release; not done separately.
       — **S**
+      *Done 2026-12-07:* a C compiler is enough where it was possible to tell; the
+      table is in `openehr-postgresql/README.md`. No supported-platform list
+      exists, so these are the ones that could be run.
 
 - [ ] **Decide the old, unmerged branches** (none touched 2026-12-05/06). On
       GitHub, GitLab and Codeberg: `chore/publish-pages-via-subtree` (the site
