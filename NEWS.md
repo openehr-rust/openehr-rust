@@ -3,6 +3,12 @@
 Release notes with their reasoning live in [`CHANGELOG.md`](CHANGELOG.md); this
 page is the short form, plus what is coming and how to reach a human.
 
+## 0.13.1, 2026-12-07
+
+All eight crates move to 0.13.1. Upgrade if you parse archetype text: in 0.13.0 a
+crafted `definition` could abort the process or panic it. AQL refusals also stop
+repeating values from the query. [`CHANGELOG.md`](CHANGELOG.md) has the detail.
+
 ## 0.13.0, 2026-12-05
 
 All eight crates are published at 0.13.0. Upgrade for the fixes to writes that 0.12.0
