@@ -1647,10 +1647,16 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       deepest accepted query needs about 3 MiB, above a spawned thread's 2 MiB
       default; optimised builds need under 512 KiB. Either accept it for good or
       shrink the parser's frames or limit. — **S**
-- [ ] **Review the documentation in full.** The 2026-12-03 pass corrected
+- [x] **Review the documentation in full.** The 2026-12-03 pass corrected
       versions, counts, and release statements; it did not reread `README.md`,
       `index.md`, `CONTRIBUTING.md`, the tutorials, or the skills for accuracy.
       — **M**
+      *Done 2026-12-07* for the files named. The README's Rust snippets were
+      compiled and all but the DDL one run; one did not compile and one failed
+      at run time. Four files gave three different counts of unbuilt archetype
+      requirements, now checked by `check-docs.py`. Nothing re-compiles the
+      README snippets in CI. `agents/`, `INSTALL.md` and the other root
+      documents were not reread.
 - [ ] **Delete the merged branch** `production-readiness-2026-11-27` on the four
       remotes once nobody needs it. — **S**, owner
 - [ ] **`pnpm run sync:lily` is broken.** `bin/sync-lily.mjs` fails on a
