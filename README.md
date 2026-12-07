@@ -3,6 +3,12 @@
 **[openehr-rust.github.io](https://openehr-rust.github.io)** · **openEHR® in
 Rust**: the Reference Model, and persistence for six SQL engines.
 
+[![CI](https://github.com/openehr-rust/openehr-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/openehr-rust/openehr-rust/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/openehr.svg)](https://crates.io/crates/openehr)
+[![docs.rs](https://img.shields.io/docsrs/openehr)](https://docs.rs/openehr)
+[![MSRV](https://img.shields.io/crates/msrv/openehr)](spec/rust-msrv-n-minus-2/index.md)
+[![License](https://img.shields.io/badge/license-see_LICENSE.md-blue)](LICENSE.md)
+
 > openEHR® is the registered trademark of the openEHR Foundation and is used
 > with the permission of openEHR International. Use of the trademark does not
 > constitute endorsement of this product by openEHR International or openEHR
@@ -33,6 +39,45 @@ let systolic = composition.item_at_path(
 let json = serde_json::to_string(&composition)?;
 let back: Composition = serde_json::from_str(&json)?;
 assert_eq!(back, composition);
+```
+
+## Quick start
+
+Try the published library in a new project:
+
+```sh
+cargo new try-openehr && cd try-openehr
+cargo add openehr@0.13
+```
+
+Put this in `src/main.rs`, then `cargo run`:
+
+```rust
+use openehr::aql::AqlQuery;
+use openehr::base::iso8601::Date;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // A date known only to the month stays that way.
+    let onset: Date = "2024-05".parse()?;
+    println!("onset: {}", onset.as_str());
+
+    // AQL is parsed and checked before anything runs it.
+    let query: AqlQuery = "SELECT c/name/value FROM EHR e CONTAINS COMPOSITION c LIMIT 10".parse()?;
+    query.check()?;
+    println!("query: {query}");
+    Ok(())
+}
+```
+
+Or clone this repository and run the tutorials, which need no database server:
+
+```sh
+git clone https://github.com/openehr-rust/openehr-rust.git
+cd openehr-rust/openehr
+cargo run --example 01_build_composition    # build a record, print canonical JSON
+cargo run --example 02_validate_incoming    # reject a defective one, and say why
+cd ../openehr-sqlite
+cargo run --example 01_store_a_record       # commit, amend and read it back
 ```
 
 ## The crates

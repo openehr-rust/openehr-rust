@@ -1801,7 +1801,7 @@ reproduce go to the audit register (`W0.4`) before any fix lands.
 **Clinical safety audit** (GPT-6.2 Astra; synthetic-data evaluation only
 recommended until the first three close):
 
-- [ ] **Bind every returned item to its chart (High, source inspection).**
+- [x] **Bind every returned item to its chart (High, source inspection).**
       Composition/EHR-status handlers fetch by container or version id
       without establishing the owning EHR; the read audit can record the
       requested EHR id for a row it does not own. Add a store lookup scoped
@@ -1823,6 +1823,8 @@ recommended until the first three close):
       *2026-12-06:* the second-real-EHR HTTP test is written, and the
       PostgreSQL scope suite runs in CI (`db:D-19`). Open only for the
       third-party-subject case, for which no test was found.
+      *Done 2026-12-07:* an entry about the patient's mother reads from the
+      patient's chart and no other, over HTTP.
 - [x] **AQL returns an amended composition twice (High, reproduced on
       SQLite per the report).** *Closed 2026-11-27: the withdrawal and
       archetype-changing cases added; owner store, SQLite and live PostgreSQL
@@ -1913,8 +1915,10 @@ stale (it claims AQL execution, archetype validation, PostgreSQL `Store` and
 UCUM handling are missing; they are not, check `agents/` and the matrices
 before acting). Items worth keeping, each to be checked against the tree first:
 
-- [ ] README "Quick Start" five-minute path, and project badges (CI,
+- [x] README "Quick Start" five-minute path, and project badges (CI,
       crates.io, docs.rs, MSRV, licence) if absent. — **S**
+      *Done 2026-12-07:* the snippet was run against the published 0.13.0 and the
+      badge URLs resolved. Nothing re-runs the snippet in CI.
 - [x] A contributor testing guide (adding tests, mutation workflow, fuzz
       patterns) and a "good first issue" template/label. — **S**
       *Done 2026-12-07:* `agents/testing.md` and an issue template; whether the

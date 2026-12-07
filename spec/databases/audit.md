@@ -865,7 +865,10 @@ a verified caller may read *this* EHR at all, which is still the deployment's
 green on `34d1074`. A second real EHR over HTTP:
 `http::a_second_real_chart_cannot_read_or_amend_the_first_charts_composition`,
 read, history, version read and amendment; it fails with the current read put
-back to the unscoped lookup.
+back to the unscoped lookup. An entry whose subject is a relative (family
+history), added 2026-12-07:
+`http::an_entry_about_a_relative_is_read_from_the_patients_chart_and_no_other`,
+which fails the same way.
 
 **Original open condition, kept for the record:** the store offers a lookup scoped by EHR, container and expected
 type; every read and the amendment target use it; and a two-chart test shows a

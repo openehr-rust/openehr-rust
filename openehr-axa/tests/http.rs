@@ -3768,3 +3768,77 @@ async fn an_unscoped_aql_query_is_recorded_under_the_unscoped_placeholder() {
     assert_eq!(entries[0]["outcome"], "refused");
     let _ = std::fs::remove_file(&path);
 }
+
+/// `LIVE`'s second version, whose one entry is about the patient's mother.
+fn family_history_amendment() -> Version<Composition> {
+    use openehr::rm::common::{Archetyped, LocatableAttrs, PartyRelated};
+    use openehr::rm::data_structures::{Element, ItemSingle};
+    use openehr::rm::data_types::{CodePhrase, DataValue, DvText};
+    use openehr::rm::ehr::{ContentItem, EntryAttrs, Evaluation};
+    use openehr::terminology::subject_relationship;
+
+    let archetype = "openEHR-EHR-EVALUATION.family_history.v1";
+    let at = |name: &str, node: &str| LocatableAttrs::named(name, node).expect("attrs");
+    let mother = PartyRelated::new(
+        PartyIdentified::named("Mother-Canary").expect("name"),
+        subject_relationship::MOTHER,
+    )
+    .expect("relationship");
+    let evaluation = Evaluation::new(
+        at("Family history", archetype)
+            .with_archetype_details(Archetyped::new(archetype, "1.1.0").expect("archetyped")),
+        EntryAttrs::about(
+            CodePhrase::new("ISO_639-1", "en").expect("language"),
+            CodePhrase::new("IANA_character-sets", "UTF-8").expect("encoding"),
+            mother.into(),
+        ),
+        ItemSingle::new(
+            at("data", "at0001"),
+            Element::new(
+                at("Condition", "at0002"),
+                DataValue::Text(DvText::new("Breast carcinoma").expect("text")),
+            ),
+        )
+        .into(),
+    );
+    let mut json = serde_json::to_value(version(LIVE, 2, Some(1), false)).expect("json");
+    json["data"]["content"] =
+        serde_json::to_value([ContentItem::from(evaluation)]).expect("content");
+    serde_json::from_value(json).expect("deserialise")
+}
+
+/// `db:D-19`'s last acceptance case. Whose chart an entry is on and whom it is
+/// about are different questions: a family-history entry names a relative as its
+/// subject, and scoping must neither refuse it nor treat it as that person's.
+#[tokio::test]
+async fn an_entry_about_a_relative_is_read_from_the_patients_chart_and_no_other() {
+    let served = Served::new();
+    served.add_ehr_naming_status(SECOND_EHR, "77777777-3333-4444-5555-666666666666");
+    let (status, body, _) = served
+        .send_json(
+            "PUT",
+            &format!("{}?contribution={CONTRIBUTION}", served.composition(LIVE)),
+            &family_history_amendment(),
+            Some(("if-match", &format!("{LIVE}::{SYSTEM}::1"))),
+        )
+        .await;
+    assert!(status.is_success(), "{status}: {body}");
+
+    let tails = [
+        format!("/composition/{LIVE}"),
+        format!("/composition/{LIVE}/version/{LIVE}::{SYSTEM}::2"),
+    ];
+    for tail in &tails {
+        let own = format!("/openehr/v1/ehr/{}{tail}", served.ehr_id);
+        let (status, body, _) = served.get(&own).await;
+        assert_eq!(status, StatusCode::OK, "{tail}: {body}");
+        for expected in ["PARTY_RELATED", "Mother-Canary", "Breast carcinoma"] {
+            assert!(body.contains(expected), "{tail} lacks {expected}: {body}");
+        }
+
+        let other = format!("/openehr/v1/ehr/{SECOND_EHR}{tail}");
+        let (status, body, _) = served.get(&other).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{tail}: {body}");
+        assert!(!body.contains("Mother-Canary"), "{tail}: {body}");
+    }
+}
