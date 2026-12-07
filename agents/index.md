@@ -19,6 +19,7 @@ specifications decide what must be true (`W0.2`):
 | [publishing.md](publishing.md) | Publishing to crates.io. |
 | [openehr-concepts.md](openehr-concepts.md) | You know FHIR, or you are new to openEHR. |
 | [auditing.md](auditing.md) | Auditing the tree, or you found something wrong. |
+| [testing.md](testing.md) | Writing or running a test, fuzz target, or mutation run. |
 
 ## The one-paragraph version
 

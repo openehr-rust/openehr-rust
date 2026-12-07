@@ -1812,7 +1812,8 @@ recommended until the first three close):
       *FIXED 2026-11-25 (not committed); see `db:D-19`'s "Fixed" paragraph: scoped
       lookups chosen by the maintainer, breaking `Store` change accepted; also
       closed a commit-side hole (`H5.19`). Verified on real SQLite, the owner
-      store and HTTP; **PostgreSQL's new live test not run**. Original
+      store and HTTP; **PostgreSQL's new live test not run** (since run: passed
+      2026-12-07 on PostgreSQL 18.7). Original
       reproduction notes follow.* *Reproduced 2026-11-25 for the three composition read routes (200
       under a nonexistent EHR id); registered as `db:D-19`. `update` and
       `EHR_STATUS` vread also reproduced, worse (serves a composition by
@@ -1914,8 +1915,12 @@ before acting). Items worth keeping, each to be checked against the tree first:
 
 - [ ] README "Quick Start" five-minute path, and project badges (CI,
       crates.io, docs.rs, MSRV, licence) if absent. — **S**
-- [ ] A contributor testing guide (adding tests, mutation workflow, fuzz
+- [x] A contributor testing guide (adding tests, mutation workflow, fuzz
       patterns) and a "good first issue" template/label. — **S**
+      *Done 2026-12-07:* `agents/testing.md` and an issue template; whether the
+      label exists on GitHub was not checked.
+- [ ] Fuzz the ADL/cADL parser (`openehr::am`) and the AQL executor
+      (`openehr-store`); no target drives either. Needs a working nightly. — **M**
 - [ ] ADRs for the standing decisions (document-centric schema, N−2 MSRV,
       byte-preserving JSON). — **M**
 - [ ] A glossary of openEHR terms for newcomers (link from `openehr-skill`). — **S**
@@ -1959,7 +1964,8 @@ authorization, cost, interoperability.
       over HTTP first (`200` with another chart's status; a `PUT` to one
       composition committed another), then fixed against new `db:H5.20` and
       `db:H5.21`; shared story `run_ehr_status_binding` on the owner store
-      and SQLite. **PostgreSQL wired but not run** (needs a live server). Current and as-of `EHR_STATUS` reads follow the
+      and SQLite. **PostgreSQL wired but not run** (needs a live server; since
+      run: passed 2026-12-07 on PostgreSQL 18.7). Current and as-of `EHR_STATUS` reads follow the
       stored `ehr_status` reference without checking its owner or type; a
       composition `PUT` checks the URL's preceding version, then commits the
       object named by the body. Start in `controllers/ehr_status.rs`,
@@ -2142,11 +2148,15 @@ Do the two **S** corrections first, then the `ingress` job.
       *Done 2026-12-06:* three tests, each seen to fail without
       its fix. The third found `db:D-50` (AQL refusals echoed query literals),
       fixed in the same change.
-- [ ] **Test `db:X15.10` and `X15.11` across SQLite and PostgreSQL.** The same
+- [x] **Test `db:X15.10` and `X15.11` across SQLite and PostgreSQL.** The same
       commits through both give the same logical rows, and each verifies the
-      other's chain. Testable since 2026-09-12; nothing does it (`W-28`). — **M**
-- [ ] **Run the new PostgreSQL schema-version test** against a server
+      other's chain. Testable since 2026-09-12; nothing did it (`W-28`). — **M**
+      *Done 2026-12-07:* `openehr-sqlite/tests/cross_engine.rs` and a CI step,
+      run locally against PostgreSQL 18.7, not yet in CI. `X15.11` holds for
+      the unkeyed chain only: neither store signs.
+- [x] **Run the new PostgreSQL schema-version test** against a server
       (`verify-store.sh`; CI will). No podman machine existed on 2026-12-06. — **S**
+      *Done 2026-12-07:* it failed on its own SQL; corrected, 40 live tests pass.
 - [x] **Truncate echoed identifiers in AQL refusals** (`lib:X11.7a`,
       `db:D-50`), the library's own alias check included. — **S**
       *Done 2026-12-06:* `lib:A-97`; tests in all three crates.

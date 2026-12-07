@@ -144,19 +144,16 @@ Requirement prefix: `X15`.
   read of the other's rows yields the same openEHR object. Physical form differs
   by binding; logical content does not.
 
-  **Not tested.** `openehr-sqlite` and `openehr-postgresql` both have a store,
-  and nothing yet reads one's rows against the other's.
+  **Tested for `openehr-sqlite` and `openehr-postgresql`** since 2026-12-07
+  (`openehr-sqlite/tests/cross_engine.rs`, against a live server): one history,
+  compared row by row and read each way round.
 
-- **X15.11** *(amended — **not tested**)* A tamper-evidence chain written by
-  one engine would have to be verifiable by another, given the same key material.
+- **X15.11** *(amended)* A tamper-evidence chain written by one engine MUST be
+  verifiable by another, given the same key material.
 
-  Not because no chain exists — `M3.16`'s chain has been real since
-  2026-08-02, and this text said otherwise until corrected here 2026-09-10
-  while assessing `db:X15` against `db:D-11` (`db:D-13` traces the same
-  stale premise in three other places). The actual reason was `X15.10`'s:
-  until `openehr-postgresql` had a `Store` there was no second engine's chain
-  to verify this one against, and no test has been written since. The property the design reserves is
-  cross-engine verification specifically, not the chain itself.
+  **Tested for the unkeyed chain only**, both ways between `openehr-sqlite` and
+  `openehr-postgresql`, by the test `X15.10` names. Neither store signs an
+  entry, so nothing yet exercises key material.
 - **X15.12** *(amended)* A cross-engine test MUST exist for whatever *can* be
   compared without two stores. Today that is the DDL: `dialects_are_distinct`
   compares all six dialects, and companion tests assert the boolean and JSON
@@ -164,8 +161,7 @@ Requirement prefix: `X15`.
   that placeholders match their drivers, and that every dialect enforces
   append-only.
 
-  What remains untested across engines is everything that needs two stores —
-  `X15.10` above.
+  What needs two stores is `X15.10` and `X15.11` above.
 
 ## Withdrawn
 

@@ -64,7 +64,7 @@ resolving.
 
 ## Open findings
 
-**50 findings: 27 High, 19 Medium, 4 Low. 47 fixed, 1 closed by decision, 2 open.** The
+**51 findings: 27 High, 20 Medium, 4 Low. 47 fixed, 1 closed by decision, 3 open.** The
 documentation check counts these from the headings below.
 
 ### D-14 — The shared conformance suite never exercises a keyed chain — **Low, open**
@@ -784,6 +784,12 @@ The version view returns it as `committer`.
   and `PHI.md` now says so.
 - **Not run:** PostgreSQL (implemented, compiled), and `verify-schema.sh` on
   real engines for the new DDL (needs podman).
+- **Since, 2026-12-07:** the same two-clinicians story is
+  `two_clinicians_with_one_name_are_told_apart_after_a_reconnect` in
+  `openehr-postgresql`, passing on PostgreSQL 18.7 and seen to fail when
+  either committer column was written without the identifier.
+  `verify-schema.sh` passed here for PostgreSQL, MySQL and MariaDB; it was not
+  run here for SQL Server or Oracle.
 
 ### D-19 — A read route serves content under an EHR that does not own it — **High, fixed** (2026-11-26)
 
@@ -2018,7 +2024,7 @@ Handlers authorise and parse first, and release the store before writing the log
 
 A status commit ignored which container the `EHR` names; the schema version was read from an arbitrary row; a query read candidates unscoped and past its budget before refusing; a `5xx` was logged `refused`.
 
-All four changed. The first is held by `conformance::run_ehr_status_binding` and the last by `http::outcome_of_logs_server_errors_as_error`. The other two had no test until 2026-12-06. The schema-version read is held by `the_newest_recorded_schema_version_decides` in `openehr-sqlite` and `openehr-postgresql` (the PostgreSQL one compiled, **not yet run against a server**), and the budget check by the index-page assertion in `aql::tests::a_query_over_its_work_budget_is_refused_before_any_content_is_read`. Both were seen to fail with the old behaviour put back, the first on SQLite.
+All four changed. The first is held by `conformance::run_ehr_status_binding` and the last by `http::outcome_of_logs_server_errors_as_error`. The other two had no test until 2026-12-06. The schema-version read is held by `the_newest_recorded_schema_version_decides` in `openehr-sqlite` and `openehr-postgresql` (the PostgreSQL one first run against a PostgreSQL 18.7 server on 2026-12-07, which found the test itself wrote an integer into a timestamp column; corrected), and the budget check by the index-page assertion in `aql::tests::a_query_over_its_work_budget_is_refused_before_any_content_is_read`. Both were seen to fail with the old behaviour put back, the first on SQLite and on PostgreSQL.
 
 **Fixed 2026-11-30**, in 0.12.0. Register entry written 2026-12-05 (`W0.4`), from the external audit's remediation record, checked against the tree and its tests; the failure on unfixed code was not re-run.
 
@@ -2053,6 +2059,20 @@ A refusal now names the construct or the column position, and a path only up to 
 Identifiers the caller wrote (an alias, a class name, a function or parameter name, an attribute name) are still named, so the refusal can be acted on, and are truncated as `lib:X11.7a` asks, in `openehr-axa`'s parameter refusals too. Held by `aql::tests::a_refusal_truncates_every_identifier_it_names`; the library's own alias check is `lib:A-97`. A short value typed without its quotes parses as an alias, and is named as one.
 
 **Fixed 2026-12-06**, not released. The published 0.10.0 to 0.13.0 were not each re-run.
+
+### D-51 — The archetype parsers and the AQL executor are not fuzzed — **Medium, open**
+
+**Requirement:** `db:T11.9`: every parser and function that accepts untrusted
+input is fuzzed. **Found 2026-12-07** while writing a testing guide: no target
+in any fuzz crate calls `openehr::am::cadl::parse_definition`, either
+`parse_header` (`am::adl2`, `am::adl14`), or `openehr_store::aql::execute`.
+`T11.9` read **implemented** and its matrix row read satisfied. The openEHR
+fuzz README said archetype parsing did not exist anywhere.
+
+No crash is known; nothing has looked this way. Other entry points were not
+surveyed for the same gap.
+
+**Open until** each has a target that CI runs, with a seed corpus.
 
 ## What this audit did not cover
 

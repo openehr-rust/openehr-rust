@@ -69,7 +69,7 @@ Listed as requirements rather than omitted, so the gap is visible (`C0.20`).
   as an engine error rather than a commit refusal, which `H5.9` forbids. Only
   SQLite has a `Store`, so only SQLite is covered.
 
-- **T11.9** *(amended — **implemented**)* Every parser and every function that
+- **T11.9** *(amended — **partly implemented**, `D-51`)* Every parser and every function that
   accepts untrusted input MUST be fuzzed, with the fuzz targets **run, not merely
   committed**, on a bounded time budget with a committed seed corpus. A crash,
   panic, abort, or stack overflow MUST fail the build.

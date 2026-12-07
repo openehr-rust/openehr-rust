@@ -135,9 +135,10 @@ job failing and anyone reading it.
 
 ## What this does not cover
 
-- **Archetype and template parsing** — not implemented anywhere (`lib:S1.4`).
-- **AQL execution** — parsed and statically checked, never executed
-  (`lib:S1.5`), so there is no evaluator to fuzz.
+- **ADL and cADL parsing** (`openehr::am`) — it reads archetype text, and no
+  target drives it.
+- **AQL execution** — the targets here stop at parsing and static checks. The
+  bounded executor is in `openehr-store`, and no fuzz target drives it.
 - **Unit conversion, terminology resolution** — deliberately absent
   (`lib:S1.9`, `lib:S1.10`).
 
