@@ -250,9 +250,9 @@ A path matching **three** elements fails rather than returning the first. That i
 the design commitment throughout: refuse rather than guess, wherever the wrong
 answer is plausible and undetectable downstream.
 
-AQL is **parsed and statically checked, never executed** — executing it means
-resolving archetype paths against a repository, and these crates implement no
-archetype engine:
+The `openehr` crate **parses and statically checks** AQL and never executes it
+(`lib:S1.5`). `openehr-store` runs a bounded subset against a store and refuses
+the rest by name (`db:P6.20`). Parsing and checking:
 
 ```rust
 use openehr::aql::AqlQuery;
@@ -514,7 +514,7 @@ coverage it does not have is worse than a small one.
 
 | Not implemented | Why |
 | --- | --- |
-| AQL **execution** | needs a repository of versioned data; AQL parses and checks, and returns no rows |
+| General AQL **execution** | `openehr` returns no rows (`lib:S1.5`); `openehr-store` runs a bounded subset only |
 | UCUM unit conversion | a wrong conversion is a thousand-fold dosing error |
 | External terminology lookup | needs a terminology server; codes are carried opaquely |
 | HL7 `GTS`/`PIVL` timing evaluation | a partial timing engine is right most of the time |
@@ -537,7 +537,7 @@ archetypes nobody here wrote, five times: 969 of the 1,379 ADL 2 files in
 name, up from 178 at the first run through seven findings the runs
 produced (`lib:A-70`–`A-76`;
 [`openehr/spec/corpus.md`](openehr/spec/corpus.md) has the counts, the
-corpus commit, and what is still refused). **Sixteen of the thirty-four
+corpus commit, and what is still refused). **Sixteen of the thirty-five
 requirements have no code**: no parser for a whole ADL archetype (the `definition` section and
 the header are read; they do not compose into an `Archetype`), no ADL 1.4
 body, no flattening, no template expansion, no operational template, and no
@@ -551,8 +551,8 @@ keeps the gap countable.
 
 This table is the **library's** scope. `openehr-axa` (above) is a separate,
 optional, unpublished crate that puts a narrow REST API in front of the store —
-it does not change what the library itself implements, and does not add
-archetype validation, AQL execution, or any of the rest of this table.
+it does not change what the library itself implements. It exposes the store's
+bounded AQL subset, and adds nothing else in this table.
 
 Where openEHR defines an operation these crates do not implement, they return an
 explicit `Unsupported` error naming the specification section that records the

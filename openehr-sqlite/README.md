@@ -141,12 +141,11 @@ a time zone — exactly as the library does.
 
 | Not here | Why |
 | --- | --- |
-| AQL execution | Needs archetype path resolution; `openehr` parses and statically checks AQL and returns no rows (`S1.6`). |
-| Archetype or template validation | Validation is Reference-Model-level only (`V9.9`, `lib:S1.4`). |
-| A tamper-evidence chain | `openehr` has the primitives; this store does not use them and the schema has no digest columns (`M3.16`). Append-only is a **weaker** guarantee and must not be described as tamper evidence (`PR12.11`). |
+| General AQL execution | `openehr-store` runs a bounded subset against this store and refuses the rest by name (`db:P6.20`). |
+| Archetype or template validation | The store layer checks the Reference Model only. `openehr::am` can check an instance against an archetype held in memory, and no commit calls it (`lib:A-40`). |
+| A signed chain | Versions carry a hash chain and a checkpoint (`db:M3.16`), but nothing signs them, so someone able to rewrite the database can recompute the chain (`db:D-14`). |
 | Read auditing | Only writes are recorded (`PR12.5`). |
-| Schema migration | No migration mechanism and no applied-version metadata (`O10.14`). |
-| Concurrency guarantees | The commit rules and the unique index are in place, but **nothing tests concurrent access** (`db:D-02`). |
+| Schema migration | No migration mechanism. The applied version is recorded, and a different one is refused (`db:O10.14`, `db:O10.15`). |
 
 ## Fuzzing
 

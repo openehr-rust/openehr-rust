@@ -26,11 +26,11 @@ generated DDL of all six dialects compared byte for byte; the three engines that
 can be provisioned locally actually provisioned and the DDL run against them;
 crates.io queried for what is already published.
 
-Twenty-eight findings: three High (**W-01**, **W-02**, **W-04**), fourteen Medium
+Twenty-nine findings: three High (**W-01**, **W-02**, **W-04**), fifteen Medium
 (**W-03**, **W-05**, **W-06**, **W-09**, **W-11**, **W-12**, **W-13**,
-**W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**), eleven Low (**W-07**, **W-08**, **W-10**,
+**W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**), eleven Low (**W-07**, **W-08**, **W-10**,
 **W-15**, **W-17**, **W-19**, **W-21**, **W-22**, **W-26**, **W-27**,
-**W-28**). **Twenty-five are fixed**; **W-03** is fixed going forward only, because the
+**W-28**). **Twenty-six are fixed**; **W-03** is fixed going forward only, because the
 published `openehr` 0.1.0 is immutable and keeps its wrong `repository` field.
 
 **W-09 through W-18 were added on 2026-08-20 and -21**, outside the original audit date
@@ -1323,6 +1323,23 @@ forms, so another wording would pass. The READMEs and documentation already
 published in 0.13.0 keep the old sentences.
 
 **Fixed 2026-12-06.**
+
+## W-29 — Documents denied features the code has had for months — **Medium, fixed**
+
+**Found 2026-12-07**, reading for a glossary.
+
+`SECURITY.md` listed "AQL is parsed and never executed" among the boundaries
+that are not vulnerabilities, while `openehr-store` has executed a bounded subset
+since 0.10.0 and `openehr-axa` serves it: a reader could have withheld a report
+against code that runs. The root README, two guides, the openEHR skill and the
+six engine READMEs said the same of AQL. The engine READMEs said archetype
+validation existed nowhere, and the `openehr-sqlite` README said its store had no
+hash chain, no recorded schema version and no concurrency test; it has all three.
+
+Corrected. No check compares such sentences with the code, so they can go stale
+again. The READMEs published in 0.13.0 keep them.
+
+**Fixed 2026-12-07.**
 
 ## Publish-age waivers
 

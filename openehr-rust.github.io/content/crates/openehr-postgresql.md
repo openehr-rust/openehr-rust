@@ -135,8 +135,8 @@ untrusted issuer, and a plaintext-only server are refused.
 
 | Not here | Why |
 | --- | --- |
-| Archetype or template validation | Not implemented anywhere in this project (`lib:S1.4`). |
-| AQL execution | Parsed and statically checked by `openehr`, never executed (`S1.6`). |
+| Archetype or template validation | The store layer checks the Reference Model only. `openehr::am` can check an instance against an archetype held in memory, and no commit calls it (`lib:A-40`). |
+| General AQL execution | `openehr-store` runs a bounded subset against this store and refuses the rest by name (`db:P6.20`). |
 | A keyed-chain test | A gap in `openehr_store::conformance`'s own shared fixtures, not in this crate — `db:D-14`. The former two-system-race gap is closed (`db:D-17`). |
 
 ## Fuzzing

@@ -20,6 +20,7 @@ specifications decide what must be true (`W0.2`):
 | [openehr-concepts.md](openehr-concepts.md) | You know FHIR, or you are new to openEHR. |
 | [auditing.md](auditing.md) | Auditing the tree, or you found something wrong. |
 | [testing.md](testing.md) | Writing or running a test, fuzz target, or mutation run. |
+| [glossary.md](glossary.md) | You meet an openEHR term you do not know. |
 
 ## The one-paragraph version
 

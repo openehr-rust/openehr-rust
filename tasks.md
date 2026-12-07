@@ -1932,7 +1932,8 @@ before acting). Items worth keeping, each to be checked against the tree first:
       call (`SECURITY.md`). — owner
 - [ ] ADRs for the standing decisions (document-centric schema, N−2 MSRV,
       byte-preserving JSON). — **M**
-- [ ] A glossary of openEHR terms for newcomers (link from `openehr-skill`). — **S**
+- [x] A glossary of openEHR terms for newcomers (link from `openehr-skill`). — **S**
+      *Done 2026-12-07:* `agents/glossary.md`. Writing it found `W-29`.
 - [ ] Outreach: This Week in Rust, awesome lists, openEHR community
       channels. Owner decision; not engineering. — **S**
 - [x] ~~Verify `cargo deny` covers all non-fuzz crates~~ — checked

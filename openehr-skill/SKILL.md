@@ -20,7 +20,7 @@ what this implementation decided; the specification itself is at
 [dependencies]
 openehr = "0.13"           # Reference Model, validation, paths, AQL parsing, change-control security
 openehr-store = "0.13"     # persistence core (schema, projection, commit rules, conformance suite)
-openehr-sqlite = "0.13"    # embedded Store; openehr-postgresql = "0.12" for PostgreSQL 18
+openehr-sqlite = "0.13"    # embedded Store; openehr-postgresql = "0.13" for PostgreSQL 18
 ```
 
 Each crate is its own Cargo workspace (no repo-root workspace), so run
@@ -116,9 +116,10 @@ for what is actually verified:
   `openEHR/adl-archetypes` parse as of 2026-09-04 and the rest are refused by
   name (`openehr/spec/corpus.md`). **Parsing a whole archetype, and applying
   a specialised archetype's inherited constraints,** is not implemented yet
-  — a `definition` alone does not compose into an `Archetype`. **AQL parses and is statically
-  checked but does not execute** — running a query needs a repository of
-  versioned data this crate does not provide on its own.
+  — a `definition` alone does not compose into an `Archetype`.
+- **AQL** is parsed and statically checked by `openehr`. Running it needs a
+  store: `openehr-store` executes a bounded subset and refuses the rest by
+  name.
 
 If a claim here and the conformance matrix disagree, trust the matrix.
 
@@ -142,6 +143,8 @@ If a claim here and the conformance matrix disagree, trust the matrix.
   authority on openEHR itself.
 - [`openehr/spec/index.md`](../openehr/spec/index.md) — what this
   implementation decided, and where openEHR left something open.
+- [`agents/glossary.md`](../agents/glossary.md) — openEHR terms in
+  alphabetical order, with the Rust type for each.
 - [`agents/openehr-concepts.md`](../agents/openehr-concepts.md) — the same
   ground, aimed at someone who already knows HL7 FHIR and needs the
   vocabulary mapped and the false cognates flagged.
