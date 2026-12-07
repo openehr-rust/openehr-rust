@@ -1660,10 +1660,15 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       *2026-12-06:* it now checks every source before removing anything, so a
       failed run leaves the vendored files alone (tried against a stand-in
       tree). The path is not fixed: no Lily checkout was on the machine.
-- [ ] **Re-resolve the remaining lockfiles.** A full `cargo update` in
+- [x] **Re-resolve the remaining lockfiles.** A full `cargo update` in
       `openehr-assets`, `-axa`, `-sqlite`, `-postgresql` and the PostgreSQL fuzz
       crate failed on 2026-12-03 because a needed `pin-project-lite` was younger
       than the publish-age limit. — **S**
+      *Done 2026-12-07:* all five updated; no version added is younger than two
+      days. `hyper` 1.13.1, `getrandom` 0.4.4, `memchr` 2.8.4, `block-buffer`
+      0.12.2 and `ctutils` 0.4.9 were held back as too new. The two-day limit
+      was not in force in the shell that ran this, so the ages were checked
+      against crates.io by hand.
 - [ ] **Run the mutation check before a long-lived branch merges.** CI runs it
       only for pull requests and pushes to `main`, so weeks of branch commits
       reached it at once with 21 misses and timeouts. — **S**
