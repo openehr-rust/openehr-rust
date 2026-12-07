@@ -32,7 +32,7 @@ and append-only enforcement. `openehr-sqlite` and
 `openehr-postgresql` also have a `Store`.
 `openehr-axa` puts an HTTP API in front of it, outside the conformance
 ladder (`W0.32`). `openehr-assets` regenerates the committed DDL/schema files
-and fails the build if one is stale. Eight fuzz harnesses drive 21 targets —
+and fails the build if one is stale. Eight fuzz harnesses drive 23 targets —
 six over the dialects, `openehr-fuzz` over the Reference Model parsers, and
 `openehr-store-fuzz` over projection and the integrity check.
 

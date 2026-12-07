@@ -1919,8 +1919,13 @@ before acting). Items worth keeping, each to be checked against the tree first:
       patterns) and a "good first issue" template/label. — **S**
       *Done 2026-12-07:* `agents/testing.md` and an issue template; whether the
       label exists on GitHub was not checked.
-- [ ] Fuzz the ADL/cADL parser (`openehr::am`) and the AQL executor
+- [x] Fuzz the ADL/cADL parser (`openehr::am`) and the AQL executor
       (`openehr-store`); no target drives either. Needs a working nightly. — **M**
+      *Done 2026-12-07:* found `lib:A-98` (stack overflow) and `lib:A-99`
+      (panic), both fixed, not released.
+- [ ] **Release the cADL parser fixes** (`lib:A-98`, `lib:A-99`): published
+      versions still crash. Whether to publish an advisory first is the owner's
+      call (`SECURITY.md`). — owner
 - [ ] ADRs for the standing decisions (document-centric schema, N−2 MSRV,
       byte-preserving JSON). — **M**
 - [ ] A glossary of openEHR terms for newcomers (link from `openehr-skill`). — **S**

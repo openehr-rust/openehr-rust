@@ -174,20 +174,22 @@ Not published, and not on the conformance ladder — see `W0.32` above.
 
 One per dialect — `openehr-<engine>-fuzz` — driving two properties each: that an
 identifier cannot escape its own quoting, and that every logical column type maps
-to something usable.
+to something usable. `openehr-sqlite-fuzz` has a third, over the bounded AQL
+executor, which needs a store to run against.
 
 Plus two crates over the layers a dialect does not reach:
 
-- `openehr-fuzz`, seven targets over the Reference Model parsers, which is where
+- `openehr-fuzz`, eight targets over the Reference Model parsers, which is where
   the untrusted surface actually is: ISO 8601, the identifier grammars, AQL,
   openEHR paths, canonical-JSON deserialization, `DV_URI`/`DV_EHR_URI` through
-  **both** gates (`lib:A-36`), and every `DATA_VALUE` variant.
+  **both** gates (`lib:A-36`), every `DATA_VALUE` variant, and archetype text
+  (ADL and cADL).
 - `openehr-store-fuzz`, two targets over the layer that is not a parser at all:
   the projection from a composition onto rows, and `verify_versions` — the check
   that answers *has this record been tampered with*, whose input is by
   definition a row somebody may have edited.
 
-Twenty-one targets in total.
+Twenty-three targets in total.
 
 - **W0.25** A fuzz crate MUST declare `publish = false`. It is a test harness; a
   registry release would claim it as part of the library's surface.

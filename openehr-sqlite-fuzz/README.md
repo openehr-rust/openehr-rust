@@ -11,6 +11,7 @@ be part of the library's surface.
 | --- | --- |
 | `quote` | An identifier cannot escape its own quoting. |
 | `col_sql` | Every logical column type maps to something usable. |
+| `aql_execute` | The bounded AQL executor does not panic, keeps its row shape and `LIMIT`, and no refusal repeats a parameter value (`db:D-50`). |
 
 ### `quote` — the one with a security consequence
 
@@ -63,6 +64,7 @@ cargo install cargo-fuzz
 cd ../openehr-sqlite
 cargo +nightly fuzz run --fuzz-dir ../openehr-sqlite-fuzz quote   -- -max_total_time=60
 cargo +nightly fuzz run --fuzz-dir ../openehr-sqlite-fuzz col_sql -- -max_total_time=60
+cargo +nightly fuzz run --fuzz-dir ../openehr-sqlite-fuzz aql_execute -- -max_total_time=60
 ```
 
 A crash writes the offending input to `artifacts/`, which is git-ignored.
@@ -85,7 +87,7 @@ in every future diff.
 
 ## These targets are run, not merely committed
 
-CI runs both on every push. A committed fuzz target nobody executes is a claim
+CI runs all three on every push. A committed fuzz target nobody executes is a claim
 rather than a check, and `T11.9` requires the difference.
 
 They have also been shown to **fail** when they should. `openehr-store` carries
@@ -96,7 +98,8 @@ indistinguishable from a control that works (`T11.10`).
 
 ## Results so far
 
-No crashes. All six dialects quote correctly across millions of executions,
+No crashes. `aql_execute` ran about 9.5 million inputs locally on 2026-12-07.
+All six dialects quote correctly across millions of executions,
 including NUL, astral-plane characters, and every injection attempt in the seed
 corpus.
 

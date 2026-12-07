@@ -13,6 +13,10 @@ together.
   error variants did not.
 - Identifiers named in an AQL refusal, from the parser's alias check too, are
   truncated to `ParseError::MAX_ECHO` characters (`lib:X11.7a`, `lib:A-97`).
+- **`am::parse_definition` no longer crashes on hostile archetype text.** Deeply
+  nested input overflowed the stack and aborted the process (`lib:A-98`), and a
+  multi-byte character in a timezone panicked (`lib:A-99`). Objects nested more
+  than 64 deep are now refused (`lib:K15.34`).
 
 ## 0.13.0 — 2026-12-05
 

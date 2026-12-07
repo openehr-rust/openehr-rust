@@ -1,0 +1,1 @@
+SELECT c/name/value AS name FROM EHR e[ehr_id/value=$ehrUid] CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] WHERE c/context/start_time/value > '2026-01-01T00:00:00Z' AND NOT c/uid/value = 'x' LIMIT 1

@@ -1,0 +1,1 @@
+CLUSTER[id1] matches { items matches { allow_archetype CLUSTER[id2] matches { include archetype_id/value matches {/openEHR-EHR-CLUSTER\.device\..*/} } } }

@@ -10,7 +10,7 @@
 use libfuzzer_sys::fuzz_target;
 use openehr::base::{
     ArchetypeId, HierObjectId, InternetId, IsoOid, ObjectVersionId, TemplateId, TerminologyId, Uid,
-    Uuid, VersionTreeId,
+    UidBasedId, Uuid, VersionTreeId,
 };
 
 macro_rules! round_trip {
@@ -38,6 +38,7 @@ fuzz_target!(|text: &str| {
         ArchetypeId,
         TemplateId,
         TerminologyId,
+        UidBasedId,
     );
 
     // An OBJECT_VERSION_ID is three parts; reading them must not panic on any

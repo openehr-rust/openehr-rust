@@ -108,7 +108,7 @@ scripts, not intentions, and they are the reason this disclosure is checkable:
   its keep: the run before 0.6.0 went red because `DvQuantity::accuracy_real`
   survived mutation — an accessor that existed, compiled, read correctly, and was
   called by no test. Everything else was green. That release waited.
-- **Fuzzing** — eight harness crates, twenty-one targets — with the properties
+- **Fuzzing** — eight harness crates, twenty-three targets — with the properties
   living in `openehr_store::conformance` rather than duplicated per crate. A
   fuzz job on this repository's default branch once stayed red for seventeen
   days holding a real defect (`lib:A-37`), which is recorded rather than

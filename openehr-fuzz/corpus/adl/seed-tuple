@@ -1,0 +1,1 @@
+DV_QUANTITY[id1] matches { [units, magnitude] matches { [{"deg F"}, {212.0}], [{"deg C"}, {|0..100|}] } }

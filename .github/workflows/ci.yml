@@ -558,7 +558,7 @@ jobs:
       matrix:
         include:
           - { engine: postgresql, crate: openehr-postgresql, targets: "quote col_sql" }
-          - { engine: sqlite,     crate: openehr-sqlite,     targets: "quote col_sql" }
+          - { engine: sqlite,     crate: openehr-sqlite,     targets: "quote col_sql aql_execute" }
           - { engine: mysql,      crate: openehr-mysql,      targets: "quote col_sql" }
           - { engine: mariadb,    crate: openehr-mariadb,    targets: "quote col_sql" }
           - { engine: mssql,      crate: openehr-mssql,      targets: "quote col_sql" }
@@ -566,7 +566,7 @@ jobs:
           # The Reference Model parsers -- the untrusted surface the dialect
           # targets do not reach (`lib:A-09`). `uri` was written against
           # `lib:A-36` and finds that panic from an empty corpus.
-          - { engine: openehr,    crate: openehr,            targets: "iso8601 object_id aql path canonical_json uri data_value" }
+          - { engine: openehr,    crate: openehr,            targets: "iso8601 object_id aql path canonical_json uri data_value adl" }
           # Projection and the integrity check: neither is a parser, and both
           # take input from outside the process (`W0.26`).
           - { engine: store,      crate: openehr-store,      targets: "project integrity" }

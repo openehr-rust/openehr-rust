@@ -64,7 +64,7 @@ resolving.
 
 ## Open findings
 
-**51 findings: 27 High, 20 Medium, 4 Low. 47 fixed, 1 closed by decision, 3 open.** The
+**51 findings: 27 High, 20 Medium, 4 Low. 48 fixed, 1 closed by decision, 2 open.** The
 documentation check counts these from the headings below.
 
 ### D-14 — The shared conformance suite never exercises a keyed chain — **Low, open**
@@ -2060,7 +2060,7 @@ Identifiers the caller wrote (an alias, a class name, a function or parameter na
 
 **Fixed 2026-12-06**, not released. The published 0.10.0 to 0.13.0 were not each re-run.
 
-### D-51 — The archetype parsers and the AQL executor are not fuzzed — **Medium, open**
+### D-51 — The archetype parsers and the AQL executor are not fuzzed — **Medium, fixed**
 
 **Requirement:** `db:T11.9`: every parser and function that accepts untrusted
 input is fuzzed. **Found 2026-12-07** while writing a testing guide: no target
@@ -2072,7 +2072,11 @@ fuzz README said archetype parsing did not exist anywhere.
 No crash is known; nothing has looked this way. Other entry points were not
 surveyed for the same gap.
 
-**Open until** each has a target that CI runs, with a seed corpus.
+**Fixed 2026-12-07:** `adl` in `openehr-fuzz` and `aql_execute` in
+`openehr-sqlite-fuzz`, seeded and added to the CI matrix, not yet run there.
+The parsers found two crashes, `lib:A-98` and `lib:A-99`; the executor ran
+clean. `ArchetypeHrid`, `UidBasedId` and `REAL` parsing gained assertions too.
+`openehr-axa`'s request handling was not surveyed, so `T11.9` stays partial.
 
 ## What this audit did not cover
 

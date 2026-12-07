@@ -246,7 +246,7 @@ states evidence and takes no level. Nothing here is published.
 | `X15.19` types that differ in reality differ in code | • | booleans ≥ 4 spellings, JSON ≥ 3 |
 | `X15.10` SQLite and PostgreSQL agree on logical content | • | `cross_engine` in `openehr-sqlite`, against a live PostgreSQL 18 (local run 2026-12-07; a CI step since): the same history gives the same rows in every content table, and each store reads the other's. One history, not every shape of one |
 | `X15.11` one engine's chain verifies on the other | ~ | the same test, for the unkeyed chain both ways. Neither store signs an entry, so verification with shared key material has nothing to run over |
-| `T11.9` fuzzing, run not merely committed | ~ | 21 targets across 8 fuzz crates, seeded, in CI on every push; the seed corpora are themselves checked (`W0.30`, **W-15**). No target drives the ADL/cADL parsers or the AQL executor (**D-51**) |
+| `T11.9` fuzzing, run not merely committed | ~ | 23 targets across 8 fuzz crates, seeded, in CI on every push; the seed corpora are themselves checked (`W0.30`, **W-15**). The library parsers and the AQL executor each have a target (**D-51**); `openehr-axa`'s request handling was not surveyed |
 | `M3.22` schema declared once | • | |
 | `M3.23` foreign keys point backwards only | • | |
 | `M3.27` every `_text` has a nullable `_utc` partner | • | asserted over the whole schema |
