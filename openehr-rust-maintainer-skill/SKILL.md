@@ -9,7 +9,7 @@ Condensed, portable form of `AGENTS.md` and `CLAUDE.md` (authoritative; read the
 
 ## Layout
 
-Eighteen crates, **each its own Cargo workspace; there is no root workspace** - run `cargo` from inside a crate directory. Published to crates.io (8): `openehr`, `openehr-store`, `openehr-sqlite`, `openehr-postgresql`, `openehr-mysql`, `openehr-mariadb`, `openehr-mssql`, `openehr-oracle`. `publish = false` (10): `openehr-axa`, `openehr-assets`, and eight fuzz harnesses (`openehr-fuzz`, `openehr-<engine>-fuzz`, `openehr-store-fuzz`). Local manifests and crates.io are at 0.13.0; crates.io is at 0.12.0; integration tests are one binary per crate (`cargo test --test main <module>::`); check `agents/publishing.md` for what is actually published, since it is the only file that tracks current version state.
+Eighteen crates, **each its own Cargo workspace; there is no root workspace** - run `cargo` from inside a crate directory. Published to crates.io (8): `openehr`, `openehr-store`, `openehr-sqlite`, `openehr-postgresql`, `openehr-mysql`, `openehr-mariadb`, `openehr-mssql`, `openehr-oracle`. `publish = false` (10): `openehr-axa`, `openehr-assets`, and eight fuzz harnesses (`openehr-fuzz`, `openehr-<engine>-fuzz`, `openehr-store-fuzz`). Local manifests and crates.io are at 0.13.1; integration tests are one binary per crate (`cargo test --test main <module>::`); check `agents/publishing.md` for what is actually published, since it is the only file that tracks current version state.
 
 Conformance ladder (`spec/index.md`, `W0.x`): Dialect < Schema < Store < Verified. Today: sqlite and postgresql Verified; mysql, mariadb, mssql, oracle Schema; `openehr-axa` states evidence, not a level (`W0.32`). Never describe a crate above its level.
 

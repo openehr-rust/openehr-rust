@@ -1932,6 +1932,8 @@ before acting). Items worth keeping, each to be checked against the tree first:
       call (`SECURITY.md`). — owner
       *2026-12-07:* fixes merged (PR #10); 0.13.1 prepared. Not yet published,
       and the advisory is not filed.
+      *Published 2026-12-07.* Left, owner: file the advisory; tag `v0.13.1`
+      (signed) and attach the SBOMs to its GitHub release.
 - [ ] ADRs for the standing decisions (document-centric schema, N−2 MSRV,
       byte-preserving JSON). — **M**
 - [x] A glossary of openEHR terms for newcomers (link from `openehr-skill`). — **S**

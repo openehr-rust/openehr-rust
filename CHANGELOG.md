@@ -7,7 +7,7 @@ together.
 
 ## 0.13.1 — 2026-12-07
 
-All eight crates move to 0.13.1. **Upgrade for the two crashes in
+All eight crates move to 0.13.1, published 2026-12-07. **Upgrade for the two crashes in
 `openehr::am::parse_definition`.** A patch release, so that `cargo update` brings
 it to anyone on 0.13, though it does refuse one thing 0.13.0 accepted: archetype
 objects nested more than 64 deep. No public signature changed.
