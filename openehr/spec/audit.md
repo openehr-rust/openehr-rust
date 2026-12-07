@@ -15,7 +15,7 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**95 findings, 95 in the table below: 12 High, 51 Medium, 32 Low. 88 fixed or
+**98 findings, 98 in the table below: 13 High, 52 Medium, 33 Low. 91 fixed or
 classified, 7 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
@@ -184,6 +184,9 @@ in the documentation, which is the class this register most exists to catch.
 | A-94 | High | The AQL parser recursed without bound on untrusted input. External audit, 2026-11-30. | **fixed** 2026-11-30 (`Q12.15`) |
 | A-95 | Medium | The base64 decoder silently truncated corrupt payloads. External audit, 2026-11-30. | **fixed** 2026-11-30 (`D3.29`) |
 | A-96 | Low | Integrity checking assumed SHA-256 when no algorithm was recorded. External audit, 2026-11-30. | **fixed** 2026-11-30 (`D3.26`) |
+| A-97 | Low | The AQL alias check named an unbound alias of any length, where `X11.7a` asks for truncation. Found 2026-12-06, with `db:D-50`. | **fixed** 2026-12-06 (`X11.7a`), not released; `aql::tests::an_unbound_alias_is_named_truncated` |
+| A-98 | High | `am::cadl::parse_definition` recursed once per nested object with no bound, so archetype text could overflow the stack and abort the process (`db:T11.9`). A release build on a 2 MiB thread aborted at 2,000 levels, about 86 KB; published through 0.13.0. Found 2026-12-07 reading for a fuzz target. | **fixed** 2026-12-07 (`K15.34`), not released: more than 64 blocks is refused; `cadl_contract::nesting_is_accepted_to_the_bound_and_refused_beyond_it` |
+| A-99 | Medium | The cADL lexer sliced two bytes into a timezone's minutes, so a multi-byte character there panicked `parse_definition`. Found 2026-12-07 by the new `adl` fuzz target. | **fixed** 2026-12-07, not released; `cadl_contract::a_multi_byte_character_in_a_timezone_is_refused_not_a_panic` |
 
 
 ---

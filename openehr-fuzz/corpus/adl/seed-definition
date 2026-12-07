@@ -1,0 +1,1 @@
+CLUSTER[id1] matches { items cardinality matches {0..*; ordered} matches { ELEMENT[id2] occurrences matches {0..1} matches { value matches { DV_TEXT[id3] matches { value matches {"a", "b"; "a"} } } } } }

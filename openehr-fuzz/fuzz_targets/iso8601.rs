@@ -13,9 +13,18 @@
 #![forbid(unsafe_code)]
 
 use libfuzzer_sys::fuzz_target;
+use openehr::base::Real;
 use openehr::base::iso8601::{Date, DateTime, Duration, Time};
 
 fuzz_target!(|text: &str| {
+    // `REAL` is the other lexical value the data types are built from.
+    if let Ok(v) = text.parse::<Real>() {
+        assert_eq!(
+            v.to_string().parse::<Real>().ok(),
+            Some(v),
+            "REAL did not round-trip"
+        );
+    }
     if let Ok(v) = text.parse::<Date>() {
         assert_eq!(v.as_str(), text, "Date did not preserve its lexical form");
     }

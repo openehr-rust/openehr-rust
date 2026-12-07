@@ -5,6 +5,23 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
+## Unreleased
+
+- `serde_json` is 1.0.157 in every committed lockfile, for `RUSTSEC-2026-0649`
+  and `RUSTSEC-2026-0650`. Both involve its `raw_value` feature, which
+  `openehr-axa` has enabled through a dependency; whether a request could reach
+  either was not tested.
+- `openehr-store`'s AQL refusals no longer echo values from the query or its
+  parameters (`lib:X11.7`, `db:D-50`). They name the construct, the column
+  position, or a path up to its first predicate. The message text changed; the
+  error variants did not.
+- Identifiers named in an AQL refusal, from the parser's alias check too, are
+  truncated to `ParseError::MAX_ECHO` characters (`lib:X11.7a`, `lib:A-97`).
+- **`am::parse_definition` no longer crashes on hostile archetype text.** Deeply
+  nested input overflowed the stack and aborted the process (`lib:A-98`), and a
+  multi-byte character in a timezone panicked (`lib:A-99`). Objects nested more
+  than 64 deep are now refused (`lib:K15.34`).
+
 ## 0.13.0 — 2026-12-05
 
 All eight crates move to 0.13.0, published 2026-12-05. A minor bump: commits that 0.12.0 accepted are

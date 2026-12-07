@@ -117,7 +117,7 @@ valuable one.
 | No authentication; the crate records who acted and does not establish who they are | `S1.14` |
 | No archetype validation, so a valid `COMPOSITION` may violate its archetype | `lib:A-40`, `K15.30` |
 | External terminology codes are carried opaquely and never resolved | `S1.10` |
-| AQL is parsed and never executed | `S1.5` |
+| The `openehr` crate never executes AQL. `openehr-store`'s bounded executor does, and is **in scope** | `S1.5`, `db:P6.20` |
 | An `EHR_ACCESS` may carry no policy at all, and a deployment must not read that as permission | `S1.20`, `X11.24` |
 
 ## What happens after a report

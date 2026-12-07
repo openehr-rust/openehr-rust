@@ -838,7 +838,9 @@ fn check_path_alias(path: &IdentifiedPath, aliases: &[&str]) -> Result<(), AqlEr
             0,
             format!(
                 "path is rooted at `{}`, which FROM does not bind",
-                path.root
+                // Named so it can be fixed, truncated so that a document
+                // pasted where an alias belongs is not logged (`X11.7a`).
+                crate::ParseError::new("AQL", "unbound alias", &path.root).input
             ),
         ))
     }
@@ -1998,6 +2000,17 @@ mod tests {
     }
 
     /// Check alias bindings in each kind of `WHERE` condition.
+    #[test]
+    fn an_unbound_alias_is_named_truncated() {
+        let alias = "q".repeat(500);
+        let query: AqlQuery = format!("SELECT {alias}/uid FROM COMPOSITION c")
+            .parse()
+            .expect("parses");
+        let reason = query.check().expect_err("unbound").reason;
+        let kept = "q".repeat(crate::ParseError::MAX_ECHO);
+        assert!(reason.contains(&format!("`{kept}…`")), "{reason}");
+    }
+
     #[test]
     fn check_sees_an_unbound_alias_inside_every_shape_of_condition() {
         for condition in [

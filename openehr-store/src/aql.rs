@@ -15,8 +15,8 @@
 //! are all this module calls, and both are already engine-agnostic trait
 //! methods. Nothing here is SQL, so nothing here needs a driver — nothing
 //! here needs to be written six times, and [`crate::conformance::run_aql`]
-//! runs it against every engine that has a [`Store`], `SQLite` first because
-//! it is the only one at *Verified* today.
+//! runs it against every engine that has a [`Store`]: `SQLite` and
+//! `PostgreSQL` today.
 //!
 //! `latest_version`, not `get_version` on the index row's own version uid:
 //! `openehr_composition_index` keeps one row per version ever committed with
@@ -62,14 +62,14 @@ pub enum Cell {
 /// of is exactly the shape of gap `db:P6.22` already refuses for a
 /// non-`Scalar` `Node` — silently mapping it to some existing `Cell` variant
 /// would be the same wrong answer as skipping the check entirely.
-fn scalar_to_cell(value: Scalar<'_>, path: &IdentifiedPath, version_uid: &str) -> Result<Cell> {
+fn scalar_to_cell(value: Scalar<'_>, version_uid: &str) -> Result<Cell> {
     match value {
         Scalar::Str(s) => Ok(Cell::Str(s.to_owned())),
         Scalar::Number(n) => Ok(Cell::Number(n)),
         Scalar::Integer(i) => Ok(Cell::Integer(i)),
         Scalar::Boolean(b) => Ok(Cell::Boolean(b)),
         _ => Err(unsupported(format!(
-            "path `{path}` on version {version_uid} matched a scalar kind this executor \
+            "a path on version {version_uid} matched a scalar kind this executor \
              does not recognise"
         ))),
     }
@@ -89,6 +89,25 @@ pub struct QueryResult {
 /// A refusal naming the construct, built for [`StoreError::AqlUnsupported`].
 fn unsupported(detail: String) -> StoreError {
     StoreError::AqlUnsupported(detail)
+}
+
+/// An identifier the caller wrote, as a refusal may name it (`lib:X11.7a`):
+/// truncated by the library's own rule, so there is one limit and not two.
+fn echo(identifier: &str) -> String {
+    openehr::ParseError::new("AQL", "identifier", identifier).input
+}
+
+/// A path as a refusal may name it (`lib:X11.7`, `db:D-50`): everything up to
+/// its first predicate. A predicate can compare against any literal the caller
+/// wrote, a patient's name included, and the message reaches a response and a
+/// log. Cutting at the first `[`, rather than editing each predicate out,
+/// needs no knowledge of how a quoted `]` inside one would nest.
+fn named(path: &IdentifiedPath) -> String {
+    let text = path.to_string();
+    match text.split_once('[') {
+        Some((before, _)) => format!("{}[…]", echo(before)),
+        None => echo(&text),
+    }
 }
 
 /// A `LIMIT` or `OFFSET` as a row count, or the refusal naming which clause
@@ -209,7 +228,7 @@ pub fn execute_with_budget(
     if !ehr_class.rm_type.eq_ignore_ascii_case("EHR") {
         return Err(unsupported(format!(
             "FROM must start from EHR, not {}",
-            ehr_class.rm_type
+            echo(&ehr_class.rm_type)
         )));
     }
     if !composition_class
@@ -218,7 +237,7 @@ pub fn execute_with_budget(
     {
         return Err(unsupported(format!(
             "the contained class must be COMPOSITION, not {}",
-            composition_class.rm_type
+            echo(&composition_class.rm_type)
         )));
     }
     let Some(composition_alias) = composition_class.alias.as_deref() else {
@@ -233,17 +252,18 @@ pub fn execute_with_budget(
     let ehr_id_text = ehr_id_from_predicate(ehr_class, params)?;
     let ehr_id = ehr_id_text
         .parse()
-        .map_err(|_| unsupported(format!("malformed ehr_id: {ehr_id_text}")))?;
+        .map_err(|_| unsupported("malformed ehr_id".to_owned()))?;
 
     // SELECT: every column a bare path rooted at the COMPOSITION alias.
     let mut headers = Vec::with_capacity(query.columns.len());
     let mut select_paths = Vec::with_capacity(query.columns.len());
-    for column in &query.columns {
+    for (index, column) in query.columns.iter().enumerate() {
         let Operand::Path(p) = &column.expr else {
+            // By position: the expression may itself be the literal.
             return Err(unsupported(format!(
-                "SELECT column `{}` is not a bare path — this executor projects paths only, \
+                "SELECT column {} is not a bare path — this executor projects paths only, \
                  no literals, parameters, or function calls",
-                column.expr
+                index + 1
             )));
         };
         require_root(p, composition_alias)?;
@@ -401,19 +421,19 @@ fn single_containment(from: &AqlFrom) -> Result<(&ClassExpr, &ClassExpr)> {
         right,
     } = from
     else {
-        return Err(unsupported(format!(
-            "FROM must be exactly EHR CONTAINS COMPOSITION, not `{from}`"
-        )));
+        return Err(unsupported(
+            "FROM must be exactly EHR CONTAINS COMPOSITION".to_owned(),
+        ));
     };
     let AqlFrom::Class(left) = left.as_ref() else {
-        return Err(unsupported(format!(
-            "FROM's containing side must be a bare EHR class, not `{left}`"
-        )));
+        return Err(unsupported(
+            "FROM's containing side must be a bare EHR class".to_owned(),
+        ));
     };
     let AqlFrom::Class(right) = right.as_ref() else {
-        return Err(unsupported(format!(
-            "FROM's contained side must be a bare COMPOSITION class, not `{right}`"
-        )));
+        return Err(unsupported(
+            "FROM's contained side must be a bare COMPOSITION class".to_owned(),
+        ));
     };
     Ok((left, right))
 }
@@ -444,13 +464,14 @@ fn ehr_id_from_predicate(
         rhs,
     } = expr.as_ref()
     else {
-        return Err(unsupported(format!(
-            "EHR's predicate must be `ehr_id/value = <literal or parameter>`, not `{expr}`"
-        )));
+        return Err(unsupported(
+            "EHR's predicate must be `ehr_id/value = <literal or parameter>`".to_owned(),
+        ));
     };
     if path.to_string() != "ehr_id/value" {
         return Err(unsupported(format!(
-            "EHR's predicate must name ehr_id/value, not `{path}`"
+            "EHR's predicate must name ehr_id/value, not `{}`",
+            named(path)
         )));
     }
     match rhs {
@@ -458,7 +479,8 @@ fn ehr_id_from_predicate(
         Operand::Parameter(name) => match bound_parameter(params, name)? {
             Literal::String(s) => Ok(s.clone()),
             other => Err(unsupported(format!(
-                "parameter ${name} must be a string ehr_id, not {}",
+                "parameter ${} must be a string ehr_id, not {}",
+                echo(name),
                 match other {
                     Literal::Integer(_) => "an integer",
                     Literal::Number(_) => "a number",
@@ -466,9 +488,9 @@ fn ehr_id_from_predicate(
                 }
             ))),
         },
-        other => Err(unsupported(format!(
-            "ehr_id/value must be compared to a string literal or a parameter, not `{other}`"
-        ))),
+        _ => Err(unsupported(
+            "ehr_id/value must be compared to a string literal or a parameter".to_owned(),
+        )),
     }
 }
 
@@ -483,9 +505,11 @@ fn require_root(path: &IdentifiedPath, alias: &str) -> Result<()> {
         Ok(())
     } else {
         Err(unsupported(format!(
-            "path `{path}` is rooted at `{}`, not the COMPOSITION alias `{alias}` — \
+            "path `{}` is rooted at `{}`, not the COMPOSITION alias `{}` — \
              this executor cannot resolve a path against the EHR alias",
-            path.root
+            named(path),
+            echo(&path.root),
+            echo(alias)
         )))
     }
 }
@@ -516,16 +540,17 @@ fn check_operand(operand: &Operand, alias: &str, params: &HashMap<String, Litera
         Operand::Path(p) => require_root(p, alias),
         Operand::Literal(_) => Ok(()),
         Operand::Parameter(name) => bound_parameter(params, name).map(|_| ()),
-        Operand::Function { name, .. } => {
-            Err(unsupported(format!("function call in WHERE: {name}(...)")))
-        }
+        Operand::Function { name, .. } => Err(unsupported(format!(
+            "function call in WHERE: {}(...)",
+            echo(name)
+        ))),
     }
 }
 
 fn bound_parameter<'a>(params: &'a HashMap<String, Literal>, name: &str) -> Result<&'a Literal> {
     params
         .get(name)
-        .ok_or_else(|| unsupported(format!("missing parameter: ${name}")))
+        .ok_or_else(|| unsupported(format!("missing parameter: ${}", echo(name))))
 }
 
 /// Evaluates a `WHERE` expression against one composition.
@@ -596,19 +621,28 @@ fn resolve_scalar(
     let text = path.path.as_deref().unwrap_or("");
     let matches = composition
         .items_at_path(text)
-        .map_err(|e| unsupported(format!("path `{path}` on version {version_uid}: {e}")))?;
+        // The path error is dropped, not forwarded: it quotes the text it
+        // could not read, predicates and all.
+        .map_err(|_| {
+            unsupported(format!(
+                "path `{}` on version {version_uid} could not be read",
+                named(path)
+            ))
+        })?;
     match matches.len() {
         0 => Ok(Cell::Null),
         1 => match matches[0] {
-            openehr::path::Node::Scalar(s) => scalar_to_cell(s, path, version_uid),
+            openehr::path::Node::Scalar(s) => scalar_to_cell(s, version_uid),
             _ => Err(unsupported(format!(
-                "path `{path}` on version {version_uid} names a whole structure, \
-                 not a scalar — this executor compares and projects scalar leaves only"
+                "path `{}` on version {version_uid} names a whole structure, \
+                 not a scalar — this executor compares and projects scalar leaves only",
+                named(path)
             ))),
         },
         n => Err(unsupported(format!(
-            "path `{path}` matched {n} nodes on version {version_uid} — \
-             this executor refuses to guess which one was meant"
+            "path `{}` matched {n} nodes on version {version_uid} — \
+             this executor refuses to guess which one was meant",
+            named(path)
         ))),
     }
 }
@@ -749,6 +783,9 @@ mod tests {
         /// How many times content was read: `db:P6.26` requires none before
         /// a budget refusal.
         reads: std::cell::Cell<usize>,
+        /// The row count each index page was asked for. A real store fetches
+        /// that many rows, so this is what a refusal has cost.
+        pages: std::cell::RefCell<Vec<usize>>,
     }
 
     impl ReadStore {
@@ -769,6 +806,7 @@ mod tests {
                 version: row,
                 index_reads: std::cell::Cell::new(0),
                 reads: std::cell::Cell::new(0),
+                pages: std::cell::RefCell::new(Vec::new()),
             }
         }
     }
@@ -856,6 +894,21 @@ mod tests {
         ) -> Result<Vec<CompositionIndexRow>> {
             self.index_reads.set(self.index_reads.get() + 1);
             Ok(self.index.clone())
+        }
+
+        fn find_compositions_by_archetype_page(
+            &self,
+            ehr_id: &HierObjectId,
+            archetype_id: &str,
+            offset: usize,
+            count: usize,
+        ) -> Result<crate::store::RowPage<CompositionIndexRow>> {
+            self.pages.borrow_mut().push(count);
+            Ok(crate::store::RowPage::of(
+                self.find_compositions_by_archetype(ehr_id, archetype_id)?,
+                offset,
+                count,
+            ))
         }
     }
 
@@ -1217,24 +1270,20 @@ mod tests {
 
     #[test]
     fn every_scalar_and_literal_kind_becomes_the_matching_cell() {
-        let path = IdentifiedPath {
-            root: "c".to_owned(),
-            path: Some("value".to_owned()),
-        };
         assert_eq!(
-            scalar_to_cell(Scalar::Str("text"), &path, "uid").unwrap(),
+            scalar_to_cell(Scalar::Str("text"), "uid").unwrap(),
             Cell::Str("text".to_owned())
         );
         assert_eq!(
-            scalar_to_cell(Scalar::Number(1.5), &path, "uid").unwrap(),
+            scalar_to_cell(Scalar::Number(1.5), "uid").unwrap(),
             Cell::Number(1.5)
         );
         assert_eq!(
-            scalar_to_cell(Scalar::Integer(2), &path, "uid").unwrap(),
+            scalar_to_cell(Scalar::Integer(2), "uid").unwrap(),
             Cell::Integer(2)
         );
         assert_eq!(
-            scalar_to_cell(Scalar::Boolean(true), &path, "uid").unwrap(),
+            scalar_to_cell(Scalar::Boolean(true), "uid").unwrap(),
             Cell::Boolean(true)
         );
 
@@ -1607,6 +1656,106 @@ mod tests {
         );
     }
 
+    /// `lib:X11.7`, `db:D-50`: a refusal names the construct, never a value
+    /// the caller wrote into the query or bound to a parameter. Every shape
+    /// here once rendered the offending fragment back, literal and all, and
+    /// `openehr-axa` returns the message in its `400` body.
+    #[test]
+    fn a_refusal_never_echoes_a_value_from_the_query_or_its_parameters() {
+        let store = ReadStore::one();
+        let ehr = "FROM EHR e[ehr_id/value=$ehrUid]";
+        let comp = "CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]";
+        let secret = "name/value='Zebediah'";
+        let queries = [
+            format!("SELECT 'Zebediah' {ehr} {comp} LIMIT 1"),
+            format!("SELECT e/items[{secret}] {ehr} {comp} LIMIT 1"),
+            format!("SELECT c/name FROM EHR e[ehr_id/value=974531] {comp} LIMIT 1"),
+            format!("SELECT c/name FROM EHR e[ehr_id/value!='Zebediah'] {comp} LIMIT 1"),
+            format!("SELECT c/name FROM EHR e[other[{secret}]/value='x'] {comp} LIMIT 1"),
+            format!("SELECT c/name FROM EHR e[{secret}] NOT {comp} LIMIT 1"),
+            format!("SELECT c/name FROM EHR e[{secret}] {comp} {comp} LIMIT 1"),
+            // Refused only once a composition has been read.
+            format!("SELECT c/content[{secret}]/data, c/context {ehr} {comp} LIMIT 1"),
+            format!("SELECT c/name {ehr} {comp} LIMIT 1"),
+            format!("SELECT c/name[value!='Zebediah'] {ehr} {comp} LIMIT 1"),
+        ];
+        let params = HashMap::from([("ehrUid".to_owned(), Literal::String(RECORD.to_owned()))]);
+        let mut refused = 0;
+        for text in &queries {
+            let Ok(query) = text.parse::<AqlQuery>() else {
+                continue;
+            };
+            if let Err(error) = execute(&store, &query, &params) {
+                let message = error.to_string();
+                assert!(!message.contains("Zebediah"), "{text} => {message}");
+                assert!(!message.contains("974531"), "{text} => {message}");
+                refused += 1;
+            }
+        }
+        // A parameter that is not an `ehr_id` at all is a submitted value too.
+        let query: AqlQuery = format!("SELECT c/name/value {ehr} {comp} LIMIT 1")
+            .parse()
+            .expect("parses");
+        let params = HashMap::from([(
+            "ehrUid".to_owned(),
+            Literal::String("Zebediah Quux, 974531".to_owned()),
+        )]);
+        let error = execute(&store, &query, &params).expect_err("not an ehr_id");
+        assert!(matches!(error, StoreError::AqlUnsupported(_)), "{error:?}");
+        assert_eq!(error.to_string(), "AQL: malformed ehr_id");
+        assert!(refused > 0);
+    }
+
+    /// `lib:X11.7a`: an identifier the caller wrote may be named, so the refusal
+    /// is actionable, but only truncated. A document pasted where a name
+    /// belongs must not come back whole in a response or a log.
+    #[test]
+    fn a_refusal_truncates_every_identifier_it_names() {
+        let store = ReadStore::one();
+        let long = "q".repeat(500);
+        let too_long = "q".repeat(openehr::ParseError::MAX_ECHO + 1);
+        let ehr = "FROM EHR e[ehr_id/value=$ehrUid]";
+        let comp = "CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]";
+        let ok = format!("SELECT c/name/value {ehr} {comp}");
+        let queries = [
+            format!("SELECT {long}/x {ehr} {comp} LIMIT 1"),
+            format!("SELECT c/name FROM {long} e[ehr_id/value=$ehrUid] {comp} LIMIT 1"),
+            format!("SELECT c/name {ehr} CONTAINS {long} c LIMIT 1"),
+            format!("SELECT e/{long} {ehr} {comp} LIMIT 1"),
+            format!("SELECT c/name FROM EHR e[{long}/value='x'] {comp} LIMIT 1"),
+            format!("SELECT c/name FROM EHR e[ehr_id/value=${long}] {comp} LIMIT 1"),
+            format!("{ok} WHERE c/a = ${long} LIMIT 1"),
+            format!("{ok} WHERE {long}(c/a) = 1 LIMIT 1"),
+            format!(
+                "SELECT {long}x/name FROM EHR {long}[ehr_id/value=$ehrUid] \
+                 CONTAINS COMPOSITION {long}x[openEHR-EHR-COMPOSITION.encounter.v1] \
+                 WHERE {long}/a = 1 LIMIT 1"
+            ),
+        ];
+        let params = HashMap::from([("ehrUid".to_owned(), Literal::String(RECORD.to_owned()))]);
+        for text in &queries {
+            let query: AqlQuery = text.parse().expect(text);
+            let message = execute(&store, &query, &params)
+                .expect_err(text)
+                .to_string();
+            // Lowercased: the parser upper-cases a function name.
+            let lower = message.to_lowercase();
+            assert!(lower.contains("q…"), "{message}");
+            assert!(!lower.contains(&too_long), "{message}");
+        }
+        // A parameter bound to the wrong kind is named by its name, too.
+        let query: AqlQuery =
+            format!("SELECT c/name FROM EHR e[ehr_id/value=${long}] {comp} LIMIT 1")
+                .parse()
+                .expect("parses");
+        let wrong = HashMap::from([(long.clone(), Literal::Integer(1))]);
+        let message = execute(&store, &query, &wrong)
+            .expect_err("not a string")
+            .to_string();
+        assert!(message.contains("q…"), "{message}");
+        assert!(!message.contains(&too_long), "{message}");
+    }
+
     #[test]
     fn a_query_over_its_work_budget_is_refused_before_any_content_is_read() {
         // `db:P6.26`: three index rows (one container, three versions; the
@@ -1637,6 +1786,8 @@ mod tests {
             0,
             "no content may be read before the refusal"
         );
+        // `db:D-47`: nor index rows. The refusal costs a count and nothing else.
+        assert_eq!(*store.pages.borrow(), [0]);
         assert!(error.to_string().contains("narrow the query"), "{error}");
 
         // At the budget exactly, it runs, and `LIMIT 1` does not change that the

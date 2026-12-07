@@ -170,7 +170,7 @@ recorded in the levels table above. The per-requirement marks here cover SQLite.
 | `O10.15` schema version recorded, mismatch refused | • | three states, all tested |
 | `M3.33` projection refuses a non-archetype-root | • | |
 | `M3.16d` content verified from the **stored bytes** | • | `tests/tamper.rs` edits a row through a second connection with the triggers dropped; `integrity`'s own unit tests catch 15 of 15 viable mutants (`lib:A-09`) |
-| `T11.6` concurrency tested adversarially, against a database the threads genuinely share | • | `openehr-sqlite/tests/concurrency.rs` — the same test `H5.4`/`R4.5` above cite; only `openehr-sqlite` has a `Store` to test this way |
+| `T11.6` concurrency tested adversarially, against a database the threads genuinely share | • | `openehr-sqlite/tests/concurrency.rs` — the same test `H5.4`/`R4.5` above cite; `openehr-postgresql/tests/concurrency.rs` does it against a server |
 | `O10.16` no recorded version but data present is refused, not treated as fresh | • | `openehr-sqlite/tests/conformance.rs`: deleting `openehr_schema_version` from a database holding data yields `SchemaVersionMismatch { found: 0, .. }`, real test |
 | `O10.17` the schema version is bumped for a schema-incompatible change, never the crate version | ? | the mechanism (`O10.15`) is real and tested; remembering to bump it whenever a change actually needs it is a discipline, not machine-enforced |
 | `O10.20` an inspection tool opens read-only, creates and installs nothing, refuses a missing database, an unrecorded or foreign schema version, and an absent container | • | `openehr-sqlite/tests/read_only.rs` (missing path stays absent; empty file left empty; other version refused; populated bytes unchanged, writes refused); `openehr-axa/tests/tasks.rs` through the binary (`D-27`) |
@@ -244,7 +244,9 @@ states evidence and takes no level. Nothing here is published.
 | `X15.15` no two dialects emit the same DDL | • | all six compared |
 | `X15.16` the comparison's coverage is asserted | • | `ENGINE_CRATES` count; added after **W-01** |
 | `X15.19` types that differ in reality differ in code | • | booleans ≥ 4 spellings, JSON ≥ 3 |
-| `T11.9` fuzzing, run not merely committed | • | 21 targets across 8 fuzz crates, seeded, in CI on every push; the seed corpora are themselves checked (`W0.30`, **W-15**) |
+| `X15.10` SQLite and PostgreSQL agree on logical content | • | `cross_engine` in `openehr-sqlite`, against a live PostgreSQL 18 (local run 2026-12-07; a CI step since): the same history gives the same rows in every content table, and each store reads the other's. One history, not every shape of one |
+| `X15.11` one engine's chain verifies on the other | ~ | the same test, for the unkeyed chain both ways. Neither store signs an entry, so verification with shared key material has nothing to run over |
+| `T11.9` fuzzing, run not merely committed | ~ | 23 targets across 8 fuzz crates, seeded, in CI on every push; the seed corpora are themselves checked (`W0.30`, **W-15**). The library parsers and the AQL executor each have a target (**D-51**); `openehr-axa`'s request handling was not surveyed |
 | `M3.22` schema declared once | • | |
 | `M3.23` foreign keys point backwards only | • | |
 | `M3.27` every `_text` has a nullable `_utc` partner | • | asserted over the whole schema |
@@ -368,8 +370,6 @@ Listed so the gap is visible rather than inferred from silence (`W0.4`).
 
 
 | `T11.7` | redaction test over emitted logs | |
-| `X15.10` | cross-engine logical agreement | untestable: only one store exists |
-| `X15.11` | cross-engine chain verification | untestable, same reason as `X15.10`: only one store exists. `M3.16`'s chain is real, not absent — corrected here 2026-09-10, `db:D-13` |
 
 ## How to read this file
 

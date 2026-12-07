@@ -40,7 +40,7 @@ substitution.
 | --- | --- | --- |
 | Resource | `COMPOSITION`, `EHR_STATUS`, `FOLDER`, … | openEHR has ~90 RM classes, not resource types |
 | Profile / StructureDefinition | **Archetype** (ADL), **Template** | partly implemented: the object model, validating an instance against one already in memory, and a reader for an archetype's `definition` section that parses 969 of 1,379 published ADL 2 files as of 2026-09-04 (`openehr::am`, `openehr/spec/corpus.md`); no whole-archetype parser, flattening, or template expansion (`lib:A-40`) |
-| FHIRPath | **openEHR path**, and **AQL** for query | paths are implemented; AQL parses but does not execute (`lib:S1.5`) |
+| FHIRPath | **openEHR path**, and **AQL** for query | paths are implemented; `openehr` parses AQL, and `openehr-store` runs a bounded subset (`db:P6.20`) |
 | Search parameter | — | the composition index, filtered as an AQL `FROM` would |
 | `meta.versionId` | `OBJECT_VERSION_ID` — `object::system::tree` | carries the *creating system*, which is what keeps two offline systems' "version 2" distinct |
 | Provenance / AuditEvent | `AUDIT_DETAILS`, `CONTRIBUTION`, `ATTESTATION` | part of the model, not a separate resource |
@@ -102,15 +102,15 @@ trace, and a paging alert at once.
 
 | Not here | Why |
 | --- | --- |
-| AQL **execution** | needs archetype path resolution; AQL parses and statically checks, and returns no rows |
+| General AQL **execution** | `openehr` parses and statically checks; `openehr-store` runs a bounded subset only |
 | UCUM unit conversion | a wrong conversion is a thousand-fold dosing error |
 | External terminology lookup | needs a terminology server; codes are carried opaquely |
 | HL7 `GTS`/`PIVL` timing evaluation | a partial timing engine produces a dosing schedule that is right most of the time |
 
 This is the **library's** scope. `openehr-axa` is a separate, optional,
-unpublished crate putting a narrow REST API in front of the store — it adds no
-archetype validation, AQL execution, or anything else in this table; see its
-own README.
+unpublished crate putting a narrow REST API in front of the store. It exposes
+the store's bounded AQL subset and adds nothing else in this table; see its own
+README.
 
 **Archetypes and templates are a different case: not a permanent exclusion,
 an open one.** `S1.4` — the decision to exclude the Archetype Model

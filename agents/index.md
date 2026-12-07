@@ -19,6 +19,8 @@ specifications decide what must be true (`W0.2`):
 | [publishing.md](publishing.md) | Publishing to crates.io. |
 | [openehr-concepts.md](openehr-concepts.md) | You know FHIR, or you are new to openEHR. |
 | [auditing.md](auditing.md) | Auditing the tree, or you found something wrong. |
+| [testing.md](testing.md) | Writing or running a test, fuzz target, or mutation run. |
+| [glossary.md](glossary.md) | You meet an openEHR term you do not know. |
 
 ## The one-paragraph version
 
@@ -27,10 +29,11 @@ Model. `openehr-store` holds everything about persistence that is not a SQL
 spelling — the five-table schema, the projection onto rows, the commit rules,
 and the conformance suite. Six engine crates each supply one `Dialect`, owning
 exactly four things: type spellings, identifier quoting, placeholder style,
-and append-only enforcement. Only `openehr-sqlite` also has a `Store`.
+and append-only enforcement. `openehr-sqlite` and
+`openehr-postgresql` also have a `Store`.
 `openehr-axa` puts an HTTP API in front of it, outside the conformance
 ladder (`W0.32`). `openehr-assets` regenerates the committed DDL/schema files
-and fails the build if one is stale. Eight fuzz harnesses drive 21 targets —
+and fails the build if one is stale. Eight fuzz harnesses drive 23 targets —
 six over the dialects, `openehr-fuzz` over the Reference Model parsers, and
 `openehr-store-fuzz` over projection and the integrity check.
 

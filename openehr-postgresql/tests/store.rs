@@ -16,6 +16,11 @@
 //!   cargo test -- --ignored
 //! ```
 
+use openehr::base::HierObjectId;
+use openehr::rm::common::{AuditDetails, Contribution, PartyIdentified, PartyProxy, Version};
+use openehr::rm::data_types::{DvDateTime, DvIdentifier};
+use openehr::rm::ehr::Composition;
+use openehr::terminology::audit_change_type;
 use openehr_postgresql::PostgresqlStore;
 use openehr_store::{Store as _, conformance};
 
@@ -233,6 +238,40 @@ fn a_database_from_another_schema_version_is_refused() {
         }
         other => panic!("expected a version mismatch, got {other:?}"),
     }
+}
+
+/// `db:O10.15`, `db:D-47`: with more than one recorded version, the newest
+/// decides, as in `openehr-sqlite`'s test of the same name.
+#[test]
+#[ignore = "needs a real PostgreSQL server, see this file's own module doc"]
+fn the_newest_recorded_schema_version_decides() {
+    use openehr_store::StoreError;
+
+    let current = openehr_store::SCHEMA_VERSION;
+    let mut store = connect();
+    reset(&mut store);
+    store.install().expect("fresh install");
+    let record = |version: i64| {
+        format!(
+            "INSERT INTO openehr_schema_version (version, applied_text, applied_utc) \
+             VALUES ({version}, '1970-01-01T00:00:00Z', to_timestamp(0))"
+        )
+    };
+
+    store
+        .client()
+        .batch_execute(&record(current - 1))
+        .expect("older row");
+    store.install().expect("the newest row is ours");
+
+    store
+        .client()
+        .batch_execute(&record(current + 1))
+        .expect("newer row");
+    assert!(matches!(
+        store.install(),
+        Err(StoreError::SchemaVersionMismatch { found, .. }) if found == current + 1
+    ));
 }
 
 /// The append-only triggers `PostgresqlDialect::append_only_sql` generates
@@ -775,4 +814,108 @@ fn a_checkpoint_carries_a_real_digest_and_the_store_names_itself() {
         "the checkpoint carries no digest: {checkpoint}"
     );
     assert_ne!(expected, "0".repeat(64), "that is the genesis digest");
+}
+
+// `db:D-22`, `db:PR12.25`: the same story as `openehr-sqlite`'s
+// `attribution.rs`, because a committer column one engine fills says nothing
+// about another's.
+const A: &str = "11111111-aaaa-4444-8888-000000000001";
+const B: &str = "11111111-bbbb-4444-8888-000000000002";
+
+fn clinician(id: &str) -> PartyProxy {
+    PartyIdentified::new(
+        Some("Dr A Nurse".to_owned()),
+        vec![DvIdentifier::new(id).expect("literal")],
+        None,
+    )
+    .expect("literal")
+    .into()
+}
+
+/// `conformance::sample_version`'s version `n`, committed by `party`.
+fn version_by(n: u32, preceding: Option<u32>, party: &PartyProxy) -> Version<Composition> {
+    let mut json =
+        serde_json::to_value(conformance::sample_version(n, preceding, n * 5)).expect("json");
+    json["commit_audit"]["committer"] = serde_json::to_value(party).expect("json");
+    serde_json::from_value(json).expect("deserialise")
+}
+
+fn contribution_by(uid: &str, n: u32, party: PartyProxy) -> Contribution {
+    Contribution::new(
+        HierObjectId::from_uid_str(uid).expect("literal"),
+        vec![
+            conformance::composition_version_uid(n)
+                .parse()
+                .expect("literal"),
+        ],
+        AuditDetails::new(
+            conformance::SYSTEM,
+            DvDateTime::new("2026-08-01T09:05:00Z").expect("literal"),
+            audit_change_type::CREATION,
+            party,
+        )
+        .expect("literal"),
+    )
+    .expect("literal")
+}
+
+#[test]
+#[ignore = "needs a real PostgreSQL server, see this file's own module doc"]
+fn two_clinicians_with_one_name_are_told_apart_after_a_reconnect() {
+    let mut store = connect();
+    reset(&mut store);
+    store.install().expect("install");
+    let ehr = conformance::sample_ehr();
+    let ehr_id = ehr.ehr_id().clone();
+    store.create_ehr(&ehr).expect("ehr");
+    for (uid, n, preceding, id) in [
+        (A, 1, None, "clinician-0001"),
+        (B, 2, Some(1), "clinician-0002"),
+    ] {
+        store
+            .create_contribution(&ehr_id, &contribution_by(uid, n, clinician(id)))
+            .expect("contribution");
+        store
+            .commit_composition(
+                &ehr_id,
+                &conformance::in_contribution(&version_by(n, preceding, &clinician(id)), uid),
+                uid,
+            )
+            .expect("version");
+    }
+    drop(store);
+
+    let mut store = connect();
+    let rows = store
+        .all_versions(&HierObjectId::from_uid_str(conformance::RECORD).expect("literal"))
+        .expect("history");
+    assert_eq!(rows.len(), 2);
+    assert_eq!(
+        rows[0].audit_committer_name, rows[1].audit_committer_name,
+        "same display name"
+    );
+    let committer =
+        |json: &str| -> PartyProxy { serde_json::from_str(json).expect("stored committer") };
+    assert_eq!(
+        committer(&rows[0].audit_committer_json),
+        clinician("clinician-0001")
+    );
+    assert_eq!(
+        committer(&rows[1].audit_committer_json),
+        clinician("clinician-0002")
+    );
+
+    // The contributions carry their own committer, whole, too (`db:PR12.10`).
+    for (uid, id) in [(A, "clinician-0001"), (B, "clinician-0002")] {
+        let row = store
+            .client()
+            .query_one(
+                &format!(
+                    "SELECT audit_committer_json FROM openehr_contribution WHERE uid = '{uid}'"
+                ),
+                &[],
+            )
+            .expect("contribution row");
+        assert_eq!(committer(&row.get::<_, String>(0)), clinician(id));
+    }
 }

@@ -94,8 +94,8 @@ assertions that it is *not* another engine's SQL.
 | --- | --- |
 | A `Store` | This crate is a dialect. Level **Dialect** means the schema is emitted, not that this crate can talk to a database. |
 | A driver dependency | A dependency implies a capability, and readers reasonably infer one (`W16.4`). |
-| Archetype or template validation | Not implemented anywhere in this project (`lib:S1.4`). |
-| AQL execution | Parsed and statically checked by `openehr`, never executed (`S1.6`). |
+| Archetype or template validation | The store layer checks the Reference Model only. `openehr::am` can check an instance against an archetype held in memory, and no commit calls it (`lib:A-40`). |
+| AQL execution | `openehr-store` runs a bounded subset against a `Store`; this crate has none (`db:P6.20`). |
 
 ## Fuzzing
 

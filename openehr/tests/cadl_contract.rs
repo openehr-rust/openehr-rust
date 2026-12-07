@@ -253,3 +253,36 @@ fn public_parser_names_malformed_and_unsupported_input() {
         refuses(source, expected);
     }
 }
+
+/// `K15.34`, `A-98`: nesting is bounded, and refused rather than overflowing.
+/// Test threads have the 2 MiB stack the bound is sized against.
+#[test]
+fn nesting_is_accepted_to_the_bound_and_refused_beyond_it() {
+    let nested = |blocks: usize| {
+        let mut source = "CLUSTER[id1] matches { items matches { ".repeat(blocks);
+        source.push_str("ELEMENT[id2]");
+        source.push_str(&" } }".repeat(blocks));
+        source
+    };
+    parses(&nested(64));
+    refuses(&nested(65), "nested more than 64 deep");
+    // Deep enough that an unbounded descent would abort the test process.
+    refuses(&nested(100_000), "nested more than 64 deep");
+
+    // Siblings are not depth: the count comes back down after each block.
+    let siblings: Vec<String> = (0..200)
+        .map(|n| format!("a{n} matches {{ ELEMENT[id2] }}"))
+        .collect();
+    let siblings = siblings.join(" ");
+    parses(&format!("CLUSTER[id1] matches {{ {siblings} }}"));
+}
+
+/// `A-99`: found by the `adl` fuzz target. A multi-byte character where a
+/// timezone's minutes would be is refused, not sliced through.
+#[test]
+fn a_multi_byte_character_in_a_timezone_is_refused_not_a_panic() {
+    for minutes in [".\u{7c0}", "\u{7c0}", "0\u{e9}", "é"] {
+        let source = format!("E[id1] matches {{ a matches {{12:00:00,3+24:{minutes}}} }}");
+        assert!(parse_definition(&source).is_err(), "{source}");
+    }
+}

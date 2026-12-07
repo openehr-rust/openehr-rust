@@ -114,10 +114,13 @@ fn is_fraction_comma(text: &str, index: usize) -> bool {
         2 => {
             let rest = &offset[2..];
             starts_temporal_boundary(rest)
+                // `split_at_checked`: two *bytes* in may be the middle of a
+                // character, and slicing there panics (`A-99`).
                 || rest.strip_prefix(':').is_some_and(|minutes| {
-                    minutes.len() >= 2
-                        && minutes[..2].bytes().all(|byte| byte.is_ascii_digit())
-                        && starts_temporal_boundary(&minutes[2..])
+                    minutes.split_at_checked(2).is_some_and(|(digits, after)| {
+                        digits.bytes().all(|byte| byte.is_ascii_digit())
+                            && starts_temporal_boundary(after)
+                    })
                 })
         }
         4 => starts_temporal_boundary(&offset[4..]),
@@ -135,6 +138,9 @@ fn is_fraction_comma(text: &str, index: usize) -> bool {
 pub(super) struct Lexer<'a> {
     source: &'a str,
     rest: &'a str,
+    /// How many object blocks the parser is inside (`K15.34`). Kept here
+    /// because the lexer is the one value every level of the descent is given.
+    pub(super) depth: usize,
 }
 
 impl<'a> Lexer<'a> {
@@ -142,6 +148,7 @@ impl<'a> Lexer<'a> {
         Self {
             source,
             rest: source,
+            depth: 0,
         }
     }
 

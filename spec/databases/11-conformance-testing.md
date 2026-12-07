@@ -69,7 +69,7 @@ Listed as requirements rather than omitted, so the gap is visible (`C0.20`).
   as an engine error rather than a commit refusal, which `H5.9` forbids. Only
   SQLite has a `Store`, so only SQLite is covered.
 
-- **T11.9** *(amended — **implemented**)* Every parser and every function that
+- **T11.9** *(amended — **partly implemented**: `openehr-axa` not surveyed, `D-51`)* Every parser and every function that
   accepts untrusted input MUST be fuzzed, with the fuzz targets **run, not merely
   committed**, on a bounded time budget with a committed seed corpus. A crash,
   panic, abort, or stack overflow MUST fail the build.
@@ -86,9 +86,9 @@ Listed as requirements rather than omitted, so the gap is visible (`C0.20`).
   one assertion is the arrangement that produced **W-01**.
 
   **Implemented for the parsers**, which is where the untrusted surface actually
-  is. `openehr-fuzz` drives seven targets — ISO 8601, the identifier grammars,
-  AQL, openEHR paths, canonical-JSON deserialization, `DV_URI`/`DV_EHR_URI`, and
-  every `DATA_VALUE` variant — each asserting a property beyond "did not panic":
+  is. `openehr-fuzz` drives eight targets — ISO 8601, the identifier grammars,
+  AQL, openEHR paths, canonical-JSON deserialization, `DV_URI`/`DV_EHR_URI`,
+  every `DATA_VALUE` variant, and archetype text — each asserting a property beyond "did not panic":
   lexical fidelity, `Display` round-trip, idempotent AQL normalisation, canonical
   round-trip through `validate()`, and that the constructor and validation
   **agree** about a value. That closes `lib:A-09`.

@@ -1653,10 +1653,13 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       — **M**
 - [ ] **Delete the merged branch** `production-readiness-2026-11-27` on the four
       remotes once nobody needs it. — **S**, owner
-- [ ] **`pnpm run sync:lily` is broken.** `bin/sync-lily.mjs` deletes the
-      vendored files and then fails on a missing helper
+- [ ] **`pnpm run sync:lily` is broken.** `bin/sync-lily.mjs` fails on a
+      missing helper
       (`lily-design-system-svelte-theme-picker/ThemePicker.svelte`). Fix the
-      source paths before running it; `git checkout` restores the files. — **S**
+      source path. — **S**
+      *2026-12-06:* it now checks every source before removing anything, so a
+      failed run leaves the vendored files alone (tried against a stand-in
+      tree). The path is not fixed: no Lily checkout was on the machine.
 - [ ] **Re-resolve the remaining lockfiles.** A full `cargo update` in
       `openehr-assets`, `-axa`, `-sqlite`, `-postgresql` and the PostgreSQL fuzz
       crate failed on 2026-12-03 because a needed `pin-project-lite` was younger
@@ -1766,7 +1769,7 @@ reproduce go to the audit register (`W0.4`) before any fix lands.
       separate follow-up. The CI run is the remaining evidence.
       *Verified 2026-12-03:* `bin/test-coverage` and the CI
       `coverage` job pass at 100% in all four workspaces.
-- [ ] **First-contribution text is stale.** `CONTRIBUTING.md` asks for first
+- [x] **First-contribution text is stale.** `CONTRIBUTING.md` asks for first
       SQL Server and Oracle runs and says there is no script; the SQLite
       tutorial calls SQLite the only verified store. The matrix records both
       schema runs and a verified PostgreSQL store. Replace with links to the
@@ -1778,6 +1781,8 @@ reproduce go to the audit register (`W0.4`) before any fix lands.
       PostgreSQL as Verified too). Doctests and examples still build.
       Still open: the `check-docs.py` extension — a rule that catches
       "only … Verified"-style claims against the matrix.
+      *Done 2026-12-06:* `check_exclusive_level_claims`
+      (`W0.40` amended); it found `W-28`, now corrected.
 - [x] **CI "claims" job failed on audit-summary counts** at the reviewed
       commit. Read the last run, fix, and say what drifted. — **S**
       *Fixed 2026-11-25 (not committed):* the failing step was "The audit
@@ -1796,7 +1801,7 @@ reproduce go to the audit register (`W0.4`) before any fix lands.
 **Clinical safety audit** (GPT-6.2 Astra; synthetic-data evaluation only
 recommended until the first three close):
 
-- [ ] **Bind every returned item to its chart (High, source inspection).**
+- [x] **Bind every returned item to its chart (High, source inspection).**
       Composition/EHR-status handlers fetch by container or version id
       without establishing the owning EHR; the read audit can record the
       requested EHR id for a row it does not own. Add a store lookup scoped
@@ -1807,13 +1812,19 @@ recommended until the first three close):
       *FIXED 2026-11-25 (not committed); see `db:D-19`'s "Fixed" paragraph: scoped
       lookups chosen by the maintainer, breaking `Store` change accepted; also
       closed a commit-side hole (`H5.19`). Verified on real SQLite, the owner
-      store and HTTP; **PostgreSQL's new live test not run**. Original
+      store and HTTP; **PostgreSQL's new live test not run** (since run: passed
+      2026-12-07 on PostgreSQL 18.7). Original
       reproduction notes follow.* *Reproduced 2026-11-25 for the three composition read routes (200
       under a nonexistent EHR id); registered as `db:D-19`. `update` and
       `EHR_STATUS` vread also reproduced, worse (serves a composition by
       version id: no type check); `PUT` under a nonexistent EHR is refused
       404, under a second *real* EHR untested (needs a two-EHR fixture —
       build that first, it is the acceptance test too). Fix not started.* — **M**
+      *2026-12-06:* the second-real-EHR HTTP test is written, and the
+      PostgreSQL scope suite runs in CI (`db:D-19`). Open only for the
+      third-party-subject case, for which no test was found.
+      *Done 2026-12-07:* an entry about the patient's mother reads from the
+      patient's chart and no other, over HTTP.
 - [x] **AQL returns an amended composition twice (High, reproduced on
       SQLite per the report).** *Closed 2026-11-27: the withdrawal and
       archetype-changing cases added; owner store, SQLite and live PostgreSQL
@@ -1904,13 +1915,25 @@ stale (it claims AQL execution, archetype validation, PostgreSQL `Store` and
 UCUM handling are missing; they are not, check `agents/` and the matrices
 before acting). Items worth keeping, each to be checked against the tree first:
 
-- [ ] README "Quick Start" five-minute path, and project badges (CI,
+- [x] README "Quick Start" five-minute path, and project badges (CI,
       crates.io, docs.rs, MSRV, licence) if absent. — **S**
-- [ ] A contributor testing guide (adding tests, mutation workflow, fuzz
+      *Done 2026-12-07:* the snippet was run against the published 0.13.0 and the
+      badge URLs resolved. Nothing re-runs the snippet in CI.
+- [x] A contributor testing guide (adding tests, mutation workflow, fuzz
       patterns) and a "good first issue" template/label. — **S**
+      *Done 2026-12-07:* `agents/testing.md` and an issue template; whether the
+      label exists on GitHub was not checked.
+- [x] Fuzz the ADL/cADL parser (`openehr::am`) and the AQL executor
+      (`openehr-store`); no target drives either. Needs a working nightly. — **M**
+      *Done 2026-12-07:* found `lib:A-98` (stack overflow) and `lib:A-99`
+      (panic), both fixed, not released.
+- [ ] **Release the cADL parser fixes** (`lib:A-98`, `lib:A-99`): published
+      versions still crash. Whether to publish an advisory first is the owner's
+      call (`SECURITY.md`). — owner
 - [ ] ADRs for the standing decisions (document-centric schema, N−2 MSRV,
       byte-preserving JSON). — **M**
-- [ ] A glossary of openEHR terms for newcomers (link from `openehr-skill`). — **S**
+- [x] A glossary of openEHR terms for newcomers (link from `openehr-skill`). — **S**
+      *Done 2026-12-07:* `agents/glossary.md`. Writing it found `W-29`.
 - [ ] Outreach: This Week in Rust, awesome lists, openEHR community
       channels. Owner decision; not engineering. — **S**
 - [x] ~~Verify `cargo deny` covers all non-fuzz crates~~ — checked
@@ -1951,7 +1974,8 @@ authorization, cost, interoperability.
       over HTTP first (`200` with another chart's status; a `PUT` to one
       composition committed another), then fixed against new `db:H5.20` and
       `db:H5.21`; shared story `run_ehr_status_binding` on the owner store
-      and SQLite. **PostgreSQL wired but not run** (needs a live server). Current and as-of `EHR_STATUS` reads follow the
+      and SQLite. **PostgreSQL wired but not run** (needs a live server; since
+      run: passed 2026-12-07 on PostgreSQL 18.7). Current and as-of `EHR_STATUS` reads follow the
       stored `ehr_status` reference without checking its owner or type; a
       composition `PUT` checks the URL's preceding version, then commits the
       object named by the body. Start in `controllers/ehr_status.rs`,
@@ -2129,8 +2153,23 @@ Do the two **S** corrections first, then the `ingress` job.
       `check-docs.py`; passed in CI 2026-12-05.* — **S**
 - [x] **Register the fixed findings that have no entry.** *Done 2026-12-05:
       `lib:A-90` to `A-96`, `db:D-41` to `D-49`, `W-26`, `W-27`.*
-- [ ] **Test the two parts of `db:D-47` that nothing holds** (schema-version read,
+- [x] **Test the two parts of `db:D-47` that nothing holds** (schema-version read,
       budget check before fetching), and `db:D-44`'s store-side messages. — **S**
+      *Done 2026-12-06:* three tests, each seen to fail without
+      its fix. The third found `db:D-50` (AQL refusals echoed query literals),
+      fixed in the same change.
+- [x] **Test `db:X15.10` and `X15.11` across SQLite and PostgreSQL.** The same
+      commits through both give the same logical rows, and each verifies the
+      other's chain. Testable since 2026-09-12; nothing did it (`W-28`). — **M**
+      *Done 2026-12-07:* `openehr-sqlite/tests/cross_engine.rs` and a CI step,
+      run locally against PostgreSQL 18.7, not yet in CI. `X15.11` holds for
+      the unkeyed chain only: neither store signs.
+- [x] **Run the new PostgreSQL schema-version test** against a server
+      (`verify-store.sh`; CI will). No podman machine existed on 2026-12-06. — **S**
+      *Done 2026-12-07:* it failed on its own SQL; corrected, 40 live tests pass.
+- [x] **Truncate echoed identifiers in AQL refusals** (`lib:X11.7a`,
+      `db:D-50`), the library's own alias check included. — **S**
+      *Done 2026-12-06:* `lib:A-97`; tests in all three crates.
 - [x] **Say how to run SQLite with more than one process** (`AG-04`). *Done
       2026-12-04: `db:O10.23`, the `openehr-sqlite` README and a test.* The
       earlier note here that `from_connection` set no busy timeout was wrong in

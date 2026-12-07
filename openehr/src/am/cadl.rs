@@ -895,12 +895,28 @@ fn unwrapped_primitive_object(constraint: CPrimitive, assumed: Option<PrimitiveV
     CObject::Primitive(unwrapped_primitive(constraint, assumed))
 }
 
+/// The most object blocks that may nest below the root (`K15.34`).
+///
+/// The parser descends once per block, so an unbounded input overflows the
+/// stack, which ends the process and cannot be caught. Before this bound, a
+/// debug build on a 2 MiB thread aborted near 150 levels (`A-98`).
+const MAX_NESTING: usize = 64;
+
 /// `c_objects: c_regular_object_ordered+ | c_inline_primitive_object ;`
 fn c_objects(lexer: &mut Lexer<'_>) -> Result<Vec<CObject>, CadlError> {
     if starts_inline_primitive(lexer) {
         let (primitive, assumed) = parse_inline_primitive(lexer, None)?;
         return Ok(vec![unwrapped_primitive_object(primitive, assumed)]);
     }
+    // The one place the descent recurses. A failed parse is abandoned whole
+    // (`K15.7`), so the count only has to come back down on success.
+    if lexer.depth >= MAX_NESTING {
+        return Err(CadlError::at(
+            lexer.offset(),
+            format!("objects nested more than {MAX_NESTING} deep"),
+        ));
+    }
+    lexer.depth += 1;
     let mut objects = Vec::new();
     loop {
         objects.push(c_regular_object_ordered(lexer)?);
@@ -908,6 +924,7 @@ fn c_objects(lexer: &mut Lexer<'_>) -> Result<Vec<CObject>, CadlError> {
             break;
         }
     }
+    lexer.depth -= 1;
     Ok(objects)
 }
 

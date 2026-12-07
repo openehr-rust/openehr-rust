@@ -532,6 +532,16 @@ jobs:
         if: matrix.engine == 'postgresql'
         run: sh openehr-postgresql/scripts/verify-store.sh
 
+      # `db:X15.10`, `db:X15.11`: the same history through SQLite and
+      # PostgreSQL, and each reading and verifying the other's rows. Ignored in
+      # an ordinary `cargo test` because it needs this server.
+      - name: Compare the SQLite and PostgreSQL stores
+        if: matrix.engine == 'postgresql'
+        run: >-
+          sh openehr-postgresql/scripts/verify-store.sh
+          cargo test --manifest-path openehr-sqlite/Cargo.toml --test main
+          cross_engine -- --ignored
+
   # T11.9: fuzz targets must be RUN, not merely committed. A committed target
   # nobody executes is a claim, and this repository's whole audit register is
   # about the difference between a claim and a check.
@@ -548,7 +558,7 @@ jobs:
       matrix:
         include:
           - { engine: postgresql, crate: openehr-postgresql, targets: "quote col_sql" }
-          - { engine: sqlite,     crate: openehr-sqlite,     targets: "quote col_sql" }
+          - { engine: sqlite,     crate: openehr-sqlite,     targets: "quote col_sql aql_execute" }
           - { engine: mysql,      crate: openehr-mysql,      targets: "quote col_sql" }
           - { engine: mariadb,    crate: openehr-mariadb,    targets: "quote col_sql" }
           - { engine: mssql,      crate: openehr-mssql,      targets: "quote col_sql" }
@@ -556,7 +566,7 @@ jobs:
           # The Reference Model parsers -- the untrusted surface the dialect
           # targets do not reach (`lib:A-09`). `uri` was written against
           # `lib:A-36` and finds that panic from an empty corpus.
-          - { engine: openehr,    crate: openehr,            targets: "iso8601 object_id aql path canonical_json uri data_value" }
+          - { engine: openehr,    crate: openehr,            targets: "iso8601 object_id aql path canonical_json uri data_value adl" }
           # Projection and the integrity check: neither is a parser, and both
           # take input from outside the process (`W0.26`).
           - { engine: store,      crate: openehr-store,      targets: "project integrity" }

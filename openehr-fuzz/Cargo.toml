@@ -81,6 +81,13 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "adl"
+path = "fuzz_targets/adl.rs"
+test = false
+doc = false
+bench = false
+
 [workspace]
 
 # RCA-ENF-4: a backstop. Any operator the lints miss panics, which is detectable,

@@ -17,13 +17,14 @@ That gap was tracked as `lib:A-09` and was the larger half of `db:T11.9`.
 
 | Target | Drives | Property beyond "does not panic" |
 | --- | --- | --- |
-| `iso8601` | `Date`, `Time`, `DateTime`, `Duration` | **Lexical fidelity** (`lib:D3.10`): a parsed value's `as_str()` is the input, byte for byte. |
-| `object_id` | 10 identifier grammars | Round-trip through `Display`. |
+| `iso8601` | `Date`, `Time`, `DateTime`, `Duration`, and `REAL` | **Lexical fidelity** (`lib:D3.10`): a parsed value's `as_str()` is the input, byte for byte. |
+| `object_id` | 11 identifier grammars | Round-trip through `Display`. |
 | `aql` | `AqlQuery` parse, accessors, `check()` | **Normalisation is idempotent** — rendering and reparsing yields the same text. |
 | `path` | `item_at_path` against a real composition | Totality over caller-supplied paths. |
 | `canonical_json` | `Composition` deserialize → `validate()` → canonical re-serialize | **Round-trip** (`db:R4.2`), and that validation is total on values that never saw a constructor. |
 | `uri` | `DvUri` and `DvEhrUri`, through **both** gates | **The gates agree**: a value the constructor accepts validates clean, and one it rejects is reported. |
 | `data_value` | all 22 `DATA_VALUE` variants, deserialized and validated | Canonical form is a **fixed point** — not merely round-tripping — because a digest is taken over those bytes. |
+| `adl` | `parse_definition` (cADL), both ADL header readers, `ArchetypeHrid` | An error points inside the source. It found `lib:A-99`. |
 
 ### `iso8601` — the one with a clinical consequence
 
@@ -118,7 +119,7 @@ output would say so.
 
 ## Results
 
-All seven targets run in CI on every push, and **two of them have found
+All eight targets run in CI on every push, and **three of them have found
 defects** — which is the outcome a fuzz target exists for, and is worth
 recording as prominently as a green run.
 
@@ -129,15 +130,18 @@ recording as prominently as a green run.
   query silently changes meaning — a lexer that mangled UTF-8 in string
   literals, and a renderer that dropped the parentheses its own grammar needs.
   `lib:A-37`.
+- `adl` crashed within its first local run on 2026-12-07: a multi-byte
+  character where a timezone's minutes belong panicked the cADL lexer
+  (`lib:A-99`).
 
 The second is the one to learn from. The target worked; the gap was between the
 job failing and anyone reading it.
 
 ## What this does not cover
 
-- **Archetype and template parsing** — not implemented anywhere (`lib:S1.4`).
-- **AQL execution** — parsed and statically checked, never executed
-  (`lib:S1.5`), so there is no evaluator to fuzz.
+- **AQL execution** — the targets here stop at parsing and static checks. The
+  executor needs a store, and is driven by `aql_execute` in
+  [`openehr-sqlite-fuzz`](../openehr-sqlite-fuzz).
 - **Unit conversion, terminology resolution** — deliberately absent
   (`lib:S1.9`, `lib:S1.10`).
 

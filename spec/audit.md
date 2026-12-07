@@ -26,10 +26,11 @@ generated DDL of all six dialects compared byte for byte; the three engines that
 can be provisioned locally actually provisioned and the DDL run against them;
 crates.io queried for what is already published.
 
-Twenty-seven findings: three High (**W-01**, **W-02**, **W-04**), fourteen Medium
+Twenty-nine findings: three High (**W-01**, **W-02**, **W-04**), fifteen Medium
 (**W-03**, **W-05**, **W-06**, **W-09**, **W-11**, **W-12**, **W-13**,
-**W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**), ten Low (**W-07**, **W-08**, **W-10**,
-**W-15**, **W-17**, **W-19**, **W-21**, **W-22**, **W-26**, **W-27**). **Twenty-four are fixed**; **W-03** is fixed going forward only, because the
+**W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**), eleven Low (**W-07**, **W-08**, **W-10**,
+**W-15**, **W-17**, **W-19**, **W-21**, **W-22**, **W-26**, **W-27**,
+**W-28**). **Twenty-six are fixed**; **W-03** is fixed going forward only, because the
 published `openehr` 0.1.0 is immutable and keeps its wrong `repository` field.
 
 **W-09 through W-18 were added on 2026-08-20 and -21**, outside the original audit date
@@ -1304,10 +1305,52 @@ register.
 record marked fixed and was not; that was corrected 2026-12-04 (`W-24`). Register
 entry written 2026-12-05. The other nine passages were not each re-read.
 
+## W-28 — Documents called SQLite the only store after there were two — **Low, fixed**
+
+**Found 2026-12-06**, by writing the check `tasks.md` asked for.
+
+`openehr-postgresql` has had a `Store`, and been at **Verified**, since
+2026-09-12. `CLAUDE.md`, `COMPARISONS.md`, `index.md`, two files under
+`agents/`, the `openehr-sqlite` README, its annex and its site page,
+`openehr-store`'s `aql` documentation, and the persistence specification and
+matrix still said otherwise. `db:X15.10` and `db:X15.11` were recorded as
+untestable for want of a second store; they are untested. `check-docs.py`
+compares stated levels, and none of these sentences states one.
+
+`check_exclusive_level_claims` now refuses the wordings that went stale
+(`W0.40`). It reported them before they were corrected. It matches a few literal
+forms, so another wording would pass. The READMEs and documentation already
+published in 0.13.0 keep the old sentences.
+
+**Fixed 2026-12-06.**
+
+## W-29 — Documents denied features the code has had for months — **Medium, fixed**
+
+**Found 2026-12-07**, reading for a glossary.
+
+`SECURITY.md` listed "AQL is parsed and never executed" among the boundaries
+that are not vulnerabilities, while `openehr-store` has executed a bounded subset
+since 0.10.0 and `openehr-axa` serves it: a reader could have withheld a report
+against code that runs. The root README, two guides, the openEHR skill and the
+six engine READMEs said the same of AQL. The engine READMEs said archetype
+validation existed nowhere, and the `openehr-sqlite` README said its store had no
+hash chain, no recorded schema version and no concurrency test; it has all three.
+
+Corrected. No check compares such sentences with the code, so they can go stale
+again. The READMEs published in 0.13.0 keep them.
+
+**Fixed 2026-12-07.**
+
 ## Publish-age waivers
 
 The maintainer's cargo configuration refuses a version younger than 2 days.
 Each exception is recorded here.
+
+- **2026-12-07, `serde_json` 1.0.157.** Approved by the maintainer, about 10 hours
+  after its release, for `RUSTSEC-2026-0649` and `RUSTSEC-2026-0650`. Updated with
+  `cargo update -p serde_json --precise 1.0.157` in all 18 lockfiles: only that
+  package's version and checksum changed, and the checksum matches the
+  registry's.
 
 - **2026-12-05, release 0.13.0.** Approved for this release's seven crates
   published after `openehr`, on the same terms as 0.12.0. The maintainer ran the

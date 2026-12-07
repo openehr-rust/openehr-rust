@@ -64,7 +64,7 @@ resolving.
 
 ## Open findings
 
-**49 findings: 27 High, 18 Medium, 4 Low. 46 fixed, 1 closed by decision, 2 open.** The
+**51 findings: 27 High, 20 Medium, 4 Low. 48 fixed, 1 closed by decision, 2 open.** The
 documentation check counts these from the headings below.
 
 ### D-14 — The shared conformance suite never exercises a keyed chain — **Low, open**
@@ -784,6 +784,12 @@ The version view returns it as `committer`.
   and `PHI.md` now says so.
 - **Not run:** PostgreSQL (implemented, compiled), and `verify-schema.sh` on
   real engines for the new DDL (needs podman).
+- **Since, 2026-12-07:** the same two-clinicians story is
+  `two_clinicians_with_one_name_are_told_apart_after_a_reconnect` in
+  `openehr-postgresql`, passing on PostgreSQL 18.7 and seen to fail when
+  either committer column was written without the identifier.
+  `verify-schema.sh` passed here for PostgreSQL, MySQL and MariaDB; it was not
+  run here for SQL Server or Oracle.
 
 ### D-19 — A read route serves content under an EHR that does not own it — **High, fixed** (2026-11-26)
 
@@ -853,6 +859,16 @@ the code compiles and lints); `openehr-mysql` and the other dialects have no
 the shared suite covers two). **Not addressed:** authorisation, meaning whether
 a verified caller may read *this* EHR at all, which is still the deployment's
 (`db:PR12.18`); this closes the case where the path names the wrong chart.
+
+**Since, recorded 2026-12-06.** PostgreSQL: `run_ehr_scope` is run by
+`a_record_reads_and_commits_only_its_own_containers`, in the CI step that was
+green on `34d1074`. A second real EHR over HTTP:
+`http::a_second_real_chart_cannot_read_or_amend_the_first_charts_composition`,
+read, history, version read and amendment; it fails with the current read put
+back to the unscoped lookup. An entry whose subject is a relative (family
+history), added 2026-12-07:
+`http::an_entry_about_a_relative_is_read_from_the_patients_chart_and_no_other`,
+which fails the same way.
 
 **Original open condition, kept for the record:** the store offers a lookup scoped by EHR, container and expected
 type; every read and the amendment target use it; and a two-chart test shows a
@@ -1981,7 +1997,7 @@ The `PUT` answers `204` with both, and `DELETE` names `PUT` with `If-Match`. Hel
 
 A non-scalar or wrong-typed `query_parameters` value came back verbatim in the `400` body, where it could be patient data.
 
-The refusal names the parameter and the kind. Held by `controllers::query::tests::a_query_parameter_that_is_not_a_scalar_is_refused_by_name`, which asserts the value is absent. The matching change in `openehr-store`'s own messages has no assertion of its own that was found.
+The refusal names the parameter and the kind. Held by `controllers::query::tests::a_query_parameter_that_is_not_a_scalar_is_refused_by_name`, which asserts the value is absent. The matching change in `openehr-store`'s own messages had no assertion of its own that was found; one was added on 2026-12-06, and writing it found `D-50`.
 
 **Fixed 2026-11-30**, in 0.12.0. Register entry written 2026-12-05 (`W0.4`), from the external audit's remediation record, checked against the tree and its tests; the failure on unfixed code was not re-run.
 
@@ -2011,7 +2027,7 @@ Handlers authorise and parse first, and release the store before writing the log
 
 A status commit ignored which container the `EHR` names; the schema version was read from an arbitrary row; a query read candidates unscoped and past its budget before refusing; a `5xx` was logged `refused`.
 
-All four changed. The first is held by `conformance::run_ehr_status_binding` and the last by `http::outcome_of_logs_server_errors_as_error`. **No test was found that holds the other two**: the unordered schema-version read and the budget check before rows are fetched.
+All four changed. The first is held by `conformance::run_ehr_status_binding` and the last by `http::outcome_of_logs_server_errors_as_error`. The other two had no test until 2026-12-06. The schema-version read is held by `the_newest_recorded_schema_version_decides` in `openehr-sqlite` and `openehr-postgresql` (the PostgreSQL one first run against a PostgreSQL 18.7 server on 2026-12-07, which found the test itself wrote an integer into a timestamp column; corrected), and the budget check by the index-page assertion in `aql::tests::a_query_over_its_work_budget_is_refused_before_any_content_is_read`. Both were seen to fail with the old behaviour put back, the first on SQLite and on PostgreSQL.
 
 **Fixed 2026-11-30**, in 0.12.0. Register entry written 2026-12-05 (`W0.4`), from the external audit's remediation record, checked against the tree and its tests; the failure on unfixed code was not re-run.
 
@@ -2034,6 +2050,36 @@ A blank `sub` wrote blank subjects to the read-audit log and failed `EHR` creati
 A blank `sub` is refused and an empty `name` is absent. Held by `auth::tests::a_token_naming_nobody_is_refused`.
 
 **Fixed 2026-11-30**, in 0.12.0. Register entry written 2026-12-05 (`W0.4`), from the external audit's remediation record, checked against the tree and its tests; the failure on unfixed code was not re-run.
+
+### D-50 — AQL refusals echoed values from the query — **Medium, fixed**
+
+**Requirement:** `lib:X11.7`, `db:M3.38`. **Found 2026-12-06**, writing the test `D-44` lacked.
+
+Reproduced on the owner store: the bounded executor's refusals rendered the offending fragment back, so a literal in a `SELECT` column, a path predicate, the `EHR` predicate or `FROM`, and a bound `ehr_id` that did not parse, all came back in the message. `openehr-axa` returns that message in its `400` body. A literal in a query can be a patient's name or number.
+
+A refusal now names the construct or the column position, and a path only up to its first predicate. Held by `aql::tests::a_refusal_never_echoes_a_value_from_the_query_or_its_parameters`, which failed before the change.
+
+Identifiers the caller wrote (an alias, a class name, a function or parameter name, an attribute name) are still named, so the refusal can be acted on, and are truncated as `lib:X11.7a` asks, in `openehr-axa`'s parameter refusals too. Held by `aql::tests::a_refusal_truncates_every_identifier_it_names`; the library's own alias check is `lib:A-97`. A short value typed without its quotes parses as an alias, and is named as one.
+
+**Fixed 2026-12-06**, not released. The published 0.10.0 to 0.13.0 were not each re-run.
+
+### D-51 — The archetype parsers and the AQL executor are not fuzzed — **Medium, fixed**
+
+**Requirement:** `db:T11.9`: every parser and function that accepts untrusted
+input is fuzzed. **Found 2026-12-07** while writing a testing guide: no target
+in any fuzz crate calls `openehr::am::cadl::parse_definition`, either
+`parse_header` (`am::adl2`, `am::adl14`), or `openehr_store::aql::execute`.
+`T11.9` read **implemented** and its matrix row read satisfied. The openEHR
+fuzz README said archetype parsing did not exist anywhere.
+
+No crash is known; nothing has looked this way. Other entry points were not
+surveyed for the same gap.
+
+**Fixed 2026-12-07:** `adl` in `openehr-fuzz` and `aql_execute` in
+`openehr-sqlite-fuzz`, seeded and added to the CI matrix, not yet run there.
+The parsers found two crashes, `lib:A-98` and `lib:A-99`; the executor ran
+clean. `ArchetypeHrid`, `UidBasedId` and `REAL` parsing gained assertions too.
+`openehr-axa`'s request handling was not surveyed, so `T11.9` stays partial.
 
 ## What this audit did not cover
 

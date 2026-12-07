@@ -9,7 +9,7 @@
 // Source: $LILY if set, else ~/git/lilydesignsystem/lily-design-system.
 // Run after Lily changes:  npm run sync:lily
 
-import { cp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -54,47 +54,38 @@ const helperComponents = [
 	['lily-design-system-svelte-text-size-picker', 'TextSizePicker.svelte']
 ];
 
-const lilyDir = join(siteRoot, 'src', 'lib', 'lily');
-await rm(lilyDir, { recursive: true, force: true });
-await mkdir(join(lilyDir, 'components'), { recursive: true });
-await mkdir(join(lilyDir, 'helpers'), { recursive: true });
-
-for (const name of components) {
-	const from = join(headless, name, `${name}.svelte`);
-	if (!existsSync(from)) {
-		console.error(`missing component: ${name}`);
-		process.exit(1);
-	}
-	await cp(from, join(lilyDir, 'components', `${name}.svelte`));
-}
-
-for (const [pkg, file] of helperComponents) {
-	const from = join(helpers, pkg, file);
-	if (!existsSync(from)) {
-		console.error(`missing helper: ${pkg}/${file}`);
-		process.exit(1);
-	}
-	await cp(from, join(lilyDir, 'helpers', file));
-}
-
 // Themes. This is a documentation site for Rust developers rather than a
 // deployment inside one health service, so the set is light and dark plus a
 // few well-known developer palettes — not the national health service themes,
 // which belong to sites that serve those organizations.
 const wantedThemes = ['light', 'dark', 'nord', 'dracula', 'emerald', 'night'];
+const themeFiles = wantedThemes.map((name) => `${name}.css`);
+
+const lilyDir = join(siteRoot, 'src', 'lib', 'lily');
 const themeDir = join(siteRoot, 'static', 'themes');
+const copies = [
+	...components.map((name) => [
+		join(headless, name, `${name}.svelte`),
+		join(lilyDir, 'components', `${name}.svelte`)
+	]),
+	...helperComponents.map(([pkg, file]) => [join(helpers, pkg, file), join(lilyDir, 'helpers', file)]),
+	...themeFiles.map((file) => [join(themes, file), join(themeDir, file)])
+];
+
+// Every source is checked before anything is removed. An upstream rename must
+// stop the run with the vendored files still there, not half way through
+// replacing them.
+const missing = copies.map(([from]) => from).filter((from) => !existsSync(from));
+if (missing.length > 0) {
+	console.error(`Nothing changed. Missing in ${lily}:\n  ${missing.join('\n  ')}`);
+	process.exit(1);
+}
+
+await rm(lilyDir, { recursive: true, force: true });
 await rm(themeDir, { recursive: true, force: true });
-await mkdir(themeDir, { recursive: true });
-const available = new Set(await readdir(themes));
-const themeFiles = [];
-for (const name of wantedThemes) {
-	const file = `${name}.css`;
-	if (!available.has(file)) {
-		console.error(`missing theme: ${file}`);
-		process.exit(1);
-	}
-	await cp(join(themes, file), join(themeDir, file));
-	themeFiles.push(file);
+for (const [from, to] of copies) {
+	await mkdir(dirname(to), { recursive: true });
+	await cp(from, to);
 }
 
 let commit = 'unknown';

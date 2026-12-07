@@ -167,6 +167,11 @@ before the code does.
   distinguishes the two roles. The lexer MUST leave a list delimiter for the
   primitive-list parser rather than swallowing it into the preceding temporal
   literal (`A-85`).
+- **K15.34** `parse_definition` MUST bound how deeply objects nest, and refuse a
+  deeper source with an error rather than recurse into it. The bound is 64
+  object blocks below the root. A stack overflow cannot be caught and ends the
+  process (`db:T11.9`), and archetype text can come from outside it. `S1.15`
+  is about deserialization and does not cover this parser (`A-98`).
 - **K15.8** The crate MUST parse **ADL 1.4** archetypes and convert them to
   AOM2, because the published corpus is largely still written in it and a
   library that cannot read the corpus cannot validate against it. A converted

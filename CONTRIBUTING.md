@@ -70,7 +70,8 @@ python3 scripts/generate-llms-files.py # llms.txt / llms.json, current with the 
 
 [`AGENTS.md`](AGENTS.md) is the full operational guide and applies to human and
 machine contributors alike; [`agents/`](agents/index.md) holds the topic guides —
-adding an engine, conformance, publishing, openEHR concepts, auditing.
+adding an engine, conformance, publishing, openEHR concepts, auditing, and
+[testing](agents/testing.md).
 [`openehr-rust-maintainer-skill/SKILL.md`](openehr-rust-maintainer-skill/SKILL.md)
 packages the same guide as a Claude Code Skill; the separate
 [`openehr-skill/SKILL.md`](openehr-skill/SKILL.md) covers openEHR concepts

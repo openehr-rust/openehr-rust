@@ -52,6 +52,9 @@ pub struct AqlResponse {
 /// `AqlUnsupported` already stands on for the query text itself, not a
 /// well-formed openEHR document this service cannot persist.
 fn json_to_literal(name: &str, value: &serde_json::Value) -> Result<Literal, (StatusCode, String)> {
+    // A key the caller chose: named in a refusal, but truncated
+    // (`lib:X11.7a`).
+    let named = || openehr::ParseError::new("AQL", "parameter", name).input;
     match value {
         serde_json::Value::String(s) => Ok(Literal::String(s.clone())),
         serde_json::Value::Bool(b) => Ok(Literal::Boolean(*b)),
@@ -61,20 +64,24 @@ fn json_to_literal(name: &str, value: &serde_json::Value) -> Result<Literal, (St
             n.as_f64().map(Literal::Number).ok_or_else(|| {
                 (
                     StatusCode::BAD_REQUEST,
-                    format!("query_parameters.{name} is not a representable number"),
+                    format!("query_parameters.{} is not a representable number", named()),
                 )
             })
         }
         serde_json::Value::Number(n) => n.as_i64().map(Literal::Integer).ok_or_else(|| {
             (
                 StatusCode::BAD_REQUEST,
-                format!("query_parameters.{name} is outside the signed 64-bit integer range"),
+                format!(
+                    "query_parameters.{} is outside the signed 64-bit integer range",
+                    named()
+                ),
             )
         }),
         other => Err((
             StatusCode::BAD_REQUEST,
             format!(
-                "query_parameters.{name} must be a string, number, or boolean, not {}",
+                "query_parameters.{} must be a string, number, or boolean, not {}",
+                named(),
                 match other {
                     serde_json::Value::Null => "null",
                     serde_json::Value::Array(_) => "an array",
@@ -251,6 +258,12 @@ mod conversion_tests {
     /// the parameter and kind without echoing caller content (`lib:X11.7a`).
     #[test]
     fn a_query_parameter_that_is_not_a_scalar_is_refused_by_name() {
+        let long = "q".repeat(500);
+        for value in [json!(null), json!(u64::MAX)] {
+            let (_, message) = json_to_literal(&long, &value).expect_err("refused");
+            assert!(message.contains("q…"), "{message}");
+            assert!(!message.contains(&long), "{message}");
+        }
         for (value, kind, secret) in [
             (json!(["secret-array"]), "an array", "secret-array"),
             (

@@ -8,6 +8,7 @@
 mod attribution;
 mod concurrency;
 mod conformance;
+mod cross_engine;
 mod dialects;
 mod faults;
 mod read_only;

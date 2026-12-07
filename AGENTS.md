@@ -125,7 +125,7 @@ tree is currently at **zero warnings** — keep it there.
 
 `unsafe_code` is forbidden **twice over, in all eighteen crates**:
 `[lints.rust]` in every manifest, and `#![forbid(unsafe_code)]` at every crate
-root and every fuzz target (32 files). Both were completed on 2026-08-26, and
+root and every fuzz target (34 files). Both were completed on 2026-08-26, and
 neither is redundant:
 
 - The **manifest** covers files nobody has written yet. A fuzz target added

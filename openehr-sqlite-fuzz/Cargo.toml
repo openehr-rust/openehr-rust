@@ -31,6 +31,7 @@ libfuzzer-sys = "0.4"
 arbitrary = { version = "1", features = ["derive"] }
 openehr-store = { path = "../openehr-store" }
 openehr-sqlite = { path = "../openehr-sqlite" }
+openehr = { path = "../openehr" }
 
 [[bin]]
 name = "quote"
@@ -42,6 +43,13 @@ bench = false
 [[bin]]
 name = "col_sql"
 path = "fuzz_targets/col_sql.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "aql_execute"
+path = "fuzz_targets/aql_execute.rs"
 test = false
 doc = false
 bench = false
