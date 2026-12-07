@@ -17,10 +17,11 @@ is a different skill: openEHR concepts, not this repository's conventions.
 ## Layout
 
 Eighteen crates, **each its own Cargo workspace**. There is no root workspace —
-run cargo from inside a crate directory. Eight are published at 0.13.0; the other
+run cargo from inside a crate directory. Eight are published at 0.13.1; the other
 ten are `publish = false`.
 
-**0.13.1 is staged locally. 0.13.0 was published on 2026-12-05.** It refuses commits 0.12.0 accepted and
+**0.13.1 was published on 2026-12-07**, a patch for two crashes in
+`am::parse_definition` (`lib:A-98`, `lib:A-99`). **0.13.0 (2026-12-05)** refuses commits 0.12.0 accepted and
 changes the signature of `openehr_store::check_commit_rules`. 0.12.0
 (2026-12-03; of 0.11.0 only `openehr` reached the registry) refuses some inputs
 0.10.0 accepted. 0.10.0 is the other one to know about: three breaking changes to the Archetype Model surface (`lib:A-63`,

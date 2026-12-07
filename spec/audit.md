@@ -26,11 +26,11 @@ generated DDL of all six dialects compared byte for byte; the three engines that
 can be provisioned locally actually provisioned and the DDL run against them;
 crates.io queried for what is already published.
 
-Twenty-nine findings: three High (**W-01**, **W-02**, **W-04**), fifteen Medium
+Thirty findings: three High (**W-01**, **W-02**, **W-04**), fifteen Medium
 (**W-03**, **W-05**, **W-06**, **W-09**, **W-11**, **W-12**, **W-13**,
-**W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**), eleven Low (**W-07**, **W-08**, **W-10**,
+**W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**), twelve Low (**W-07**, **W-08**, **W-10**,
 **W-15**, **W-17**, **W-19**, **W-21**, **W-22**, **W-26**, **W-27**,
-**W-28**). **Twenty-six are fixed**; **W-03** is fixed going forward only, because the
+**W-28**, **W-30**). **Twenty-six are fixed**; **W-03** is fixed going forward only, because the
 published `openehr` 0.1.0 is immutable and keeps its wrong `repository` field.
 
 **W-09 through W-18 were added on 2026-08-20 and -21**, outside the original audit date
@@ -1341,11 +1341,30 @@ again. The READMEs published in 0.13.0 keep them.
 
 **Fixed 2026-12-07.**
 
+## W-30 — Commits are unsigned again, though the documents say they are signed — **Low, open**
+
+**Found 2026-12-06**, written down 2026-12-07. `SECURITY.md` and
+`MAINTAINERS.md` say commits are signed with the maintainer's SSH key from
+2026-08-27 on. Commits made from 2026-12-06 in an AI-assisted session, on a
+machine without that key, are unsigned (`git log --format=%G?` reports `N`).
+The merge commits GitHub made for them verify with GitHub's key, not the
+maintainer's. `v0.13.1` was not tagged for the same reason.
+
+A history cannot be signed without rewriting it, and these are published.
+
+**Open until** the documents say which commits are unsigned, or the sessions
+that commit can sign.
+
 ## Publish-age waivers
 
 The maintainer's cargo configuration refuses a version younger than 2 days.
 Each exception is recorded here.
 
+- **2026-12-07, release 0.13.1.** Approved for this release, on the same terms as
+  0.13.0. Run with `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow`. Each packaged
+  `Cargo.lock` was compared with the committed one before upload: no name and
+  version outside it, for all eight. Each archive's checksum matches the
+  registry's. No committed lockfile changed.
 - **2026-12-07, `serde_json` 1.0.157.** Approved by the maintainer, about 10 hours
   after its release, for `RUSTSEC-2026-0649` and `RUSTSEC-2026-0650`. Updated with
   `cargo update -p serde_json --precise 1.0.157` in all 18 lockfiles: only that

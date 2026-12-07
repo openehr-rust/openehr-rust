@@ -5,13 +5,13 @@ page is the short form, plus what is coming and how to reach a human.
 
 ## 0.13.1, 2026-12-07
 
-All eight crates move to 0.13.1. Upgrade if you parse archetype text: in 0.13.0 a
+All eight crates are published at 0.13.1. Upgrade if you parse archetype text: in 0.13.0 a
 crafted `definition` could abort the process or panic it. AQL refusals also stop
 repeating values from the query. [`CHANGELOG.md`](CHANGELOG.md) has the detail.
 
 ## 0.13.0, 2026-12-05
 
-All eight crates are published at 0.13.0. Upgrade for the fixes to writes that 0.12.0
+All eight crates moved to 0.13.0. Upgrade for the fixes to writes that 0.12.0
 accepted and could not read back or answered wrongly from: deletions carrying
 content, out-of-order successors, mismatched contribution references and `EHR`
 records. Check your callers before upgrading: these are now refused.
@@ -273,7 +273,7 @@ that mentions this project; a written statement.
 Every claim below is backed by something in the repository that can be run or
 read. Nothing else about this project should be quoted as verified.
 
-- Eight crates on crates.io at 0.13.0, released 2026-12-05, implementing the
+- Eight crates on crates.io at 0.13.1, released 2026-12-07, implementing the
   openEHR Reference Model in Rust with SQL persistence for six engines.
 - **`openehr-sqlite` is at conformance level Verified** — a complete store,
   re-checked in continuous integration on every commit. Three dialects
