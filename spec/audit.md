@@ -1346,6 +1346,12 @@ again. The READMEs published in 0.13.0 keep them.
 The maintainer's cargo configuration refuses a version younger than 2 days.
 Each exception is recorded here.
 
+- **2026-12-07, `serde_json` 1.0.157.** Approved by the maintainer, about 10 hours
+  after its release, for `RUSTSEC-2026-0649` and `RUSTSEC-2026-0650`. Updated with
+  `cargo update -p serde_json --precise 1.0.157` in all 18 lockfiles: only that
+  package's version and checksum changed, and the checksum matches the
+  registry's.
+
 - **2026-12-05, release 0.13.0.** Approved for this release's seven crates
   published after `openehr`, on the same terms as 0.12.0. The maintainer ran the
   publishing script. Each packaged `Cargo.lock` was compared with the committed

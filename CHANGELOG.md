@@ -7,6 +7,10 @@ together.
 
 ## Unreleased
 
+- `serde_json` is 1.0.157 in every committed lockfile, for `RUSTSEC-2026-0649`
+  and `RUSTSEC-2026-0650`. Both involve its `raw_value` feature, which
+  `openehr-axa` has enabled through a dependency; whether a request could reach
+  either was not tested.
 - `openehr-store`'s AQL refusals no longer echo values from the query or its
   parameters (`lib:X11.7`, `db:D-50`). They name the construct, the column
   position, or a path up to its first predicate. The message text changed; the
