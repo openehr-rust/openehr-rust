@@ -1653,10 +1653,13 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       — **M**
 - [ ] **Delete the merged branch** `production-readiness-2026-11-27` on the four
       remotes once nobody needs it. — **S**, owner
-- [ ] **`pnpm run sync:lily` is broken.** `bin/sync-lily.mjs` deletes the
-      vendored files and then fails on a missing helper
+- [ ] **`pnpm run sync:lily` is broken.** `bin/sync-lily.mjs` fails on a
+      missing helper
       (`lily-design-system-svelte-theme-picker/ThemePicker.svelte`). Fix the
-      source paths before running it; `git checkout` restores the files. — **S**
+      source path. — **S**
+      *2026-12-06:* it now checks every source before removing anything, so a
+      failed run leaves the vendored files alone (tried against a stand-in
+      tree). The path is not fixed: no Lily checkout was on the machine.
 - [ ] **Re-resolve the remaining lockfiles.** A full `cargo update` in
       `openehr-assets`, `-axa`, `-sqlite`, `-postgresql` and the PostgreSQL fuzz
       crate failed on 2026-12-03 because a needed `pin-project-lite` was younger
@@ -1816,6 +1819,9 @@ recommended until the first three close):
       version id: no type check); `PUT` under a nonexistent EHR is refused
       404, under a second *real* EHR untested (needs a two-EHR fixture —
       build that first, it is the acceptance test too). Fix not started.* — **M**
+      *2026-12-06:* the second-real-EHR HTTP test is written, and the
+      PostgreSQL scope suite runs in CI (`db:D-19`). Open only for the
+      third-party-subject case, for which no test was found.
 - [x] **AQL returns an amended composition twice (High, reproduced on
       SQLite per the report).** *Closed 2026-11-27: the withdrawal and
       archetype-changing cases added; owner store, SQLite and live PostgreSQL

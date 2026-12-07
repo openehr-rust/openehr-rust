@@ -854,6 +854,13 @@ the shared suite covers two). **Not addressed:** authorisation, meaning whether
 a verified caller may read *this* EHR at all, which is still the deployment's
 (`db:PR12.18`); this closes the case where the path names the wrong chart.
 
+**Since, recorded 2026-12-06.** PostgreSQL: `run_ehr_scope` is run by
+`a_record_reads_and_commits_only_its_own_containers`, in the CI step that was
+green on `34d1074`. A second real EHR over HTTP:
+`http::a_second_real_chart_cannot_read_or_amend_the_first_charts_composition`,
+read, history, version read and amendment; it fails with the current read put
+back to the unscoped lookup.
+
 **Original open condition, kept for the record:** the store offers a lookup scoped by EHR, container and expected
 type; every read and the amendment target use it; and a two-chart test shows a
 mismatched selection returns no content (and the same `404` an absent record

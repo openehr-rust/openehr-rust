@@ -2167,6 +2167,43 @@ async fn an_ehr_status_is_not_served_under_an_ehr_that_does_not_own_it() {
     assert_eq!(ok, StatusCode::OK);
 }
 
+/// `db:D-19` was reproduced, and first tested, with an EHR id that exists
+/// nowhere. The case that matters is a second real chart, where every check
+/// that only asks whether the EHR exists passes.
+#[tokio::test]
+async fn a_second_real_chart_cannot_read_or_amend_the_first_charts_composition() {
+    let served = Served::new();
+    served.add_ehr_naming_status(SECOND_EHR, "77777777-3333-4444-5555-666666666666");
+    let second = format!("/openehr/v1/ehr/{SECOND_EHR}");
+    // It is a real record: without this the test repeats the one above.
+    let (status, body, _) = served.get(&second).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let history = format!("{}/_history", served.composition(LIVE));
+    let (_, before, _) = served.get(&history).await;
+    for tail in [
+        format!("/composition/{LIVE}"),
+        format!("/composition/{LIVE}/_history"),
+        format!("/composition/{LIVE}/version/{LIVE}::{SYSTEM}::1"),
+    ] {
+        let (status, body, _) = served.get(&format!("{second}{tail}")).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{tail}: {body}");
+        assert!(!body.contains("Encounter"), "{tail}: {body}");
+    }
+    // A well-formed amendment with the right precondition, to the wrong chart.
+    let (status, body, _) = served
+        .send_json(
+            "PUT",
+            &format!("{second}/composition/{LIVE}?contribution={CONTRIBUTION}"),
+            &version(LIVE, 2, Some(1), false),
+            Some(("if-match", &format!("{LIVE}::{SYSTEM}::1"))),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    let (_, after, _) = served.get(&history).await;
+    assert_eq!(before, after, "the owning chart's history changed");
+}
+
 #[tokio::test]
 async fn an_update_cannot_commit_to_a_container_other_than_the_one_its_path_names() {
     // Both containers are in the same chart, so ownership checks alone pass.
