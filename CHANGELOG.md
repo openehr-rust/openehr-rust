@@ -5,7 +5,12 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
-## Unreleased
+## 0.13.1 — 2026-12-07
+
+All eight crates move to 0.13.1. **Upgrade for the two crashes in
+`openehr::am::parse_definition`.** A patch release, so that `cargo update` brings
+it to anyone on 0.13, though it does refuse one thing 0.13.0 accepted: archetype
+objects nested more than 64 deep. No public signature changed.
 
 - `serde_json` is 1.0.157 in every committed lockfile, for `RUSTSEC-2026-0649`
   and `RUSTSEC-2026-0650`. Both involve its `raw_value` feature, which

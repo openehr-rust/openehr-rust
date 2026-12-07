@@ -1930,6 +1930,8 @@ before acting). Items worth keeping, each to be checked against the tree first:
 - [ ] **Release the cADL parser fixes** (`lib:A-98`, `lib:A-99`): published
       versions still crash. Whether to publish an advisory first is the owner's
       call (`SECURITY.md`). — owner
+      *2026-12-07:* fixes merged (PR #10); 0.13.1 prepared. Not yet published,
+      and the advisory is not filed.
 - [ ] ADRs for the standing decisions (document-centric schema, N−2 MSRV,
       byte-preserving JSON). — **M**
 - [x] A glossary of openEHR terms for newcomers (link from `openehr-skill`). — **S**
