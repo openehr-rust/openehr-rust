@@ -134,6 +134,15 @@ fn an_ehr_and_its_first_status_are_created_together_or_not_at_all() {
     conformance::run_atomic_creation(&mut store).expect("atomic creation suite");
 }
 
+/// `db:H5.25`: a status amendment and its contribution in one transaction.
+#[test]
+#[ignore = "needs a real PostgreSQL server, see this file's own module doc"]
+fn a_status_amendment_and_its_contribution_are_one_change() {
+    let mut store = connect();
+    reset(&mut store);
+    conformance::run_status_amendment(&mut store).expect("status amendment suite");
+}
+
 /// `db:P6.25`: the paging suite, against `PostgresqlStore`'s own paged
 /// lookups (one `REPEATABLE READ` snapshot per page).
 #[test]

@@ -475,6 +475,30 @@ pub trait Store {
         status: &Version<EhrStatus>,
     ) -> Result<CommitOutcome>;
 
+    /// Commits an `EHR_STATUS` version together with the contribution that
+    /// declares it, as **one change** (`db:H5.25`): both are written, or
+    /// neither is.
+    ///
+    /// Each part refuses exactly as its own method does
+    /// ([`Store::create_contribution`], [`Store::commit_ehr_status`] under
+    /// `contribution.uid()`). Two separate calls are not equivalent: a refused
+    /// or failed status commit would leave a contribution declaring a version
+    /// that does not exist.
+    ///
+    /// No default body, for the reason [`Store::create_ehr_with_status`] has
+    /// none.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::StoreError::NotFound`] if the EHR does not exist, otherwise the
+    /// first error of the two steps, with nothing written.
+    fn commit_ehr_status_with_contribution(
+        &mut self,
+        ehr_id: &HierObjectId,
+        contribution: &Contribution,
+        status: &Version<EhrStatus>,
+    ) -> Result<CommitOutcome>;
+
     /// Reads one version by identifier.
     ///
     /// # Errors

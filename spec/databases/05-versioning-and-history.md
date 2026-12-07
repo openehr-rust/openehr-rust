@@ -320,6 +320,14 @@ Added 2026-08-02, when `openehr-axa` gained an update endpoint. These bind a
   reference, and any other attribute of `time_created` are refused. Holding them
   needs a schema change, which is not made here.
 
+- **H5.25** *(added 2026-12-07)* Committing an `EHR_STATUS` version together
+  with the contribution that declares it MUST be one change: both are written,
+  or neither is. A service that mints the contribution itself (`S1.25`) has no
+  other way to avoid leaving, after a refused or failed commit, a contribution
+  that declares a version which does not exist. Each part refuses as it does on
+  its own (`H5.20`, `H5.22`), and a record that does not exist is reported as
+  absent.
+
 ## Withdrawn
 
 Withdrawn 2026-08-01. Numbers are retained and MUST NOT be reused (`C0.5`).

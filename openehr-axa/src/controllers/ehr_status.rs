@@ -1,33 +1,38 @@
-//! `EHR_STATUS` endpoints: read and revision history.
+//! `EHR_STATUS` endpoints: read, amend and revision history.
 //!
 //! `POST /openehr/v1/ehr` and `PUT /openehr/v1/ehr/{ehr_id}`
 //! ([`crate::controllers::ehr`]) atomically create each record together with
 //! its initial `EHR_STATUS` (`db:S1.22`, `db:H5.23`, `db:D-33`). This module
 //! serves `GET` (latest or `?version_at_time=…`), versioned `GET` by
 //! `version_uid`, and `versioned_ehr_status/revision_history` (`db:S1.24`).
-//! `PUT /ehr_status` (amending a status over HTTP) is not yet mounted; status
-//! amendments committed directly through [`openehr_store::Store::commit_ehr_status`]
-//! are served by all three read endpoints.
+//! `PUT /ehr_status` commits an amendment (`db:S1.25`). One committed directly
+//! through [`openehr_store::Store::commit_ehr_status`] is served by the read
+//! endpoints in the same way.
 
 use axa::{AppContext, routes::Routes};
 use axum::{
     Json,
+    body::Bytes,
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
     routing::get,
 };
-use openehr::base::{HierObjectId, ObjectVersionId};
-use openehr::rm::common::{AuditDetails, RevisionHistory, RevisionHistoryItem};
+use openehr::base::{HierObjectId, ObjectId, ObjectRef, ObjectVersionId};
+use openehr::rm::common::{
+    AuditDetails, Contribution, OriginalVersion, RevisionHistory, RevisionHistoryItem, Version,
+};
 use openehr::rm::data_types::DvDateTime;
 use openehr::rm::data_types::Text;
-use openehr::rm::ehr::Ehr;
+use openehr::rm::ehr::{Ehr, EhrStatus};
+use openehr::terminology::{audit_change_type, version_lifecycle_state};
 use openehr_store::Store as _;
 use openehr_store::record::VersionRow;
 use serde::Deserialize;
 
 use crate::auth::Principal;
 use crate::authz::{Action, authorize};
-use crate::controllers::composition::{lock, parse_id, resource, resource_headers};
+use crate::controllers::composition::{if_match, lock, parse_id, resource, resource_headers};
+use crate::controllers::ehr::{caller_party, mint, system_id};
 use crate::controllers::{Refusal, internal_error, recorded, store, store_error, stored_committer};
 
 type Reply<T> = Result<(StatusCode, HeaderMap, Json<T>), Refusal>;
@@ -114,6 +119,99 @@ async fn read(
         "ehr_status",
         reply,
     )
+}
+
+/// `PUT /openehr/v1/ehr/{ehr_id}/ehr_status` (`db:S1.25`).
+///
+/// The body is an `EHR_STATUS`; the server mints the version and the
+/// contribution and names the verified caller. `If-Match` names the version
+/// being replaced, for the reason a composition update requires it
+/// (`db:H5.15`). Not gated by `is_modifiable`: this is how a deactivated
+/// record is reactivated (`db:H5.17`).
+async fn update(
+    State(ctx): State<AppContext>,
+    principal: Principal,
+    Path(ehr_id): Path<String>,
+    request_headers: HeaderMap,
+    body: Bytes,
+) -> Reply<serde_json::Value> {
+    authorize(&principal, &ehr_id, Action::Write)?;
+    let expected = if_match(&request_headers)?;
+    let owner = parse_id(&ehr_id)?;
+    let status: EhrStatus = serde_json::from_slice(&body).map_err(|_| {
+        (
+            StatusCode::BAD_REQUEST,
+            "the body is not an EHR_STATUS".to_owned(),
+        )
+    })?;
+
+    let handle = store(&ctx)?;
+    let mut guard = lock(&handle)?;
+    let ehr = guard.get_ehr(&owner).map_err(store_error)?;
+    let container = status_container(&ehr, &ehr_id)?;
+    // Scoped, as the read is (`db:H5.20`): the precondition is compared with a
+    // status this record owns, so a `412` cannot name another chart's version.
+    let current = guard
+        .latest_version_in(&owner, &container, "EHR_STATUS")
+        .map_err(store_error)?;
+    if current.uid != expected {
+        return Err(Refusal::from((
+            StatusCode::PRECONDITION_FAILED,
+            format!(
+                "If-Match named {expected}, and the current version is {}",
+                current.uid
+            ),
+        )));
+    }
+
+    let system = system_id(&ctx);
+    let now = DvDateTime::new(&crate::access::now_rfc3339()).map_err(internal_error)?;
+    let audit_of = |change_type| -> Result<AuditDetails, (StatusCode, String)> {
+        AuditDetails::new(&system, now.clone(), change_type, caller_party(&principal)?)
+            .map_err(internal_error)
+    };
+    let audit = audit_of(audit_change_type::MODIFICATION)?;
+    let next = current.trunk_version.saturating_add(1);
+    let version_uid: ObjectVersionId = format!("{container}::{system}::{next}")
+        .parse()
+        .map_err(internal_error)?;
+    let contribution_uid = mint()?;
+    let version: Version<EhrStatus> = OriginalVersion::new(
+        version_uid.clone(),
+        Some(current.uid.parse().map_err(internal_error)?),
+        version_lifecycle_state::COMPLETE,
+        Some(status),
+        audit,
+        ObjectRef::new(
+            "local",
+            "CONTRIBUTION",
+            ObjectId::HierObjectId(contribution_uid.clone()),
+        )
+        .map_err(internal_error)?,
+    )
+    .map_err(internal_error)?
+    .into();
+    // A contribution's own change type is restricted to three codes
+    // (`Audit_change_type_valid`), and `modification` is not one of them.
+    let contribution = Contribution::new(
+        contribution_uid,
+        vec![version_uid.clone()],
+        audit_of(audit_change_type::AMENDMENT)?,
+    )
+    .map_err(internal_error)?;
+
+    // One change (`db:H5.25`). The store validates the version before writing,
+    // so an invalid status is `422` and leaves no contribution behind.
+    guard
+        .commit_ehr_status_with_contribution(&owner, &contribution, &version)
+        .map_err(store_error)?;
+    let row = guard.get_version(&version_uid).map_err(store_error)?;
+    let location = format!("/openehr/v1/ehr/{ehr_id}/ehr_status/{}", row.uid);
+    Ok((
+        StatusCode::OK,
+        resource_headers(&row.uid, &location),
+        Json(resource(&row)?),
+    ))
 }
 
 /// `GET /openehr/v1/ehr/{ehr_id}/ehr_status/{version_uid}` — vread.
@@ -251,7 +349,7 @@ pub fn versioned_routes() -> Routes {
 pub fn routes() -> Routes {
     Routes::new()
         .prefix("/openehr/v1/ehr/{ehr_id}/ehr_status")
-        .add("/", get(read))
+        .add("/", get(read).put(update))
         .add("/{version_uid}", get(vread))
 }
 

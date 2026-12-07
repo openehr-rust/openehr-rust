@@ -183,6 +183,27 @@ reader deciding whether to use these crates needs the reason more than the fact.
   not yet put into the history. The description comes back as plain text,
   because the store keeps its text and not a coded description's code.
 
+- **S1.25** *(added 2026-12-07, ITS-REST 1.1.0 `EHR` API)*
+  `PUT /ehr/{ehr_id}/ehr_status` MUST take an `EHR_STATUS` as its body and
+  commit it as the next version of the record's status. The server MUST mint
+  the version id and the contribution, name the verified caller as committer,
+  and write contribution and version as one change (`H5.25`). The version's
+  change type is `modification`; the contribution's is `amendment`, because
+  `CONTRIBUTION.Audit_change_type_valid` does not permit `modification`. It
+  needs `write` (`PR12.18`).
+
+  The request MUST name the version it replaces (`H5.15`, `H5.16`). One that
+  names none is `428`, and one that names a version that is not current is
+  `412`. A body that is not an `EHR_STATUS` is `400`, an invalid one `422`,
+  and a record with no status `404`: this route amends a status and does not
+  create the first one (`S1.22`). Nothing is written by any refusal. A
+  deactivated record accepts it, because it is how the record is reactivated
+  (`H5.17`).
+
+  Success answers `200` with the `EHR_STATUS`, the version in `ETag` and
+  `Location` (`S1.23`). **Not honoured:** the `Prefer` header, and the
+  `openEHR-AUDIT_DETAILS` and `openEHR-VERSION` request headers.
+
 - **S1.21** Sections 7 and 8 remain **retired** (`C0.6`). The requirements
   withdrawn there described a FHIR REST surface and are not restored by a
   service existing; reinstating text nobody wrote, and mapping it to regulatory

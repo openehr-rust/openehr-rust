@@ -1284,6 +1284,100 @@ pub fn run_contribution_membership<S: Store>(store: &mut S) -> Result<()> {
     Ok(())
 }
 
+/// `db:H5.25`: a status version and the contribution declaring it are one
+/// change.
+///
+/// Each part is made to refuse in turn: a contribution id already taken, a
+/// version its contribution does not declare, and a version that does not
+/// follow the head. After each the history is unchanged, and the contribution
+/// id is still free, which the successful amendment at the end proves by
+/// reusing it. A record that does not exist is `NotFound`.
+///
+/// # Errors
+///
+/// Returns the first unexpected engine error. A conformance failure panics.
+///
+/// # Panics
+///
+/// Panics when the engine fails a conformance assertion.
+pub fn run_status_amendment<S: Store>(store: &mut S) -> Result<()> {
+    let engine = store.engine();
+    store.install()?;
+    let ehr = sample_ehr();
+    let ehr_id = ehr.ehr_id().clone();
+    let status = HierObjectId::from_uid_str(EHR_STATUS_RECORD).expect("literal");
+    let first = "66666666-7777-8888-9999-000000000071";
+    let taken = "66666666-7777-8888-9999-000000000072";
+    let act = "66666666-7777-8888-9999-000000000073";
+
+    let amend = |store: &mut S, owner: &HierObjectId, uid: &str, declares: u32, n: u32| {
+        let contribution = sample_contribution_of(uid, &[], &[declares]);
+        let version = in_contribution(
+            &sample_ehr_status_version(n, Some(n - 1), 31, false),
+            &contribution.uid().to_string(),
+        );
+        store.commit_ehr_status_with_contribution(owner, &contribution, &version)
+    };
+
+    // Before the record exists.
+    let result = amend(store, &ehr_id, act, 2, 2);
+    assert!(
+        matches!(result, Err(crate::StoreError::NotFound { .. })),
+        "{engine}: amending an absent record must be NotFound, got {result:?}"
+    );
+
+    store.create_ehr_with_status(
+        &ehr,
+        &sample_contribution_of(first, &[], &[1]),
+        &in_contribution(
+            &sample_ehr_status_version(1, None, 30, true),
+            &sample_contribution_of(first, &[], &[1]).uid().to_string(),
+        ),
+    )?;
+    let other = second_ehr();
+    store.create_ehr(&other)?;
+    store.create_contribution(other.ehr_id(), &sample_contribution_of(taken, &[], &[2]))?;
+
+    let result = amend(store, &ehr_id, taken, 2, 2);
+    assert!(
+        matches!(result, Err(crate::StoreError::Conflict { .. })),
+        "{engine}: a taken contribution id must be a Conflict, got {result:?}"
+    );
+    let result = amend(store, &ehr_id, act, 3, 2);
+    assert!(
+        matches!(result, Err(crate::StoreError::NotInContribution { .. })),
+        "{engine}: an undeclared version must be NotInContribution, got {result:?}"
+    );
+    let result = amend(store, &ehr_id, act, 3, 3);
+    assert!(
+        matches!(result, Err(crate::StoreError::Commit(_))),
+        "{engine}: a version that skips the head must be refused, got {result:?}"
+    );
+    assert_eq!(
+        store.all_versions(&status)?.len(),
+        1,
+        "{engine}: a refusal wrote a version"
+    );
+    assert!(
+        crate::ehr_is_modifiable(store, &store.get_ehr(&ehr_id)?)?,
+        "{engine}"
+    );
+
+    // The same contribution id, now accepted: no refused attempt left it behind.
+    amend(store, &ehr_id, act, 2, 2)?;
+    let head = store.latest_version_in(&ehr_id, &status, "EHR_STATUS")?;
+    assert_eq!(
+        head.contribution_uid, act,
+        "{engine}: the version names its act"
+    );
+    assert_eq!(store.all_versions(&status)?.len(), 2, "{engine}");
+    assert!(
+        !crate::ehr_is_modifiable(store, &store.get_ehr(&ehr_id)?)?,
+        "{engine}: the amendment is the current status"
+    );
+    Ok(())
+}
+
 /// `db:H5.23` (`db:D-33`): creating an `EHR` with its first status is one
 /// change.
 ///
@@ -3451,7 +3545,7 @@ mod store_tests {
         EHR_STATUS_RECORD, run, run_append_order, run_aql, run_atomic_creation,
         run_contribution_membership, run_deletion_content, run_ehr_scope, run_ehr_status,
         run_ehr_status_binding, run_fractional_history, run_is_modifiable_gate,
-        run_language_validation, run_paging,
+        run_language_validation, run_paging, run_status_amendment,
     };
     use super::{
         in_contribution, run_contribution_identity, run_ehr_round_trip, run_historical_agreement,
@@ -3699,6 +3793,27 @@ mod store_tests {
             })
         }
 
+        // `db:H5.25`: the status commit writes nothing until its checks pass, so
+        // only the contribution can need removing.
+        fn commit_ehr_status_with_contribution(
+            &mut self,
+            ehr_id: &HierObjectId,
+            contribution: &Contribution,
+            status: &Version<EhrStatus>,
+        ) -> Result<CommitOutcome> {
+            let contribution_uid = contribution.uid().to_string();
+            self.get_ehr(ehr_id)?;
+            self.create_contribution(ehr_id, contribution)?;
+            self.commit_ehr_status(
+                ehr_id,
+                &in_contribution(status, &contribution_uid),
+                &contribution_uid,
+            )
+            .inspect_err(|_| {
+                self.contributions.remove(&contribution_uid);
+            })
+        }
+
         fn get_version(&self, uid: &ObjectVersionId) -> Result<VersionRow> {
             let id = uid.to_string();
             let mut row = self
@@ -3822,6 +3937,7 @@ mod store_tests {
             run_paging,
             run_contribution_membership,
             run_atomic_creation,
+            run_status_amendment,
             run_deletion_content,
             run_append_order,
             run_contribution_identity,

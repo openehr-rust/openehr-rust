@@ -69,7 +69,7 @@ pub fn system_id_from(
     }
 }
 
-fn system_id(ctx: &AppContext) -> String {
+pub(crate) fn system_id(ctx: &AppContext) -> String {
     ctx.shared_store
         .get::<SystemId>()
         .map_or_else(|| DEFAULT_SYSTEM_ID.to_owned(), |s| s.0.clone())
@@ -109,8 +109,20 @@ async fn create_named(
     create_record(&ctx, &principal, &id, &body)
 }
 
+/// The verified caller as a committer: its identifier is the token subject, so
+/// what is stored is what `PR12.19` would have demanded anyway.
+pub(crate) fn caller_party(principal: &Principal) -> Result<PartyProxy, (StatusCode, String)> {
+    Ok(PartyIdentified::new(
+        principal.name.clone(),
+        vec![DvIdentifier::new(&principal.subject).map_err(internal)?],
+        None,
+    )
+    .map_err(internal)?
+    .into())
+}
+
 /// A fresh `HIER_OBJECT_ID` from a random UUID.
-fn mint() -> Result<HierObjectId, (StatusCode, String)> {
+pub(crate) fn mint() -> Result<HierObjectId, (StatusCode, String)> {
     HierObjectId::from_uid_str(&Uuid::new_v4().to_string()).map_err(internal)
 }
 
@@ -168,17 +180,14 @@ fn create_record(
     )
     .map_err(internal)?;
 
-    // The verified caller commits it: its identifier is the token subject, so
-    // the stored committer is the one `PR12.19` would have demanded anyway.
-    let committer: PartyProxy = PartyIdentified::new(
-        principal.name.clone(),
-        vec![DvIdentifier::new(&principal.subject).map_err(internal)?],
-        None,
+    // The verified caller commits it.
+    let audit = AuditDetails::new(
+        &system,
+        now,
+        audit_change_type::CREATION,
+        caller_party(principal)?,
     )
-    .map_err(internal)?
-    .into();
-    let audit = AuditDetails::new(&system, now, audit_change_type::CREATION, committer)
-        .map_err(internal)?;
+    .map_err(internal)?;
     let version_uid: openehr::base::ObjectVersionId = format!("{status_container}::{system}::1")
         .parse()
         .map_err(internal)?;

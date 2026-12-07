@@ -73,6 +73,13 @@ fn an_ehr_and_its_first_status_are_created_together_or_not_at_all() {
 }
 
 #[test]
+fn a_status_amendment_and_its_contribution_are_one_change() {
+    // `db:H5.25`.
+    let mut store = SqliteStore::in_memory().expect("open");
+    conformance::run_status_amendment(&mut store).expect("status amendment suite");
+}
+
+#[test]
 fn a_page_is_cut_by_the_engine_and_matches_the_whole() {
     // `db:P6.25`: `SqliteStore` overrides both paged lookups with
     // `LIMIT`/`OFFSET`, and the story holds them to the unpaged answer.

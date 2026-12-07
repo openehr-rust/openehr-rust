@@ -223,7 +223,7 @@ impl PostgresqlStore {
             .map_err(|e| engine(&e))
     }
 
-    /// Runs `f` inside a single write transaction unless `create_ehr_with_status`
+    /// Runs `f` inside a single write transaction unless `as_one_change`
     /// already holds one open (`db:H5.4`, `db:H5.23`). Every refusal or error
     /// rolls back before returning.
     fn with_write_tx<T>(&self, f: impl FnOnce(&Self) -> Result<T>) -> Result<T> {
@@ -235,6 +235,34 @@ impl PostgresqlStore {
             .batch_execute("BEGIN")
             .map_err(|e| engine(&e))?;
         let outcome = f(self);
+        let end = if outcome.is_ok() {
+            "COMMIT"
+        } else {
+            "ROLLBACK"
+        };
+        let ended = self
+            .client
+            .borrow_mut()
+            .batch_execute(end)
+            .map_err(|e| engine(&e));
+        // The step's own refusal outranks a failure to roll it back.
+        let outcome = outcome?;
+        ended?;
+        Ok(outcome)
+    }
+
+    /// Runs `steps` inside one transaction: a refusal or an engine failure at
+    /// any of them rolls all back (`db:H5.23`, `db:H5.25`). `create_ehr` and
+    /// `create_contribution` write on the client directly, so they join it; the
+    /// status commit is told to (`creating`).
+    fn as_one_change<T>(&mut self, steps: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
+        self.client
+            .borrow_mut()
+            .batch_execute("BEGIN")
+            .map_err(|e| engine(&e))?;
+        self.creating.set(true);
+        let outcome = steps(self);
+        self.creating.set(false);
         let end = if outcome.is_ok() {
             "COMMIT"
         } else {
@@ -854,42 +882,37 @@ impl Store for PostgresqlStore {
         })
     }
 
-    // `db:H5.23`: one transaction around the three steps. `create_ehr` and
-    // `create_contribution` write on the client directly, so they join it;
-    // the status commit is told to (`creating`). Any error rolls all back.
+    // `db:H5.23`: the record, its contribution and its first status, or none.
     fn create_ehr_with_status(
         &mut self,
         ehr: &Ehr,
         contribution: &Contribution,
         status: &Version<EhrStatus>,
     ) -> Result<CommitOutcome> {
-        self.client
-            .borrow_mut()
-            .batch_execute("BEGIN")
-            .map_err(|e| engine(&e))?;
-        self.creating.set(true);
         let ehr_id = ehr.ehr_id().clone();
-        let outcome = self
-            .create_ehr(ehr)
-            .and_then(|()| self.create_contribution(&ehr_id, contribution))
-            .and_then(|()| {
-                self.commit_ehr_status(&ehr_id, status, &contribution.uid().to_string())
-            });
-        self.creating.set(false);
-        let end = if outcome.is_ok() {
-            "COMMIT"
-        } else {
-            "ROLLBACK"
-        };
-        let ended = self
-            .client
-            .borrow_mut()
-            .batch_execute(end)
-            .map_err(|e| engine(&e));
-        // The step's own refusal outranks a failure to roll it back.
-        let outcome = outcome?;
-        ended?;
-        Ok(outcome)
+        self.as_one_change(|store| {
+            store.create_ehr(ehr)?;
+            store.create_contribution(&ehr_id, contribution)?;
+            store.commit_ehr_status(&ehr_id, status, &contribution.uid().to_string())
+        })
+    }
+
+    // `db:H5.25`: the contribution and the status version, or neither.
+    fn commit_ehr_status_with_contribution(
+        &mut self,
+        ehr_id: &HierObjectId,
+        contribution: &Contribution,
+        status: &Version<EhrStatus>,
+    ) -> Result<CommitOutcome> {
+        self.as_one_change(|store| {
+            // The row lock comes first. Inserting the contribution takes a
+            // shared key lock on the `EHR` row, so two writers that inserted
+            // first and locked second would deadlock.
+            store.lock_ehr(ehr_id)?;
+            store.get_ehr(ehr_id)?;
+            store.create_contribution(ehr_id, contribution)?;
+            store.commit_ehr_status(ehr_id, status, &contribution.uid().to_string())
+        })
     }
 
     fn get_version(&self, uid: &ObjectVersionId) -> Result<VersionRow> {

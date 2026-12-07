@@ -74,6 +74,10 @@ found" stops looking (`S1.20`).
 | `POST` | `/openehr/v1/ehr` | create a record with a server-minted id and commit its first `EHR_STATUS` (optional body; needs a `"*"` write grant, `S1.22`) |
 | `PUT` | `/openehr/v1/ehr/{ehr_id}` | the same, with the id the caller names; `409` if it exists (needs `write` on that record) |
 | `GET` | `/openehr/v1/ehr/{ehr_id}` | read one |
+| `GET` | `…/ehr_status` | the current `EHR_STATUS`, or the one at `?version_at_time=…` |
+| `PUT` | `…/ehr_status` | commit its successor from an `EHR_STATUS` body — **`If-Match` required**; the server mints the version and contribution (`db:S1.25`) |
+| `GET` | `…/ehr_status/{version_uid}` | vread |
+| `GET` | `…/versioned_ehr_status/revision_history` | who changed the status, and when |
 | `POST` | `/openehr/v1/ehr/{ehr_id}/contribution` | declare a change set |
 | `POST` | `…/composition?contribution=…` | commit a first version |
 | `PUT` | `…/composition/{uid}?contribution=…` | commit a successor — **`If-Match` required** |

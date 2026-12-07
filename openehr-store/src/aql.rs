@@ -859,6 +859,15 @@ mod tests {
             unreachable!("the AQL executor does not create an EHR")
         }
 
+        fn commit_ehr_status_with_contribution(
+            &mut self,
+            _: &HierObjectId,
+            _: &Contribution,
+            _: &Version<EhrStatus>,
+        ) -> Result<CommitOutcome> {
+            unreachable!("the AQL executor does not commit")
+        }
+
         fn get_version(&self, _: &ObjectVersionId) -> Result<VersionRow> {
             unreachable!("the executor resolves candidates through latest_version")
         }
