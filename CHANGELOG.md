@@ -34,8 +34,9 @@ Not published: `openehr-axa` serves `PUT /ehr/{ehr_id}/ehr_status` (`db:S1.25`).
 
 Security advisory, published 2026-12-08:
 [`GHSA-5chv-p6p5-mmvv`](https://github.com/openehr-rust/openehr-rust/security/advisories/GHSA-5chv-p6p5-mmvv).
-No RustSec entry will be filed (`SECURITY.md`), so do not rely on `cargo audit`
-to report it.
+RustSec entry submitted 2026-12-08
+([advisory-db#3728](https://github.com/rustsec/advisory-db/pull/3728)) and not
+yet accepted, so `cargo audit` does not report it yet.
 
 All eight crates move to 0.13.1, published 2026-12-07. **Upgrade for the two crashes in
 `openehr::am::parse_definition`.** A patch release, so that `cargo update` brings
