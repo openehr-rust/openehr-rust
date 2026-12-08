@@ -47,6 +47,12 @@ process.
   normalises on round trip rather than propagating.
 - **J9.11** Null and empty-list attributes MUST be omitted on output, as
   ITS-JSON requires.
+- **J9.16** *(added 2026-12-08, `A-100`)* A reader MUST refuse an object that
+  names twice a member it reads, or a key of a map or of free-form content it
+  carries. Keeping one of the two chooses between two identifiers, or two
+  access lists, that the sender did not choose between, and another reader of the
+  same bytes may keep the other. A member the reader ignores (`J9.9`) is ignored
+  however often it appears.
 
 ## Canonical bytes for digests
 

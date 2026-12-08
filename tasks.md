@@ -802,6 +802,10 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       flag) rather than baked into the RM's own `Deserialize` — refusing at
       the edge an operator chooses to run strict, while the library itself
       keeps reading tomorrow's payload. Not decided here.
+
+      *2026-12-08:* the duplicate-key claim above was wrong for the
+      hand-written readers; fixed (`lib:A-100`, `lib:J9.16`). Left open: the
+      unknown-key decision.
 - [ ] **Run an external corpus, and cite the spec per test.** The single
       strongest answer to #15: fixtures nobody here wrote. Feed the openEHR
       SDK's canonical JSON examples and Better's web-template test

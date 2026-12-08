@@ -1074,6 +1074,7 @@ impl From<ObjectVersionId> for UidBasedId {
 
 mod uid_based_id_serde {
     use super::{HierObjectId, ObjectVersionId, UidBasedId};
+    use crate::base::serde_support::set_once;
     use serde::de::{Error as _, MapAccess, Visitor};
     use serde::ser::SerializeStruct as _;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -1107,8 +1108,8 @@ mod uid_based_id_serde {
                     let mut value: Option<String> = None;
                     while let Some(key) = map.next_key::<String>()? {
                         match key.as_str() {
-                            "_type" => ty = Some(map.next_value()?),
-                            "value" => value = Some(map.next_value()?),
+                            "_type" => set_once(&mut ty, map.next_value()?, "_type")?,
+                            "value" => set_once(&mut value, map.next_value()?, "value")?,
                             _ => {
                                 map.next_value::<serde::de::IgnoredAny>()?;
                             }
@@ -1140,6 +1141,7 @@ mod object_id_serde {
         ArchetypeId, GenericId, HierObjectId, ObjectId, ObjectVersionId, TemplateId, TerminologyId,
         UidBasedId,
     };
+    use crate::base::serde_support::set_once;
     use serde::de::{Error as _, MapAccess, Visitor};
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -1177,9 +1179,9 @@ mod object_id_serde {
                     let mut scheme: Option<String> = None;
                     while let Some(key) = map.next_key::<String>()? {
                         match key.as_str() {
-                            "_type" => ty = Some(map.next_value()?),
-                            "value" => value = Some(map.next_value()?),
-                            "scheme" => scheme = Some(map.next_value()?),
+                            "_type" => set_once(&mut ty, map.next_value()?, "_type")?,
+                            "value" => set_once(&mut value, map.next_value()?, "value")?,
+                            "scheme" => set_once(&mut scheme, map.next_value()?, "scheme")?,
                             _ => {
                                 map.next_value::<serde::de::IgnoredAny>()?;
                             }

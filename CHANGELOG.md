@@ -5,6 +5,16 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
+## Unreleased
+
+**An object naming a member twice is now refused** where the last one used to win
+(`lib:J9.16`, `lib:A-100`): identifiers, access-control settings, and the
+Archetype Model's maps. Data that read before may not read now. An access policy
+of a foreign scheme holding an integer wider than 64 bits now loads.
+
+Not published: `openehr-axa` refuses an AQL query parameter sent twice
+(`db:PR12.26`).
+
 ## 0.14.0 — 2026-12-08
 
 All eight crates move to 0.14.0, published 2026-12-08. A minor release because it is
