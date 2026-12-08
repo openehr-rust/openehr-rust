@@ -5,9 +5,9 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
-## 0.14.0 — unreleased
+## 0.14.0 — 2026-12-08
 
-All eight crates move to 0.14.0. Not yet published. A minor release because it is
+All eight crates move to 0.14.0, published 2026-12-08. A minor release because it is
 **breaking** for anything that implements `openehr_store::Store`: a new required
 method, `commit_ehr_status_with_contribution`, which writes an `EHR_STATUS`
 version and its contribution as one change (`db:H5.25`). It has no default body,
