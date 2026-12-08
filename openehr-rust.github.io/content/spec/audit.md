@@ -15,7 +15,7 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**103 findings, 103 in the table below: 14 High, 55 Medium, 34 Low. 93 fixed or
+**105 findings, 105 in the table below: 14 High, 56 Medium, 35 Low. 95 fixed or
 classified, 10 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
@@ -189,9 +189,11 @@ in the documentation, which is the class this register most exists to catch.
 | A-99 | Medium | The cADL lexer sliced two bytes into a timezone's minutes, so a multi-byte character there panicked `parse_definition`. Found 2026-12-07 by the new `adl` fuzz target. | **fixed** 2026-12-07, released in 0.13.1; `cadl_contract::a_multi_byte_character_in_a_timezone_is_refused_not_a_panic` |
 | A-100 | Medium | An object naming a member twice was accepted, keeping the last, by the three hand-written identifier readers, the access-control settings, the Archetype Model's maps, and `openehr-axa`'s `query_parameters`. Published through 0.14.0. Found 2026-12-08. | **fixed** 2026-12-08 (`J9.16`, `db:PR12.26`), not released |
 | A-101 | High | Attributes of the model were read and silently not written back: `magnitude_status` and `accuracy` of `DV_PROPORTION`, `accuracy` of the temporal types and `DV_DURATION`, and `FEEDER_AUDIT_DETAILS.other_details`. | **fixed** 2026-12-08 (`J9.17`, `D3.22a`), not released |
-| A-102 | Medium | `validate()` does not apply the `DV_AMOUNT` accuracy rules, so a document read from JSON may carry a 500% accuracy and pass. | open |
+| A-102 | Medium | `validate()` does not apply the `DV_AMOUNT` accuracy rules, so a document read from JSON may carry a 500% accuracy and pass. | **fixed** 2026-12-08 (`D3.21b`), not released |
 | A-103 | Medium | `CONTRIBUTION.versions` is read as version ids; RM types it `OBJECT_REF`, and a reference is refused. | open |
 | A-104 | Low | `CITATION`, `VIEW_SECTION`, `ITEM_TAG` and the resource-use classes of RM 1.1.0 are not implemented, and §1 did not say so. | open |
+| A-105 | Medium | `validate()` gave `DV_DATE`, `DV_TIME`, `DV_DATE_TIME` and `DV_DURATION` none of the `DV_ORDERED` checks, so an invented `normal_status` on a date passed. Found 2026-12-08 while fixing `A-102`. | **fixed** 2026-12-08 (`D3.24a`, `D3.24b`), not released |
+| A-106 | Low | `validate()` does not check the accuracy of a date, time or duration held as a typed attribute, such as `EVENT.time`, rather than as a data value. | open |
 
 
 ---

@@ -66,11 +66,13 @@
 //! assert_eq!(report.violations()[0].invariant, "Inv_null_flavour_indicated");
 //! ```
 
+use crate::base::Real;
 use crate::error::{ValidationReport, Violation};
 use crate::rm::common::{Attestation, AuditDetails, Locatable as _, Participation, PartyProxy};
 use crate::rm::data_structures::{Cluster, Element, Event, History, Item, ItemStructure};
+use crate::rm::data_types::quantity::accuracy_violation;
 use crate::rm::data_types::{
-    DataValue, DvCodedText, DvEhrUri, DvOrdered, DvQuantity, DvUri, OrderedAttrs, Text,
+    DataValue, DvCodedText, DvDuration, DvEhrUri, DvOrdered, DvQuantity, DvUri, OrderedAttrs, Text,
 };
 use crate::rm::ehr::{Composition, ContentItem, EhrStatus, Entry, EventContext, Section};
 use crate::terminology;
@@ -283,6 +285,21 @@ fn check_coded_text(coded: &DvCodedText, ctx: &mut Context) {
     }
 }
 
+fn check_accuracy(accuracy: Option<&Real>, is_percent: Option<bool>, ctx: &mut Context) {
+    let broken = accuracy.and_then(|a| accuracy_violation(a.as_f64(), is_percent == Some(true)));
+    if let Some((class, invariant, message)) = broken {
+        ctx.violation(class, invariant, message);
+    }
+}
+
+fn check_temporal_accuracy(accuracy: Option<&DvDuration>, ctx: &mut Context) {
+    if let Some(d) = accuracy {
+        ctx.nested("/accuracy".to_owned(), |c| {
+            check_accuracy(d.accuracy_real(), d.accuracy_is_percent(), c);
+        });
+    }
+}
+
 /// Checks the two `DV_ORDERED` invariants that relate a value to its own
 /// recorded reference range.
 ///
@@ -317,6 +334,10 @@ fn check_ordered(
                 Some(DataValue::Proportion(v)) => Some(v.ordered_attrs()),
                 Some(DataValue::Ordinal(v)) => Some(v.ordered_attrs()),
                 Some(DataValue::Scale(v)) => Some(v.ordered_attrs()),
+                Some(DataValue::Date(v)) => Some(v.ordered_attrs()),
+                Some(DataValue::Time(v)) => Some(v.ordered_attrs()),
+                Some(DataValue::DateTime(v)) => Some(v.ordered_attrs()),
+                Some(DataValue::Duration(v)) => Some(v.ordered_attrs()),
                 _ => None,
             };
             attrs
@@ -483,7 +504,29 @@ impl Validate for DataValue {
                 check_coded_text(s.symbol(), ctx);
                 check_ordered(s.ordered_attrs(), s.range_position(), ctx);
             }
-            Self::Count(c) => check_ordered(c.ordered_attrs(), c.range_position(), ctx),
+            Self::Count(c) => {
+                check_accuracy(c.accuracy_real(), c.accuracy_is_percent(), ctx);
+                check_ordered(c.ordered_attrs(), c.range_position(), ctx);
+            }
+            // `D3.21b`: a duration is an amount, and a date's accuracy is one.
+            // All four are `DV_ORDERED` too, and until `A-105` reached none of
+            // its checks.
+            Self::Duration(d) => {
+                check_accuracy(d.accuracy_real(), d.accuracy_is_percent(), ctx);
+                check_ordered(d.ordered_attrs(), d.range_position(), ctx);
+            }
+            Self::Date(d) => {
+                check_temporal_accuracy(d.accuracy(), ctx);
+                check_ordered(d.ordered_attrs(), d.range_position(), ctx);
+            }
+            Self::Time(t) => {
+                check_temporal_accuracy(t.accuracy(), ctx);
+                check_ordered(t.ordered_attrs(), t.range_position(), ctx);
+            }
+            Self::DateTime(t) => {
+                check_temporal_accuracy(t.accuracy(), ctx);
+                check_ordered(t.ordered_attrs(), t.range_position(), ctx);
+            }
             Self::Quantity(q) => {
                 if !q.magnitude().is_finite() {
                     ctx.violation(
@@ -506,6 +549,7 @@ impl Validate for DataValue {
                         "precision is below -1, the unlimited-precision sentinel",
                     );
                 }
+                check_accuracy(q.accuracy_real(), q.accuracy_is_percent(), ctx);
                 check_ordered(q.ordered_attrs(), q.range_position(), ctx);
             }
             Self::Proportion(p) => {
@@ -528,6 +572,7 @@ impl Validate for DataValue {
                         "precision is 0 but a part has a fractional component",
                     );
                 }
+                check_accuracy(p.accuracy_real(), p.accuracy_is_percent(), ctx);
                 check_ordered(p.ordered_attrs(), p.range_position(), ctx);
             }
             Self::Multimedia(m) => check_multimedia(m, ctx),
@@ -2974,5 +3019,122 @@ mod tests {
         ))
         .unwrap();
         assert!(!broken(&action_without_transition).contains(&"Transition_valid"));
+    }
+
+    /// `D3.21b`, `A-102`: the accuracy rules reach a value read from a document.
+    #[test]
+    fn a_document_breaking_an_accuracy_rule_is_reported() {
+        let read = |json: &str| serde_json::from_str::<DataValue>(json).unwrap().validate();
+        let amounts = [
+            r#""_type":"DV_QUANTITY","magnitude":5,"units":"mg""#,
+            r#""_type":"DV_COUNT","magnitude":5"#,
+            r#""_type":"DV_PROPORTION","numerator":5,"denominator":100,"type":2"#,
+            r#""_type":"DV_DURATION","value":"P1D""#,
+        ];
+        let names = |report: &ValidationReport| -> Vec<(String, String)> {
+            report
+                .violations()
+                .iter()
+                .map(|v| (v.invariant.to_string(), v.path.clone()))
+                .collect()
+        };
+        for amount in amounts {
+            for (accuracy, invariant) in [
+                (
+                    r#""accuracy":500,"accuracy_is_percent":true"#,
+                    "Accuracy_validity",
+                ),
+                (
+                    r#""accuracy":0,"accuracy_is_percent":true"#,
+                    "Accuracy_is_percent_validity",
+                ),
+                (r#""accuracy":1e999"#, "Accuracy_finite"),
+            ] {
+                let report = read(&format!("{{{amount},{accuracy}}}"));
+                assert_eq!(
+                    report.violations().len(),
+                    1,
+                    "{amount} {accuracy}: {report:?}"
+                );
+                assert_eq!(names(&report)[0].0, invariant, "{amount} {accuracy}");
+            }
+            // An absolute accuracy is not bounded by 100, and an absent flag
+            // is not a percentage.
+            for fine in [
+                r#""accuracy":500,"accuracy_is_percent":false"#,
+                r#""accuracy":500"#,
+            ] {
+                assert_eq!(
+                    names(&read(&format!("{{{amount},{fine}}}"))),
+                    [],
+                    "{amount} {fine}"
+                );
+            }
+        }
+        for (class, value) in [
+            ("DV_DATE", "2026-07-31"),
+            ("DV_TIME", "09:15:00Z"),
+            ("DV_DATE_TIME", "2026-07-31T09:15:00Z"),
+        ] {
+            let report = read(&format!(
+                r#"{{"_type":"{class}","value":"{value}","accuracy":{{"value":"P1D","accuracy":500,"accuracy_is_percent":true}}}}"#
+            ));
+            let found = names(&report);
+            assert_eq!(found.len(), 1, "{class}: {report:?}");
+            assert!(found[0].1.ends_with("/accuracy"), "{found:?}");
+        }
+    }
+
+    /// `D3.24a`, `D3.24b`, `Range_is_simple`, `A-105`: the `DV_ORDERED` checks reach dates, times and
+    /// durations, as values and as the endpoints of a reference range.
+    #[test]
+    fn temporal_values_get_the_ordered_checks() {
+        let flag = serde_json::json!({
+            "terminology_id": {"value": "openehr_normal_statuses"},
+            "code_string": "INVENTED",
+        });
+        for (class, value) in [
+            ("DV_DATE", "2026-07-31"),
+            ("DV_TIME", "09:15:00Z"),
+            ("DV_DATE_TIME", "2026-07-31T09:15:00Z"),
+            ("DV_DURATION", "P1D"),
+        ] {
+            let plain = serde_json::json!({"_type": class, "value": value});
+            let mut flagged = plain.clone();
+            flagged["normal_status"] = flag.clone();
+            let report = serde_json::from_value::<DataValue>(flagged)
+                .unwrap()
+                .validate();
+            assert!(
+                report
+                    .violations()
+                    .iter()
+                    .any(|v| v.invariant == "Normal_status_validity"),
+                "{class}: {report:?}"
+            );
+
+            let range = |lower: &serde_json::Value| {
+                serde_json::json!({
+                    "lower": lower, "upper": plain.clone(),
+                    "lower_included": true, "upper_included": true,
+                    "lower_unbounded": false, "upper_unbounded": false,
+                })
+            };
+            let mut nested = plain.clone();
+            nested["normal_range"] = range(&plain);
+            let mut outer = plain.clone();
+            outer["other_reference_ranges"] =
+                serde_json::json!([{"meaning": {"value": "x"}, "range": range(&nested)}]);
+            let report = serde_json::from_value::<DataValue>(outer)
+                .unwrap()
+                .validate();
+            assert!(
+                report
+                    .violations()
+                    .iter()
+                    .any(|v| v.invariant == "Range_is_simple"),
+                "{class}: {report:?}"
+            );
+        }
     }
 }

@@ -1628,7 +1628,9 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       built for each class from the published model and read and written
       (`openehr-assets/tests/rm_attributes.rs`, `lib:J9.17`). It found
       `lib:A-101` (fixed), `A-103` and `A-104`.
-- [ ] **Apply the accuracy rules in `validate()`** (`lib:A-102`). — **S**
+- [x] **Apply the accuracy rules in `validate()`** (`lib:A-102`). — **S**
+      *Done 2026-12-08;* it also found and fixed `lib:A-105`. `A-106` (typed
+      attributes) is open.
 - [ ] **Read `CONTRIBUTION.versions` as `OBJECT_REF`** (`lib:A-103`): changes a
       public type, so settle the shape first. — **M**
 
