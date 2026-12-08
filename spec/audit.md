@@ -30,7 +30,7 @@ Thirty findings: three High (**W-01**, **W-02**, **W-04**), fifteen Medium
 (**W-03**, **W-05**, **W-06**, **W-09**, **W-11**, **W-12**, **W-13**,
 **W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**), twelve Low (**W-07**, **W-08**, **W-10**,
 **W-15**, **W-17**, **W-19**, **W-21**, **W-22**, **W-26**, **W-27**,
-**W-28**, **W-30**). **Twenty-six are fixed**; **W-03** is fixed going forward only, because the
+**W-28**, **W-30**). **Twenty-seven are fixed**; **W-03** is fixed going forward only, because the
 published `openehr` 0.1.0 is immutable and keeps its wrong `repository` field.
 
 **W-09 through W-18 were added on 2026-08-20 and -21**, outside the original audit date
@@ -1341,7 +1341,7 @@ again. The READMEs published in 0.13.0 keep them.
 
 **Fixed 2026-12-07.**
 
-## W-30 — Commits are unsigned again, though the documents say they are signed — **Low, open**
+## W-30 — Commits are unsigned again, though the documents say they are signed — **Low, fixed**
 
 **Found 2026-12-06**, written down 2026-12-07. `SECURITY.md` and
 `MAINTAINERS.md` say commits are signed with the maintainer's SSH key from
@@ -1352,8 +1352,10 @@ maintainer's. `v0.13.1` was not tagged for the same reason.
 
 A history cannot be signed without rewriting it, and these are published.
 
-**Open until** the documents say which commits are unsigned, or the sessions
-that commit can sign.
+**Fixed 2026-12-08**, both ways: `SECURITY.md` and `MAINTAINERS.md` say which
+commits are unsigned, and the sessions that commit now sign with a second key.
+GitHub reported `verified: true` for `d2c6e97`. What that signature is
+worth is stated there: it names the machine, not a review.
 
 ## Publish-age waivers
 
