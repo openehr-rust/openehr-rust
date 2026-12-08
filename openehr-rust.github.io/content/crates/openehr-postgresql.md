@@ -19,8 +19,8 @@ plaintext fallback. See [finding D-15](../spec/databases/audit.md#d-15--postgres
 
 The client offers the hybrid group `X25519MLKEM768` first, using the
 `aws-lc-rs` provider, and keeps classical groups for older servers
-(`db:O10.22`; building it needs a C compiler). **The server decides whether it
-is used.** PostgreSQL 18 does not offer it by default. With OpenSSL 3.5 or
+(`db:O10.22`; building it needs a C compiler, and see below). **The server
+decides whether it is used.** PostgreSQL 18 does not offer it by default. With OpenSSL 3.5 or
 later on the server, set:
 
 ```
@@ -66,6 +66,21 @@ use openehr_store::ddl_script;
 
 println!("{}", ddl_script(&PostgresqlDialect));
 ```
+
+
+### What building needs
+
+`aws-lc-sys` compiles native code, so a C compiler and linker are needed.
+Checked on 2026-12-07 (`aws-lc-sys` 0.47.0), CMake and NASM were not:
+
+| Target | Where | Without |
+| --- | --- | --- |
+| `aarch64-unknown-linux-gnu`, `-musl` | `rust:1.98-slim`, `rust:1.98-alpine` | CMake, NASM, `make`, `g++` (Alpine: Perl too) |
+| `aarch64-apple-darwin` | a Mac with Apple clang | CMake, NASM |
+| `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` | GitHub runners | CMake and NASM off the `PATH` |
+
+`x86_64` Linux and macOS also build, on runners that have CMake installed. This
+was a one-off check: CI builds `x86_64` Linux only.
 
 ## Install
 
