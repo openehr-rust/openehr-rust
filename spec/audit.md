@@ -1360,6 +1360,11 @@ that commit can sign.
 The maintainer's cargo configuration refuses a version younger than 2 days.
 Each exception is recorded here.
 
+- **2026-12-08, release 0.14.0.** Approved for this release. Run with
+  `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow`. The packaged `Cargo.lock`s were
+  compared with the committed ones **after** upload, not before: no name and
+  version outside them, for all eight. Each archive's checksum matches the
+  registry's. No committed lockfile changed.
 - **2026-12-07, release 0.13.1.** Approved for this release, on the same terms as
   0.13.0. Run with `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow`. Each packaged
   `Cargo.lock` was compared with the committed one before upload: no name and
