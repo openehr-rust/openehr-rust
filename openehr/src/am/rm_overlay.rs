@@ -90,6 +90,7 @@ pub struct RmOverlay {
     /// a non-archetyped attribute" — carried as written, and not checked
     /// against [`crate::path::Node`], since resolving it needs a real
     /// instance tree an overlay is not attached to.
+    #[serde(deserialize_with = "crate::base::serde_support::unique_map")]
     rm_visibility: BTreeMap<String, RmAttributeVisibility>,
 }
 

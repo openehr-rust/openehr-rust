@@ -364,6 +364,7 @@ Process requirements; they govern this specification rather than the code.
 | J9.7 | • | `invariants::a_type_tag_naming_the_wrong_class_is_refused` |
 | J9.8–J9.10 | • | `canonical_json::a_payload_written_by_another_implementation_reads` |
 | J9.11 | • | `invariants::absent_and_empty_attributes_are_omitted_not_nulled` |
+| J9.16 | • | `serde_support::tests::an_identifier_naming_a_member_twice_is_refused`, `access_settings_naming_a_member_twice_are_refused`, `a_repeated_map_key_is_refused_at_either_level`; **A-100** |
 | J9.12 | • | `canonical::tests::nested_objects_are_sorted_at_every_level` |
 | J9.13 | • | `canonical::tests::measured_precision_is_not_normalised_away` |
 | J9.14 | • | `canonical::tests::keys_sort_by_scalar_value_not_by_locale` |

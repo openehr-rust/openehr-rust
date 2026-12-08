@@ -1454,6 +1454,32 @@ async fn post_json(
         .await
 }
 
+/// `db:PR12.26`. Raw text, because a `Value` cannot hold the repetition.
+#[tokio::test]
+async fn a_query_parameter_named_twice_is_refused() {
+    let served = Served::new();
+    let post = |parameters: String| {
+        let body = format!(
+            r#"{{"q":"SELECT c/name/value FROM EHR e[ehr_id/value=$ehrUid] CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] LIMIT 1","query_parameters":{parameters}}}"#
+        );
+        served.send(
+            Request::builder()
+                .method("POST")
+                .uri("/openehr/v1/query/aql")
+                .header(header::AUTHORIZATION, &served.authorization)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body))
+                .expect("request"),
+        )
+    };
+    let ehr = served.ehr_id();
+    let (status, body, _) = post(format!(r#"{{"ehrUid":"{ehr}"}}"#)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body, _) = post(format!(r#"{{"ehrUid":"someone-else","ehrUid":"{ehr}"}}"#)).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert!(!body.contains("someone-else"), "{body}");
+}
+
 #[tokio::test]
 async fn an_aql_query_returns_the_composition_it_names() {
     let served = Served::new();

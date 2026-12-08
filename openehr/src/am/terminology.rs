@@ -27,7 +27,11 @@ pub struct TermDefinition {
     /// for other items in a term, e.g. provenance."
     /// (`org.openehr.am.aom2.archetype_term`). Carried, not enforced — this
     /// crate has no fixed list of recognised keys and does not invent one.
-    #[serde(skip_serializing_if = "BTreeMap::is_empty", default)]
+    #[serde(
+        skip_serializing_if = "BTreeMap::is_empty",
+        default,
+        deserialize_with = "crate::base::serde_support::unique_map"
+    )]
     other_items: BTreeMap<String, String>,
 }
 
@@ -84,10 +88,13 @@ impl TermDefinition {
 pub struct ArchetypeTerminology {
     original_language: String,
     /// language → code → definition.
+    #[serde(deserialize_with = "crate::base::serde_support::unique_nested_map")]
     term_definitions: BTreeMap<String, BTreeMap<String, TermDefinition>>,
     /// `ac`-code → the `at`-codes it admits.
+    #[serde(deserialize_with = "crate::base::serde_support::unique_map")]
     value_sets: BTreeMap<String, BTreeSet<String>>,
     /// terminology id → code → external code string.
+    #[serde(deserialize_with = "crate::base::serde_support::unique_nested_map")]
     term_bindings: BTreeMap<String, BTreeMap<String, String>>,
 }
 

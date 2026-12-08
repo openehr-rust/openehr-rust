@@ -15,7 +15,7 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**98 findings, 98 in the table below: 13 High, 52 Medium, 33 Low. 91 fixed or
+**99 findings, 99 in the table below: 13 High, 53 Medium, 33 Low. 92 fixed or
 classified, 7 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
@@ -184,9 +184,10 @@ in the documentation, which is the class this register most exists to catch.
 | A-94 | High | The AQL parser recursed without bound on untrusted input. External audit, 2026-11-30. | **fixed** 2026-11-30 (`Q12.15`) |
 | A-95 | Medium | The base64 decoder silently truncated corrupt payloads. External audit, 2026-11-30. | **fixed** 2026-11-30 (`D3.29`) |
 | A-96 | Low | Integrity checking assumed SHA-256 when no algorithm was recorded. External audit, 2026-11-30. | **fixed** 2026-11-30 (`D3.26`) |
-| A-97 | Low | The AQL alias check named an unbound alias of any length, where `X11.7a` asks for truncation. Found 2026-12-06, with `db:D-50`. | **fixed** 2026-12-06 (`X11.7a`), not released; `aql::tests::an_unbound_alias_is_named_truncated` |
-| A-98 | High | `am::cadl::parse_definition` recursed once per nested object with no bound, so archetype text could overflow the stack and abort the process (`db:T11.9`). A release build on a 2 MiB thread aborted at 2,000 levels, about 86 KB; published through 0.13.0. Found 2026-12-07 reading for a fuzz target. | **fixed** 2026-12-07 (`K15.34`), not released: more than 64 blocks is refused; `cadl_contract::nesting_is_accepted_to_the_bound_and_refused_beyond_it` |
-| A-99 | Medium | The cADL lexer sliced two bytes into a timezone's minutes, so a multi-byte character there panicked `parse_definition`. Found 2026-12-07 by the new `adl` fuzz target. | **fixed** 2026-12-07, not released; `cadl_contract::a_multi_byte_character_in_a_timezone_is_refused_not_a_panic` |
+| A-97 | Low | The AQL alias check named an unbound alias of any length, where `X11.7a` asks for truncation. Found 2026-12-06, with `db:D-50`. | **fixed** 2026-12-06 (`X11.7a`), released in 0.13.1; `aql::tests::an_unbound_alias_is_named_truncated` |
+| A-98 | High | `am::cadl::parse_definition` recursed once per nested object with no bound, so archetype text could overflow the stack and abort the process (`db:T11.9`). A release build on a 2 MiB thread aborted at 2,000 levels, about 86 KB; published through 0.13.0. Found 2026-12-07 reading for a fuzz target. | **fixed** 2026-12-07 (`K15.34`), released in 0.13.1: more than 64 blocks is refused; `cadl_contract::nesting_is_accepted_to_the_bound_and_refused_beyond_it` |
+| A-99 | Medium | The cADL lexer sliced two bytes into a timezone's minutes, so a multi-byte character there panicked `parse_definition`. Found 2026-12-07 by the new `adl` fuzz target. | **fixed** 2026-12-07, released in 0.13.1; `cadl_contract::a_multi_byte_character_in_a_timezone_is_refused_not_a_panic` |
+| A-100 | Medium | An object naming a member twice was accepted, keeping the last, by the three hand-written identifier readers, the access-control settings, the Archetype Model's maps, and `openehr-axa`'s `query_parameters`. Published through 0.14.0. Found 2026-12-08. | **fixed** 2026-12-08 (`J9.16`, `db:PR12.26`), not released |
 
 
 ---
@@ -5108,3 +5109,26 @@ All are refused (RFC 4648 §3.5). Held by `rm::data_types::encapsulated::tests::
 It answers `UnsupportedAlgorithm`. Held by the integrity-outcome tests in `rm::data_types::encapsulated`.
 
 **Fixed 2026-11-30**, in 0.12.0. Register entry written 2026-12-05 (`W0.4`), from the external audit's remediation record, checked against the tree and its tests; the failure on unfixed code was not re-run.
+
+## A-100 — a repeated member was resolved instead of refused
+
+**Severity:** Medium. **Requirement:** `J9.16`, `db:PR12.26`. **Found** 2026-12-08,
+re-checking a backlog note of 2026-09-06 which said serde already refused
+duplicate keys everywhere. It was true of the derived readers it had tried.
+
+Accepted, keeping the last: `{"value":"A","value":"B"}` for `HIER_OBJECT_ID` and
+the other identifier classes, `OBJECT_ID` and `UID_BASED_ID`;
+`{"read_groups":["a"],"read_groups":["everyone"]}` for access-control settings;
+a repeated key in the Archetype Model's terminology and overlay maps; and a query
+parameter sent twice to `POST /query/aql`.
+
+Nothing here read the two copies differently, so no bypass inside this
+repository is known. The risk is a second reader of the same bytes, a gateway or
+a validator, that keeps the first.
+
+Held by the `J9.16` tests in `base::serde_support` and
+`openehr-axa`'s `a_query_parameter_named_twice_is_refused`. Not covered: a map
+attribute added later with the standard `Deserialize` would keep the last again,
+and nothing checks for that.
+
+**Fixed 2026-12-08.** Versions through 0.14.0 accept these.

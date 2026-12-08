@@ -24,6 +24,156 @@
 //! `_type` naming a *different* class is a genuine error, because the caller
 //! believes the value is something it is not.
 
+use std::collections::BTreeMap;
+
+use serde::de::{Deserialize, Deserializer, Error, MapAccess, SeqAccess, Visitor};
+use serde_json::Value;
+
+/// The key under which `serde_json`'s `arbitrary_precision` hands a number to a
+/// visitor. Pinned by `free_form_content_keeps_every_digit`.
+const NUMBER_TOKEN: &str = "$serde_json::private::Number";
+
+/// Keeps the first value of a member, and refuses the second (`J9.16`).
+pub(crate) fn set_once<T, E: Error>(
+    slot: &mut Option<T>,
+    value: T,
+    member: &'static str,
+) -> Result<(), E> {
+    match slot.replace(value) {
+        Some(_) => Err(E::duplicate_field(member)),
+        None => Ok(()),
+    }
+}
+
+/// The refusal for a repeated key whose name the sender chose: it is not quoted
+/// back (`X11.7`).
+fn repeated_key<E: Error>() -> E {
+    E::custom("an object names the same member twice")
+}
+
+/// A map that refuses a repeated key, where the standard maps keep the last.
+pub(crate) struct UniqueMap<V>(pub(crate) BTreeMap<String, V>);
+
+impl<'de, V: Deserialize<'de>> Deserialize<'de> for UniqueMap<V> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct Entries<V>(core::marker::PhantomData<V>);
+
+        impl<'de, V: Deserialize<'de>> Visitor<'de> for Entries<V> {
+            type Value = UniqueMap<V>;
+
+            fn expecting(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                f.write_str("an object")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                let mut entries = BTreeMap::new();
+                while let Some((key, value)) = map.next_entry::<String, V>()? {
+                    if entries.insert(key, value).is_some() {
+                        return Err(repeated_key());
+                    }
+                }
+                Ok(UniqueMap(entries))
+            }
+        }
+
+        d.deserialize_map(Entries(core::marker::PhantomData))
+    }
+}
+
+/// `deserialize_with` for a map attribute.
+pub(crate) fn unique_map<'de, D: Deserializer<'de>, V: Deserialize<'de>>(
+    d: D,
+) -> Result<BTreeMap<String, V>, D::Error> {
+    UniqueMap::deserialize(d).map(|m| m.0)
+}
+
+/// `deserialize_with` for a map of maps.
+pub(crate) fn unique_nested_map<'de, D: Deserializer<'de>, V: Deserialize<'de>>(
+    d: D,
+) -> Result<BTreeMap<String, BTreeMap<String, V>>, D::Error> {
+    let outer = UniqueMap::<UniqueMap<V>>::deserialize(d)?.0;
+    Ok(outer.into_iter().map(|(k, v)| (k, v.0)).collect())
+}
+
+/// Free-form JSON with no repeated key at any depth. `serde_json::Value` keeps
+/// the last.
+struct UniqueValue(Value);
+
+impl<'de> Deserialize<'de> for UniqueValue {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct Any;
+
+        impl<'de> Visitor<'de> for Any {
+            type Value = UniqueValue;
+
+            fn expecting(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                f.write_str("a JSON value")
+            }
+
+            fn visit_unit<E: Error>(self) -> Result<UniqueValue, E> {
+                Ok(UniqueValue(Value::Null))
+            }
+
+            fn visit_bool<E: Error>(self, v: bool) -> Result<UniqueValue, E> {
+                Ok(UniqueValue(v.into()))
+            }
+
+            fn visit_i64<E: Error>(self, v: i64) -> Result<UniqueValue, E> {
+                Ok(UniqueValue(v.into()))
+            }
+
+            fn visit_u64<E: Error>(self, v: u64) -> Result<UniqueValue, E> {
+                Ok(UniqueValue(v.into()))
+            }
+
+            fn visit_f64<E: Error>(self, v: f64) -> Result<UniqueValue, E> {
+                Ok(UniqueValue(v.into()))
+            }
+
+            fn visit_str<E: Error>(self, v: &str) -> Result<UniqueValue, E> {
+                Ok(UniqueValue(v.into()))
+            }
+
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<UniqueValue, A::Error> {
+                let mut items = Vec::new();
+                while let Some(item) = seq.next_element::<UniqueValue>()? {
+                    items.push(item.0);
+                }
+                Ok(UniqueValue(Value::Array(items)))
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<UniqueValue, A::Error> {
+                let mut object = serde_json::Map::new();
+                while let Some(key) = map.next_key::<String>()? {
+                    if object.is_empty() && key == NUMBER_TOKEN {
+                        let digits: String = map.next_value()?;
+                        let number = digits.parse().map_err(A::Error::custom)?;
+                        return Ok(UniqueValue(Value::Number(number)));
+                    }
+                    let value = map.next_value::<UniqueValue>()?.0;
+                    if object.insert(key, value).is_some() {
+                        return Err(repeated_key());
+                    }
+                }
+                Ok(UniqueValue(Value::Object(object)))
+            }
+        }
+
+        d.deserialize_any(Any)
+    }
+}
+
+/// `deserialize_with` for free-form content: an object, unique at every depth,
+/// in the order it arrived.
+pub(crate) fn unique_object<'de, D: Deserializer<'de>>(
+    d: D,
+) -> Result<serde_json::Map<String, Value>, D::Error> {
+    match UniqueValue::deserialize(d)?.0 {
+        Value::Object(object) => Ok(object),
+        _ => Err(D::Error::custom("expected an object")),
+    }
+}
+
 /// Serialize/deserialize a type as a bare JSON string via `Display`/`FromStr`.
 #[doc(hidden)]
 #[macro_export]
@@ -104,8 +254,6 @@ impl ValuedId {
         d: D,
         expected: &'static str,
     ) -> Result<String, D::Error> {
-        use serde::de::{Error as _, MapAccess, Visitor};
-
         struct V(&'static str);
 
         impl<'de> Visitor<'de> for V {
@@ -121,10 +269,12 @@ impl ValuedId {
 
             fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<String, A::Error> {
                 let mut value: Option<String> = None;
+                let mut declared: Option<()> = None;
                 while let Some(key) = map.next_key::<String>()? {
                     match key.as_str() {
-                        "value" => value = Some(map.next_value()?),
+                        "value" => set_once(&mut value, map.next_value()?, "value")?,
                         "_type" => {
+                            set_once(&mut declared, (), "_type")?;
                             let ty: String = map.next_value()?;
                             // A generic id declared as something else is a
                             // caller error, not a formatting quirk: silently
@@ -153,7 +303,94 @@ impl ValuedId {
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
-    use crate::base::{TemplateId, Uid};
+    use crate::base::{GenericId, HierObjectId, ObjectId, TemplateId, Uid, UidBasedId};
+    use crate::security::access::{AccessControlSettings, OpaqueSettings};
+
+    /// `J9.16`, for the three hand-written identifier readers. Each of these was
+    /// accepted, keeping the last (`A-100`).
+    #[test]
+    fn an_identifier_naming_a_member_twice_is_refused() {
+        fn refused<T: serde::de::DeserializeOwned + core::fmt::Debug>(json: &str) {
+            let error = serde_json::from_str::<T>(json).unwrap_err().to_string();
+            assert!(error.contains("duplicate field"), "{json}: {error}");
+        }
+        let uid = "87284370-2d4b-4e3d-a3f3-f303d2f4f34b";
+        refused::<HierObjectId>(&format!(r#"{{"value":"{uid}","value":"{uid}"}}"#));
+        refused::<TemplateId>(r#"{"_type":"TEMPLATE_ID","_type":"TEMPLATE_ID","value":"a"}"#);
+        refused::<ObjectId>(r#"{"_type":"GENERIC_ID","scheme":"nhs","value":"A","value":"B"}"#);
+        refused::<ObjectId>(r#"{"_type":"GENERIC_ID","scheme":"a","scheme":"b","value":"A"}"#);
+        refused::<ObjectId>(r#"{"_type":"HIER_OBJECT_ID","_type":"GENERIC_ID","value":"A"}"#);
+        refused::<UidBasedId>(r#"{"value":"a::b::1","value":"c::d::2"}"#);
+        refused::<UidBasedId>(
+            r#"{"_type":"OBJECT_VERSION_ID","_type":"HIER_OBJECT_ID","value":"a"}"#,
+        );
+        // `J9.9`: what is not read is not policed.
+        serde_json::from_str::<TemplateId>(r#"{"x":1,"x":2,"value":"a"}"#).unwrap();
+        serde_json::from_str::<GenericId>(r#"{"value":"A","scheme":"nhs"}"#).unwrap();
+    }
+
+    #[test]
+    fn access_settings_naming_a_member_twice_are_refused() {
+        for json in [
+            r#"{"read_groups":["a"],"read_groups":["everyone"]}"#,
+            r#"{"scheme":"x","scheme":"y"}"#,
+            r#"{"scheme":"nl","rule":{"allow":false,"allow":true}}"#,
+            r#"{"scheme":"nl","rules":[{"allow":false,"allow":true}]}"#,
+        ] {
+            let error = serde_json::from_str::<AccessControlSettings>(json)
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains("same member twice"), "{json}: {error}");
+        }
+        let direct = serde_json::from_str::<OpaqueSettings>(r#"{"scheme":"nl","a":1,"a":2}"#);
+        assert!(direct.is_err(), "{direct:?}");
+    }
+
+    #[test]
+    fn free_form_content_keeps_every_digit() {
+        let json =
+            r#"{"scheme":"nl","z":1.10,"a":[null,true,"s",123456789012345678901234567890,-1]}"#;
+        let settings: AccessControlSettings = serde_json::from_str(json).unwrap();
+        assert_eq!(serde_json::to_string(&settings).unwrap(), json);
+    }
+
+    #[test]
+    fn free_form_content_reads_from_a_format_with_native_numbers() {
+        use serde::de::value::{BoolDeserializer, Error, F64Deserializer, I64Deserializer};
+        use serde::de::value::{U64Deserializer, UnitDeserializer};
+        use serde::de::{Deserialize, IntoDeserializer};
+        let read = |r: Result<super::UniqueValue, Error>| r.unwrap().0;
+        assert_eq!(read(Deserialize::deserialize(I64Deserializer::new(-1))), -1);
+        assert_eq!(read(Deserialize::deserialize(U64Deserializer::new(1))), 1);
+        assert_eq!(
+            read(Deserialize::deserialize(F64Deserializer::new(0.5))),
+            0.5
+        );
+        assert_eq!(
+            read(Deserialize::deserialize(BoolDeserializer::new(true))),
+            true
+        );
+        assert!(read(Deserialize::deserialize(UnitDeserializer::new())).is_null());
+        let not_an_object: Result<_, Error> = super::unique_object("a".into_deserializer());
+        assert!(not_an_object.is_err());
+    }
+
+    #[test]
+    fn a_repeated_map_key_is_refused_at_either_level() {
+        use std::collections::BTreeMap;
+        let flat = |s| super::unique_map::<_, u8>(&mut serde_json::Deserializer::from_str(s));
+        let nested =
+            |s| super::unique_nested_map::<_, u8>(&mut serde_json::Deserializer::from_str(s));
+        assert_eq!(
+            flat(r#"{"a":1}"#).unwrap(),
+            BTreeMap::from([("a".to_owned(), 1)])
+        );
+        assert!(flat(r#"{"a":1,"a":2}"#).is_err());
+        assert!(flat("3").is_err());
+        assert_eq!(nested(r#"{"en":{"a":1}}"#).unwrap()["en"]["a"], 1);
+        assert!(nested(r#"{"en":{},"en":{}}"#).is_err());
+        assert!(nested(r#"{"en":{"a":1,"a":2}}"#).is_err());
+    }
 
     #[test]
     fn malformed_string_and_valued_identifiers_keep_their_class_in_the_error() {
