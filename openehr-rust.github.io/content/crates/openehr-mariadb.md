@@ -63,8 +63,8 @@ All of it is fixed, and the record is kept in [`spec/audit.md`](../spec/audit.md
 
 ```toml
 [dependencies]
-openehr-mariadb = "0.13"
-openehr-store = "0.13"
+openehr-mariadb = "0.14"
+openehr-store = "0.14"
 ```
 
 Requires Rust 1.98+ (edition 2024).

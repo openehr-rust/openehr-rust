@@ -3,6 +3,12 @@
 Release notes with their reasoning live in [`CHANGELOG.md`](CHANGELOG.md); this
 page is the short form, plus what is coming and how to reach a human.
 
+## 0.14.0, not yet published
+
+All eight crates move to 0.14.0. If you implement `openehr_store::Store` yourself,
+there is a new required method, `commit_ehr_status_with_contribution`.
+[`CHANGELOG.md`](CHANGELOG.md) has the detail.
+
 ## 0.13.1, 2026-12-07
 
 All eight crates are published at 0.13.1. Upgrade if you parse archetype text: in 0.13.0 a

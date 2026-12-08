@@ -5,9 +5,10 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
-## Unreleased
+## 0.14.0 — unreleased
 
-**Breaking** for anything that implements `openehr_store::Store`: a new required
+All eight crates move to 0.14.0. Not yet published. A minor release because it is
+**breaking** for anything that implements `openehr_store::Store`: a new required
 method, `commit_ehr_status_with_contribution`, which writes an `EHR_STATUS`
 version and its contribution as one change (`db:H5.25`). It has no default body,
 because two separate calls can leave a contribution declaring a version that was
@@ -17,6 +18,10 @@ never written. `openehr-sqlite` and `openehr-postgresql` implement it, and
 Not published: `openehr-axa` serves `PUT /ehr/{ehr_id}/ehr_status` (`db:S1.25`).
 
 ## 0.13.1 — 2026-12-07
+
+Security advisory, published 2026-12-08:
+[`GHSA-5chv-p6p5-mmvv`](https://github.com/openehr-rust/openehr-rust/security/advisories/GHSA-5chv-p6p5-mmvv).
+No RustSec entry yet, so `cargo audit` does not report it.
 
 All eight crates move to 0.13.1, published 2026-12-07. **Upgrade for the two crashes in
 `openehr::am::parse_definition`.** A patch release, so that `cargo update` brings
