@@ -1955,6 +1955,8 @@ before acting). Items worth keeping, each to be checked against the tree first:
       and the advisory is not filed.
       *Published 2026-12-07.* Left, owner: file the advisory; tag `v0.13.1`
       (signed) and attach the SBOMs to its GitHub release.
+      *2026-12-08:* GitHub advisory `GHSA-5chv-p6p5-mmvv` published. Left: the
+      RustSec entry, the signed tag and the SBOMs.
 - [ ] ADRs for the standing decisions (document-centric schema, N−2 MSRV,
       byte-preserving JSON). — **M**
 - [x] A glossary of openEHR terms for newcomers (link from `openehr-skill`). — **S**
