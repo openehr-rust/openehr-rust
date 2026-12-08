@@ -20,7 +20,7 @@ Eighteen crates, **each its own Cargo workspace**. There is no root workspace â€
 run cargo from inside a crate directory. Eight are published at 0.14.0; the other
 ten are `publish = false`.
 
-**0.14.0 was published on 2026-12-08**; `openehr_store::Store` gained a required
+**0.15.0 is staged locally. 0.14.0 was published on 2026-12-08**; `openehr_store::Store` gained a required
 method (`db:H5.25`). **0.13.1 (2026-12-07)**, a patch for two crashes in
 `am::parse_definition` (`lib:A-98`, `lib:A-99`). **0.13.0 (2026-12-05)** refuses commits 0.12.0 accepted and
 changes the signature of `openehr_store::check_commit_rules`. 0.12.0

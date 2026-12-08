@@ -40,8 +40,8 @@ println!("{}", ddl_script(&MssqlDialect));
 
 ```toml
 [dependencies]
-openehr-mssql = "0.14"
-openehr-store = "0.14"
+openehr-mssql = "0.15"
+openehr-store = "0.15"
 ```
 
 Requires Rust 1.98+ (edition 2024).

@@ -5,7 +5,10 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
-## Unreleased
+## 0.15.0 — unreleased
+
+All eight crates move to 0.15.0. Not yet published. A minor release because input
+that used to be accepted is now refused.
 
 **An object naming a member twice is now refused** where the last one used to win
 (`lib:J9.16`, `lib:A-100`): identifiers, access-control settings, and the
