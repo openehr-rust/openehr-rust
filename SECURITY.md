@@ -128,8 +128,12 @@ valuable one.
    written down reads as a pass (`W0.4`).
 3. A new version of all eight crates is published, and
    [`CHANGELOG.md`](CHANGELOG.md) says what it was — plainly, not euphemistically.
-4. An advisory goes to the **RustSec advisory database** and GitHub's advisory
-   database, so `cargo audit` finds it whether or not anyone reads this file.
+4. A **GitHub security advisory** is published on this repository. **Do not rely
+   on `cargo audit` to report a vulnerability in these crates**: the RustSec
+   advisory database declined the first one submitted (2026-12-08), because the
+   crate does not meet its minimum notability criteria
+   ([advisory-db#3728](https://github.com/rustsec/advisory-db/pull/3728)). Watch
+   this repository's advisories and the changelog.
 5. **You are credited** by the name or handle you choose, unless you ask not to
    be.
 

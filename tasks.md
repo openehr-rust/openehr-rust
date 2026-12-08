@@ -1960,7 +1960,7 @@ before acting). Items worth keeping, each to be checked against the tree first:
       *Published 2026-12-07.* Left, owner: file the advisory; tag `v0.13.1`
       (signed) and attach the SBOMs to its GitHub release.
       *2026-12-08:* GitHub advisory `GHSA-5chv-p6p5-mmvv` published. RustSec
-      entry submitted (rustsec/advisory-db pull 3728), not yet accepted. Signed
+      declined an entry for notability (rustsec/advisory-db pull 3728). Signed
       tag pushed. Left: the SBOMs.
 - [x] **Release 0.14.0.** Published 2026-12-08 from `16943fc`. Tag `v0.14.0`
       pushed. Left, owner: attach SBOMs.
