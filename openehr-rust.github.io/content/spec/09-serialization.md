@@ -53,6 +53,12 @@ process.
   access lists, that the sender did not choose between, and another reader of the
   same bytes may keep the other. A member the reader ignores (`J9.9`) is ignored
   however often it appears.
+- **J9.17** *(added 2026-12-08, `A-101`)* Every attribute RM 1.1.0 declares on a
+  class the crate models, inherited ones included, MUST be there again when a
+  document is read and written, or be listed with a reason as not carried.
+  `J9.9` lets a reader ignore a member it does not know; an attribute of the
+  model is not such a member, and dropping one changes the record without saying
+  so.
 
 ## Canonical bytes for digests
 

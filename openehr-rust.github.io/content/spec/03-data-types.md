@@ -332,6 +332,12 @@ in 1.1.0, is taken to inherit `DV_ORDERED`'s invariants unchanged — it is a
   modelled as a closed set — openEHR's `valid_magnitude_status`. A result below
   an assay's detection limit is a real result and recording it as the limit
   loses the only part that matters.
+- **D3.22a** *(added 2026-12-08, `A-101`)* Every `DV_QUANTIFIED` MUST carry
+  `magnitude_status` and `accuracy`: a `DV_AMOUNT` (`DV_QUANTITY`, `DV_COUNT`,
+  `DV_PROPORTION`, `DV_DURATION`) an accuracy that is a number with
+  `accuracy_is_percent`, and `DV_DATE`, `DV_TIME` and `DV_DATE_TIME` an accuracy
+  that is a `DV_DURATION`. A status takes part in the position against a normal
+  range (`D3.14b`): "> 5%" read as "5%" is a different result.
 - **D3.23** `DV_PROPORTION` MUST refuse a zero denominator, MUST require
   denominator 1 for `pk_unitary` and 100 for `pk_percent`, and MUST require
   integral parts for `pk_fraction` and `pk_integer_fraction`. These comparisons
