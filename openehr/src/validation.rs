@@ -3137,4 +3137,20 @@ mod tests {
             );
         }
     }
+
+    /// A valid JSON number beyond `f64` keeps its text (`D3.18g`) and has no
+    /// finite magnitude, which is what `Magnitude_finite` reports.
+    #[test]
+    fn a_magnitude_beyond_f64_is_reported() {
+        let value: DataValue =
+            serde_json::from_str(r#"{"_type":"DV_QUANTITY","magnitude":1e999,"units":"mg"}"#)
+                .unwrap();
+        assert!(
+            value
+                .validate()
+                .violations()
+                .iter()
+                .any(|v| v.invariant == "Magnitude_finite")
+        );
+    }
 }
