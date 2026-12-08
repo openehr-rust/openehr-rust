@@ -238,9 +238,20 @@ pub fn routes() -> Routes {
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod conversion_tests {
-    use super::{Cell, Literal, cell_to_json, json_to_literal};
+    use super::{AqlRequest, Cell, Literal, cell_to_json, json_to_literal};
     use axum::http::StatusCode;
     use serde_json::json;
+
+    #[test]
+    fn query_parameters_that_are_not_an_object_say_what_was_expected() {
+        let refusal = serde_json::from_str::<AqlRequest>(r#"{"q":"x","query_parameters":3}"#)
+            .expect_err("a number is not a set of parameters")
+            .to_string();
+        assert!(
+            refusal.contains("expected an object of query parameters"),
+            "{refusal}"
+        );
+    }
 
     /// Every JSON scalar becomes the literal of its own kind. An integer stays
     /// an integer: `2` compared as `2.0` would be a different operand.

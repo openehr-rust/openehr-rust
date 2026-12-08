@@ -371,6 +371,12 @@ mod tests {
             true
         );
         assert!(read(Deserialize::deserialize(UnitDeserializer::new())).is_null());
+        // Bytes have no JSON form, so the refusal says what was expected.
+        let bytes = super::UniqueValue::deserialize(
+            serde::de::value::BytesDeserializer::<Error>::new(b"x"),
+        );
+        let refusal = bytes.err().unwrap().to_string();
+        assert!(refusal.contains("expected a JSON value"), "{refusal}");
         let not_an_object: Result<_, Error> = super::unique_object("a".into_deserializer());
         assert!(not_an_object.is_err());
     }
@@ -386,7 +392,8 @@ mod tests {
             BTreeMap::from([("a".to_owned(), 1)])
         );
         assert!(flat(r#"{"a":1,"a":2}"#).is_err());
-        assert!(flat("3").is_err());
+        let wrong = flat("3").unwrap_err().to_string();
+        assert!(wrong.contains("expected an object"), "{wrong}");
         assert_eq!(nested(r#"{"en":{"a":1}}"#).unwrap()["en"]["a"], 1);
         assert!(nested(r#"{"en":{},"en":{}}"#).is_err());
         assert!(nested(r#"{"en":{"a":1,"a":2}}"#).is_err());
