@@ -40,8 +40,8 @@ this afternoon, one of the projects below is the better answer.
   in memory (`openehr::am::validate`), and a reader for an archetype's
   `definition` section (`openehr::am::cadl`) — and nothing above those. Until
   2026-08-26 the Archetype Model was excluded by decision (`lib:S1.4`); it is
-  now specified by `lib:S1.21` and `openehr/spec/15-archetypes.md`, and 16 of
-  those 33 requirements have no code (`lib:A-40`): no parser for a whole ADL
+  now specified by `lib:S1.21` and `openehr/spec/15-archetypes.md`, and
+  15 of the 34 archetype requirements are unbuilt (`lib:A-40`): no parser for a whole ADL
   archetype, no ADL 1.4, no OPT, no flattening, no template expansion. The
   `definition` reader parses 969 of the 1,379 ADL 2 files in
   `openEHR/adl-archetypes` as of 2026-09-04 and refuses the rest by name

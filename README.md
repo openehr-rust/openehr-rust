@@ -291,7 +291,7 @@ store.create_ehr(&ehr)?;
 
 store.create_contribution(ehr.ehr_id(), &contribution)?;
 // `version.contribution()` names that CONTRIBUTION; one that names another is refused.
-let outcome = store.commit_composition(ehr.ehr_id(), &version, "contribution-uid")?;
+let outcome = store.commit_composition(ehr.ehr_id(), &version, &contribution.uid().to_string())?;
 
 // The one query the index exists for — AQL's `CONTAINS COMPOSITION c[...]`
 let found = store.find_compositions_by_archetype(
@@ -307,7 +307,8 @@ fix.
 Append-only is enforced by database triggers, not application code — a guarantee
 that a SQL console can walk around is not one.
 
-Runnable: `cargo run --example 04_versioning_and_audit`
+For change control and the integrity chain in memory, with no database:
+`cargo run --example 04_versioning_and_audit`. For a store, see Tutorial 6.
 
 ## Tutorial 5 — access decisions and redaction
 
@@ -318,7 +319,7 @@ record at all*, and then *which parts of what it may see should be withheld*.
 use openehr::security::{AccessRequest, EhrAccess, GroupSettings, Operation};
 
 // Everything defaults to deny: no settings recorded is not "wide open".
-let bare = EhrAccess::new(attrs)?;
+let bare = EhrAccess::new(attrs);
 let request = AccessRequest { operation: Operation::Read, groups: &["care-team".to_owned()], is_subject: false };
 assert!(!bare.decide(&request).is_permit());
 
@@ -355,7 +356,7 @@ Runnable: `cargo run --example 05_access_and_redaction`
 
 ## Tutorial 6 — store a record, and watch the guarantees hold
 
-The five tutorials above build and check documents in memory. This one is the
+The tutorials above are mostly about documents in memory. This one is the
 other half — what happens when a document reaches a database — and it runs
 against a real SQLite database in process, with nothing to install:
 
@@ -417,7 +418,7 @@ To check the DDL against a real server — which is what separates level
 **Dialect** from **Schema**:
 
 ```sh
-sh openehr-store/scripts/verify-schema.sh postgresql   # or mysql, mariadb
+sh openehr-store/scripts/verify-schema.sh postgresql   # or mysql, mariadb, mssql, oracle
 ```
 
 Needs `podman` or `docker`. It provisions the engine, applies the DDL, applies it
@@ -431,8 +432,8 @@ optional, **not published** crate that puts a RESTful API in front of
 `openehr-sqlite`: PASETO `v4.public` bearer auth (verify-only — this service
 never signs), `410 Gone` for a deleted composition against `404` for one that
 never existed, `403`/`422` split for "not the committer" against "the committer
-cannot be identified", and `If-Match` concurrency control. 54 tests, including
-`tests/http.rs` serving real requests through the service's own router.
+cannot be identified", and `If-Match` concurrency control. `tests/http.rs`
+serves real requests through the service's own router.
 
 It depends on the storage crates; nothing depends on it, and deleting it changes
 nothing else (`S1.7`). Its job is narrow by design — translate HTTP to store
@@ -537,17 +538,16 @@ archetypes nobody here wrote, five times: 969 of the 1,379 ADL 2 files in
 name, up from 178 at the first run through seven findings the runs
 produced (`lib:A-70`–`A-76`;
 [`openehr/spec/corpus.md`](openehr/spec/corpus.md) has the counts, the
-corpus commit, and what is still refused). **Sixteen of the thirty-five
-requirements have no code**: no parser for a whole ADL archetype (the `definition` section and
+corpus commit, and what is still refused). The conformance matrix marks
+**15 of the 34 archetype requirements** `spec`: no parser for a whole ADL archetype (the `definition` section and
 the header are read; they do not compose into an `Archetype`), no ADL 1.4
 body, no flattening, no template expansion, no operational template, and no
 evaluation of a slot's own `include`/`exclude` assertions. So this crate
 can tell you whether a composition conforms to an archetype you built, already
 have, or can retrieve, and still cannot tell you whether it conforms to the
 *published* archetype it names unless whatever produced or retrieved that
-archetype already merged in what a parser and flattening would have. The
-conformance matrix marks each unimplemented requirement `spec`, and `lib:A-40`
-keeps the gap countable.
+archetype already merged in what a parser and flattening would have.
+`lib:A-40` keeps the gap countable.
 
 This table is the **library's** scope. `openehr-axa` (above) is a separate,
 optional, unpublished crate that puts a narrow REST API in front of the store —
@@ -645,7 +645,7 @@ openehr/                   the Reference Model library
   examples/                five runnable tutorials (the RM)
 openehr-store/             engine-agnostic persistence
   scripts/verify-schema.sh Dialect -> Schema verification
-openehr-<engine>/          one Dialect each; sqlite also has a Store
+openehr-<engine>/          one Dialect each; sqlite and postgresql also have a Store
   spec/14-<engine>-dialect.md   that dialect's annex and departures
 openehr-axa/              HTTP API server, outside the conformance ladder; not published
 openehr-assets/            regenerates committed DDL/schema files; not published
@@ -653,7 +653,7 @@ openehr-fuzz/              fuzz harness for the RM parsers; not published
 openehr-store-fuzz/        fuzz harness for projection and integrity; not published
 openehr-<engine>-fuzz/     fuzz harness per dialect; not published
   fuzz_targets/, corpus/   23 targets in all, committed seed corpora
-.github/workflows/ci.yml   test, msrv, examples, bench, schema, fuzz, claims
+.github/workflows/ci.yml   the CI jobs, each described in AGENTS.md
 ```
 
 Eighteen crates, **each its own Cargo workspace** — run cargo from inside a
@@ -725,6 +725,8 @@ Any of these, at your option:
 * [BSD 3-Clause](https://opensource.org/license/bsd-3-clause)
 * [GNU General Public License v2.0](https://www.gnu.org/licenses/old-licenses/gpl-2.0-standalone.html)
 * [GNU General Public License v3.0](https://www.gnu.org/licenses/gpl-3.0-standalone.html)
+* [UK Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/)
+* [Creative Commons Attribution-ShareAlike 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 
 SPDX: `MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0`.
 See [`LICENSE.md`](LICENSE.md).

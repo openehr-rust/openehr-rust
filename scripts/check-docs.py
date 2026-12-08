@@ -89,6 +89,23 @@ def dialect_crates() -> set[str]:
     }
 
 
+def archetype_requirements() -> tuple[int, int]:
+    """How many `K15` requirements there are, and how many are marked `spec`.
+
+    Read from the library conformance matrix, where one row may cover a range.
+    Four documents restated these and gave three different answers.
+    """
+    total = unbuilt = 0
+    matrix = (ROOT / "openehr/spec/conformance-matrix.md").read_text()
+    for first, last, status in re.findall(
+        r"^\| K15\.(\d+)(?:–K15\.(\d+))? \| (\S+) \|", matrix, re.MULTILINE
+    ):
+        count = int(last or first) - int(first) + 1
+        total += count
+        unbuilt += count if status == "spec" else 0
+    return total, unbuilt
+
+
 def facts() -> dict[str, int]:
     """Everything countable, counted from the tree rather than from prose."""
     manifests = sorted(ROOT.glob("*/Cargo.toml"))
@@ -99,7 +116,10 @@ def facts() -> dict[str, int]:
         if tomllib.loads(m.read_text()).get("package", {}).get("publish") is not False
     ]
     fuzz_crates = [c for c in crates if c.endswith("-fuzz")]
+    am_total, am_unbuilt = archetype_requirements()
     return {
+        "am_total": am_total,
+        "am_unbuilt": am_unbuilt,
         "crates": len(crates),
         "published": len(published),
         "unpublished": len(crates) - len(published),
@@ -133,6 +153,8 @@ PATTERNS: list[tuple[str, str, str]] = [
     ("fuzz_targets", rf"({NUMBER}) targets across", "the fuzz-target count"),
     ("fuzz_targets", rf"({NUMBER}) targets in all, committed seed corpora", "the fuzz-target count"),
     ("tutorials", rf"the ({NUMBER}) runnable tutorials", "the tutorial count"),
+    ("am_unbuilt", rf"({NUMBER}) of the \d+ archetype requirements", "the unbuilt archetype requirement count"),
+    ("am_total", rf"of the ({NUMBER}) archetype requirements", "the archetype requirement count"),
 ]
 
 

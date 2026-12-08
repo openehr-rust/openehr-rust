@@ -108,9 +108,9 @@ for what is actually verified:
   filler (a slot a template already filled, naming the archetype) can be
   *resolved* too, through a repository you supply
   (`openehr::am::repository`; this crate performs no network or filesystem
-  I/O itself) — a bare, unfilled `ARCHETYPE_SLOT` cannot, because which
-  archetype fills it is recorded on the instance itself, and this crate's
-  path machinery does not yet expose that attribute.
+  I/O itself). A filled `ARCHETYPE_SLOT` is checked against its `is_closed`
+  rule; where the slot has `include`/`exclude` assertions they are not
+  evaluated, and the filler is reported unchecked rather than passed.
 - **Reading an archetype's `definition` section** from ADL 2 text is
   implemented (`openehr::am::cadl`): 969 of the 1,379 ADL 2 files in
   `openEHR/adl-archetypes` parse as of 2026-09-04 and the rest are refused by

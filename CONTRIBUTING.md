@@ -24,11 +24,13 @@ in review.
    rewriting a stored `1.10` as `1.1` — is exactly the class of finding this
    asks for, and it came from running something rather than reading it.
 3. **Work on the Archetype Model** (`lib:A-40`). The specification is written
-   ([`openehr/spec/15-archetypes.md`](openehr/spec/15-archetypes.md)), the AOM2
-   object model exists as `openehr::am`, and 28 requirements have no code: ADL 2
-   parsing, ADL 1.4 ingestion, flattening, template expansion, operational
-   templates, validation of data against an archetype, and retrieval. Each of
-   those is a self-contained piece of work with its requirements already stated.
+   ([`openehr/spec/15-archetypes.md`](openehr/spec/15-archetypes.md)). The AOM2
+   object model, validation of data against an archetype, retrieval through a
+   repository, and a reader for the `definition` section exist.
+   15 of the 34 archetype requirements are still marked `spec`: a whole ADL 2
+   parser, ADL 1.4 ingestion, flattening, template expansion and operational
+   templates among them. Each is a self-contained piece of work with its
+   requirements already stated.
 4. **Use it and say what broke.** There is no reported production deployment.
    The most valuable issue this project can receive is a real one.
 5. **Tell it what it has got wrong.** See [`RFC.md`](RFC.md).

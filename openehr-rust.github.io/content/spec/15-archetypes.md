@@ -20,8 +20,8 @@ and never a pass. A partial constraint engine is still prohibited. What changed
 is that the refusal now lives inside an implementation instead of standing in
 for one.
 
-**Eighteen of these requirements are implemented; sixteen are not** (`K15.32`
-and `K15.33` were each satisfied in the change that added them).
+**19 are implemented, and 15 of the 34 archetype requirements are not**
+(`K15.32`–`K15.34` were each satisfied in the change that added them).
 `K15.1`–`K15.4` — the AOM2 object model — landed as `openehr::am` on
 2026-08-26; `K15.18`–`K15.23` — validating a Reference Model instance against
 an archetype, as a separate verdict from Reference-Model validation, never a
