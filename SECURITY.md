@@ -156,7 +156,11 @@ none (`W0.3`):
   [`MAINTAINERS.md`](MAINTAINERS.md#publishing-identities) for both checks in
   full. Every commit before 2026-08-27 is unsigned and stays that way;
   authorship there is attested by each platform's account controls and
-  nothing stronger.
+  nothing stronger. **Two exceptions since:** commits made from 2026-12-06 to
+  2026-12-08 on a second machine are unsigned (`W-30`), and from 2026-12-08
+  that machine signs with a second key that AI-assisted sessions can use, so its
+  signature is not evidence of the maintainer's review
+  ([`MAINTAINERS.md`](MAINTAINERS.md#publishing-identities)).
 - ~~**GitHub private vulnerability reporting, Dependabot, and secret scanning
   are all disabled** on the repository, checked 2026-08-26.~~ Closed
   2026-08-26, later the same day: all four settings — private vulnerability
