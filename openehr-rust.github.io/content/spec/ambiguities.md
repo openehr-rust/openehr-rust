@@ -148,9 +148,8 @@ version *before* the content it is meant to admit. `SqliteStore`'s own
 private `ehr_is_modifiable` is the implementation;
 `openehr_store::conformance::run_is_modifiable_gate` is the conformance test,
 covering both orderings, run against `openehr-sqlite` in CI.
-`openehr-axa`'s `GET`/`PUT …/ehr_status` HTTP endpoints remain undone —
-the store-level guarantee holds without them for every `Store` caller and
-for `openehr-axa`'s existing composition endpoints.
+`openehr-axa` serves `GET` and, since 2026-12-07, `PUT …/ehr_status`
+(`db:S1.25`); the guarantee is the store's and holds without them.
 
 **Filed upstream:** not this project's own tracking (`#2673`) — filed by
 thread #6 already, hence a number to cite rather than a gap to fill.

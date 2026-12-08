@@ -329,6 +329,29 @@ impl SqliteStore {
             message: "chain_digest is not 32 bytes".to_owned(),
         })
     }
+
+    /// Runs `steps` inside one `BEGIN IMMEDIATE` transaction: a refusal or an
+    /// engine failure at any of them rolls all back, and no rival writer can
+    /// interleave (`db:H5.23`, `db:H5.25`). `creating` tells the status commit
+    /// to join this transaction rather than open its own.
+    fn as_one_change<T>(&mut self, steps: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
+        self.connection
+            .execute_batch("BEGIN IMMEDIATE")
+            .map_err(engine)?;
+        self.creating = true;
+        let outcome = steps(self);
+        self.creating = false;
+        let end = if outcome.is_ok() {
+            "COMMIT"
+        } else {
+            "ROLLBACK"
+        };
+        let ended = self.connection.execute_batch(end).map_err(engine);
+        // The step's own refusal outranks a failure to roll it back.
+        let outcome = outcome?;
+        ended?;
+        Ok(outcome)
+    }
 }
 
 /// Translates a uniqueness violation on the version table into the commit
@@ -971,27 +994,28 @@ impl Store for SqliteStore {
         contribution: &Contribution,
         status: &Version<EhrStatus>,
     ) -> Result<CommitOutcome> {
-        self.connection
-            .execute_batch("BEGIN IMMEDIATE")
-            .map_err(engine)?;
-        self.creating = true;
         let ehr_id = ehr.ehr_id().clone();
-        let outcome = self
-            .create_ehr(ehr)
-            .and_then(|()| self.create_contribution(&ehr_id, contribution))
-            .and_then(|()| {
-                self.commit_ehr_status(&ehr_id, status, &contribution.uid().to_string())
-            });
-        self.creating = false;
-        let end = if outcome.is_ok() {
-            "COMMIT"
-        } else {
-            "ROLLBACK"
-        };
-        let ended = self.connection.execute_batch(end).map_err(engine);
-        let outcome = outcome?;
-        ended?;
-        Ok(outcome)
+        self.as_one_change(|store| {
+            store.create_ehr(ehr)?;
+            store.create_contribution(&ehr_id, contribution)?;
+            store.commit_ehr_status(&ehr_id, status, &contribution.uid().to_string())
+        })
+    }
+
+    // `db:H5.25`: the contribution and the status version, or neither.
+    fn commit_ehr_status_with_contribution(
+        &mut self,
+        ehr_id: &HierObjectId,
+        contribution: &Contribution,
+        status: &Version<EhrStatus>,
+    ) -> Result<CommitOutcome> {
+        self.as_one_change(|store| {
+            // Asked first, so an absent record is `NotFound` and not the
+            // contribution insert's foreign-key failure.
+            store.get_ehr(ehr_id)?;
+            store.create_contribution(ehr_id, contribution)?;
+            store.commit_ehr_status(ehr_id, status, &contribution.uid().to_string())
+        })
     }
 
     fn get_version(&self, uid: &ObjectVersionId) -> Result<VersionRow> {

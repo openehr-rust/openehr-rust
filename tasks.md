@@ -388,7 +388,7 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       and — if `OPT 1.4` — the same XML-dependency decision the `regex`
       item already stands on, for a different crate. Re-sized **XL**;
       recorded in `plan.md` §Open decisions.
-- [ ] **`is_modifiable` at commit, order-independent.** Thread #5/#6 found
+- [x] **`is_modifiable` at commit, order-independent.** Thread #5/#6 found
       the sequencing bug and #6 published the adjudication with spec
       citations (FerroEHR's own tracker, `#2673`; the `versions` List-vs-Set
       defect it reports upstream is their `#2674`): refuse content members
@@ -531,6 +531,13 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       module — so `GET` is done and correct on its own (it needs no change
       once `PUT` exists), and `PUT` waits on that larger, already-tracked
       fix rather than being forced now.
+      **2026-12-07, the `PUT` half, done.** `POST /ehr` has followed ITS-REST
+      since 2026-11-27, so the blocker above is gone. `db:S1.25` and
+      `db:H5.25`; `Store::commit_ehr_status_with_contribution` (**breaking**
+      for other `Store` implementors), `conformance::run_status_amendment` on
+      the owner store, SQLite and live PostgreSQL, and two HTTP tests. Not
+      honoured: `Prefer` and the `openEHR-*` audit headers. Not run against
+      EHRbase.
 - [x] **PostgreSQL `Store`.** Every CDR in the thread runs on PostgreSQL
       18; this repository's only `Store` is SQLite. Implement
       `openehr-postgresql`'s store against the existing DDL, run

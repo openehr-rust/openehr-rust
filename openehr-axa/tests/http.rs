@@ -1857,6 +1857,11 @@ fn route_classification() -> Vec<(&'static str, &'static str, Kind)> {
             Records("read_ehr_status"),
         ),
         (
+            "PUT",
+            "/openehr/v1/ehr/{ehr_id}/ehr_status",
+            Exempt("a write: the commit is its own record (S1.25)"),
+        ),
+        (
             "GET",
             "/openehr/v1/ehr/{ehr_id}/ehr_status/{version_uid}",
             Records("vread_ehr_status"),
@@ -2433,6 +2438,147 @@ async fn a_status_lookup_under_a_missing_ehr_is_recorded() {
     let _ = std::fs::remove_file(&path);
 }
 
+// --- db:S1.25: amending the status -------------------------------------------
+
+impl Served {
+    async fn put_status(
+        &self,
+        path: &str,
+        if_match: Option<&str>,
+        body: &serde_json::Value,
+    ) -> (StatusCode, String, Option<String>) {
+        let mut builder = Request::builder()
+            .method("PUT")
+            .uri(path)
+            .header(header::AUTHORIZATION, &self.authorization)
+            .header(header::CONTENT_TYPE, "application/json");
+        if let Some(tag) = if_match {
+            builder = builder.header("if-match", tag);
+        }
+        self.send(builder.body(Body::from(body.to_string())).expect("request"))
+            .await
+    }
+
+    /// The current status and the `ETag` naming its version.
+    async fn current_status(&self) -> (serde_json::Value, String) {
+        let (status, body, etag) = self.get(&self.ehr_status()).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        (
+            serde_json::from_str(&body).expect("json"),
+            etag.expect("an ETag"),
+        )
+    }
+
+    async fn status_history(&self) -> Vec<serde_json::Value> {
+        let (status, body, _) = self
+            .get(&format!(
+                "/openehr/v1/ehr/{}/versioned_ehr_status/revision_history",
+                self.ehr_id
+            ))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let history: serde_json::Value = serde_json::from_str(&body).expect("json");
+        history["items"].as_array().expect("items").clone()
+    }
+}
+
+#[tokio::test]
+async fn a_status_amendment_is_the_callers_next_version_and_gates_content() {
+    let served = Served::with_ehr_status(true);
+    let (mut status_body, first) = served.current_status().await;
+    status_body["is_modifiable"] = false.into();
+
+    let (code, body, second) = served
+        .put_status(&served.ehr_status(), Some(&first), &status_body)
+        .await;
+    assert_eq!(code, StatusCode::OK, "{body}");
+    let second = second.expect("an ETag");
+    assert!(second.contains("::openehr-axa.local::2"), "{second}");
+    let answered: serde_json::Value = serde_json::from_str(&body).expect("json");
+    assert_eq!(answered["is_modifiable"], false, "{body}");
+    assert_eq!(served.current_status().await.1, second);
+
+    // Committed by the verified caller, as a modification.
+    let history = served.status_history().await;
+    assert_eq!(history.len(), 2);
+    let audit = history[1]["audits"][0].to_string();
+    assert!(audit.contains("clinician-4417"), "{audit}");
+    assert!(audit.contains("251"), "{audit}");
+
+    // The record is deactivated (`db:H5.17`) and can still be reactivated.
+    let writer = served.authorization.clone();
+    let (code, body) = served
+        .call("POST", "/openehr/v1/ehr/{ehr_id}/composition", &writer)
+        .await;
+    assert_eq!(code, StatusCode::CONFLICT, "{body}");
+    status_body["is_modifiable"] = true.into();
+    let (code, body, _) = served
+        .put_status(&served.ehr_status(), Some(&second), &status_body)
+        .await;
+    assert_eq!(code, StatusCode::OK, "{body}");
+    let (code, body) = served
+        .call("POST", "/openehr/v1/ehr/{ehr_id}/composition", &writer)
+        .await;
+    assert_eq!(code, StatusCode::CREATED, "{body}");
+}
+
+#[tokio::test]
+async fn a_refused_status_amendment_writes_nothing() {
+    let served = Served::with_ehr_status(true);
+    let (good, current) = served.current_status().await;
+    let path = served.ehr_status();
+
+    let stale = format!("{LIVE}::{SYSTEM}::9");
+    let mut invalid = good.clone();
+    invalid
+        .as_object_mut()
+        .expect("object")
+        .remove("archetype_details");
+    for (label, if_match, body, expected) in [
+        (
+            "no precondition",
+            None,
+            &good,
+            StatusCode::PRECONDITION_REQUIRED,
+        ),
+        (
+            "a stale precondition",
+            Some(stale.as_str()),
+            &good,
+            StatusCode::PRECONDITION_FAILED,
+        ),
+        (
+            "not an EHR_STATUS",
+            Some(current.as_str()),
+            &serde_json::json!({"name": 1}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "an invalid EHR_STATUS",
+            Some(current.as_str()),
+            &invalid,
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+    ] {
+        let (code, text, _) = served.put_status(&path, if_match, body).await;
+        assert_eq!(code, expected, "{label}: {text}");
+    }
+    assert_eq!(served.status_history().await.len(), 1);
+    assert_eq!(served.current_status().await.1, current);
+
+    let (code, text, _) = served
+        .put_status(&format!("{NO_SUCH_EHR}/ehr_status"), Some(&current), &good)
+        .await;
+    assert_eq!(code, StatusCode::NOT_FOUND, "{text}");
+
+    // A record with no status: this route does not create the first one.
+    let bare = Served::new();
+    let (code, text, _) = bare
+        .put_status(&bare.ehr_status(), Some(&current), &good)
+        .await;
+    assert_eq!(code, StatusCode::NOT_FOUND, "{text}");
+}
+
 // --- db:PR12.18 (amended): access is what the issuer granted -----------------
 
 impl Served {
@@ -2603,7 +2749,7 @@ async fn every_clinical_route_refuses_what_the_grants_do_not_cover() {
         }
     }
     assert_eq!(
-        checked, 14,
+        checked, 15,
         "every clinical route in route_classification is checked"
     );
 }
