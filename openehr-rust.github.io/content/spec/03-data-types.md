@@ -323,6 +323,11 @@ in 1.1.0, is taken to inherit `DV_ORDERED`'s invariants unchanged — it is a
   `Accuracy_validity` — a percentage accuracy lies in 0–100 — and
   `Accuracy_is_percent_validity` — an accuracy of **0** must not be flagged as a
   percentage, because 0 means 100% accurate and "0%" reads as the opposite.
+- **D3.21b** *(added 2026-12-08, `A-102`)* `validate()` MUST report an accuracy
+  that breaks `D3.21` in any `DV_AMOUNT` held as a data value, and in the
+  duration a date or time data value gives as its accuracy. A constructor checks
+  what it builds and `Deserialize` does not, so without this the rules do not
+  reach a document.
 - **D3.21a** `-1.0` MUST be honoured as openEHR's `unknown_accuracy_value`: it
   records that accuracy was not measured, and a reader treating it as an error
   of minus one is wrong by the width of the scale. `accuracy_unknown` MUST
@@ -332,6 +337,12 @@ in 1.1.0, is taken to inherit `DV_ORDERED`'s invariants unchanged — it is a
   modelled as a closed set — openEHR's `valid_magnitude_status`. A result below
   an assay's detection limit is a real result and recording it as the limit
   loses the only part that matters.
+- **D3.22a** *(added 2026-12-08, `A-101`)* Every `DV_QUANTIFIED` MUST carry
+  `magnitude_status` and `accuracy`: a `DV_AMOUNT` (`DV_QUANTITY`, `DV_COUNT`,
+  `DV_PROPORTION`, `DV_DURATION`) an accuracy that is a number with
+  `accuracy_is_percent`, and `DV_DATE`, `DV_TIME` and `DV_DATE_TIME` an accuracy
+  that is a `DV_DURATION`. A status takes part in the position against a normal
+  range (`D3.14b`): "> 5%" read as "5%" is a different result.
 - **D3.23** `DV_PROPORTION` MUST refuse a zero denominator, MUST require
   denominator 1 for `pk_unitary` and 100 for `pk_percent`, and MUST require
   integral parts for `pk_fraction` and `pk_integer_fraction`. These comparisons

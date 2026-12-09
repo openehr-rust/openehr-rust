@@ -3002,4 +3002,32 @@ mod tests {
             "{bad_date_report:?}"
         );
     }
+
+    /// A magnitude beyond `f64` arrives from JSON as infinity, which no
+    /// `C_REAL` can be compared with. It is a violation, not a pass.
+    #[test]
+    fn a_magnitude_beyond_f64_does_not_satisfy_a_c_real() {
+        let constraint = element_with_value_constraint(
+            "at0004",
+            "magnitude",
+            CPrimitive::Real {
+                list: Vec::new(),
+                range: None,
+            },
+            "DV_QUANTITY",
+        );
+        let archetype = evaluation_archetype(constraint);
+        let value: DataValue =
+            serde_json::from_str(r#"{"_type":"DV_QUANTITY","magnitude":1e999,"units":"mg"}"#)
+                .unwrap();
+        let entry = build_evaluation(vec![Element::new(attrs("Dose", "at0004"), value)]);
+        let report = validate_against_archetype(&archetype, entry.as_node());
+        assert!(
+            report
+                .violations()
+                .iter()
+                .any(|v| v.constraint() == "C_REAL"),
+            "{report:?}"
+        );
+    }
 }

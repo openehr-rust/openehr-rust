@@ -7,7 +7,8 @@
 //! serialize as `{"value": "…"}` rather than as bare strings.
 
 use super::DataValue;
-use super::quantity::{DvOrdered, MagnitudeStatus, OrderedAttrs};
+use super::quantity::{DvOrdered, MagnitudeStatus, OrderedAttrs, amount_accuracy};
+use crate::base::Real;
 use crate::base::iso8601;
 use crate::error::ParseError;
 use core::cmp::Ordering;
@@ -17,7 +18,8 @@ use serde::{Deserialize, Serialize};
 macro_rules! temporal {
     (
         $(#[$attr:meta])*
-        $ty:ident, $inner:ty, $class:literal, $variant:ident
+        $ty:ident, $inner:ty, $class:literal, $variant:ident,
+        { $($(#[$field_attr:meta])* $field:ident: $field_ty:ty),+ }
     ) => {
         $(#[$attr])*
         #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -25,6 +27,7 @@ macro_rules! temporal {
             value: $inner,
             #[serde(skip_serializing_if = "Option::is_none", default)]
             magnitude_status: Option<MagnitudeStatus>,
+            $($(#[$field_attr])* $field: $field_ty,)+
             #[serde(flatten)]
             ordered: OrderedAttrs,
         }
@@ -40,6 +43,7 @@ macro_rules! temporal {
                 Ok(Self {
                     value: value.parse()?,
                     magnitude_status: None,
+                    $($field: None,)+
                     ordered: OrderedAttrs::default(),
                 })
             }
@@ -142,7 +146,12 @@ temporal! {
     /// assert_eq!(partial.as_str(), "1953-11");
     /// assert_eq!(partial.semantic_cmp(&dob), None);
     /// ```
-    DvDate, iso8601::Date, "DV_DATE", Date
+    DvDate, iso8601::Date, "DV_DATE", Date,
+    {
+        // `DV_TEMPORAL.accuracy` is itself a duration (`D3.22a`, `A-101`).
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        accuracy: Option<Box<DvDuration>>
+    }
 }
 
 temporal! {
@@ -154,7 +163,12 @@ temporal! {
     /// let t = DvTime::new("09:15:00Z").unwrap();
     /// assert_eq!(t.value().hour(), 9);
     /// ```
-    DvTime, iso8601::Time, "DV_TIME", Time
+    DvTime, iso8601::Time, "DV_TIME", Time,
+    {
+        // `DV_TEMPORAL.accuracy` is itself a duration (`D3.22a`, `A-101`).
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        accuracy: Option<Box<DvDuration>>
+    }
 }
 
 temporal! {
@@ -167,7 +181,12 @@ temporal! {
     /// assert_eq!(t.value().date().year(), 2026);
     /// assert!(t.value().offset().is_some());
     /// ```
-    DvDateTime, iso8601::DateTime, "DV_DATE_TIME", DateTime
+    DvDateTime, iso8601::DateTime, "DV_DATE_TIME", DateTime,
+    {
+        // `DV_TEMPORAL.accuracy` is itself a duration (`D3.22a`, `A-101`).
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        accuracy: Option<Box<DvDuration>>
+    }
 }
 
 temporal! {
@@ -182,7 +201,61 @@ temporal! {
     /// // openEHR permits negative durations; plain ISO 8601 does not.
     /// assert!(DvDuration::new("-PT30M").unwrap().value().is_negative());
     /// ```
-    DvDuration, iso8601::Duration, "DV_DURATION", Duration
+    DvDuration, iso8601::Duration, "DV_DURATION", Duration,
+    {
+        // A duration is a `DV_AMOUNT`, not a `DV_TEMPORAL` (`D3.22a`, `A-101`).
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        accuracy: Option<Real>,
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        accuracy_is_percent: Option<bool>
+    }
+}
+
+macro_rules! temporal_accuracy {
+    ($($ty:ident),+) => {$(
+        impl $ty {
+            /// The accuracy, if recorded: how far either side of the value.
+            #[must_use]
+            pub fn accuracy(&self) -> Option<&DvDuration> {
+                self.accuracy.as_deref()
+            }
+
+            /// Records the accuracy.
+            #[must_use]
+            pub fn with_accuracy(mut self, accuracy: DvDuration) -> Self {
+                self.accuracy = Some(Box::new(accuracy));
+                self
+            }
+        }
+    )+};
+}
+
+temporal_accuracy!(DvDate, DvTime, DvDateTime);
+
+impl DvDuration {
+    /// The accuracy as written, if recorded.
+    #[must_use]
+    pub fn accuracy_real(&self) -> Option<&Real> {
+        self.accuracy.as_ref()
+    }
+
+    /// Whether the accuracy is a percentage.
+    #[must_use]
+    pub fn accuracy_is_percent(&self) -> Option<bool> {
+        self.accuracy_is_percent
+    }
+
+    /// Records the accuracy, as a number or a percentage, under the
+    /// `DV_AMOUNT` rules.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ParseError`] if the accuracy is not finite or breaks a rule.
+    pub fn with_accuracy(mut self, accuracy: f64, is_percent: bool) -> Result<Self, ParseError> {
+        self.accuracy = Some(amount_accuracy(accuracy, is_percent)?);
+        self.accuracy_is_percent = Some(is_percent);
+        Ok(self)
+    }
 }
 
 #[cfg(test)]
@@ -256,5 +329,36 @@ mod tests {
         })
         .unwrap();
         assert_eq!(exact.is_abnormal(), Some(false));
+    }
+
+    /// `D3.22a`, `A-101`: a date's accuracy is a duration, a duration's a number.
+    #[test]
+    fn temporal_values_keep_their_accuracy() {
+        let day = DvDuration::new("P1D").unwrap();
+        macro_rules! check {
+            ($value:expr) => {{
+                let plain = $value;
+                assert_eq!(plain.accuracy(), None);
+                let known = plain.with_accuracy(day.clone());
+                assert_eq!(known.accuracy(), Some(&day));
+                let json = serde_json::to_value(&known).unwrap();
+                assert_eq!(json["accuracy"]["value"], "P1D");
+            }};
+        }
+        check!(DvDate::new("2026-07-31").unwrap());
+        check!(DvTime::new("09:15:00Z").unwrap());
+        check!(DvDateTime::new("2026-07-31T09:15:00Z").unwrap());
+
+        assert_eq!(day.accuracy_real(), None);
+        assert_eq!(day.accuracy_is_percent(), None);
+        for is_percent in [true, false] {
+            let known = day.clone().with_accuracy(2.0, is_percent).unwrap();
+            assert_eq!(
+                known.accuracy_real().map(crate::base::Real::as_f64),
+                Some(2.0)
+            );
+            assert_eq!(known.accuracy_is_percent(), Some(is_percent));
+        }
+        assert!(day.clone().with_accuracy(0.0, true).is_err());
     }
 }

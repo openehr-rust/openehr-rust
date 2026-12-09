@@ -10,6 +10,18 @@ together.
 All eight crates move to 0.15.0. Not yet published. A minor release because input
 that used to be accepted is now refused.
 
+**Validation is stricter.** `validate()`, and so a commit, now reports an
+accuracy that breaks the `DV_AMOUNT` rules in a document, such as 500%
+(`lib:D3.21b`), and applies the reference-range checks to dates, times and
+durations, which had none (`lib:A-105`). `DvCount` gains accuracy methods.
+
+**Reading a document no longer drops attributes** (`lib:J9.17`, `lib:A-101`).
+Up to and including 0.14.0, `magnitude_status` and `accuracy` of
+`DV_PROPORTION` were not carried, so "> 5%" was written back as "5%"; nor was
+`accuracy` of `DV_DATE`, `DV_TIME`, `DV_DATE_TIME` and `DV_DURATION`, nor
+`FEEDER_AUDIT_DETAILS.other_details`. Data stored after such a read does not
+hold them. Check any proportion you received and stored through these crates.
+
 **An object naming a member twice is now refused** where the last one used to win
 (`lib:J9.16`, `lib:A-100`): identifiers, access-control settings, and the
 Archetype Model's maps. Data that read before may not read now. An access policy

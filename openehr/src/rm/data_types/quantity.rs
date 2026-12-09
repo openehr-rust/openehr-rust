@@ -362,6 +362,50 @@ pub(crate) fn position_in(
     }
 }
 
+/// The `DV_AMOUNT` accuracy rule an accuracy breaks, if any: class, invariant,
+/// and what is wrong. One copy, for the builders and for `validate()`.
+pub(crate) fn accuracy_violation(
+    accuracy: f64,
+    is_percent: bool,
+) -> Option<(&'static str, &'static str, &'static str)> {
+    if !accuracy.is_finite() {
+        return Some(("DV_AMOUNT", "Accuracy_finite", "accuracy is not finite"));
+    }
+    // Exact comparison against zero, deliberately: openEHR's rule is about the
+    // value 0 and not about a neighbourhood of it, and an accuracy of 1e-15 is a
+    // measurement rather than a claim of perfection.
+    #[allow(clippy::float_cmp)]
+    let is_zero = accuracy == 0.0;
+    if is_zero && is_percent {
+        return Some((
+            "DV_AMOUNT",
+            "Accuracy_is_percent_validity",
+            "an accuracy of zero is flagged as a percentage",
+        ));
+    }
+    if is_percent && !(0.0..=100.0).contains(&accuracy) {
+        return Some((
+            "DV_AMOUNT",
+            "Accuracy_validity",
+            "a percentage accuracy is outside 0 to 100",
+        ));
+    }
+    None
+}
+
+/// The `DV_AMOUNT` accuracy rules, for every class that inherits them.
+///
+/// # Errors
+///
+/// Returns [`ParseError`] if the accuracy is not finite, if zero is flagged as a
+/// percentage, or if a percentage is outside 0 to 100.
+pub(super) fn amount_accuracy(accuracy: f64, is_percent: bool) -> Result<Real, ParseError> {
+    if let Some((class, invariant, _)) = accuracy_violation(accuracy, is_percent) {
+        return Err(ParseError::invariant(class, invariant));
+    }
+    Real::from_f64(accuracy)
+}
+
 /// Generates the `DV_ORDERED` builders for a concrete descendant.
 ///
 /// The five ordered classes carry the same three reference-range attributes, so
@@ -711,24 +755,7 @@ impl DvQuantity {
     /// Returns [`ParseError`] if the accuracy is not finite, or if either rule
     /// above is broken.
     pub fn with_accuracy(mut self, accuracy: f64, is_percent: bool) -> Result<Self, ParseError> {
-        if !accuracy.is_finite() {
-            return Err(ParseError::invariant("DV_AMOUNT", "Accuracy_finite"));
-        }
-        // Exact comparison against zero, deliberately: openEHR's rule is about
-        // the value 0 and not about a neighbourhood of it, and an accuracy of
-        // 1e-15 is a measurement rather than a claim of perfection.
-        #[allow(clippy::float_cmp)]
-        let is_zero = accuracy == 0.0;
-        if is_zero && is_percent {
-            return Err(ParseError::invariant(
-                "DV_AMOUNT",
-                "Accuracy_is_percent_validity",
-            ));
-        }
-        if is_percent && !(0.0..=100.0).contains(&accuracy) {
-            return Err(ParseError::invariant("DV_AMOUNT", "Accuracy_validity"));
-        }
-        self.accuracy = Some(Real::from_f64(accuracy)?);
+        self.accuracy = Some(amount_accuracy(accuracy, is_percent)?);
         self.accuracy_is_percent = Some(is_percent);
         Ok(self)
     }
@@ -894,6 +921,30 @@ impl DvCount {
         self.magnitude_status = Some(status);
         self
     }
+
+    /// The accuracy as written, if recorded.
+    #[must_use]
+    pub fn accuracy_real(&self) -> Option<&Real> {
+        self.accuracy.as_ref()
+    }
+
+    /// Whether the accuracy is a percentage.
+    #[must_use]
+    pub fn accuracy_is_percent(&self) -> Option<bool> {
+        self.accuracy_is_percent
+    }
+
+    /// Records the accuracy as a half-range, under the rules of
+    /// [`DvQuantity::with_accuracy`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ParseError`] if the accuracy is not finite or breaks a rule.
+    pub fn with_accuracy(mut self, accuracy: f64, is_percent: bool) -> Result<Self, ParseError> {
+        self.accuracy = Some(amount_accuracy(accuracy, is_percent)?);
+        self.accuracy_is_percent = Some(is_percent);
+        Ok(self)
+    }
 }
 
 ordered!(
@@ -997,11 +1048,56 @@ pub struct DvProportion {
     kind: ProportionKind,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     precision: Option<i32>,
+    // `DV_QUANTIFIED` and `DV_AMOUNT` (`D3.22a`). Absent until 2026-12-08, so
+    // "> 5%" was read and written back as "5%" (`A-101`).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    magnitude_status: Option<MagnitudeStatus>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    accuracy: Option<Real>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    accuracy_is_percent: Option<bool>,
     #[serde(flatten)]
     ordered: OrderedAttrs,
 }
 
 impl DvProportion {
+    /// Whether the value is exact, bounded, or approximate.
+    #[must_use]
+    pub fn magnitude_status(&self) -> Option<MagnitudeStatus> {
+        self.magnitude_status
+    }
+
+    /// Records that the value is a bound or an approximation.
+    #[must_use]
+    pub fn with_magnitude_status(mut self, status: MagnitudeStatus) -> Self {
+        self.magnitude_status = Some(status);
+        self
+    }
+
+    /// The accuracy as written, if recorded.
+    #[must_use]
+    pub fn accuracy_real(&self) -> Option<&Real> {
+        self.accuracy.as_ref()
+    }
+
+    /// Whether the accuracy is a percentage.
+    #[must_use]
+    pub fn accuracy_is_percent(&self) -> Option<bool> {
+        self.accuracy_is_percent
+    }
+
+    /// Records the accuracy as a half-range, under the rules of
+    /// [`DvQuantity::with_accuracy`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ParseError`] if the accuracy is not finite or breaks a rule.
+    pub fn with_accuracy(mut self, accuracy: f64, is_percent: bool) -> Result<Self, ParseError> {
+        self.accuracy = Some(amount_accuracy(accuracy, is_percent)?);
+        self.accuracy_is_percent = Some(is_percent);
+        Ok(self)
+    }
+
     /// Builds a proportion.
     ///
     /// # Errors
@@ -1049,6 +1145,9 @@ impl DvProportion {
             denominator: Real::from_f64(denominator)?,
             kind,
             precision: None,
+            magnitude_status: None,
+            accuracy: None,
+            accuracy_is_percent: None,
             ordered: OrderedAttrs::default(),
         })
     }
@@ -1148,7 +1247,8 @@ ordered!(
             return None;
         }
         a.as_ratio().partial_cmp(&b.as_ratio())
-    }
+    },
+    |s: &DvProportion| s.magnitude_status
 );
 ordered_builders!(DvProportion, "DvProportion");
 
@@ -1813,5 +1913,54 @@ mod tests {
                 .with_precision(0)
                 .is_ok()
         );
+    }
+
+    /// `D3.22a`, `A-101`: "> 5%" must not come back as "5%", nor be placed
+    /// against its normal range as if it were exactly 5%.
+    #[test]
+    fn a_proportion_keeps_its_status_and_accuracy() {
+        let percent = |v| DvProportion::new(v, 100.0, ProportionKind::Percent).unwrap();
+        let plain = percent(5.0);
+        assert_eq!(plain.magnitude_status(), None);
+        assert_eq!(plain.accuracy_real(), None);
+        assert_eq!(plain.accuracy_is_percent(), None);
+
+        let normal = Interval::closed(
+            DataValue::Proportion(percent(10.0)),
+            DataValue::Proportion(percent(20.0)),
+        )
+        .unwrap();
+        let ranged = percent(5.0).with_normal_range(normal);
+        assert_eq!(ranged.range_position(), Some(RangePosition::Outside));
+        let more_than = ranged.with_magnitude_status(MagnitudeStatus::GreaterThan);
+        assert_eq!(
+            more_than.magnitude_status(),
+            Some(MagnitudeStatus::GreaterThan)
+        );
+        assert_eq!(
+            more_than.range_position(),
+            Some(RangePosition::Indeterminate(Indeterminate::Qualified))
+        );
+
+        for is_percent in [true, false] {
+            let known = percent(5.0).with_accuracy(0.5, is_percent).unwrap();
+            assert_eq!(known.accuracy_real().map(Real::as_f64), Some(0.5));
+            assert_eq!(known.accuracy_is_percent(), Some(is_percent));
+            let json = serde_json::to_string(&known).unwrap();
+            assert_eq!(serde_json::from_str::<DvProportion>(&json).unwrap(), known);
+        }
+        assert!(percent(5.0).with_accuracy(101.0, true).is_err());
+    }
+
+    #[test]
+    fn a_count_reports_and_checks_its_accuracy() {
+        assert_eq!(DvCount::new(5).accuracy_real(), None);
+        assert_eq!(DvCount::new(5).accuracy_is_percent(), None);
+        for is_percent in [true, false] {
+            let known = DvCount::new(5).with_accuracy(2.0, is_percent).unwrap();
+            assert_eq!(known.accuracy_real().map(Real::as_f64), Some(2.0));
+            assert_eq!(known.accuracy_is_percent(), Some(is_percent));
+        }
+        assert!(DvCount::new(5).with_accuracy(101.0, true).is_err());
     }
 }

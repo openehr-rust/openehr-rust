@@ -172,6 +172,10 @@ pub struct FeederAuditDetails {
     time: Option<DvDateTime>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     version_id: Option<String>,
+    // Absent until 2026-12-08, so a feeder system's extra details were read and
+    // written back as nothing (`J9.17`, `A-101`).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    other_details: Option<Box<crate::rm::data_structures::ItemStructure>>,
 }
 
 impl FeederAuditDetails {
@@ -197,7 +201,24 @@ impl FeederAuditDetails {
             provider: None,
             time: None,
             version_id: None,
+            other_details: None,
         })
+    }
+
+    /// Records whatever else the system said about its handling.
+    #[must_use]
+    pub fn with_other_details(
+        mut self,
+        other_details: crate::rm::data_structures::ItemStructure,
+    ) -> Self {
+        self.other_details = Some(Box::new(other_details));
+        self
+    }
+
+    /// The system's other details, if recorded.
+    #[must_use]
+    pub fn other_details(&self) -> Option<&crate::rm::data_structures::ItemStructure> {
+        self.other_details.as_deref()
     }
 
     /// Records when the system handled the data.
@@ -2968,5 +2989,21 @@ mod tests {
         .unwrap()
         .into();
         assert_eq!(vo.commit(v2), Err(CommitError::PrecedingVersionMismatch));
+    }
+
+    /// `J9.17`, `A-101`.
+    #[test]
+    fn feeder_audit_details_keep_their_other_details() {
+        let json = r#"{"system_id":"lab","other_details":{"_type":"ITEM_TREE","name":{"_type":"DV_TEXT","value":"x"},"archetype_node_id":"at0001"}}"#;
+        let read: FeederAuditDetails = serde_json::from_str(json).unwrap();
+        let other = read.other_details().expect("recorded").clone();
+        let built = FeederAuditDetails::new("lab").unwrap();
+        assert_eq!(built.other_details(), None);
+        assert_eq!(built.with_other_details(other), read);
+        assert!(
+            serde_json::to_string(&read)
+                .unwrap()
+                .contains("other_details")
+        );
     }
 }

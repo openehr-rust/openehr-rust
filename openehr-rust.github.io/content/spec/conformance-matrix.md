@@ -224,7 +224,9 @@ Process requirements; they govern this specification rather than the code.
 | D3.20, D3.20a | • | `quantity::tests::precision_accepts_the_unlimited_sentinel`; `validation::tests::the_unlimited_precision_sentinel_validates` |
 | D3.21 | • | `quantity::tests::accuracy_zero_may_not_be_a_percentage`, `…::a_percentage_accuracy_stays_within_a_hundred` |
 | D3.21a | • | `quantity::tests::unknown_accuracy_is_a_value_and_not_an_absence` |
+| D3.21b | • | `validation::tests::a_document_breaking_an_accuracy_rule_is_reported`; **A-102** |
 | D3.22 | • | verified verbatim against the 1.0.2 class table; `MagnitudeStatus::parse` is the closed set |
+| D3.22a | • | `quantity::tests::a_proportion_keeps_its_status_and_accuracy`, `date_time::tests::temporal_values_keep_their_accuracy`; **A-101** |
 | D3.23 | • | `quantity::tests::proportion_kind_rules_are_enforced` |
 | D3.23a | • | `quantity::tests::proportion_precision_asserts_integrality_rather_than_forbidding_it` |
 | D3.24 | • | `quantity::tests::is_abnormal_distinguishes_unknown_from_normal` |
@@ -365,6 +367,7 @@ Process requirements; they govern this specification rather than the code.
 | J9.8–J9.10 | • | `canonical_json::a_payload_written_by_another_implementation_reads` |
 | J9.11 | • | `invariants::absent_and_empty_attributes_are_omitted_not_nulled` |
 | J9.16 | • | `serde_support::tests::an_identifier_naming_a_member_twice_is_refused`, `access_settings_naming_a_member_twice_are_refused`, `a_repeated_map_key_is_refused_at_either_level`; **A-100** |
+| J9.17 | • | `openehr-assets/tests/rm_attributes.rs`; **A-101** |
 | J9.12 | • | `canonical::tests::nested_objects_are_sorted_at_every_level` |
 | J9.13 | • | `canonical::tests::measured_precision_is_not_normalised_away` |
 | J9.14 | • | `canonical::tests::keys_sort_by_scalar_value_not_by_locale` |
