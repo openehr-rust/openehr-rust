@@ -22,6 +22,7 @@ regenerate fails the build rather than leaving a stale file in the tree.
 | `ddl/<engine>.sql` | the DDL each dialect emits, one file per engine |
 | `column-type-matrix.md` | every logical column type as all six engines spell it, side by side |
 | `rm-1.1.0-invariants.json` | all 155 openEHR RM 1.1.0 invariants, distilled from the BMM — **expressions**, not just names |
+| `rm-1.1.0-model.json` | each class's ancestors and property types, for the read-and-write check in `openehr-assets/tests/rm_attributes.rs` (`lib:J9.17`); distilled from `specifications-ITS-BMM` (Apache-2.0), commit recorded in the file |
 | `rm-1.1.0-attributes.json` | which attributes each class declares as a stored **property** and which as a derived **function** — an invariant over a derived function is definitional and cannot fail (`lib:A-24`) |
 | `invariant-coverage.md` | which of those the crate names, **and which names diverge from openEHR's** (`lib:L10.4`) |
 

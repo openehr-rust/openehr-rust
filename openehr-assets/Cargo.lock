@@ -527,6 +527,7 @@ dependencies = [
 name = "openehr-assets"
 version = "0.0.0"
 dependencies = [
+ "openehr",
  "openehr-mariadb",
  "openehr-mssql",
  "openehr-mysql",
@@ -534,6 +535,7 @@ dependencies = [
  "openehr-postgresql",
  "openehr-sqlite",
  "openehr-store",
+ "serde",
  "serde_json",
 ]
 
