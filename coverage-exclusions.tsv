@@ -38,16 +38,9 @@ openehr	openehr/src/am/validate.rs	552	54ff4774b2833f7fd9fc9e7b75aa4a1506a5c9bb3
 openehr	openehr/src/am/validate.rs	553	02b405ba1a4dd22cbd7790c07372e427a8a39492bfe74220d81aba219d716f4c	u32::try_from(children.len()) overflow return
 openehr	openehr/src/am/validate.rs	693	9e32f15f82a3fed310550dff41fae36a0c709c17e09b58f5532040bef1a77c63	CObject::Primitive is returned early before this match in walk_object
 openehr	openehr/src/am/validate.rs	954	c25cfa0ebdd1c210e5cf1e1a6db5086b52842b094777fe4ee3008e29a0839f30	walk_temporal is only called from walk_primitive for the four temporal CPrimitive variants
-openehr	openehr/src/am/validate.rs	1028	f3744266908c5248557aabaff4d9594b118a94f0da0d21e9758cf52c80373213	Real::from_f64 cannot fail because safe RM constructors and JSON deserialization forbid non-finite magnitudes
-openehr	openehr/src/am/validate.rs	1029	dd45004f5c675732ed34af7424837417a3b7f5423af1ecb6edd79519a6e71f3e	Real::from_f64 defensive return
 openehr	openehr/src/base/iso8601.rs	820	03f37491a8374dfd083265e39cfa40d7bde1a2fec43bc3dfaf76101a21ff595a	finite f64 seconds plus u32 calendar components (<1e18) cannot overflow IEEE 754 f64 to infinity
 openehr	openehr/src/base/iso8601.rs	946	782fe54b92668d91c68c0da004e8b6d7a5c22543c5108930d59d2d1281573179	allowed.contains(&ch) above restricts ch to Y/M/W/D or H/M/S before this match
 openehr	openehr/src/rm/data_structures.rs	808	9384ec8275c213e19c4e368ae54d8565078158469cf8099b54489a9381761e0d	ISO 8601 DateTime with a Time component always requires a full YYYY-MM-DD date
 openehr	openehr/src/rm/data_structures.rs	809	715bfa51797b1b60d4294694b47a00622f1be1ded1d5002a7200ccb83c86c36a	subtract_seconds partial-date defensive error continuation
 openehr	openehr/src/rm/data_structures.rs	810	fcf5cedb7fba685946f0b5215ed875efe831ff092a1ba5b28212141d8ff0321d	subtract_seconds partial-date defensive error continuation
 openehr	openehr/src/rm/data_structures.rs	811	59c135906656323d1c5ea41654ee66afb585acdcfaeaca121d5e30bf193eedd7	subtract_seconds partial-date defensive error continuation
-openehr	openehr/src/validation.rs	489	b950bcc76f495ebb98205e922bf2a04c89e18079dec328b6a74a74ac06fbebac	DV_QUANTITY magnitude cannot be NaN or infinite via safe constructors or JSON deserialization
-openehr	openehr/src/validation.rs	490	0069ad1187bafadbca44cfcb16fcc0f3a4e3faebc60321485c644cb5ab55b682	DV_QUANTITY non-finite magnitude defensive violation continuation
-openehr	openehr/src/validation.rs	491	3b65101d0c1161272b1f6ecb15039d304bf124c2a85807a27c5f3940d9afa33d	DV_QUANTITY non-finite magnitude defensive violation continuation
-openehr	openehr/src/validation.rs	492	583cd391fd02abdb668927dbe9e7f97f0ddc39effee9d41740c71a43cfaab4f4	DV_QUANTITY non-finite magnitude defensive violation continuation
-openehr	openehr/src/validation.rs	493	7be596d9a84d6b9b410a7bb7955ddb28b6e46d7c1701036e8113c41e631fa657	DV_QUANTITY non-finite magnitude defensive violation continuation

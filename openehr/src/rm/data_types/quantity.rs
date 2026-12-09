@@ -362,20 +362,14 @@ pub(crate) fn position_in(
     }
 }
 
-/// Generates the `DV_ORDERED` builders for a concrete descendant.
-///
-/// The five ordered classes carry the same three reference-range attributes, so
-/// they get the same three builders. Writing them out five times is how the
-/// fifth one ends up subtly different from the other four.
-/// The `DV_AMOUNT` accuracy rules, for every class that inherits them.
-///
-/// # Errors
-///
-/// Returns [`ParseError`] if the accuracy is not finite, if zero is flagged as a
-/// percentage, or if a percentage is outside 0 to 100.
-pub(super) fn amount_accuracy(accuracy: f64, is_percent: bool) -> Result<Real, ParseError> {
+/// The `DV_AMOUNT` accuracy rule an accuracy breaks, if any: class, invariant,
+/// and what is wrong. One copy, for the builders and for `validate()`.
+pub(crate) fn accuracy_violation(
+    accuracy: f64,
+    is_percent: bool,
+) -> Option<(&'static str, &'static str, &'static str)> {
     if !accuracy.is_finite() {
-        return Err(ParseError::invariant("DV_AMOUNT", "Accuracy_finite"));
+        return Some(("DV_AMOUNT", "Accuracy_finite", "accuracy is not finite"));
     }
     // Exact comparison against zero, deliberately: openEHR's rule is about the
     // value 0 and not about a neighbourhood of it, and an accuracy of 1e-15 is a
@@ -383,17 +377,40 @@ pub(super) fn amount_accuracy(accuracy: f64, is_percent: bool) -> Result<Real, P
     #[allow(clippy::float_cmp)]
     let is_zero = accuracy == 0.0;
     if is_zero && is_percent {
-        return Err(ParseError::invariant(
+        return Some((
             "DV_AMOUNT",
             "Accuracy_is_percent_validity",
+            "an accuracy of zero is flagged as a percentage",
         ));
     }
     if is_percent && !(0.0..=100.0).contains(&accuracy) {
-        return Err(ParseError::invariant("DV_AMOUNT", "Accuracy_validity"));
+        return Some((
+            "DV_AMOUNT",
+            "Accuracy_validity",
+            "a percentage accuracy is outside 0 to 100",
+        ));
+    }
+    None
+}
+
+/// The `DV_AMOUNT` accuracy rules, for every class that inherits them.
+///
+/// # Errors
+///
+/// Returns [`ParseError`] if the accuracy is not finite, if zero is flagged as a
+/// percentage, or if a percentage is outside 0 to 100.
+pub(super) fn amount_accuracy(accuracy: f64, is_percent: bool) -> Result<Real, ParseError> {
+    if let Some((class, invariant, _)) = accuracy_violation(accuracy, is_percent) {
+        return Err(ParseError::invariant(class, invariant));
     }
     Real::from_f64(accuracy)
 }
 
+/// Generates the `DV_ORDERED` builders for a concrete descendant.
+///
+/// The five ordered classes carry the same three reference-range attributes, so
+/// they get the same three builders. Writing them out five times is how the
+/// fifth one ends up subtly different from the other four.
 macro_rules! ordered_builders {
     ($ty:ty, $class:literal) => {
         impl $ty {
@@ -903,6 +920,30 @@ impl DvCount {
     pub fn with_magnitude_status(mut self, status: MagnitudeStatus) -> Self {
         self.magnitude_status = Some(status);
         self
+    }
+
+    /// The accuracy as written, if recorded.
+    #[must_use]
+    pub fn accuracy_real(&self) -> Option<&Real> {
+        self.accuracy.as_ref()
+    }
+
+    /// Whether the accuracy is a percentage.
+    #[must_use]
+    pub fn accuracy_is_percent(&self) -> Option<bool> {
+        self.accuracy_is_percent
+    }
+
+    /// Records the accuracy as a half-range, under the rules of
+    /// [`DvQuantity::with_accuracy`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ParseError`] if the accuracy is not finite or breaks a rule.
+    pub fn with_accuracy(mut self, accuracy: f64, is_percent: bool) -> Result<Self, ParseError> {
+        self.accuracy = Some(amount_accuracy(accuracy, is_percent)?);
+        self.accuracy_is_percent = Some(is_percent);
+        Ok(self)
     }
 }
 
@@ -1909,5 +1950,17 @@ mod tests {
             assert_eq!(serde_json::from_str::<DvProportion>(&json).unwrap(), known);
         }
         assert!(percent(5.0).with_accuracy(101.0, true).is_err());
+    }
+
+    #[test]
+    fn a_count_reports_and_checks_its_accuracy() {
+        assert_eq!(DvCount::new(5).accuracy_real(), None);
+        assert_eq!(DvCount::new(5).accuracy_is_percent(), None);
+        for is_percent in [true, false] {
+            let known = DvCount::new(5).with_accuracy(2.0, is_percent).unwrap();
+            assert_eq!(known.accuracy_real().map(Real::as_f64), Some(2.0));
+            assert_eq!(known.accuracy_is_percent(), Some(is_percent));
+        }
+        assert!(DvCount::new(5).with_accuracy(101.0, true).is_err());
     }
 }

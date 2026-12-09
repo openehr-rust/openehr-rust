@@ -323,6 +323,11 @@ in 1.1.0, is taken to inherit `DV_ORDERED`'s invariants unchanged — it is a
   `Accuracy_validity` — a percentage accuracy lies in 0–100 — and
   `Accuracy_is_percent_validity` — an accuracy of **0** must not be flagged as a
   percentage, because 0 means 100% accurate and "0%" reads as the opposite.
+- **D3.21b** *(added 2026-12-08, `A-102`)* `validate()` MUST report an accuracy
+  that breaks `D3.21` in any `DV_AMOUNT` held as a data value, and in the
+  duration a date or time data value gives as its accuracy. A constructor checks
+  what it builds and `Deserialize` does not, so without this the rules do not
+  reach a document.
 - **D3.21a** `-1.0` MUST be honoured as openEHR's `unknown_accuracy_value`: it
   records that accuracy was not measured, and a reader treating it as an error
   of minus one is wrong by the width of the scale. `accuracy_unknown` MUST
