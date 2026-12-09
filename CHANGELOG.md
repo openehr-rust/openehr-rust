@@ -5,7 +5,10 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
-## Unreleased
+## 0.15.0 — unreleased
+
+All eight crates move to 0.15.0. Not yet published. A minor release because input
+that used to be accepted is now refused.
 
 **Validation is stricter.** `validate()`, and so a commit, now reports an
 accuracy that breaks the `DV_AMOUNT` rules in a document, such as 500%
@@ -43,7 +46,9 @@ Not published: `openehr-axa` serves `PUT /ehr/{ehr_id}/ehr_status` (`db:S1.25`).
 
 Security advisory, published 2026-12-08:
 [`GHSA-5chv-p6p5-mmvv`](https://github.com/openehr-rust/openehr-rust/security/advisories/GHSA-5chv-p6p5-mmvv).
-No RustSec entry yet, so `cargo audit` does not report it.
+RustSec declined an entry on 2026-12-08
+([advisory-db#3728](https://github.com/rustsec/advisory-db/pull/3728)), so
+`cargo audit` does not report it.
 
 All eight crates move to 0.13.1, published 2026-12-07. **Upgrade for the two crashes in
 `openehr::am::parse_definition`.** A patch release, so that `cargo update` brings

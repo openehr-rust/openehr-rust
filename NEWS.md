@@ -3,6 +3,17 @@
 Release notes with their reasoning live in [`CHANGELOG.md`](CHANGELOG.md); this
 page is the short form, plus what is coming and how to reach a human.
 
+## 0.15.0, not yet published
+
+All eight crates move to 0.15.0. A JSON object that names a member twice is now
+refused in identifiers, access-control settings, and the Archetype Model's maps,
+where the last one used to win. Reading a document used to drop the
+`magnitude_status` and `accuracy` of a `DV_PROPORTION` ("> 5%" came back as "5%"),
+the `accuracy` of dates, times and durations, and `other_details` of a feeder
+audit; it no longer does, so check proportions you stored through 0.14.0 or
+earlier. `validate()` is stricter about accuracy and about dates, times and
+durations. [`CHANGELOG.md`](CHANGELOG.md) has the detail.
+
 ## 0.14.0, 2026-12-08
 
 All eight crates are published at 0.14.0. If you implement `openehr_store::Store` yourself,

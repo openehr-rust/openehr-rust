@@ -86,8 +86,8 @@ was a one-off check: CI builds `x86_64` Linux only.
 
 ```toml
 [dependencies]
-openehr-postgresql = "0.14"
-openehr-store = "0.14"
+openehr-postgresql = "0.15"
+openehr-store = "0.15"
 ```
 
 Requires Rust 1.98+ (edition 2024).
