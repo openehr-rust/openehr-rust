@@ -3111,7 +3111,6 @@ mod tests {
         }
     }
 
-
     /// `D3.21b`, `A-105`, `A-106`: a date-time held as a typed attribute is
     /// checked like the same class as a data value. The declaration is
     /// `DV_DATE_TIME` for each of these, and none of them was reached.
@@ -3209,8 +3208,8 @@ mod tests {
         assert_eq!(context.validate().violations().len(), 1, "an invented flag");
 
         // INSTRUCTION.expiry_time
-        let activity = crate::rm::ehr::Activity::new(attrs("a", "at0002"), structure(), "/.*/")
-            .unwrap();
+        let activity =
+            crate::rm::ehr::Activity::new(attrs("a", "at0002"), structure(), "/.*/").unwrap();
         let instruction = crate::rm::ehr::Instruction::new(
             attrs("Order", "at0001"),
             entry_attrs(),
