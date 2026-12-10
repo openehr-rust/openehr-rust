@@ -179,7 +179,7 @@ transport security, key storage, consent capture, and log retention. See
 
 ```sh
 cargo run --example 01_build_composition     # build a blood pressure, emit canonical JSON
-cargo run --example 02_validate_incoming     # four defects a JSON schema would not catch
+cargo run --example 02_validate_incoming     # five defects a JSON schema would not catch
 cargo run --example 03_paths_and_aql         # path navigation and AQL parsing side by side
 cargo run --example 04_versioning_and_audit  # commits, concurrent-write refusal, chain verification
 cargo run --example 05_access_and_redaction  # default-deny decisions and consent filtering
