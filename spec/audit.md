@@ -1362,6 +1362,10 @@ worth is stated there: it names the machine, not a review.
 The maintainer's cargo configuration refuses a version younger than 2 days.
 Each exception is recorded here.
 
+- **2026-12-10, release 0.15.0.** Approved for this release. Run with
+  `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow`. Each archive's checksum matches
+  the registry's. The packaged `Cargo.lock`s were not compared with the committed
+  ones for this release.
 - **2026-12-08, release 0.14.0.** Approved for this release. Run with
   `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow`. The packaged `Cargo.lock`s were
   compared with the committed ones **after** upload, not before: no name and

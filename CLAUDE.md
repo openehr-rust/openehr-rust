@@ -17,11 +17,12 @@ is a different skill: openEHR concepts, not this repository's conventions.
 ## Layout
 
 Eighteen crates, **each its own Cargo workspace**. There is no root workspace —
-run cargo from inside a crate directory. Eight are published at 0.14.0; the other
+run cargo from inside a crate directory. Eight are published at 0.15.0; the other
 ten are `publish = false`.
 
-**0.15.0 is staged locally. 0.14.0 was published on 2026-12-08**; `openehr_store::Store` gained a required
-method (`db:H5.25`). **0.13.1 (2026-12-07)**, a patch for two crashes in
+**0.15.0 was published on 2026-12-10**: reading a document no longer drops attributes
+(`lib:A-101`) and `validate()` is stricter (`lib:A-102`, `lib:A-105`). **0.14.0 (2026-12-08)**:
+`openehr_store::Store` gained a required method (`db:H5.25`). **0.13.1 (2026-12-07)**, a patch for two crashes in
 `am::parse_definition` (`lib:A-98`, `lib:A-99`). **0.13.0 (2026-12-05)** refuses commits 0.12.0 accepted and
 changes the signature of `openehr_store::check_commit_rules`. 0.12.0
 (2026-12-03; of 0.11.0 only `openehr` reached the registry) refuses some inputs
