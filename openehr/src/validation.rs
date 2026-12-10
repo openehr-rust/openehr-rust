@@ -475,6 +475,19 @@ fn check_audit_details(audit: &AuditDetails, ctx: &mut Context) {
         );
     }
     check_party(audit.committer(), "AUDIT_DETAILS", "Committer_valid", ctx);
+    check_typed_date_time(audit.time_committed(), "/time_committed", ctx);
+}
+
+/// Checks a date-time held as a typed attribute (`EVENT.time`, `AUDIT_DETAILS.time_committed`, …)
+/// the way [`DataValue::DateTime`] is checked as a data value: its accuracy
+/// (`D3.21b`) and its `DV_ORDERED` attributes (`A-105`). The class `EVENT` and the
+/// rest declare these attributes as `DV_DATE_TIME`, so the same rules apply,
+/// and until `A-106` none was reached from there (`lib:D3.21c`).
+fn check_typed_date_time(time: &crate::rm::data_types::DvDateTime, path: &str, ctx: &mut Context) {
+    ctx.nested(path.to_owned(), |c| {
+        check_temporal_accuracy(time.accuracy(), c);
+        check_ordered(time.ordered_attrs(), time.range_position(), c);
+    });
 }
 
 /// Checks one `ATTESTATION`.
@@ -710,6 +723,7 @@ impl Validate for Event {
         match self {
             Self::Point(e) => {
                 check_locatable(e, ctx);
+                check_typed_date_time(e.time(), "/time", ctx);
                 ctx.nested("/data".to_owned(), |c| e.data().visit(c));
                 if let Some(state) = e.state() {
                     ctx.nested("/state".to_owned(), |c| state.visit(c));
@@ -717,6 +731,7 @@ impl Validate for Event {
             }
             Self::Interval(e) => {
                 check_locatable(e, ctx);
+                check_typed_date_time(e.time(), "/time", ctx);
                 if e.width().value().is_negative() {
                     ctx.violation(
                         "INTERVAL_EVENT",
@@ -751,6 +766,7 @@ impl Validate for Event {
 impl Validate for History {
     fn visit(&self, ctx: &mut Context) {
         check_locatable(self, ctx);
+        check_typed_date_time(self.origin(), "/origin", ctx);
         if self.events().is_empty() && self.summary().is_none() {
             ctx.violation(
                 "HISTORY",
@@ -805,6 +821,10 @@ impl Validate for History {
 impl Validate for EventContext {
     fn visit(&self, ctx: &mut Context) {
         check_coded_text(self.setting(), ctx);
+        check_typed_date_time(self.start_time(), "/start_time", ctx);
+        if let Some(end) = self.end_time() {
+            check_typed_date_time(end, "/end_time", ctx);
+        }
         if !self.setting().defining_code().is_openehr()
             || !crate::terminology::setting::GROUP
                 .contains(self.setting().defining_code().code_string())
@@ -894,6 +914,9 @@ impl Validate for Entry {
             Self::Evaluation(e) => ctx.nested("/data".to_owned(), |c| e.data().visit(c)),
             Self::AdminEntry(a) => ctx.nested("/data".to_owned(), |c| a.data().visit(c)),
             Self::Instruction(i) => {
+                if let Some(expiry) = i.expiry_time() {
+                    check_typed_date_time(expiry, "/expiry_time", ctx);
+                }
                 if i.activities().is_empty() {
                     ctx.violation(
                         "INSTRUCTION",
@@ -915,6 +938,7 @@ impl Validate for Entry {
                 }
             }
             Self::Action(a) => {
+                check_typed_date_time(a.time(), "/time", ctx);
                 check_coded_text(a.ism_transition().current_state(), ctx);
                 if !crate::terminology::instruction_state::GROUP.contains(
                     a.ism_transition()
@@ -1269,6 +1293,7 @@ impl Validate for crate::rm::ehr::Ehr {
         // violation raised through a variable is one it cannot see — which is
         // how the first version of this impl left all four rules counted as
         // unnamed (`lib:A-25`).
+        check_typed_date_time(self.time_created(), "/time_created", ctx);
         if self.ehr_status().type_name() != "VERSIONED_EHR_STATUS" {
             ctx.violation(
                 "EHR",
@@ -1351,6 +1376,7 @@ impl<T: Validate> Validate for crate::rm::common::VersionedObject<T> {
                  narrower than the object its versions belong to",
             );
         }
+        check_typed_date_time(self.time_created(), "/time_created", ctx);
         for (i, version) in self.all_versions().iter().enumerate() {
             ctx.nested(format!("/versions[{i}]"), |c| version.visit(c));
         }
@@ -3083,6 +3109,120 @@ mod tests {
             assert_eq!(found.len(), 1, "{class}: {report:?}");
             assert!(found[0].1.ends_with("/accuracy"), "{found:?}");
         }
+    }
+
+    /// `D3.21b`, `A-105`, `A-106`: a date-time held as a typed attribute is
+    /// checked like the same class as a data value. The declaration is
+    /// `DV_DATE_TIME` for each of these, and none of them was reached.
+    #[test]
+    fn a_date_time_held_as_a_typed_attribute_gets_the_accuracy_checks() {
+        let read = |value: &str| -> DvDateTime {
+            serde_json::from_value(serde_json::json!({
+                "_type": "DV_DATE_TIME",
+                "value": value,
+                "accuracy": {"value": "P1D", "accuracy": 500, "accuracy_is_percent": true},
+            }))
+            .unwrap()
+        };
+        let paths = |report: &ValidationReport| -> Vec<String> {
+            report.violations().iter().map(|v| v.path.clone()).collect()
+        };
+        let good = |value: &str| DvDateTime::new(value).unwrap();
+
+        // EVENT.time
+        let event = PointEvent::new(
+            attrs("e", "at0006"),
+            read("2026-07-31T09:15:00Z"),
+            structure(),
+        );
+        let history = History::new(
+            attrs("Event Series", "at0001"),
+            good("2026-07-31T09:00:00Z"),
+            vec![event.into()],
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            paths(&history.validate()),
+            ["/events[0]/time/accuracy"],
+            "EVENT.time"
+        );
+
+        // HISTORY.origin
+        let event = PointEvent::new(
+            attrs("e", "at0006"),
+            good("2026-07-31T09:15:00Z"),
+            structure(),
+        );
+        let history = History::new(
+            attrs("Event Series", "at0001"),
+            read("2026-07-31T09:00:00Z"),
+            vec![event.into()],
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            paths(&history.validate()),
+            ["/origin/accuracy"],
+            "HISTORY.origin"
+        );
+
+        // EVENT_CONTEXT.start_time and .end_time
+        let context = EventContext::new(read("2026-07-31T09:00:00Z"), "238")
+            .unwrap()
+            .with_end_time(read("2026-07-31T10:00:00Z"))
+            .unwrap();
+        assert_eq!(
+            paths(&context.validate()),
+            ["/start_time/accuracy", "/end_time/accuracy"],
+            "EVENT_CONTEXT"
+        );
+
+        // AUDIT_DETAILS.time_committed
+        let audit = AuditDetails::new(
+            "ehr1.example.org",
+            read("2026-08-01T09:00:00Z"),
+            terminology::audit_change_type::CREATION,
+            PartyIdentified::named("Dr A").unwrap().into(),
+        )
+        .unwrap();
+        let mut report = Context::default();
+        check_audit_details(&audit, &mut report);
+        assert_eq!(
+            paths(&report.finish()),
+            ["/time_committed/accuracy"],
+            "AUDIT_DETAILS"
+        );
+
+        // A typed attribute with a bad `DV_ORDERED` flag is reported too.
+        let flagged: DvDateTime = serde_json::from_value(serde_json::json!({
+            "_type": "DV_DATE_TIME",
+            "value": "2026-07-31T09:00:00Z",
+            "normal_status": {
+                "terminology_id": {"value": "openehr_normal_statuses"},
+                "code_string": "INVENTED",
+            },
+        }))
+        .unwrap();
+        let context = EventContext::new(flagged, "238").unwrap();
+        assert_eq!(context.validate().violations().len(), 1, "an invented flag");
+
+        // INSTRUCTION.expiry_time
+        let activity =
+            crate::rm::ehr::Activity::new(attrs("a", "at0002"), structure(), "/.*/").unwrap();
+        let instruction = crate::rm::ehr::Instruction::new(
+            attrs("Order", "at0001"),
+            entry_attrs(),
+            DvText::new("order").unwrap().into(),
+            vec![activity],
+        )
+        .unwrap()
+        .with_expiry_time(read("2026-09-01T00:00:00Z"));
+        let report = crate::rm::ehr::Entry::from(instruction).validate();
+        assert!(
+            paths(&report).contains(&"/expiry_time/accuracy".to_owned()),
+            "INSTRUCTION.expiry_time: {report:?}"
+        );
     }
 
     /// `D3.24a`, `D3.24b`, `Range_is_simple`, `A-105`: the `DV_ORDERED` checks reach dates, times and

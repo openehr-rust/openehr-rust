@@ -328,6 +328,14 @@ in 1.1.0, is taken to inherit `DV_ORDERED`'s invariants unchanged — it is a
   duration a date or time data value gives as its accuracy. A constructor checks
   what it builds and `Deserialize` does not, so without this the rules do not
   reach a document.
+- **D3.21c** *(added 2026-12-10, `A-106`)* `validate()` MUST apply the same
+  accuracy rule, and the `DV_ORDERED` checks of `D3.24a`, to a date-time held as
+  a typed attribute: `EVENT.time`, `HISTORY.origin`, `EVENT_CONTEXT.start_time` and
+  `end_time`, `AUDIT_DETAILS.time_committed`, `EHR.time_created`,
+  `VERSIONED_OBJECT.time_created`, `ACTION.time` and `INSTRUCTION.expiry_time`. Each
+  is declared `DV_DATE_TIME`, and a value read from a document reaches them
+  without passing a constructor. `FEEDER_AUDIT_DETAILS.time` and
+  `PARTICIPATION.time` are not checked (open, see `A-106`).
 - **D3.21a** `-1.0` MUST be honoured as openEHR's `unknown_accuracy_value`: it
   records that accuracy was not measured, and a reader treating it as an error
   of minus one is wrong by the width of the scale. `accuracy_unknown` MUST

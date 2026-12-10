@@ -15,11 +15,11 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**105 findings, 105 in the table below: 14 High, 56 Medium, 35 Low. 95 fixed or
-classified, 10 open.** These counts are checked against the table by CI
+**105 findings, 105 in the table below: 14 High, 56 Medium, 35 Low. 96 fixed or
+classified, 9 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
-verified), and the check should have failed. Every one of the 10 open findings
+verified), and the check should have failed. Every one of the 9 open findings
 is open by a stated reason rather than by omission — **A-40** is the largest,
 an entire specification section in force with no code behind it — **A-87**
 is a decode that names the record subject for an untyped party, open pending
@@ -193,7 +193,7 @@ in the documentation, which is the class this register most exists to catch.
 | A-103 | Medium | `CONTRIBUTION.versions` is read as version ids; RM types it `OBJECT_REF`, and a reference is refused. | open |
 | A-104 | Low | `CITATION`, `VIEW_SECTION`, `ITEM_TAG` and the resource-use classes of RM 1.1.0 are not implemented, and §1 did not say so. | open |
 | A-105 | Medium | `validate()` gave `DV_DATE`, `DV_TIME`, `DV_DATE_TIME` and `DV_DURATION` none of the `DV_ORDERED` checks, so an invented `normal_status` on a date passed. Found 2026-12-08 while fixing `A-102`. | **fixed** 2026-12-08 (`D3.24a`, `D3.24b`), not released |
-| A-106 | Low | `validate()` does not check the accuracy of a date, time or duration held as a typed attribute, such as `EVENT.time`, rather than as a data value. | open |
+| A-106 | Low | `validate()` does not check the accuracy of a date, time or duration held as a typed attribute, such as `EVENT.time`, rather than as a data value. | **fixed** 2026-12-10 for nine attributes (`D3.21c`), not released; `FEEDER_AUDIT_DETAILS.time` and `PARTICIPATION.time` are still unchecked |
 
 
 ---
