@@ -3349,6 +3349,65 @@ mod tests {
         );
     }
 
+    /// `A-106`, `D3.21c`: the three typed date-times the first test left to
+    /// other tests' side effects: `EHR.time_created`,
+    /// `VERSIONED_OBJECT.time_created` and `ACTION.time`.
+    #[test]
+    fn creation_and_action_times_are_checked() {
+        use crate::base::{HierObjectId, ObjectId, ObjectRef};
+        use crate::rm::common::VersionedObject;
+        use crate::rm::ehr::Ehr;
+
+        let bad: DvDateTime = serde_json::from_value(serde_json::json!({
+            "_type": "DV_DATE_TIME",
+            "value": "2026-08-01T09:00:00Z",
+            "accuracy": {"value": "P1D", "accuracy": 500, "accuracy_is_percent": true},
+        }))
+        .unwrap();
+        let paths = |report: &ValidationReport| -> Vec<String> {
+            report.violations().iter().map(|v| v.path.clone()).collect()
+        };
+        let uid = HierObjectId::from_uid_str("87284370-2D4B-4E3D-A3F3-F303D2F4F34B").unwrap();
+        let reference =
+            |ty: &str| ObjectRef::new("local", ty, ObjectId::HierObjectId(uid.clone())).unwrap();
+
+        let ehr = Ehr::new(
+            HierObjectId::from_uid_str("11111111-2222-3333-4444-555555555555").unwrap(),
+            uid.clone(),
+            reference("VERSIONED_EHR_STATUS"),
+            reference("VERSIONED_EHR_ACCESS"),
+            bad.clone(),
+        )
+        .unwrap();
+        assert_eq!(paths(&ehr.validate()), ["/time_created/accuracy"], "EHR");
+
+        let container: VersionedObject<crate::rm::ehr::Composition> =
+            VersionedObject::new(uid.clone(), reference("EHR"), bad.clone());
+        assert_eq!(
+            paths(&container.validate()),
+            ["/time_created/accuracy"],
+            "VERSIONED_OBJECT"
+        );
+
+        let time = serde_json::to_string(&bad).unwrap();
+        let action: Entry = serde_json::from_str(&entry_json(
+            "ACTION",
+            &format!(
+                r#","time":{time},
+               "description":{{"_type":"ITEM_TREE","name":{{"value":"d"}},"archetype_node_id":"at0001","items":[]}},
+               "ism_transition":{{
+                 "current_state":{{"value":"active","defining_code":{{"terminology_id":{{"value":"openehr"}},"code_string":"245"}}}}
+               }}"#
+            ),
+        ))
+        .unwrap();
+        assert!(
+            paths(&action.validate()).contains(&"/time/accuracy".to_owned()),
+            "ACTION: {:?}",
+            action.validate()
+        );
+    }
+
     /// `D3.24a`, `D3.24b`, `Range_is_simple`, `A-105`: the `DV_ORDERED` checks reach dates, times and
     /// durations, as values and as the endpoints of a reference range.
     #[test]

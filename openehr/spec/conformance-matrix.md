@@ -224,7 +224,7 @@ Process requirements; they govern this specification rather than the code.
 | D3.20, D3.20a | • | `quantity::tests::precision_accepts_the_unlimited_sentinel`; `validation::tests::the_unlimited_precision_sentinel_validates` |
 | D3.21 | • | `quantity::tests::accuracy_zero_may_not_be_a_percentage`, `…::a_percentage_accuracy_stays_within_a_hundred` |
 | D3.21a | • | `quantity::tests::unknown_accuracy_is_a_value_and_not_an_absence` |
-| D3.21c | • | `validation::tests::a_date_time_held_as_a_typed_attribute_gets_the_accuracy_checks` (event, history, context, audit, instruction; `EHR`, `VERSIONED_OBJECT` and `ACTION` are checked but not separately tested), `validation::tests::feeder_audit_and_participation_times_are_checked`; **A-106** |
+| D3.21c | • | `validation::tests::a_date_time_held_as_a_typed_attribute_gets_the_accuracy_checks` (event, history, context, audit, instruction), `…::creation_and_action_times_are_checked`, `…::feeder_audit_and_participation_times_are_checked`; **A-106** |
 | D3.21b | • | `validation::tests::a_document_breaking_an_accuracy_rule_is_reported`; **A-102** |
 | D3.22 | • | verified verbatim against the 1.0.2 class table; `MagnitudeStatus::parse` is the closed set |
 | D3.22a | • | `quantity::tests::a_proportion_keeps_its_status_and_accuracy`, `date_time::tests::temporal_values_keep_their_accuracy`; **A-101** |
