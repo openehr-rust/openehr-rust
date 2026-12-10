@@ -193,7 +193,7 @@ in the documentation, which is the class this register most exists to catch.
 | A-103 | Medium | `CONTRIBUTION.versions` is read as version ids; RM types it `OBJECT_REF`, and a reference is refused. | open |
 | A-104 | Low | `CITATION`, `VIEW_SECTION`, `ITEM_TAG` and the resource-use classes of RM 1.1.0 are not implemented, and §1 did not say so. | open |
 | A-105 | Medium | `validate()` gave `DV_DATE`, `DV_TIME`, `DV_DATE_TIME` and `DV_DURATION` none of the `DV_ORDERED` checks, so an invented `normal_status` on a date passed. Found 2026-12-08 while fixing `A-102`. | **fixed** 2026-12-08 (`D3.24a`, `D3.24b`), not released |
-| A-106 | Low | `validate()` does not check the accuracy of a date, time or duration held as a typed attribute, such as `EVENT.time`, rather than as a data value. | **fixed** 2026-12-10 for nine attributes (`D3.21c`), not released; `FEEDER_AUDIT_DETAILS.time` and `PARTICIPATION.time` are still unchecked |
+| A-106 | Low | `validate()` does not check the accuracy of a date, time or duration held as a typed attribute, such as `EVENT.time`, rather than as a data value. | **fixed** 2026-12-10 (`D3.21c`): nine typed attributes, then both ends of `PARTICIPATION.time`, the feeder audits' times and `FEEDER_AUDIT.original_content`; not released |
 
 
 ---

@@ -320,6 +320,14 @@ impl FeederAudit {
         &self.originating_system_item_ids
     }
 
+    /// The audit details of the system that passed the data on, if it was not
+    /// the one that originated it. It was read and written but could not be
+    /// asked for.
+    #[must_use]
+    pub fn feeder_system_audit(&self) -> Option<&FeederAuditDetails> {
+        self.feeder_system_audit.as_ref()
+    }
+
     /// The pre-conversion content, if kept.
     #[must_use]
     pub fn original_content(&self) -> Option<&DataValue> {
