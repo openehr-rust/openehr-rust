@@ -5,9 +5,9 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
-## 0.15.0 — unreleased
+## 0.15.0 — 2026-12-10
 
-All eight crates move to 0.15.0. Not yet published. A minor release because input
+All eight crates move to 0.15.0, published 2026-12-10. A minor release because input
 that used to be accepted is now refused.
 
 **Validation is stricter.** `validate()`, and so a commit, now reports an

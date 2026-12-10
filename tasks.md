@@ -1972,6 +1972,8 @@ before acting). Items worth keeping, each to be checked against the tree first:
       *2026-12-08:* GitHub advisory `GHSA-5chv-p6p5-mmvv` published. RustSec
       declined an entry for notability (rustsec/advisory-db pull 3728). Signed
       tag pushed. Left: the SBOMs.
+- [x] **Release 0.15.0.** Published 2026-12-10 from `1411e3e`. Left, owner: tag
+      `v0.15.0` (signed) and the SBOMs.
 - [x] **Release 0.14.0.** Published 2026-12-08 from `16943fc`. Tag `v0.14.0`
       pushed. Left, owner: attach SBOMs.
 - [ ] ADRs for the standing decisions (document-centric schema, N−2 MSRV,

@@ -3,9 +3,9 @@
 Release notes with their reasoning live in [`CHANGELOG.md`](CHANGELOG.md); this
 page is the short form, plus what is coming and how to reach a human.
 
-## 0.15.0, not yet published
+## 0.15.0, 2026-12-10
 
-All eight crates move to 0.15.0. A JSON object that names a member twice is now
+All eight crates are published at 0.15.0. A JSON object that names a member twice is now
 refused in identifiers, access-control settings, and the Archetype Model's maps,
 where the last one used to win. Reading a document used to drop the
 `magnitude_status` and `accuracy` of a `DV_PROPORTION` ("> 5%" came back as "5%"),
@@ -290,7 +290,7 @@ that mentions this project; a written statement.
 Every claim below is backed by something in the repository that can be run or
 read. Nothing else about this project should be quoted as verified.
 
-- Eight crates on crates.io at 0.14.0, released 2026-12-08, implementing the
+- Eight crates on crates.io at 0.15.0, released 2026-12-10, implementing the
   openEHR Reference Model in Rust with SQL persistence for six engines.
 - **`openehr-sqlite` is at conformance level Verified** — a complete store,
   re-checked in continuous integration on every commit. Three dialects

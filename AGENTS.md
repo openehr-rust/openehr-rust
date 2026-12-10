@@ -32,7 +32,7 @@ openEHR concepts rather than this repository's own conventions.
 Eighteen crates implementing openEHR in Rust: one Reference Model library, one
 engine-agnostic persistence library, six SQL engine crates, an HTTP service, an
 asset generator, and eight fuzz harnesses. The first eight are published to
-crates.io at 0.14.0; the other ten are `publish = false`.
+crates.io at 0.15.0; the other ten are `publish = false`.
 
 | Crate | Role | Level |
 | --- | --- | --- |
@@ -301,8 +301,8 @@ version:
 
 ## Publishing
 
-All eight publishable crates are live on crates.io at **0.14.0**, published
-2026-12-08 — the per-crate table is in
+All eight publishable crates are live on crates.io at **0.15.0**, published
+2026-12-10 — the per-crate table is in
 [`agents/publishing.md`](agents/publishing.md), which is the one file to trust
 on this and the one to update first.
 
