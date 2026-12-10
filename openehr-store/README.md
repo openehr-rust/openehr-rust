@@ -90,6 +90,13 @@ The runnable demonstration therefore lives one crate over:
 cd ../openehr-sqlite && cargo run --example 01_store_a_record
 ```
 
+What this crate can show on its own is the model those engines implement: the
+tables, their columns in engine-neutral types, and each index.
+
+```sh
+cargo run --example 01_storage_model
+```
+
 ## AQL, bounded
 
 `Store` is not an archetype engine, and general AQL execution still needs

@@ -446,6 +446,19 @@ jobs:
           cargo run -q --example 01_store_a_record >/dev/null
           echo ok
 
+      # The storage model, printed. It needs no engine, and asserts two rules
+      # of the model against what it prints.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: openehr-store
+      - name: Run the storage-model example
+        working-directory: openehr-store
+        run: |
+          set -eu
+          printf '01_storage_model: '
+          cargo run -q --example 01_storage_model >/dev/null
+          echo ok
+
   # `W0.36`: benchmarks are RUN, never gated on. `--test` executes each one
   # once and asserts nothing about the time.
   #
