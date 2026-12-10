@@ -5,6 +5,16 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
+## Unreleased
+
+**Validation is stricter again.** `validate()` now applies the accuracy and
+`DV_ORDERED` checks to a date-time held as a typed attribute — `EVENT.time`,
+`HISTORY.origin`, an `EVENT_CONTEXT`'s start and end, an audit's
+`time_committed`, `EHR.time_created`, a version container's `time_created`, an
+`ACTION`'s `time` and an `INSTRUCTION`'s `expiry_time` (`lib:A-106`,
+`lib:D3.21c`). Documents that validated before may not now.
+`FEEDER_AUDIT_DETAILS.time` and `PARTICIPATION.time` are still unchecked.
+
 ## 0.15.0 — 2026-12-10
 
 All eight crates move to 0.15.0, published 2026-12-10. A minor release because input
