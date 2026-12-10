@@ -3289,6 +3289,34 @@ mod tests {
             "PARTICIPATION.time"
         );
 
+        // An interval open at one end has one time to check, and a feeder
+        // audit that kept no content has none of that to check.
+        let open_ended = crate::rm::common::Participation::new(
+            DvText::new("performer").unwrap().into(),
+            PartyIdentified::named("Dr A").unwrap().into(),
+        )
+        .with_time(Interval::at_least(bad("2026-07-31T09:00:00Z")).unwrap());
+        let context = EventContext::new(DvDateTime::new("2026-07-31T09:00:00Z").unwrap(), "238")
+            .unwrap()
+            .with_participation(open_ended);
+        assert_eq!(
+            paths(&context.validate()),
+            ["/participations[0]/time/lower/accuracy"],
+            "an open-ended PARTICIPATION.time"
+        );
+        let plain: Element = serde_json::from_value(serde_json::json!({
+            "name": {"value": "x"},
+            "archetype_node_id": "at0004",
+            "value": {"_type": "DV_COUNT", "magnitude": 1},
+            "feeder_audit": {"originating_system_audit": {"system_id": "a"}},
+        }))
+        .unwrap();
+        assert_eq!(
+            paths(&plain.validate()),
+            [] as [&str; 0],
+            "a bare feeder audit"
+        );
+
         // FEEDER_AUDIT: both audits' times, and the content it kept.
         let element: Element = serde_json::from_value(serde_json::json!({
             "name": {"value": "x"},
