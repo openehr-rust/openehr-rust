@@ -12,8 +12,11 @@ together.
 `HISTORY.origin`, an `EVENT_CONTEXT`'s start and end, an audit's
 `time_committed`, `EHR.time_created`, a version container's `time_created`, an
 `ACTION`'s `time` and an `INSTRUCTION`'s `expiry_time` (`lib:A-106`,
-`lib:D3.21c`). Documents that validated before may not now.
-`FEEDER_AUDIT_DETAILS.time` and `PARTICIPATION.time` are still unchecked.
+`lib:D3.21c`), both ends of `PARTICIPATION.time`, the times of a `FEEDER_AUDIT`'s
+audits, and the `original_content` it kept, which no check reached before.
+Documents that validated before may not now. `FeederAudit` gains
+`feeder_system_audit()`, a field that was read and written but could not be
+asked for.
 
 ## 0.15.0 — 2026-12-10
 

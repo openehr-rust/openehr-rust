@@ -161,6 +161,9 @@ fn check_locatable<L: crate::rm::common::Locatable>(node: &L, ctx: &mut Context)
             c.violation("DV_TEXT", "Valid_value", "value is empty");
         });
     }
+    if let Some(audit) = node.feeder_audit() {
+        check_feeder_audit(audit, ctx);
+    }
     // Links are checked here, on the `LOCATABLE` that carries them, so that
     // every node in every structure is covered by one call rather than by a
     // rule repeated per class. `LINK.target` is where a `DV_EHR_URI` actually
@@ -443,6 +446,14 @@ fn check_participation(participation: &Participation, ctx: &mut Context) {
             );
         }
     }
+    // `PARTICIPATION.time` is a `DV_INTERVAL<DV_DATE_TIME>`: each end is one.
+    if let Some(time) = participation.time() {
+        for (end, path) in [(time.lower(), "/time/lower"), (time.upper(), "/time/upper")] {
+            if let Some(end) = end {
+                check_typed_date_time(end, path, ctx);
+            }
+        }
+    }
     check_party(
         participation.performer(),
         "PARTICIPATION",
@@ -476,6 +487,23 @@ fn check_audit_details(audit: &AuditDetails, ctx: &mut Context) {
     }
     check_party(audit.committer(), "AUDIT_DETAILS", "Committer_valid", ctx);
     check_typed_date_time(audit.time_committed(), "/time_committed", ctx);
+}
+
+/// Checks a `FEEDER_AUDIT`: the time of each of its two audits, and the original
+/// content it kept, which is a `DATA_VALUE` like any other and was never
+/// reached from here (`lib:A-106`).
+fn check_feeder_audit(audit: &crate::rm::common::FeederAudit, ctx: &mut Context) {
+    ctx.nested("/feeder_audit".to_owned(), |c| {
+        if let Some(time) = audit.originating_system_audit().time() {
+            check_typed_date_time(time, "/originating_system_audit/time", c);
+        }
+        if let Some(time) = audit.feeder_system_audit().and_then(|a| a.time()) {
+            check_typed_date_time(time, "/feeder_system_audit/time", c);
+        }
+        if let Some(content) = audit.original_content() {
+            c.nested("/original_content".to_owned(), |c| content.visit(c));
+        }
+    });
 }
 
 /// Checks a date-time held as a typed attribute (`EVENT.time`, `AUDIT_DETAILS.time_committed`, …)
@@ -3222,6 +3250,102 @@ mod tests {
         assert!(
             paths(&report).contains(&"/expiry_time/accuracy".to_owned()),
             "INSTRUCTION.expiry_time: {report:?}"
+        );
+    }
+
+    /// `A-106`, `D3.21c`: the times of a feeder audit and of a participation, and
+    /// the original content a feeder audit kept, are checked too.
+    #[test]
+    fn feeder_audit_and_participation_times_are_checked() {
+        let bad = |value: &str| -> DvDateTime {
+            serde_json::from_value(serde_json::json!({
+                "_type": "DV_DATE_TIME",
+                "value": value,
+                "accuracy": {"value": "P1D", "accuracy": 500, "accuracy_is_percent": true},
+            }))
+            .unwrap()
+        };
+        let paths = |report: &ValidationReport| -> Vec<String> {
+            report.violations().iter().map(|v| v.path.clone()).collect()
+        };
+
+        // PARTICIPATION.time, both ends.
+        let participation = crate::rm::common::Participation::new(
+            DvText::new("performer").unwrap().into(),
+            PartyIdentified::named("Dr A").unwrap().into(),
+        )
+        .with_time(
+            Interval::closed(bad("2026-07-31T09:00:00Z"), bad("2026-07-31T10:00:00Z")).unwrap(),
+        );
+        let context = EventContext::new(DvDateTime::new("2026-07-31T09:00:00Z").unwrap(), "238")
+            .unwrap()
+            .with_participation(participation);
+        assert_eq!(
+            paths(&context.validate()),
+            [
+                "/participations[0]/time/lower/accuracy",
+                "/participations[0]/time/upper/accuracy"
+            ],
+            "PARTICIPATION.time"
+        );
+
+        // An interval open at one end has one time to check, and a feeder
+        // audit that kept no content has none of that to check.
+        let open_ended = crate::rm::common::Participation::new(
+            DvText::new("performer").unwrap().into(),
+            PartyIdentified::named("Dr A").unwrap().into(),
+        )
+        .with_time(Interval::at_least(bad("2026-07-31T09:00:00Z")).unwrap());
+        let context = EventContext::new(DvDateTime::new("2026-07-31T09:00:00Z").unwrap(), "238")
+            .unwrap()
+            .with_participation(open_ended);
+        assert_eq!(
+            paths(&context.validate()),
+            ["/participations[0]/time/lower/accuracy"],
+            "an open-ended PARTICIPATION.time"
+        );
+        let plain: Element = serde_json::from_value(serde_json::json!({
+            "name": {"value": "x"},
+            "archetype_node_id": "at0004",
+            "value": {"_type": "DV_COUNT", "magnitude": 1},
+            "feeder_audit": {"originating_system_audit": {"system_id": "a"}},
+        }))
+        .unwrap();
+        assert_eq!(
+            paths(&plain.validate()),
+            [] as [&str; 0],
+            "a bare feeder audit"
+        );
+
+        // FEEDER_AUDIT: both audits' times, and the content it kept.
+        let element: Element = serde_json::from_value(serde_json::json!({
+            "name": {"value": "x"},
+            "archetype_node_id": "at0004",
+            "value": {"_type": "DV_COUNT", "magnitude": 1},
+            "feeder_audit": {
+                "originating_system_audit": {
+                    "system_id": "a",
+                    "time": serde_json::to_value(bad("2026-07-31T09:00:00Z")).unwrap(),
+                },
+                "feeder_system_audit": {
+                    "system_id": "b",
+                    "time": serde_json::to_value(bad("2026-07-31T09:00:00Z")).unwrap(),
+                },
+                "original_content": {
+                    "_type": "DV_COUNT", "magnitude": 1,
+                    "accuracy": 500, "accuracy_is_percent": true
+                },
+            },
+        }))
+        .unwrap();
+        assert_eq!(
+            paths(&element.validate()),
+            [
+                "/feeder_audit/originating_system_audit/time/accuracy",
+                "/feeder_audit/feeder_system_audit/time/accuracy",
+                "/feeder_audit/original_content"
+            ],
+            "FEEDER_AUDIT"
         );
     }
 
