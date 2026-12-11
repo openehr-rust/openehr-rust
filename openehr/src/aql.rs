@@ -1311,17 +1311,22 @@ impl Parser {
 
     fn predicate(&mut self) -> Result<Predicate, AqlError> {
         // An archetype shorthand is a single bare word containing `-` and `.`
-        // followed immediately by `]`. Anything else is a condition.
+        // followed immediately by `]`. A node-id shorthand is a bare `at` or
+        // `id` code, alone or followed by `, <name>`. Anything else is a
+        // condition.
         if let Some(Token::Word(w) | Token::Path(w)) = self.peek() {
             let looks_archetype = w.contains('-') && w.contains('.');
-            let next_is_close = matches!(
-                self.tokens.get(self.pos + 1).map(|t| &t.token),
-                Some(Token::Symbol("]"))
-            );
+            let next = self.tokens.get(self.pos + 1).map(|t| &t.token);
+            let next_is_close = matches!(next, Some(Token::Symbol("]")));
             if looks_archetype && next_is_close {
                 let id = w.clone();
                 self.pos += 1;
                 return Ok(Predicate::Archetype(id));
+            }
+            if is_node_id(w) && matches!(next, Some(Token::Symbol("]" | ","))) {
+                let code = w.clone();
+                self.pos += 1;
+                return self.node_predicate(code);
             }
         }
         // A predicate's condition is rendered inside `[…]` on its own, so its
@@ -1330,6 +1335,51 @@ impl Parser {
         let condition = self.expr();
         self.parens = outer;
         Ok(Predicate::Standard(Box::new(condition?.0)))
+    }
+
+    /// The node-id shorthand of AQL's `nodePredicate` (`Q12.9c`):
+    /// `[at0001]` is `[archetype_node_id = 'at0001']`, and
+    /// `[at0001, 'Systolic']` adds `AND name/value = 'Systolic'`.
+    ///
+    /// It is read as the condition it abbreviates, a `Predicate::Standard`,
+    /// and never as a `Predicate::Archetype`: `archetype_ids()` is what an
+    /// authorisation check reads before a query runs (`Q12.13`), and a node
+    /// id is not an archetype. Rendering writes the long form, which parses
+    /// back to the same tree.
+    fn node_predicate(&mut self, code: String) -> Result<Predicate, AqlError> {
+        let attribute = |root: &str, path: Option<&str>| {
+            Operand::Path(IdentifiedPath {
+                root: root.to_owned(),
+                path: path.map(str::to_owned),
+            })
+        };
+        let mut condition = Expr::Compare {
+            lhs: attribute("archetype_node_id", None),
+            op: CompareOp::Equal,
+            rhs: Operand::Literal(Literal::String(code)),
+        };
+        if self.eat_symbol(",") {
+            let offset = self.offset();
+            let name = match self.next_token() {
+                Some(Token::String(v)) => Operand::Literal(Literal::String(v)),
+                Some(Token::Parameter(p)) => Operand::Parameter(p),
+                _ => {
+                    return Err(AqlError::new(
+                        offset,
+                        "expected a quoted name or a parameter after the node id",
+                    ));
+                }
+            };
+            condition = Expr::And(
+                Box::new(condition),
+                Box::new(Expr::Compare {
+                    lhs: attribute("name", Some("value")),
+                    op: CompareOp::Equal,
+                    rhs: name,
+                }),
+            );
+        }
+        Ok(Predicate::Standard(Box::new(condition)))
     }
 
     fn expr(&mut self) -> Result<(Expr, usize), AqlError> {
@@ -1411,6 +1461,18 @@ impl Parser {
         let rhs = self.operand()?;
         Ok((Expr::Compare { lhs, op, rhs }, 1))
     }
+}
+
+/// An `at` or `id` code, such as `at0001`, `at0001.1` or `id5`: AQL's
+/// `AT_CODE` and `ID_CODE`, lower case as the grammar writes them.
+fn is_node_id(word: &str) -> bool {
+    word.strip_prefix("at")
+        .or_else(|| word.strip_prefix("id"))
+        .is_some_and(|digits| {
+            digits
+                .split('.')
+                .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+        })
 }
 
 fn split_path(text: &str) -> IdentifiedPath {
@@ -2142,24 +2204,33 @@ mod tests {
             ids("SELECT c/uid FROM COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]"),
             vec!["openEHR-EHR-COMPOSITION.encounter.v1"]
         );
-        // Everything else in brackets must be a *condition*. A bare word is
-        // refused, whether it has a dot, a dash, or neither — this parser has
-        // no node-id shorthand, so `c[at0001]` is an error rather than
-        // `archetype_node_id = 'at0001'` (`lib:A-30`).
+        // Everything else in brackets must be a *condition*. A bare word that
+        // is not a node id is refused, whether it has a dot, a dash, or
+        // neither; a node id is read as the condition it abbreviates
+        // (`Q12.9c`, `lib:A-30`) — never as an archetype id.
         //
-        // Refusal is what makes these cases evidence: widening either `&&` to
-        // `||` accepts them *as archetype ids*, and `archetype_ids()` is what
-        // an authorisation check reads before a query runs (`Q12.13`). A word
+        // These cases are evidence because widening either `&&` to `||`
+        // accepts them *as archetype ids*, and `archetype_ids()` is what an
+        // authorisation check reads before a query runs (`Q12.13`). A word
         // promoted to an archetype id there is a permission decision made
         // about something that does not exist.
         for text in [
-            "SELECT c/uid FROM COMPOSITION c[at0001.1]", // a dot, no dash
+            "SELECT c/uid FROM COMPOSITION c[some.word]", // a dot, no dash
             "SELECT c/uid FROM COMPOSITION c[some-word]", // a dash, no dot
-            "SELECT c/uid FROM COMPOSITION c[at0001]",   // neither
+            "SELECT c/uid FROM COMPOSITION c[someword]",  // neither
         ] {
             assert!(
                 text.parse::<AqlQuery>().is_err(),
                 "{text} was accepted, and its predicate read as an archetype id"
+            );
+        }
+        for text in [
+            "SELECT c/uid FROM COMPOSITION c[at0001.1]", // a dot, no dash
+            "SELECT c/uid FROM COMPOSITION c[at0001]",   // neither
+        ] {
+            assert!(
+                ids(text).is_empty(),
+                "{text}: a node id became an archetype id"
             );
         }
 
@@ -2168,6 +2239,72 @@ mod tests {
             "SELECT c/uid FROM COMPOSITION c[archetype_node_id = 'openEHR-EHR-COMPOSITION.encounter.v1']"
         )
         .is_empty());
+    }
+
+    /// The node-id shorthand of `Q12.9c` (`lib:A-30`): `[at0001]` and
+    /// `[at0001, 'name']` parse to exactly the tree their long forms do, and
+    /// render as the long form.
+    #[test]
+    fn a_node_id_predicate_is_the_condition_it_abbreviates() {
+        let tree = |text: &str| {
+            text.parse::<AqlQuery>()
+                .unwrap_or_else(|e| panic!("{text}: {e}"))
+        };
+        for (short, long) in [
+            (
+                "SELECT o FROM EHR e CONTAINS OBSERVATION o[at0001]",
+                "SELECT o FROM EHR e CONTAINS OBSERVATION o[archetype_node_id = 'at0001']",
+            ),
+            (
+                "SELECT o FROM EHR e CONTAINS ELEMENT o[id5.1.2]",
+                "SELECT o FROM EHR e CONTAINS ELEMENT o[archetype_node_id = 'id5.1.2']",
+            ),
+            (
+                "SELECT o FROM EHR e CONTAINS ELEMENT o[at0004, 'Systolic']",
+                "SELECT o FROM EHR e CONTAINS ELEMENT o[archetype_node_id = 'at0004' AND name/value = 'Systolic']",
+            ),
+            (
+                "SELECT o FROM EHR e CONTAINS ELEMENT o[at0004, $name]",
+                "SELECT o FROM EHR e CONTAINS ELEMENT o[archetype_node_id = 'at0004' AND name/value = $name]",
+            ),
+        ] {
+            let parsed = tree(short);
+            assert_eq!(parsed, tree(long), "{short}");
+            assert_eq!(parsed.to_string(), tree(long).to_string(), "{short}");
+            assert_eq!(
+                tree(&parsed.to_string()),
+                parsed,
+                "{short} did not round-trip"
+            );
+            assert!(parsed.archetype_ids().is_empty(), "{short}");
+        }
+        assert_eq!(
+            tree("SELECT o FROM EHR e CONTAINS ELEMENT o[at0004, $name]").parameters(),
+            vec!["name"]
+        );
+
+        // Not node ids, or not a node id alone: each is refused.
+        for text in [
+            "SELECT o FROM EHR e CONTAINS ELEMENT o[AT0001]",
+            "SELECT o FROM EHR e CONTAINS ELEMENT o[at]",
+            "SELECT o FROM EHR e CONTAINS ELEMENT o[at0001.]",
+            "SELECT o FROM EHR e CONTAINS ELEMENT o[at.1]",
+            "SELECT o FROM EHR e CONTAINS ELEMENT o[ac0001]",
+            "SELECT o FROM EHR e CONTAINS ELEMENT o[at0001,]",
+            "SELECT o FROM EHR e CONTAINS ELEMENT o[at0001, 5]",
+            "SELECT o FROM EHR e CONTAINS ELEMENT o[at0001, 'a', 'b']",
+            "SELECT o FROM EHR e CONTAINS ELEMENT o[at0001 'a']",
+            "SELECT o FROM EHR e CONTAINS ELEMENT o[atx1]",
+        ] {
+            assert!(text.parse::<AqlQuery>().is_err(), "{text} was accepted");
+        }
+
+        // A code followed by anything but `]` or `,` starts a condition, as
+        // it did before the shorthand existed.
+        assert_eq!(
+            tree("SELECT o FROM EHR e CONTAINS ELEMENT o[at0001 = 'x']").to_string(),
+            "SELECT o FROM EHR e CONTAINS ELEMENT o[at0001 = 'x']"
+        );
     }
 
     /// A count that is negative, and a number that is not one, are refused by

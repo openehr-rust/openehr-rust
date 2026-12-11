@@ -15,22 +15,22 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**112 findings, 112 in the table below: 14 High, 59 Medium, 39 Low. 103 fixed or
-classified, 9 open.** These counts are checked against the table by CI
+**112 findings, 112 in the table below: 14 High, 59 Medium, 39 Low. 104 fixed or
+classified, 8 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
-verified), and the check should have failed. Every one of the 9 open findings
+verified), and the check should have failed. Every one of the 8 open findings
 is open by a stated reason rather than by omission — **A-40** is the largest,
 an entire specification section in force with no code behind it — **A-87**
 is a decode that names the record subject for an untyped party, open pending
 a decision on the library's inference rule — and the rest: **A-02** and **A-08**
 are declared departures the crate does not intend to close (**A-19** is the same
-kind of departure, and is *classified*, which the count above treats as closed); **A-05**, **A-10**,
-**A-30** are recorded limitations or residuals with the reasoning
+kind of departure, and is *classified*, which the count above treats as closed); **A-05** and **A-10**
+are recorded limitations or residuals with the reasoning
 for leaving them written beside them — **A-38** is a defect in `serde_json`
 that this repository could not repair — a conclusion that turned out to be
 wrong, and is the reason that entry is worth reading; **A-27** was closed by making the
-decision it recorded as unmade. **A-09**
+decision it recorded as unmade, and **A-30** by implementing what it recorded as missing. **A-09**
 (no property-based testing) is closed: `tests/properties.rs` covers the laws, and
 `openehr-fuzz` now drives five targets over the parsers — ISO 8601, the
 identifier grammars, AQL, paths, and canonical-JSON deserialization — run in CI
@@ -111,7 +111,7 @@ in the documentation, which is the class this register most exists to catch.
 | A-27 | Medium | AQL could not express a **negative numeric literal** — `WHERE o/value/magnitude > -2.5` was refused at the lexer, and `Parser::integer`'s `v >= 0` guard was therefore unreachable | **fixed** — the sign is resolved by the parser at operand position, never by the number scanner, so an archetype id cannot be affected (`Q12.9b`, `Q12.9d`) |
 | A-28 | High | The query surface — `aql.rs` and `path.rs` — had **115 surviving mutants of 435**, the largest untested area in the crate; fifty of them were navigation-table arms whose loss turns a resolvable path into an empty result | **fixed** for the navigation table and the AQL parser; the count is in the `A-09` table |
 | A-29 | Medium | The four temporal data types carry `DV_ORDERED` attributes and implement `DvOrdered`, but `path.rs` reached them on five classes only — a normal range on a `DV_DATE` was unreachable by path, against `Q12.7a` | **fixed** — nine classes; found by a test written to kill a mutant |
-| A-30 | Low | AQL has no node-id predicate shorthand: `c[at0001]` is refused, not read as `archetype_node_id = 'at0001'` | open, pinned by a test |
+| A-30 | Low | AQL has no node-id predicate shorthand: `c[at0001]` is refused, not read as `archetype_node_id = 'at0001'` | **fixed** 2026-12-11 — `c[at0001]` and `c[at0001, 'name']` parse to the tree of their long forms (`Q12.9c` amended); a node id is still never an archetype id |
 | A-31 | Medium | The invariant scanner paired **any** uppercase literal with a following identifier-shaped one, so eleven pairs that were never a citation — `ROLE._type`, `EHR_STATUS._type`, `ELEMENT.archetype_node_id` and eight more — stood in the committed divergence register | **fixed** — the two must be one call's arguments; 74 named is unchanged, so no real citation was lost |
 | A-32 | Medium | `Eq` on the ISO 8601 types was lexical while `PartialOrd` compared instants, so `11:00:00Z` and `12:00:00+01:00` ordered `Equal` and were not `==` — contrary to the standard library's requirement that the two agree | **fixed** — `PartialOrd`/`Ord` removed from `Date`, `Time`, `DateTime`, `Duration`; semantic ordering is now the plain method `semantic_cmp`, so no trait contract applies |
 | A-33 | Medium | The Gregorian leap rule was implemented **twice** — `base::iso8601` and `rm::data_structures` — byte-identical but for the fallback arm, and the second copy had never been run by any test | **fixed** — one implementation, `pub(crate)`; the interval-event arithmetic that used it is now tested against hand-computed dates |
@@ -701,8 +701,8 @@ what read the list.
 could become `true` because it is unreachable: a numeric token starts only at an
 ASCII digit and `-` is not in the symbol table, so **AQL here cannot express a
 negative literal at all** (`A-27`, declared as `Q12.9b`). And no bracketed
-predicate may be a bare node id (`A-30`, `Q12.9c`) — which is what makes those
-cases evidence, because widening either `&&` in `Parser::predicate` accepts them
+predicate may be a bare word (`Q12.9c`; a node id is read as a condition since
+`A-30` was fixed) — which is what makes those cases evidence, because widening either `&&` in `Parser::predicate` accepts them
 *as archetype ids*, and `archetype_ids()` is what an authorisation check reads
 before a query runs (`Q12.13`).
 

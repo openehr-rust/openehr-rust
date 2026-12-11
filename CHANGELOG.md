@@ -52,6 +52,13 @@ needs updating.
 fields that were read and written but could not be asked for, and the builders
 `with_feeder_system_audit` and `with_feeder_item_id`.
 
+AQL reads the node-id shorthand (`lib:A-30`, `lib:Q12.9c`): `c[at0001]` is
+`c[archetype_node_id = 'at0001']`, and `c[at0001, 'Systolic']` adds
+`AND name/value = 'Systolic'`. Both used to be refused. They parse to the tree
+of the long form, so a query renders in the long form, and a node id is never
+reported by `archetype_ids()`. `openehr-store`'s executor still requires a
+`COMPOSITION` predicated by an archetype id.
+
 ## 0.15.0 — 2026-12-10
 
 All eight crates move to 0.15.0, published 2026-12-10. A minor release because input

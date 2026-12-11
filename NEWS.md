@@ -12,7 +12,9 @@ feeder audits, proportions, scales, identifiers, paragraphs, parties, contacts,
 contributions, revision histories and code phrases. Documents that validated
 before may not now. One violation is renamed: an empty party is reported as
 `PARTY_IDENTIFIED.Basic_validity`, at the attribute holding it, in place of five
-names openEHR does not declare. [`CHANGELOG.md`](CHANGELOG.md) has the detail.
+names openEHR does not declare. AQL now reads `c[at0001]` as
+`c[archetype_node_id = 'at0001']` instead of refusing it.
+[`CHANGELOG.md`](CHANGELOG.md) has the detail.
 
 ## 0.15.0, 2026-12-10
 

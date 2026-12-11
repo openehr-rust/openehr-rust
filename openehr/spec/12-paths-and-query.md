@@ -116,12 +116,23 @@ Requirement prefix: `Q12`.
   A `LIMIT` that clamped `-5` to `0` would return an empty result set that looks
   like an answer (`db:P6.15`).
 
-- **Q12.9c** *Limitation.* A bracketed predicate MUST be either the archetype
-  shorthand (`c[openEHR-EHR-COMPOSITION.encounter.v1]`) or a full condition.
-  There is no node-id shorthand: `c[at0001]` is refused rather than read as
-  `archetype_node_id = 'at0001'`. Recorded as `A-30`, and pinned by a test —
-  refusal is also what keeps a bare word from being reported as an archetype id
-  to the authorisation check of `Q12.13`.
+- **Q12.9c** *(amended 2026-12-11; until then a declared limitation, `A-30`)*
+  A bracketed predicate MUST be the archetype shorthand
+  (`c[openEHR-EHR-COMPOSITION.encounter.v1]`), the node-id shorthand, or a
+  full condition. The node-id shorthand is AQL's `nodePredicate`: an `at` or
+  `id` code (`at0001`, `at0001.1`, `id5`), alone or followed by a comma and
+  a quoted name or a parameter. `c[at0001]` MUST be read as
+  `c[archetype_node_id = 'at0001']`, and `c[at0001, 'x']` as
+  `c[archetype_node_id = 'at0001' AND name/value = 'x']` — the same tree, so
+  rendering writes the long form.
+
+  A node id MUST NOT be reported as an archetype id, and any other bare word in
+  brackets MUST be refused: `archetype_ids()` is what the authorisation check
+  of `Q12.13` reads, and a word promoted to an archetype id there is a
+  permission decision about something that does not exist. The code must be
+  lower case, as the grammar's `AT_CODE` and `ID_CODE` write it; the other
+  forms of `nodePredicate` (a term code or an archetype id after the comma) are
+  refused.
 
 - **Q12.10** The crate MUST NOT execute AQL (`S1.5`), and no API may return
   anything shaped like a result set.
