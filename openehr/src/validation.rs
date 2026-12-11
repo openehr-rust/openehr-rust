@@ -474,12 +474,7 @@ fn check_participation(participation: &Participation, ctx: &mut Context) {
             }
         }
     }
-    check_party(
-        participation.performer(),
-        "PARTICIPATION",
-        "Performer_valid",
-        ctx,
-    );
+    check_party(participation.performer(), "/performer", ctx);
 }
 
 /// Checks an `AUDIT_DETAILS`'s own invariants: `System_id_valid`,
@@ -505,7 +500,7 @@ fn check_audit_details(audit: &AuditDetails, ctx: &mut Context) {
             "change_type is not from the audit_change_type group",
         );
     }
-    check_party(audit.committer(), "AUDIT_DETAILS", "Committer_valid", ctx);
+    check_party(audit.committer(), "/committer", ctx);
     check_typed_date_time(audit.time_committed(), "/time_committed", ctx);
 }
 
@@ -1008,7 +1003,7 @@ impl Validate for Entry {
         // `A-110`: the two code phrases every entry carries.
         check_code_phrase(self.entry_attrs().language(), ctx);
         check_code_phrase(self.entry_attrs().encoding(), ctx);
-        check_party(self.subject(), "ENTRY", "Subject_valid", ctx);
+        check_party(self.subject(), "/subject", ctx);
         // `Is_archetype_root`: openEHR states it as a bare assertion — every
         // ENTRY *is* the root of an entry archetype. One without
         // `archetype_details` cannot say which archetype shaped it, and nothing
@@ -1034,7 +1029,7 @@ impl Validate for Entry {
             );
         }
         if let Some(provider) = self.entry_attrs().provider() {
-            check_party(provider, "ENTRY", "Provider_valid", ctx);
+            check_party(provider, "/provider", ctx);
         }
         for (i, participation) in self.entry_attrs().other_participations().iter().enumerate() {
             ctx.nested(format!("/other_participations[{i}]"), |c| {
@@ -1167,12 +1162,20 @@ fn check_locatable_entry(entry: &Entry, ctx: &mut Context) {
     }
 }
 
-fn check_party(
-    party: &PartyProxy,
-    class: &'static str,
-    invariant: &'static str,
-    ctx: &mut Context,
-) {
+/// Checks the party an attribute holds, reporting at that attribute's path.
+///
+/// A party with no name, identifier or reference breaks
+/// `PARTY_IDENTIFIED.Basic_validity`, and is reported under that name
+/// (`L10.4`, `L10.5a`). Until `lib:A-113` it was reported as an invariant of
+/// the class holding the party — `AUDIT_DETAILS.Committer_valid`,
+/// `COMPOSITION.Composer_valid`, `ENTRY.Subject_valid` and `Provider_valid`,
+/// `PARTICIPATION.Performer_valid` — none of which openEHR declares, so a reader
+/// could not find the rule.
+fn check_party(party: &PartyProxy, path: &str, ctx: &mut Context) {
+    ctx.nested(path.to_owned(), |c| check_party_here(party, c));
+}
+
+fn check_party_here(party: &PartyProxy, ctx: &mut Context) {
     let identified = match party {
         PartyProxy::SelfParty(_) => return,
         PartyProxy::Identified(p) => p,
@@ -1208,8 +1211,8 @@ fn check_party(
         && identified.external_ref().is_none()
     {
         ctx.violation(
-            class,
-            invariant,
+            "PARTY_IDENTIFIED",
+            "Basic_validity",
             "an identified party has no name, no identifiers, and no external reference",
         );
     }
@@ -1266,7 +1269,7 @@ impl Validate for Composition {
                 "category is not from the openEHR composition_category group",
             );
         }
-        check_party(self.composer(), "COMPOSITION", "Composer_valid", ctx);
+        check_party(self.composer(), "/composer", ctx);
         // `Is_archetype_root`: a COMPOSITION is by definition the root of a
         // composition archetype. One without `archetype_details` cannot say
         // which archetype shaped it, and nothing downstream can validate it
@@ -1826,7 +1829,7 @@ mod tests {
             report
                 .violations()
                 .iter()
-                .any(|v| v.invariant == "Provider_valid"),
+                .any(|v| v.invariant == "Basic_validity" && v.path.ends_with("/provider")),
             "{paths:?}"
         );
     }
@@ -3910,7 +3913,10 @@ mod tests {
             edited(&taking_part, |json| json["performer"]["name"] = "".into());
         let mut ctx = Context::default();
         check_participation(&blank, &mut ctx);
-        assert_eq!(names(&ctx.finish()), [("Name_valid", String::new())]);
+        assert_eq!(
+            names(&ctx.finish()),
+            [("Name_valid", "/performer".to_owned())]
+        );
     }
 
     /// `A-110`, `L10.14`: a contribution and a revision history read from a
@@ -4093,6 +4099,28 @@ mod tests {
                 assert_eq!(count(&fine), 0, "{member} of {base}");
             }
         }
+    }
+
+    /// `A-113`, `L10.4`, `L10.5a`: an empty party is reported under openEHR's
+    /// own name, at the attribute that holds it.
+    #[test]
+    fn an_empty_party_is_reported_as_party_identified_basic_validity() {
+        let comp = composition();
+        let before = comp.validate().len();
+        let nobody: Composition = edited(&comp, |json| {
+            json["composer"] = serde_json::json!({"_type": "PARTY_IDENTIFIED"});
+        });
+        let report = nobody.validate();
+        assert_eq!(report.len(), before + 1, "{report:?}");
+        assert!(
+            report
+                .violations()
+                .iter()
+                .any(|v| v.class == "PARTY_IDENTIFIED"
+                    && v.invariant == "Basic_validity"
+                    && v.path == "/composer"),
+            "{report:?}"
+        );
     }
 
     /// `D3.24a`, `D3.24b`, `Range_is_simple`, `A-105`: the `DV_ORDERED` checks reach dates, times and
