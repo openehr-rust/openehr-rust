@@ -183,6 +183,7 @@ cargo run --example 02_validate_incoming     # five defects a JSON schema would 
 cargo run --example 03_paths_and_aql         # path navigation and AQL parsing side by side
 cargo run --example 04_versioning_and_audit  # commits, concurrent-write refusal, chain verification
 cargo run --example 05_access_and_redaction  # default-deny decisions and consent filtering
+cargo run --example 06_check_against_an_archetype  # an archetype refuses what the Reference Model allows
 ```
 
 ## Specification-driven

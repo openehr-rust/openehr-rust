@@ -75,6 +75,7 @@ cargo run --example 02_validate_incoming     # validate what arrived as JSON
 cargo run --example 03_paths_and_aql         # address it, query it
 cargo run --example 04_versioning_and_audit  # contributions, versions, audit trail
 cargo run --example 05_access_and_redaction  # disclosure and redaction
+cargo run --example 06_check_against_an_archetype  # conformance to a clinical model
 ```
 
 **Validate anything that arrives as JSON.** A constructor checks the Reference
