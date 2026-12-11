@@ -982,6 +982,22 @@ impl Validate for EventContext {
     }
 }
 
+/// `A-109`: `InstructionDetails::new` refuses an empty `activity_id`.
+fn check_instruction_details(action: &crate::rm::ehr::Action, ctx: &mut Context) {
+    if action
+        .instruction_details()
+        .is_some_and(|d| d.activity_id().is_empty())
+    {
+        ctx.nested("/instruction_details".to_owned(), |c| {
+            c.violation(
+                "INSTRUCTION_DETAILS",
+                "Activity_path_valid",
+                "activity_id is empty",
+            );
+        });
+    }
+}
+
 impl Validate for Entry {
     fn visit(&self, ctx: &mut Context) {
         check_locatable_entry(self, ctx);
@@ -1049,6 +1065,16 @@ impl Validate for Entry {
                     );
                 }
                 for (n, activity) in i.activities().iter().enumerate() {
+                    // `A-109`: `Activity::new` refuses an empty one.
+                    if activity.action_archetype_id().is_empty() {
+                        ctx.nested(format!("/activities[{n}]"), |c| {
+                            c.violation(
+                                "ACTIVITY",
+                                "Action_archetype_id_valid",
+                                "action_archetype_id is empty",
+                            );
+                        });
+                    }
                     ctx.nested(format!("/activities[{n}]/description"), |c| {
                         activity.description().visit(c);
                     });
@@ -1056,6 +1082,7 @@ impl Validate for Entry {
             }
             Self::Action(a) => {
                 check_typed_date_time(a.time(), "/time", ctx);
+                check_instruction_details(a, ctx);
                 check_coded_text(a.ism_transition().current_state(), ctx);
                 if !crate::terminology::instruction_state::GROUP.contains(
                     a.ism_transition()
@@ -1161,6 +1188,14 @@ fn check_party(
             p.as_identified()
         }
     };
+    // `A-109`: `PartyIdentified::new` refuses a name that is present and empty.
+    if identified.name().is_some_and(str::is_empty) {
+        ctx.violation(
+            "PARTY_IDENTIFIED",
+            "Name_valid",
+            "an identified party's name is present and empty",
+        );
+    }
     if identified.name().is_none()
         && identified.identifiers().is_empty()
         && identified.external_ref().is_none()
@@ -1458,6 +1493,16 @@ impl Validate for crate::rm::ehr::Ehr {
                 "a folder reference does not name a VERSIONED_FOLDER",
             );
         }
+        // `A-109`: `with_folders` keeps `directory` equal to the first folder. An
+        // `EHR` with a directory and no folder list is RM 1.0 data and is left
+        // alone.
+        if !self.folders().is_empty() && self.directory() != self.folders().first() {
+            ctx.violation(
+                "EHR",
+                "Directory_in_folders",
+                "directory is not the first of folders",
+            );
+        }
         if self
             .directory()
             .is_some_and(|d| d.type_name() != "VERSIONED_FOLDER")
@@ -1532,10 +1577,11 @@ impl Validate for crate::security::access::EhrAccess {
 /// `COMPOSITION` is the root of a composition archetype.
 impl Validate for crate::rm::demographic::Party {
     fn visit(&self, ctx: &mut Context) {
+        use crate::rm::common::Locatable;
         use crate::rm::demographic::Party;
         // Per variant, because `Locatable` is in scope only once the concrete
         // type is known — the same shape as `check_locatable_entry`.
-        let check = |rooted: bool, ctx: &mut Context| {
+        let check = |rooted: bool, has_uid: bool, ctx: &mut Context| {
             if !rooted {
                 ctx.violation(
                     "PARTY",
@@ -1543,30 +1589,45 @@ impl Validate for crate::rm::demographic::Party {
                     "a party has no archetype_details, so it is not an archetype root",
                 );
             }
+            if !has_uid {
+                ctx.violation("PARTY", "Uid_mandatory", "a party has no uid");
+            }
         };
+        // `A-109`: three rules `PartyAttrs::new` and `Contact::new` enforce, and a
+        // party read from a document never met.
+        if self.party().identities().is_empty() {
+            ctx.violation("PARTY", "Identities_valid", "a party has no identities");
+        }
+        for (i, contact) in self.party().contacts().iter().enumerate() {
+            if contact.addresses().is_empty() {
+                ctx.nested(format!("/contacts[{i}]"), |c| {
+                    c.violation("CONTACT", "Addresses_valid", "a contact has no addresses");
+                });
+            }
+        }
         match self {
             Party::Person(p) => {
                 check_locatable(p, ctx);
-                check(p.is_archetype_root(), ctx);
+                check(p.is_archetype_root(), Locatable::uid(p).is_some(), ctx);
             }
             Party::Organisation(p) => {
                 check_locatable(p, ctx);
-                check(p.is_archetype_root(), ctx);
+                check(p.is_archetype_root(), Locatable::uid(p).is_some(), ctx);
             }
             Party::Group(p) => {
                 check_locatable(p, ctx);
-                check(p.is_archetype_root(), ctx);
+                check(p.is_archetype_root(), Locatable::uid(p).is_some(), ctx);
             }
             Party::Agent(p) => {
                 check_locatable(p, ctx);
-                check(p.is_archetype_root(), ctx);
+                check(p.is_archetype_root(), Locatable::uid(p).is_some(), ctx);
             }
             // A ROLE is a PARTY too, and openEHR declares the invariant on
             // PARTY, so the violation is reported against PARTY rather than
             // against the subtype a reader happens to be holding.
             Party::Role(p) => {
                 check_locatable(p, ctx);
-                check(p.is_archetype_root(), ctx);
+                check(p.is_archetype_root(), Locatable::uid(p).is_some(), ctx);
             }
         }
     }
@@ -3611,6 +3672,170 @@ mod tests {
             let report = serde_json::from_str::<DataValue>(&json).unwrap().validate();
             assert!(report.is_empty(), "{json}: {report:?}");
         }
+    }
+
+    /// `A-109`, `L10.13`: rules the constructors of an `EHR`, a party, an
+    /// instruction and an action enforce reach a value read from a document.
+    #[test]
+    #[allow(clippy::too_many_lines)]
+    fn constructor_rules_of_a_structure_reach_a_document() {
+        use crate::base::{HierObjectId, LocatableRef, ObjectId, ObjectRef, UidBasedId};
+        use crate::rm::demographic::{Address, Contact, Party, PartyAttrs, PartyIdentity, Person};
+        use crate::rm::ehr::{Action, Activity, Ehr, InstructionDetails, IsmTransition};
+
+        let names = |report: &ValidationReport| -> Vec<(&str, String)> {
+            report
+                .violations()
+                .iter()
+                .map(|v| (v.invariant, v.path.clone()))
+                .collect()
+        };
+        let uid = HierObjectId::from_uid_str("87284370-2D4B-4E3D-A3F3-F303D2F4F34B").unwrap();
+        let other = HierObjectId::from_uid_str("11111111-2222-3333-4444-555555555555").unwrap();
+        let reference = |ty: &str, id: &HierObjectId| {
+            ObjectRef::new("local", ty, ObjectId::HierObjectId(id.clone())).unwrap()
+        };
+
+        // EHR.Directory_in_folders
+        let ehr = Ehr::new(
+            other.clone(),
+            uid.clone(),
+            reference("VERSIONED_EHR_STATUS", &uid),
+            reference("VERSIONED_EHR_ACCESS", &uid),
+            DvDateTime::new("2026-08-01T09:00:00Z").unwrap(),
+        )
+        .unwrap()
+        .with_folders(vec![
+            reference("VERSIONED_FOLDER", &uid),
+            reference("VERSIONED_FOLDER", &other),
+        ])
+        .unwrap();
+        assert!(ehr.validate().is_empty());
+        let second: Ehr = edited(&ehr, |json| json["directory"] = json["folders"][1].clone());
+        assert_eq!(
+            names(&second.validate()),
+            [("Directory_in_folders", String::new())]
+        );
+        // A directory with no folder list is RM 1.0 data, and is left alone.
+        let older: Ehr = edited(&ehr, |json| {
+            json.as_object_mut().unwrap().remove("folders");
+        });
+        assert!(older.validate().is_empty());
+
+        // PARTY.Identities_valid, PARTY.Uid_mandatory, CONTACT.Addresses_valid
+        let details = crate::rm::data_structures::ItemStructure::Single(
+            crate::rm::data_structures::ItemSingle::new(
+                attrs("name", "at0002"),
+                Element::new(
+                    attrs("full name", "at0003"),
+                    DataValue::Text(DvText::new("A Patient").unwrap()),
+                ),
+            ),
+        );
+        let identity = PartyIdentity::new(attrs("legal name", "at0001"), details.clone());
+        let contact = Contact::new(
+            attrs("home", "at0004"),
+            vec![Address::new(attrs("home address", "at0005"), details)],
+        )
+        .unwrap();
+        let locatable = attrs("subject", "at0000")
+            .with_uid(UidBasedId::HierObjectId(uid.clone()))
+            .with_archetype_details(
+                Archetyped::new("openEHR-DEMOGRAPHIC-PERSON.person.v1", "1.1.0").unwrap(),
+            );
+        let person = Party::Person(Person::new(
+            PartyAttrs::new(locatable, vec![identity])
+                .unwrap()
+                .with_contact(contact),
+        ));
+        assert!(person.validate().is_empty(), "{:?}", person.validate());
+        let nameless: Party = edited(&person, |json| json["identities"] = serde_json::json!([]));
+        assert_eq!(
+            names(&nameless.validate()),
+            [("Identities_valid", String::new())]
+        );
+        let anonymous: Party = edited(&person, |json| {
+            json.as_object_mut().unwrap().remove("uid");
+        });
+        assert_eq!(
+            names(&anonymous.validate()),
+            [("Uid_mandatory", String::new())]
+        );
+        let unreachable: Party = edited(&person, |json| {
+            json["contacts"][0]["addresses"] = serde_json::json!([]);
+        });
+        assert_eq!(
+            names(&unreachable.validate()),
+            [("Addresses_valid", "/contacts[0]".to_owned())]
+        );
+
+        // ACTIVITY.Action_archetype_id_valid
+        let instruction: Entry = crate::rm::ehr::Instruction::new(
+            attrs("Order", "openEHR-EHR-INSTRUCTION.order.v1").with_archetype_details(
+                Archetyped::new("openEHR-EHR-INSTRUCTION.order.v1", "1.1.0").unwrap(),
+            ),
+            entry_attrs(),
+            DvText::new("order").unwrap().into(),
+            vec![Activity::new(attrs("a", "at0002"), structure(), "/.*/").unwrap()],
+        )
+        .unwrap()
+        .into();
+        assert!(
+            instruction.validate().is_empty(),
+            "{:?}",
+            instruction.validate()
+        );
+        let vague: Entry = edited(&instruction, |json| {
+            json["activities"][0]["action_archetype_id"] = "".into();
+        });
+        assert_eq!(
+            names(&vague.validate()),
+            [("Action_archetype_id_valid", "/activities[0]".to_owned())]
+        );
+
+        // INSTRUCTION_DETAILS.Activity_path_valid
+        let action: Entry = Action::new(
+            attrs("Given", "openEHR-EHR-ACTION.medication.v1").with_archetype_details(
+                Archetyped::new("openEHR-EHR-ACTION.medication.v1", "1.1.0").unwrap(),
+            ),
+            entry_attrs(),
+            DvDateTime::new("2026-08-03T10:00:00Z").unwrap(),
+            structure(),
+            IsmTransition::new(terminology::instruction_state::ACTIVE).unwrap(),
+        )
+        .with_instruction_details(
+            InstructionDetails::new(
+                LocatableRef::new(
+                    "local",
+                    "VERSIONED_COMPOSITION",
+                    UidBasedId::from(uid.clone()),
+                    Some("/content[at0001]".to_owned()),
+                )
+                .unwrap(),
+                "activity1",
+            )
+            .unwrap(),
+        )
+        .into();
+        assert!(action.validate().is_empty(), "{:?}", action.validate());
+        let unlinked: Entry = edited(&action, |json| {
+            json["instruction_details"]["activity_id"] = "".into();
+        });
+        assert_eq!(
+            names(&unlinked.validate()),
+            [("Activity_path_valid", "/instruction_details".to_owned())]
+        );
+
+        // PARTY_IDENTIFIED.Name_valid
+        let taking_part = crate::rm::common::Participation::new(
+            DvText::new("performer").unwrap().into(),
+            PartyIdentified::named("Dr A").unwrap().into(),
+        );
+        let blank: crate::rm::common::Participation =
+            edited(&taking_part, |json| json["performer"]["name"] = "".into());
+        let mut ctx = Context::default();
+        check_participation(&blank, &mut ctx);
+        assert_eq!(names(&ctx.finish()), [("Name_valid", String::new())]);
     }
 
     /// `D3.24a`, `D3.24b`, `Range_is_simple`, `A-105`: the `DV_ORDERED` checks reach dates, times and
