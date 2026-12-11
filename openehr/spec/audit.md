@@ -15,7 +15,7 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**111 findings, 111 in the table below: 14 High, 59 Medium, 38 Low. 102 fixed or
+**112 findings, 112 in the table below: 14 High, 59 Medium, 39 Low. 103 fixed or
 classified, 9 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
@@ -200,6 +200,7 @@ in the documentation, which is the class this register most exists to catch.
 | A-110 | Medium | `CONTRIBUTION`, `REVISION_HISTORY` and `REVISION_HISTORY_ITEM` had no `Validate` implementation, so `Versions_valid`, `Audit_change_type_valid`, `Items_valid` and `Audit_valid` were enforced by their constructors only. `CODE_PHRASE.Code_string_valid` was not reported for a code phrase held by a composition, an entry or a text. No caller in this repository reads the three classes from a document; the types derive `Deserialize`, so any other caller can. Left from `A-109`. | **fixed** 2026-12-11 (`L10.14`), not released |
 | A-111 | Low | `CODE_PHRASE.Code_string_valid` was not reported for the `charset` and `language` of a `DV_ENCAPSULATED` or the `media_type` of a `DV_MULTIMEDIA`. Examined 2026-12-11: every `CODE_PHRASE` field in `rm` is now either checked for it or held to a terminology group. | **fixed** 2026-12-11 (`L10.14`), not released |
 | A-112 | Low | `openehr-assets` read a JSON member in a test (`"_type": "DV_PARSABLE", "value"`) as the crate citing `DV_PARSABLE.value`, and four such phantoms stood in `assets/invariant-coverage.md` as names the crate reports that openEHR does not. Found 2026-12-11 when a new test added a fifth. A literal after a colon is now never a class argument. | **fixed** 2026-12-11 |
+| A-113 | Low | A party with no name, identifier or reference was reported as `AUDIT_DETAILS.Committer_valid`, `COMPOSITION.Composer_valid`, `ENTRY.Subject_valid`, `ENTRY.Provider_valid` or `PARTICIPATION.Performer_valid`. openEHR declares none of these, and the rule broken is `PARTY_IDENTIFIED.Basic_validity` (`L10.4`, `L10.5a`). The generated register listed all five as undeclared names; nothing failed on it. | **fixed** 2026-12-11: reported as `PARTY_IDENTIFIED.Basic_validity` at the holding attribute's path; not released |
 
 
 ---

@@ -44,8 +44,6 @@ Only classes openEHR gives invariants to are listed; where openEHR states none, 
 | Class | Crate reports | Declared (`lib:L10.9`) | openEHR declares |
 | --- | --- | --- | --- |
 | `ARCHETYPED` | `Archetype_id_rm_entity_matches` | yes | `Rm_version_valid` |
-| `AUDIT_DETAILS` | `Committer_valid` | **NO** | `Change_type_valid`, `System_id_valid` |
-| `COMPOSITION` | `Composer_valid` | **NO** | `Category_validity`, `Content_valid`, `Is_archetype_root`, `Language_valid`, `Territory_valid` |
 | `COMPOSITION` | `Is_persistent_validity` | yes | `Category_validity`, `Content_valid`, `Is_archetype_root`, `Language_valid`, `Territory_valid` |
 | `CONTACT` | `Addresses_valid` | yes | `Purpose_valid` |
 | `DV_AMOUNT` | `Accuracy_finite` | yes | `Accuracy_is_percent_validity`, `Accuracy_validity` |
@@ -53,8 +51,6 @@ Only classes openEHR gives invariants to are listed; where openEHR states none, 
 | `DV_PARSABLE` | `Value_valid` | yes | `Formalism_valid`, `Size_valid` |
 | `DV_PROPORTION` | `Parts_finite` | yes | `Fraction_validity`, `Is_integral_validity`, `Percent_validity`, `Precision_validity`, `Type_validity`, `Unitary_validity`, `Valid_denominator` |
 | `DV_URI` | `Uri_well_formed` | yes | `Value_valid` |
-| `ENTRY` | `Provider_valid` | **NO** | `Encoding_valid`, `Is_archetype_root`, `Language_valid`, `Other_participations_valid`, `Subject_validity` |
-| `ENTRY` | `Subject_valid` | **NO** | `Encoding_valid`, `Is_archetype_root`, `Language_valid`, `Other_participations_valid`, `Subject_validity` |
 | `EVENT` | `Time_after_origin` | yes | `Offset_validity1` |
 | `EVENT_CONTEXT` | `End_time_valid` | yes | `Participations_validity`, `Setting_valid`, `location_valid` |
 | `INSTRUCTION` | `Narrative_valid` | yes | `Activities_valid` |
@@ -62,7 +58,6 @@ Only classes openEHR gives invariants to are listed; where openEHR states none, 
 | `ITEM_TABLE` | `Rows_regular` | yes | `Valid_structure` |
 | `ORIGINAL_VERSION` | `Data_valid` | yes | `Attestations_valid`, `Is_merged_validity`, `Other_input_version_uids_valid` |
 | `ORIGINAL_VERSION` | `Lifecycle_state_valid` | yes | `Attestations_valid`, `Is_merged_validity`, `Other_input_version_uids_valid` |
-| `PARTICIPATION` | `Performer_valid` | **NO** | `Function_valid`, `Mode_valid` |
 
 ## Not named in the crate's source
 

@@ -40,6 +40,14 @@ constructors'. An empty `code_string` is reported in the `language` and
 text, and the `charset`, `language` and `media_type` of an encapsulated value
 (`lib:A-111`).
 
+**A renamed violation.** A party with no name, identifier or reference is now
+reported as `PARTY_IDENTIFIED.Basic_validity`, at the path of the attribute
+holding it (`/composer`, `/committer`, `/subject`, `/provider`, `/performer`).
+It was reported as `COMPOSITION.Composer_valid`, `AUDIT_DETAILS.Committer_valid`,
+`ENTRY.Subject_valid`, `ENTRY.Provider_valid` or `PARTICIPATION.Performer_valid`,
+names openEHR does not declare (`lib:A-113`). Code that matches on those names
+needs updating.
+
 `FeederAudit` gains `feeder_system_audit()` and `feeder_system_item_ids()`,
 fields that were read and written but could not be asked for, and the builders
 `with_feeder_system_audit` and `with_feeder_item_id`.
