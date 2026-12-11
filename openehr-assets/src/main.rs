@@ -307,6 +307,12 @@ fn regex_citations(source: &str) -> Vec<(String, String)> {
         if pair[1].1.trim() != "," {
             continue;
         }
+        // A class literal after a colon is a JSON value, not an argument:
+        // `json!({"_type": "DV_PARSABLE", "value": …})` in a test put
+        // `DV_PARSABLE.value` in the register as a rule the crate reports.
+        if pair[0].1.trim_end().ends_with(':') {
+            continue;
+        }
         if !class.is_empty()
             && class
                 .chars()
@@ -1237,6 +1243,25 @@ mod tests {
                 "{expected:?} not cited in {cited:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_json_member_never_counts_as_a_citation() {
+        // `"_type": "DV_PARSABLE", "value"` is a class followed by a comma and an
+        // identifier-shaped literal, so it looked like a citation and four
+        // phantoms reached the register (`lib:A-112`).
+        let source = r#"
+            let a = serde_json::json!({"_type": "DV_PARSABLE", "value": "x"});
+            let b = serde_json::json!({
+                "_type": "CODE_PHRASE",
+                "terminology_id": {"value": "openehr"},
+            });
+            ctx.violation("DV_TEXT", "Valid_value", "value is empty");
+        "#;
+        assert_eq!(
+            regex_citations(source),
+            [("DV_TEXT".to_owned(), "Valid_value".to_owned())]
+        );
     }
 
     #[test]
