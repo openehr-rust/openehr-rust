@@ -87,6 +87,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     );
 
+    // A node id in brackets abbreviates a condition on `archetype_node_id`
+    // (and on `name/value`, given a name). It is not an archetype, so it never
+    // reaches `archetype_ids()`, which an authorisation check reads.
+    let element: AqlQuery = "SELECT x FROM EHR e CONTAINS ELEMENT x[at0004, 'Systolic']".parse()?;
+    assert!(element.archetype_ids().is_empty());
+    println!("  shorthand  : {element}");
+
     // This crate parses and checks AQL; it does not execute it. Executing
     // means resolving paths against a repository, and there is none here.
     println!("\nnormalised:\n  {query}");
