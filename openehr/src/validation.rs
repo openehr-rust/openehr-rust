@@ -258,7 +258,16 @@ fn check_ehr_uri(uri: &DvEhrUri, ctx: &mut Context) {
 }
 
 fn check_text(text: &crate::rm::data_types::DvText, ctx: &mut Context) {
+    // `A-108`: `with_formatting` refuses an empty name.
+    if text.formatting().is_some_and(str::is_empty) {
+        ctx.violation(
+            "DV_TEXT",
+            "Formatting_valid",
+            "formatting is present and empty",
+        );
+    }
     for mapping in text.mappings() {
+        check_code_phrase(mapping.target(), ctx);
         if let Some(purpose) = mapping.purpose()
             && !crate::terminology::term_mapping_purpose::GROUP
                 .contains(purpose.defining_code().code_string())
@@ -272,8 +281,16 @@ fn check_text(text: &crate::rm::data_types::DvText, ctx: &mut Context) {
     }
 }
 
+/// `CODE_PHRASE.Code_string_valid`, which both constructors enforce (`A-108`).
+fn check_code_phrase(code: &crate::rm::data_types::CodePhrase, ctx: &mut Context) {
+    if code.code_string().is_empty() {
+        ctx.violation("CODE_PHRASE", "Code_string_valid", "code_string is empty");
+    }
+}
+
 fn check_coded_text(coded: &DvCodedText, ctx: &mut Context) {
     check_text(coded.as_text(), ctx);
+    check_code_phrase(coded.defining_code(), ctx);
     let language = coded.as_text().language().or(ctx.rubric_language.as_ref());
     let rubric = language.map_or_else(
         || coded.check_openehr_rubric(),
@@ -545,6 +562,82 @@ pub fn check_attestation(attestation: &Attestation, ctx: &mut Context) {
     check_audit_details(attestation.audit(), ctx);
 }
 
+/// The `DV_QUANTITY` arm of [`Validate for DataValue`], apart for its length.
+fn check_quantity(q: &DvQuantity, ctx: &mut Context) {
+    if !q.magnitude().is_finite() {
+        ctx.violation(
+            "DV_QUANTITY",
+            "Magnitude_finite",
+            "magnitude is not a finite number",
+        );
+    }
+    if q.units().is_empty() {
+        ctx.violation("DV_QUANTITY", "Units_valid", "units is empty");
+    }
+    // `precision >= -1`, not `>= 0`: -1 is openEHR's stated
+    // "unlimited decimal places", not an out-of-range value.
+    if q.precision()
+        .is_some_and(|p| p < DvQuantity::UNLIMITED_PRECISION)
+    {
+        ctx.violation(
+            "DV_QUANTITY",
+            "Precision_valid",
+            "precision is below -1, the unlimited-precision sentinel",
+        );
+    }
+    check_accuracy(q.accuracy_real(), q.accuracy_is_percent(), ctx);
+    check_ordered(q.ordered_attrs(), q.range_position(), ctx);
+}
+
+/// The `DV_PROPORTION` arm of [`Validate for DataValue`], apart for its length.
+fn check_proportion(p: &crate::rm::data_types::DvProportion, ctx: &mut Context) {
+    if p.denominator() == 0.0 {
+        ctx.violation("DV_PROPORTION", "Valid_denominator", "denominator is zero");
+    }
+    // `A-108`. Exact comparison, as in `DvProportion::new`: the rule
+    // is that the denominator *is* 1 or 100.
+    if !p.numerator().is_finite() || !p.denominator().is_finite() {
+        ctx.violation(
+            "DV_PROPORTION",
+            "Parts_finite",
+            "numerator or denominator is not a finite number",
+        );
+    }
+    #[allow(clippy::float_cmp)]
+    match p.kind() {
+        crate::rm::data_types::ProportionKind::Unitary if p.denominator() != 1.0 => ctx.violation(
+            "DV_PROPORTION",
+            "Unitary_validity",
+            "a unitary proportion's denominator is not 1",
+        ),
+        crate::rm::data_types::ProportionKind::Percent if p.denominator() != 100.0 => ctx
+            .violation(
+                "DV_PROPORTION",
+                "Percent_validity",
+                "a percentage's denominator is not 100",
+            ),
+        _ => {}
+    }
+    if p.kind().requires_integral() && !p.is_integral() {
+        ctx.violation(
+            "DV_PROPORTION",
+            "Fraction_validity",
+            "a fractional kind has a non-integral numerator or denominator",
+        );
+    }
+    // `precision = 0 implies is_integral`: declaring precision zero
+    // asserts the parts really are whole numbers.
+    if p.precision() == Some(0) && !p.is_integral() {
+        ctx.violation(
+            "DV_PROPORTION",
+            "Precision_validity",
+            "precision is 0 but a part has a fractional component",
+        );
+    }
+    check_accuracy(p.accuracy_real(), p.accuracy_is_percent(), ctx);
+    check_ordered(p.ordered_attrs(), p.range_position(), ctx);
+}
+
 impl Validate for DataValue {
     fn visit(&self, ctx: &mut Context) {
         match self {
@@ -554,6 +647,11 @@ impl Validate for DataValue {
                 check_ordered(o.ordered_attrs(), o.range_position(), ctx);
             }
             Self::Scale(s) => {
+                // `L10.12`: the rules below marked `A-108` are ones a constructor
+                // enforces and a document never met.
+                if !s.value().is_finite() {
+                    ctx.violation("DV_SCALE", "Value_finite", "value is not a finite number");
+                }
                 check_coded_text(s.symbol(), ctx);
                 check_ordered(s.ordered_attrs(), s.range_position(), ctx);
             }
@@ -580,57 +678,36 @@ impl Validate for DataValue {
                 check_temporal_accuracy(t.accuracy(), ctx);
                 check_ordered(t.ordered_attrs(), t.range_position(), ctx);
             }
-            Self::Quantity(q) => {
-                if !q.magnitude().is_finite() {
-                    ctx.violation(
-                        "DV_QUANTITY",
-                        "Magnitude_finite",
-                        "magnitude is not a finite number",
-                    );
-                }
-                if q.units().is_empty() {
-                    ctx.violation("DV_QUANTITY", "Units_valid", "units is empty");
-                }
-                // `precision >= -1`, not `>= 0`: -1 is openEHR's stated
-                // "unlimited decimal places", not an out-of-range value.
-                if q.precision()
-                    .is_some_and(|p| p < DvQuantity::UNLIMITED_PRECISION)
-                {
-                    ctx.violation(
-                        "DV_QUANTITY",
-                        "Precision_valid",
-                        "precision is below -1, the unlimited-precision sentinel",
-                    );
-                }
-                check_accuracy(q.accuracy_real(), q.accuracy_is_percent(), ctx);
-                check_ordered(q.ordered_attrs(), q.range_position(), ctx);
-            }
-            Self::Proportion(p) => {
-                if p.denominator() == 0.0 {
-                    ctx.violation("DV_PROPORTION", "Valid_denominator", "denominator is zero");
-                }
-                if p.kind().requires_integral() && !p.is_integral() {
-                    ctx.violation(
-                        "DV_PROPORTION",
-                        "Fraction_validity",
-                        "a fractional kind has a non-integral numerator or denominator",
-                    );
-                }
-                // `precision = 0 implies is_integral`: declaring precision zero
-                // asserts the parts really are whole numbers.
-                if p.precision() == Some(0) && !p.is_integral() {
-                    ctx.violation(
-                        "DV_PROPORTION",
-                        "Precision_validity",
-                        "precision is 0 but a part has a fractional component",
-                    );
-                }
-                check_accuracy(p.accuracy_real(), p.accuracy_is_percent(), ctx);
-                check_ordered(p.ordered_attrs(), p.range_position(), ctx);
-            }
+            Self::Quantity(q) => check_quantity(q, ctx),
+            Self::Proportion(p) => check_proportion(p, ctx),
             Self::Multimedia(m) => check_multimedia(m, ctx),
-            Self::Text(t) if t.value().is_empty() => {
-                ctx.violation("DV_TEXT", "Valid_value", "value is empty");
+            // Every text, not only an empty one: the guard this arm used to
+            // carry sent a non-empty `DV_TEXT` to the `_` arm below, so its
+            // mappings and formatting reached no check (`A-108`).
+            Self::Text(t) => {
+                if t.value().is_empty() {
+                    ctx.violation("DV_TEXT", "Valid_value", "value is empty");
+                }
+                check_text(t, ctx);
+            }
+            Self::Paragraph(p) => {
+                if p.items().is_empty() {
+                    ctx.violation("DV_PARAGRAPH", "Items_valid", "a paragraph has no items");
+                }
+                for (i, item) in p.items().iter().enumerate() {
+                    ctx.nested(format!("/items[{i}]"), |c| check_text(item, c));
+                }
+            }
+            Self::Parsable(p) => {
+                if p.value().is_empty() {
+                    ctx.violation("DV_PARSABLE", "Value_valid", "value is empty");
+                }
+                if p.formalism().is_empty() {
+                    ctx.violation("DV_PARSABLE", "Formalism_valid", "formalism is empty");
+                }
+            }
+            Self::Identifier(i) if i.id().is_empty() => {
+                ctx.violation("DV_IDENTIFIER", "Id_valid", "id is empty");
             }
             Self::Uri(u) => check_uri(u, ctx),
             Self::EhrUri(u) => check_ehr_uri(u, ctx),
@@ -3447,6 +3524,93 @@ mod tests {
             "ACTION: {:?}",
             action.validate()
         );
+    }
+
+    /// `A-108`, `L10.12`: rules a data value's constructor enforces reach a value
+    /// read from a document, which never met the constructor.
+    #[test]
+    fn constructor_rules_of_a_data_value_reach_a_document() {
+        let code = r#"{"terminology_id":{"value":"local"},"code_string":"at1"}"#;
+        let empty_code = r#"{"terminology_id":{"value":"local"},"code_string":""}"#;
+        let cases = [
+            (
+                r#"{"_type":"DV_PROPORTION","numerator":1,"denominator":2,"type":1}"#.to_owned(),
+                "Unitary_validity",
+            ),
+            (
+                r#"{"_type":"DV_PROPORTION","numerator":1,"denominator":50,"type":2}"#.to_owned(),
+                "Percent_validity",
+            ),
+            (
+                r#"{"_type":"DV_PROPORTION","numerator":1e999,"denominator":2,"type":0}"#
+                    .to_owned(),
+                "Parts_finite",
+            ),
+            (
+                r#"{"_type":"DV_PARSABLE","value":"x","formalism":""}"#.to_owned(),
+                "Formalism_valid",
+            ),
+            (
+                r#"{"_type":"DV_PARSABLE","value":"","formalism":"hl7v2"}"#.to_owned(),
+                "Value_valid",
+            ),
+            (
+                r#"{"_type":"DV_IDENTIFIER","id":""}"#.to_owned(),
+                "Id_valid",
+            ),
+            (
+                format!(
+                    r#"{{"_type":"DV_SCALE","value":1e999,"symbol":{{"value":"x","defining_code":{code}}}}}"#
+                ),
+                "Value_finite",
+            ),
+            (
+                format!(r#"{{"_type":"DV_CODED_TEXT","value":"x","defining_code":{empty_code}}}"#),
+                "Code_string_valid",
+            ),
+            (
+                r#"{"_type":"DV_PARAGRAPH","items":[]}"#.to_owned(),
+                "Items_valid",
+            ),
+            (
+                r#"{"_type":"DV_TEXT","value":"x","formatting":""}"#.to_owned(),
+                "Formatting_valid",
+            ),
+            (
+                r#"{"_type":"DV_PARAGRAPH","items":[{"value":"x","formatting":""}]}"#.to_owned(),
+                "Formatting_valid",
+            ),
+            (
+                format!(
+                    r#"{{"_type":"DV_TEXT","value":"x","mappings":[{{"match":"=","target":{empty_code}}}]}}"#
+                ),
+                "Code_string_valid",
+            ),
+        ];
+        for (json, invariant) in &cases {
+            let report = serde_json::from_str::<DataValue>(json).unwrap().validate();
+            let found: Vec<&str> = report.violations().iter().map(|v| v.invariant).collect();
+            assert_eq!(found, [*invariant], "{json}");
+        }
+        // The same shapes, well formed, are not reported.
+        for json in [
+            r#"{"_type":"DV_PROPORTION","numerator":1,"denominator":1,"type":1}"#.to_owned(),
+            r#"{"_type":"DV_PROPORTION","numerator":1,"denominator":100,"type":2}"#.to_owned(),
+            r#"{"_type":"DV_PROPORTION","numerator":1,"denominator":2,"type":0}"#.to_owned(),
+            r#"{"_type":"DV_PARSABLE","value":"x","formalism":"hl7v2"}"#.to_owned(),
+            r#"{"_type":"DV_IDENTIFIER","id":"7"}"#.to_owned(),
+            format!(
+                r#"{{"_type":"DV_SCALE","value":1.5,"symbol":{{"value":"x","defining_code":{code}}}}}"#
+            ),
+            r#"{"_type":"DV_PARAGRAPH","items":[{"value":"x"}]}"#.to_owned(),
+            r#"{"_type":"DV_TEXT","value":"x","formatting":"plain"}"#.to_owned(),
+            format!(
+                r#"{{"_type":"DV_TEXT","value":"x","mappings":[{{"match":"=","target":{code}}}]}}"#
+            ),
+        ] {
+            let report = serde_json::from_str::<DataValue>(&json).unwrap().validate();
+            assert!(report.is_empty(), "{json}: {report:?}");
+        }
     }
 
     /// `D3.24a`, `D3.24b`, `Range_is_simple`, `A-105`: the `DV_ORDERED` checks reach dates, times and

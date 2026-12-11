@@ -20,6 +20,13 @@ Documents that validated before may not now.
 `DV_PARSABLE` or `DV_MULTIMEDIA`, which only the builder refused (`lib:A-107`,
 `lib:M5.10a`).
 
+`validate()` now repeats ten rules that only data-value constructors enforced
+(`lib:A-108`, `lib:L10.12`): a unitary proportion's denominator is 1 and a
+percentage's is 100; a proportion's parts and a scale's value are finite; a
+`DV_PARSABLE` has a value and a formalism; a `DV_IDENTIFIER` has an id; a
+`DV_PARAGRAPH` has items; `formatting` and `code_string` are not empty. A
+non-empty `DV_TEXT` value used to reach no check at all.
+
 `FeederAudit` gains `feeder_system_audit()` and `feeder_system_item_ids()`,
 fields that were read and written but could not be asked for, and the builders
 `with_feeder_system_audit` and `with_feeder_item_id`.
