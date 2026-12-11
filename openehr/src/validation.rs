@@ -266,6 +266,9 @@ fn check_text(text: &crate::rm::data_types::DvText, ctx: &mut Context) {
             "formatting is present and empty",
         );
     }
+    for code in [text.language(), text.encoding()].into_iter().flatten() {
+        check_code_phrase(code, ctx);
+    }
     for mapping in text.mappings() {
         check_code_phrase(mapping.target(), ctx);
         if let Some(purpose) = mapping.purpose()
@@ -1001,6 +1004,9 @@ fn check_instruction_details(action: &crate::rm::ehr::Action, ctx: &mut Context)
 impl Validate for Entry {
     fn visit(&self, ctx: &mut Context) {
         check_locatable_entry(self, ctx);
+        // `A-110`: the two code phrases every entry carries.
+        check_code_phrase(self.entry_attrs().language(), ctx);
+        check_code_phrase(self.entry_attrs().encoding(), ctx);
         check_party(self.subject(), "ENTRY", "Subject_valid", ctx);
         // `Is_archetype_root`: openEHR states it as a bare assertion — every
         // ENTRY *is* the root of an entry archetype. One without
@@ -1248,6 +1254,9 @@ impl Validate for Composition {
     fn visit(&self, ctx: &mut Context) {
         let previous_language = ctx.rubric_language.replace(self.language().clone());
         check_locatable(self, ctx);
+        // `A-110`: a composition's own two code phrases.
+        check_code_phrase(self.language(), ctx);
+        check_code_phrase(self.territory(), ctx);
         check_coded_text(self.category(), ctx);
         if !crate::terminology::composition_category::GROUP.contains(self.category_code()) {
             ctx.violation(
@@ -1541,6 +1550,62 @@ impl<T: Validate> Validate for crate::rm::common::VersionedObject<T> {
         check_typed_date_time(self.time_created(), "/time_created", ctx);
         for (i, version) in self.all_versions().iter().enumerate() {
             ctx.nested(format!("/versions[{i}]"), |c| version.visit(c));
+        }
+    }
+}
+
+/// A `CONTRIBUTION` read from a document. `Contribution::new` enforces both
+/// rules; nothing did for one that arrived by `Deserialize` (`lib:A-110`).
+impl Validate for crate::rm::common::Contribution {
+    fn visit(&self, ctx: &mut Context) {
+        if self.versions().is_empty() {
+            ctx.violation(
+                "CONTRIBUTION",
+                "Versions_valid",
+                "a contribution names no versions",
+            );
+        }
+        if !Self::PERMITTED_CHANGE_TYPES.contains(&self.audit().change_type_code()) {
+            ctx.violation(
+                "CONTRIBUTION",
+                "Audit_change_type_valid",
+                "a contribution's change type is not creation, amendment or deleted",
+            );
+        }
+        ctx.nested("/audit".to_owned(), |c| {
+            check_audit_details(self.audit(), c);
+        });
+    }
+}
+
+/// One version's audits, read from a document (`lib:A-110`).
+impl Validate for crate::rm::common::RevisionHistoryItem {
+    fn visit(&self, ctx: &mut Context) {
+        if self.audits().is_empty() {
+            ctx.violation(
+                "REVISION_HISTORY_ITEM",
+                "Audit_valid",
+                "a revision history item has no audits",
+            );
+        }
+        for (i, audit) in self.audits().iter().enumerate() {
+            ctx.nested(format!("/audits[{i}]"), |c| check_audit_details(audit, c));
+        }
+    }
+}
+
+/// A revision history read from a document (`lib:A-110`).
+impl Validate for crate::rm::common::RevisionHistory {
+    fn visit(&self, ctx: &mut Context) {
+        if self.items().is_empty() {
+            ctx.violation(
+                "REVISION_HISTORY",
+                "Items_valid",
+                "a revision history has no items",
+            );
+        }
+        for (i, item) in self.items().iter().enumerate() {
+            ctx.nested(format!("/items[{i}]"), |c| item.visit(c));
         }
     }
 }
@@ -3836,6 +3901,150 @@ mod tests {
         let mut ctx = Context::default();
         check_participation(&blank, &mut ctx);
         assert_eq!(names(&ctx.finish()), [("Name_valid", String::new())]);
+    }
+
+    /// `A-110`, `L10.14`: a contribution and a revision history read from a
+    /// document are checked, and so is a code phrase wherever it is held.
+    #[test]
+    fn contributions_histories_and_code_phrases_are_checked() {
+        use crate::base::{HierObjectId, ObjectVersionId};
+        use crate::rm::common::{Contribution, RevisionHistory, RevisionHistoryItem};
+
+        let names = |report: &ValidationReport| -> Vec<(&str, String)> {
+            report
+                .violations()
+                .iter()
+                .map(|v| (v.invariant, v.path.clone()))
+                .collect()
+        };
+        let audit = || {
+            AuditDetails::new(
+                "ehr1.example.org",
+                DvDateTime::new("2026-08-01T09:00:00Z").unwrap(),
+                terminology::audit_change_type::CREATION,
+                PartyIdentified::named("Dr A").unwrap().into(),
+            )
+            .unwrap()
+        };
+        let version: ObjectVersionId = "87284370-2D4B-4E3D-A3F3-F303D2F4F34B::ehr1.example.org::1"
+            .parse()
+            .unwrap();
+
+        let contribution = Contribution::new(
+            HierObjectId::from_uid_str("87284370-2D4B-4E3D-A3F3-F303D2F4F34B").unwrap(),
+            vec![version.clone()],
+            audit(),
+        )
+        .unwrap();
+        assert!(contribution.validate().is_empty());
+        let empty: Contribution = edited(&contribution, |json| {
+            json["versions"] = serde_json::json!([]);
+        });
+        assert_eq!(
+            names(&empty.validate()),
+            [("Versions_valid", String::new())]
+        );
+        // "attestation" (code 666) is an audit change type and not one a
+        // contribution may carry.
+        let attested: Contribution = edited(&contribution, |json| {
+            json["audit"]["change_type"]["value"] = "attestation".into();
+            json["audit"]["change_type"]["defining_code"]["code_string"] = "666".into();
+        });
+        assert_eq!(
+            names(&attested.validate()),
+            [("Audit_change_type_valid", String::new())]
+        );
+        let unsigned: Contribution =
+            edited(&contribution, |json| json["audit"]["system_id"] = "".into());
+        assert_eq!(
+            names(&unsigned.validate()),
+            [("System_id_valid", "/audit".to_owned())]
+        );
+
+        let history = RevisionHistory::new(vec![
+            RevisionHistoryItem::new(version, vec![audit()]).unwrap(),
+        ])
+        .unwrap();
+        assert!(history.validate().is_empty());
+        let blank: RevisionHistory = edited(&history, |json| json["items"] = serde_json::json!([]));
+        assert_eq!(names(&blank.validate()), [("Items_valid", String::new())]);
+        let unaudited: RevisionHistory = edited(&history, |json| {
+            json["items"][0]["audits"] = serde_json::json!([]);
+        });
+        assert_eq!(
+            names(&unaudited.validate()),
+            [("Audit_valid", "/items[0]".to_owned())]
+        );
+        let unsigned: RevisionHistory = edited(&history, |json| {
+            json["items"][0]["audits"][0]["system_id"] = "".into();
+        });
+        assert_eq!(
+            names(&unsigned.validate()),
+            [("System_id_valid", "/items[0]/audits[0]".to_owned())]
+        );
+    }
+
+    /// `A-110`, `L10.14`: a code phrase held by a composition, an entry or a
+    /// text.
+    #[test]
+    fn code_phrases_are_checked_where_they_are_held() {
+        let names = |report: &ValidationReport| -> Vec<(&str, String)> {
+            report
+                .violations()
+                .iter()
+                .map(|v| (v.invariant, v.path.clone()))
+                .collect()
+        };
+        let comp = composition();
+        let before = comp.validate().len();
+        for member in ["language", "territory"] {
+            let broken: Composition = edited(&comp, |json| json[member]["code_string"] = "".into());
+            let report = broken.validate();
+            assert!(
+                report.len() > before
+                    && report
+                        .violations()
+                        .iter()
+                        .any(|v| v.invariant == "Code_string_valid"),
+                "COMPOSITION.{member}: {report:?}"
+            );
+        }
+        let entry: Entry = serde_json::from_str(&entry_json(
+            "EVALUATION",
+            r#","data":{"_type":"ITEM_TREE","name":{"value":"d"},"archetype_node_id":"at0001","items":[]}"#,
+        ))
+        .unwrap();
+        for member in ["language", "encoding"] {
+            let broken: Entry = edited(&entry, |json| json[member]["code_string"] = "".into());
+            assert!(
+                broken
+                    .validate()
+                    .violations()
+                    .iter()
+                    .any(|v| v.invariant == "Code_string_valid"),
+                "ENTRY.{member}"
+            );
+        }
+        assert!(
+            !entry
+                .validate()
+                .violations()
+                .iter()
+                .any(|v| v.invariant == "Code_string_valid")
+        );
+        for member in ["language", "encoding"] {
+            let text: DataValue = serde_json::from_value(serde_json::json!({
+                "_type": "DV_TEXT",
+                "value": "x",
+                member: {"terminology_id": {"value": "local"}, "code_string": ""},
+            }))
+            .unwrap();
+            assert_eq!(
+                names(&text.validate()),
+                [("Code_string_valid", String::new())],
+                "DV_TEXT.{member}"
+            );
+        }
     }
 
     /// `D3.24a`, `D3.24b`, `Range_is_simple`, `A-105`: the `DV_ORDERED` checks reach dates, times and
