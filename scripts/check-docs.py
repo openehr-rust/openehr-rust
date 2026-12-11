@@ -106,6 +106,22 @@ def archetype_requirements() -> tuple[int, int]:
     return total, unbuilt
 
 
+def library_open_findings() -> int:
+    """Open findings in the library register, counted as CI's audit-summary
+    check counts them: a row is closed when its status says **fixed** or
+    **classified**. `RFC.md` said "Six are open" while nine were, because the
+    sentence was prose nobody counted.
+    """
+    open_ = 0
+    for line in (ROOT / "openehr/spec/audit.md").read_text().splitlines():
+        if not re.match(r"^\| A-\d+ \| (High|Medium|Low) \|", line):
+            continue
+        status = line.strip().strip("|").split("|")[-1]
+        if "**fixed**" not in status and "**classified**" not in status:
+            open_ += 1
+    return open_
+
+
 def facts() -> dict[str, int]:
     """Everything countable, counted from the tree rather than from prose."""
     manifests = sorted(ROOT.glob("*/Cargo.toml"))
@@ -120,6 +136,7 @@ def facts() -> dict[str, int]:
     return {
         "am_total": am_total,
         "am_unbuilt": am_unbuilt,
+        "lib_open": library_open_findings(),
         "crates": len(crates),
         "published": len(published),
         "unpublished": len(crates) - len(published),
@@ -155,6 +172,7 @@ PATTERNS: list[tuple[str, str, str]] = [
     ("tutorials", rf"the ({NUMBER}) runnable tutorials", "the tutorial count"),
     ("am_unbuilt", rf"({NUMBER}) of the \d+ archetype requirements", "the unbuilt archetype requirement count"),
     ("am_total", rf"of the ({NUMBER}) archetype requirements", "the archetype requirement count"),
+    ("lib_open", rf"({NUMBER}) are open in the library register", "the library register's open-finding count"),
 ]
 
 
