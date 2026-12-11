@@ -109,7 +109,7 @@ determine what gets built next as much as any feature request.
 
 ### 8. The open findings, if any of them affect you
 
-Six are open in the library register, and each is open by a stated reason rather
+Nine are open in the library register, and each is open by a stated reason rather
 than by omission. If one of them is a real problem for you rather than a
 theoretical one, say so — that changes its priority:
 
@@ -120,7 +120,10 @@ theoretical one, say so — that changes its priority:
 | `lib:A-08` | The `property` and `extract_*` terminology groups are not carried |
 | `lib:A-10` | `X11.24`'s fail-closed default has no provokable error path to test |
 | `lib:A-30` | AQL has no node-id predicate shorthand: `c[at0001]` is refused |
-| `lib:A-40` | The Archetype Model is specified and 28 of 32 requirements have no code |
+| `lib:A-40` | The Archetype Model is specified and 15 of the 34 archetype requirements have no code |
+| `lib:A-87` | A party with no `_type` and no other member is read as the record's subject (`PARTY_SELF`) |
+| `lib:A-103` | `CONTRIBUTION.versions` is read as version ids; openEHR types it `OBJECT_REF` |
+| `lib:A-104` | `CITATION`, `VIEW_SECTION`, `ITEM_TAG` and the resource-use classes of RM 1.1.0 are not implemented |
 
 ### 9. Naming: this project uses the openEHR mark, and is not openEHR
 
