@@ -425,7 +425,8 @@ jobs:
         run: |
           set -eu
           for e in 01_build_composition 02_validate_incoming 03_paths_and_aql \
-                   04_versioning_and_audit 05_access_and_redaction; do
+                   04_versioning_and_audit 05_access_and_redaction \
+                   06_check_against_an_archetype; do
             printf '%s: ' "$e"
             cargo run -q --example "$e" >/dev/null
             echo ok

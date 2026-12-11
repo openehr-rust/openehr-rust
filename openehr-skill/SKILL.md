@@ -130,7 +130,9 @@ If a claim here and the conformance matrix disagree, trust the matrix.
   decisions and redaction, and store a record end to end.
 - [`openehr/examples/`](../openehr/examples/) — the first five as standalone,
   runnable Rust files (`cargo run --example 01_build_composition`, and so
-  on through `05_access_and_redaction`).
+  on through `05_access_and_redaction`), and a sixth,
+  `06_check_against_an_archetype`: an archetype refusing a record the Reference
+  Model accepts.
 - [`openehr-sqlite/examples/01_store_a_record.rs`](../openehr-sqlite/examples/01_store_a_record.rs)
   — a `Store` end to end on embedded SQLite. `openehr-postgresql` is also at
   **Verified** (its `examples/ddl.rs` prints the schema); the MySQL, MariaDB,
