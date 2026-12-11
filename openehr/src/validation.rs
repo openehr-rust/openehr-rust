@@ -4063,11 +4063,8 @@ mod tests {
         let empty = serde_json::json!({"terminology_id": {"value": "local"}, "code_string": ""});
         let full = serde_json::json!({"terminology_id": {"value": "local"}, "code_string": "x"});
         let parsable = serde_json::json!({"_type": "DV_PARSABLE", "value": "x", "formalism": "f"});
-        // The class is named apart from the members: `openehr-assets` reads a
-        // class literal followed by another string as a cited invariant.
-        let multimedia = "DV_MULTIMEDIA";
         let media = serde_json::json!({
-            "_type": multimedia,
+            "_type": "DV_MULTIMEDIA",
             "uri": {"value": "https://example.org/x"},
             "size": 1,
             "media_type": {"terminology_id": {"value": "IANA_media-types"}, "code_string": "text/plain"},

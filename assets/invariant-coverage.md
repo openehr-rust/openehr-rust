@@ -45,17 +45,13 @@ Only classes openEHR gives invariants to are listed; where openEHR states none, 
 | --- | --- | --- | --- |
 | `ARCHETYPED` | `Archetype_id_rm_entity_matches` | yes | `Rm_version_valid` |
 | `AUDIT_DETAILS` | `Committer_valid` | **NO** | `Change_type_valid`, `System_id_valid` |
-| `CODE_PHRASE` | `terminology_id` | **NO** | `Code_string_valid` |
 | `COMPOSITION` | `Composer_valid` | **NO** | `Category_validity`, `Content_valid`, `Is_archetype_root`, `Language_valid`, `Territory_valid` |
 | `COMPOSITION` | `Is_persistent_validity` | yes | `Category_validity`, `Content_valid`, `Is_archetype_root`, `Language_valid`, `Territory_valid` |
 | `CONTACT` | `Addresses_valid` | yes | `Purpose_valid` |
 | `DV_AMOUNT` | `Accuracy_finite` | yes | `Accuracy_is_percent_validity`, `Accuracy_validity` |
-| `DV_DATE_TIME` | `value` | **NO** | `Value_valid` |
 | `DV_MULTIMEDIA` | `Integrity_check_matches` | yes | `Compression_algorithm_validity`, `Integrity_check_algorithm_validity`, `Integrity_check_validity`, `Media_type_valid`, `Not_empty`, `Size_valid` |
 | `DV_PARSABLE` | `Value_valid` | yes | `Formalism_valid`, `Size_valid` |
-| `DV_PARSABLE` | `value` | **NO** | `Formalism_valid`, `Size_valid` |
 | `DV_PROPORTION` | `Parts_finite` | yes | `Fraction_validity`, `Is_integral_validity`, `Percent_validity`, `Precision_validity`, `Type_validity`, `Unitary_validity`, `Valid_denominator` |
-| `DV_TEXT` | `value` | **NO** | `Encoding_valid`, `Formatting_valid`, `Language_valid`, `Mappings_valid`, `Valid_value` |
 | `DV_URI` | `Uri_well_formed` | yes | `Value_valid` |
 | `ENTRY` | `Provider_valid` | **NO** | `Encoding_valid`, `Is_archetype_root`, `Language_valid`, `Other_participations_valid`, `Subject_validity` |
 | `ENTRY` | `Subject_valid` | **NO** | `Encoding_valid`, `Is_archetype_root`, `Language_valid`, `Other_participations_valid`, `Subject_validity` |
