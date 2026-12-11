@@ -494,6 +494,8 @@ is genuinely worse. The rules below keep the copies and make them mechanical.
 
 ## Status, not requirements
 
+- [`decisions.md`](decisions.md) — the standing decisions, each linked to the
+  requirement that makes it and gives its reasons.
 - [`audit.md`](audit.md) — the repository-level findings register: divergences
   that span crates or sit above either domain. Domain-local findings stay in
   [`openehr/spec/audit.md`](../openehr/spec/audit.md) and

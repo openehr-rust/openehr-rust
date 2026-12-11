@@ -1973,12 +1973,16 @@ before acting). Items worth keeping, each to be checked against the tree first:
       *2026-12-08:* GitHub advisory `GHSA-5chv-p6p5-mmvv` published. RustSec
       declined an entry for notability (rustsec/advisory-db pull 3728). Signed
       tag pushed. Left: the SBOMs.
-- [x] **Release 0.15.0.** Published 2026-12-10 from `1411e3e`. Left, owner: tag
-      `v0.15.0` (signed) and the SBOMs.
+- [x] **Release 0.15.0.** Published 2026-12-10 from `1411e3e`. Signed tag
+      `v0.15.0` pushed 2026-12-10. Left, owner: the SBOMs.
 - [x] **Release 0.14.0.** Published 2026-12-08 from `16943fc`. Tag `v0.14.0`
       pushed. Left, owner: attach SBOMs.
-- [ ] ADRs for the standing decisions (document-centric schema, N−2 MSRV,
+- [x] ADRs for the standing decisions (document-centric schema, N−2 MSRV,
       byte-preserving JSON). — **M**
+      *Done 2026-12-11, differently:* each is already decided, with its reasons,
+      in a requirement (`db:S1.5`, `db:M3.43`, `RV1`); separate ADRs would
+      restate them (`W0.38`). `spec/decisions.md` lists them, and three more, with
+      links and no reasoning of its own.
 - [x] A glossary of openEHR terms for newcomers (link from `openehr-skill`). — **S**
       *Done 2026-12-07:* `agents/glossary.md`. Writing it found `W-29`.
 - [ ] Outreach: This Week in Rust, awesome lists, openEHR community
