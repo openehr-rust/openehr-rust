@@ -389,7 +389,7 @@ Process requirements; they govern this specification rather than the code.
 | L10.7 | • | `invariants::violations_are_reported_in_document_order_and_that_order_is_stable` |
 | L10.8 | • | `text::tests::rubric_checking_reports_unchecked_separately_from_valid` |
 | L10.9–L10.10 | • | the crate-added register in [`10-validation.md`](10-validation.md); `openehr-assets` fails the build when it and the generated report disagree |
-| L10.14 | • | `validation::tests::contributions_histories_and_code_phrases_are_checked`, `…::code_phrases_are_checked_where_they_are_held`; **A-110** |
+| L10.14 | • | `validation::tests::contributions_histories_and_code_phrases_are_checked`, `…::code_phrases_are_checked_where_they_are_held`, `…::code_phrases_of_an_encapsulated_value_are_checked`; **A-110**, **A-111** |
 | L10.13 | • | `validation::tests::constructor_rules_of_a_structure_reach_a_document`; **A-109** |
 | L10.12 | • | `validation::tests::constructor_rules_of_a_data_value_reach_a_document`; **A-108** |
 | L10.11 | • | the unenforced register, same file, same check — in both directions (`D-09` is the same defect one tree over) |
