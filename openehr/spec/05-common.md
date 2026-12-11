@@ -40,6 +40,10 @@ publication** (*Common Information Model*, Rev 2.1.1, 20 Dec 2008, §3.2, §4.3,
 - **M5.10** `FEEDER_AUDIT.original_content` MUST accept only a
   `DV_ENCAPSULATED` descendant. Accepting a `DV_TEXT` would invite a lossy
   stringification of the one thing that exists to be lossless.
+- **M5.10a** *(added 2026-12-11, `A-107`)* `validate()` MUST report an
+  `original_content` that is not one, and MUST validate the content itself. The
+  builder refuses it and `Deserialize` does not, so without this a document
+  carries what the builder exists to keep out.
 - **M5.11** `FEEDER_AUDIT_DETAILS.system_id` MUST be non-empty: recording that
   data came from somewhere without saying where is the one fact it exists to
   carry.
