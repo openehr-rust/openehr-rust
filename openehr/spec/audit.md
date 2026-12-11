@@ -15,7 +15,7 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**105 findings, 105 in the table below: 14 High, 56 Medium, 35 Low. 96 fixed or
+**106 findings, 106 in the table below: 14 High, 56 Medium, 36 Low. 97 fixed or
 classified, 9 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
@@ -194,6 +194,7 @@ in the documentation, which is the class this register most exists to catch.
 | A-104 | Low | `CITATION`, `VIEW_SECTION`, `ITEM_TAG` and the resource-use classes of RM 1.1.0 are not implemented, and §1 did not say so. | open |
 | A-105 | Medium | `validate()` gave `DV_DATE`, `DV_TIME`, `DV_DATE_TIME` and `DV_DURATION` none of the `DV_ORDERED` checks, so an invented `normal_status` on a date passed. Found 2026-12-08 while fixing `A-102`. | **fixed** 2026-12-08 (`D3.24a`, `D3.24b`), not released |
 | A-106 | Low | `validate()` does not check the accuracy of a date, time or duration held as a typed attribute, such as `EVENT.time`, rather than as a data value. | **fixed** 2026-12-10 (`D3.21c`): nine typed attributes, then both ends of `PARTICIPATION.time`, the feeder audits' times and `FEEDER_AUDIT.original_content`; not released |
+| A-107 | Low | `validate()` did not report a `FEEDER_AUDIT.original_content` that is not a `DV_ENCAPSULATED`; only the builder refused one, so a document read from JSON could carry a `DV_COUNT` there. Found 2026-12-11 while adding the feeder audit's builders. | **fixed** 2026-12-11 (`M5.10a`), not released |
 
 
 ---

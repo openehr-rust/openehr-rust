@@ -501,7 +501,19 @@ fn check_feeder_audit(audit: &crate::rm::common::FeederAudit, ctx: &mut Context)
             check_typed_date_time(time, "/feeder_system_audit/time", c);
         }
         if let Some(content) = audit.original_content() {
-            c.nested("/original_content".to_owned(), |c| content.visit(c));
+            c.nested("/original_content".to_owned(), |c| {
+                // `FeederAudit::with_original_content` refuses anything but a
+                // `DV_ENCAPSULATED`; a document read from JSON never passed it
+                // (`lib:A-107`).
+                if !matches!(content, DataValue::Parsable(_) | DataValue::Multimedia(_)) {
+                    c.violation(
+                        "FEEDER_AUDIT",
+                        "Original_content_encapsulated",
+                        "original_content is not a DV_PARSABLE or DV_MULTIMEDIA",
+                    );
+                }
+                content.visit(c);
+            });
         }
     });
 }
@@ -3338,15 +3350,44 @@ mod tests {
             },
         }))
         .unwrap();
+        let report = element.validate();
         assert_eq!(
-            paths(&element.validate()),
+            paths(&report),
             [
                 "/feeder_audit/originating_system_audit/time/accuracy",
                 "/feeder_audit/feeder_system_audit/time/accuracy",
+                "/feeder_audit/original_content",
                 "/feeder_audit/original_content"
             ],
             "FEEDER_AUDIT"
         );
+        // `A-107`: the content kept is a count, which the constructor refuses
+        // and a document could carry; then its own accuracy.
+        let names: Vec<&str> = report.violations().iter().map(|v| v.invariant).collect();
+        assert_eq!(
+            names[2..],
+            ["Original_content_encapsulated", "Accuracy_validity"]
+        );
+    }
+
+    /// `A-107`: content of the kind `with_original_content` accepts is not
+    /// reported; the test above reports the other kind.
+    #[test]
+    fn encapsulated_original_content_passes() {
+        // Content of the right kind is not reported.
+        let kept: Element = serde_json::from_value(serde_json::json!({
+            "name": {"value": "x"},
+            "archetype_node_id": "at0004",
+            "value": {"_type": "DV_COUNT", "magnitude": 1},
+            "feeder_audit": {
+                "originating_system_audit": {"system_id": "a"},
+                "original_content": {
+                    "_type": "DV_PARSABLE", "value": "PID|1", "formalism": "hl7v2"
+                },
+            },
+        }))
+        .unwrap();
+        assert!(kept.validate().is_empty(), "encapsulated content");
     }
 
     /// `A-106`, `D3.21c`: the three typed date-times the first test left to

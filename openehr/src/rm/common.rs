@@ -308,6 +308,21 @@ impl FeederAudit {
         self
     }
 
+    /// Records the audit details of the system that passed the data on, when
+    /// it is not the one that originated it.
+    #[must_use]
+    pub fn with_feeder_system_audit(mut self, audit: FeederAuditDetails) -> Self {
+        self.feeder_system_audit = Some(audit);
+        self
+    }
+
+    /// Records an identifier the data had in the feeder system.
+    #[must_use]
+    pub fn with_feeder_item_id(mut self, id: DvIdentifier) -> Self {
+        self.feeder_system_item_ids.push(id);
+        self
+    }
+
     /// The originating system's audit details.
     #[must_use]
     pub fn originating_system_audit(&self) -> &FeederAuditDetails {
@@ -321,11 +336,16 @@ impl FeederAudit {
     }
 
     /// The audit details of the system that passed the data on, if it was not
-    /// the one that originated it. It was read and written but could not be
-    /// asked for.
+    /// the one that originated it.
     #[must_use]
     pub fn feeder_system_audit(&self) -> Option<&FeederAuditDetails> {
         self.feeder_system_audit.as_ref()
+    }
+
+    /// The identifiers the data had in the feeder system.
+    #[must_use]
+    pub fn feeder_system_item_ids(&self) -> &[DvIdentifier] {
+        &self.feeder_system_item_ids
     }
 
     /// The pre-conversion content, if kept.
@@ -2793,6 +2813,24 @@ mod tests {
             Some("2026-07-30T08:00:00Z")
         );
         assert_eq!(audit.originating_system_item_ids().len(), 1);
+        // Nothing was said about a feeder system, and both can be.
+        assert_eq!(audit.feeder_system_audit(), None);
+        assert!(audit.feeder_system_item_ids().is_empty());
+        let relayed = audit
+            .clone()
+            .with_feeder_system_audit(FeederAuditDetails::new("hub.example.org").unwrap())
+            .with_feeder_item_id(DvIdentifier::new("HUB-3").unwrap());
+        assert_eq!(
+            relayed
+                .feeder_system_audit()
+                .map(FeederAuditDetails::system_id),
+            Some("hub.example.org")
+        );
+        assert_eq!(relayed.feeder_system_item_ids().len(), 1);
+        assert_eq!(relayed.feeder_system_item_ids()[0].id(), "HUB-3");
+        let again: FeederAudit =
+            serde_json::from_str(&serde_json::to_string(&relayed).unwrap()).unwrap();
+        assert_eq!(again, relayed);
         // No original content was kept, and that is different from keeping an
         // empty one.
         assert_eq!(audit.original_content(), None);

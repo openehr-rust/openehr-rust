@@ -53,6 +53,7 @@ Only classes openEHR gives invariants to are listed; where openEHR states none, 
 | `DV_DATE_TIME` | `value` | **NO** | `Value_valid` |
 | `DV_MULTIMEDIA` | `Integrity_check_matches` | yes | `Compression_algorithm_validity`, `Integrity_check_algorithm_validity`, `Integrity_check_validity`, `Media_type_valid`, `Not_empty`, `Size_valid` |
 | `DV_PARSABLE` | `Value_valid` | yes | `Formalism_valid`, `Size_valid` |
+| `DV_PARSABLE` | `value` | **NO** | `Formalism_valid`, `Size_valid` |
 | `DV_PROPORTION` | `Parts_finite` | yes | `Fraction_validity`, `Is_integral_validity`, `Percent_validity`, `Precision_validity`, `Type_validity`, `Unitary_validity`, `Valid_denominator` |
 | `DV_TEXT` | `value` | **NO** | `Encoding_valid`, `Formatting_valid`, `Language_valid`, `Mappings_valid`, `Valid_value` |
 | `DV_URI` | `Uri_well_formed` | yes | `Value_valid` |

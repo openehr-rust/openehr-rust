@@ -14,9 +14,15 @@ together.
 `ACTION`'s `time` and an `INSTRUCTION`'s `expiry_time` (`lib:A-106`,
 `lib:D3.21c`), both ends of `PARTICIPATION.time`, the times of a `FEEDER_AUDIT`'s
 audits, and the `original_content` it kept, which no check reached before.
-Documents that validated before may not now. `FeederAudit` gains
-`feeder_system_audit()`, a field that was read and written but could not be
-asked for.
+Documents that validated before may not now.
+
+`validate()` also reports a `FEEDER_AUDIT.original_content` that is not a
+`DV_PARSABLE` or `DV_MULTIMEDIA`, which only the builder refused (`lib:A-107`,
+`lib:M5.10a`).
+
+`FeederAudit` gains `feeder_system_audit()` and `feeder_system_item_ids()`,
+fields that were read and written but could not be asked for, and the builders
+`with_feeder_system_audit` and `with_feeder_item_id`.
 
 ## 0.15.0 — 2026-12-10
 

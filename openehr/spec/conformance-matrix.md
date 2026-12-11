@@ -278,6 +278,7 @@ Process requirements; they govern this specification rather than the code.
 | M5.8 | • | `canonical_json::a_composition_covering_every_modelled_class_round_trips` carries `rm_version` unchanged |
 | M5.9 | • | `uri::tests::ehr_uri_refuses_an_external_target` |
 | M5.10 | • | `invariants::feeder_audit_original_content_must_be_encapsulated` |
+| M5.10a | • | `validation::tests::feeder_audit_and_participation_times_are_checked`, `…::encapsulated_original_content_passes`; **A-107** |
 | M5.11 | • | `invariants::feeder_audit_details_must_name_a_system` |
 | M5.12–M5.13 | • | `common::tests::party_proxy_infers_its_class_without_a_type_tag`, `canonical_json::party_proxy_rejects_arrays` |
 | M5.13a | • | `invariants::conditionally_coded_attributes_are_checked_only_when_openehr_coded` |
