@@ -33,6 +33,12 @@ folder list; a party has a uid and identities; a contact has addresses; an
 activity has an `action_archetype_id`; an action's `instruction_details` names
 its activity; an identified party's name is not empty.
 
+`Contribution`, `RevisionHistory` and `RevisionHistoryItem` now implement
+`Validate` (`lib:A-110`, `lib:L10.14`); they had no check but their
+constructors'. An empty `code_string` is reported in the `language` and
+`territory` of a composition and the `language` and `encoding` of an entry or a
+text.
+
 `FeederAudit` gains `feeder_system_audit()` and `feeder_system_item_ids()`,
 fields that were read and written but could not be asked for, and the builders
 `with_feeder_system_audit` and `with_feeder_item_id`.

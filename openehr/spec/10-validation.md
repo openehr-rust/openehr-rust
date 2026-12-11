@@ -81,7 +81,7 @@ Requirement prefix: `L10`.
   `DV_TEXT.Formatting_valid`; and `CODE_PHRASE.Code_string_valid` for a coded
   text's `defining_code` and a term mapping's `target`. A `DV_TEXT` MUST reach
   its checks whether or not its value is empty. Not covered: a `CODE_PHRASE`
-  held elsewhere, such as an entry's `language` (open, `A-110`).
+  held elsewhere (`L10.14`).
 - **L10.13** *(added 2026-12-11, `A-109`)* The same holds for a structure:
   `validate()` MUST report `EHR.Directory_in_folders` when a folder list is
   present and `directory` is not its first member, `PARTY.Uid_mandatory`,
@@ -89,6 +89,13 @@ Requirement prefix: `L10`.
   `ACTIVITY.Action_archetype_id_valid`, `INSTRUCTION_DETAILS.Activity_path_valid`
   and `PARTY_IDENTIFIED.Name_valid`. An `EHR` with a `directory` and no folder
   list is RM 1.0 data and MUST NOT be reported.
+- **L10.14** *(added 2026-12-11, `A-110`)* `CONTRIBUTION`, `REVISION_HISTORY` and
+  `REVISION_HISTORY_ITEM` MUST implement `Validate`, reporting `Versions_valid`,
+  `Audit_change_type_valid`, `Items_valid` and `Audit_valid`, and checking each
+  audit they hold. `CODE_PHRASE.Code_string_valid` MUST be reported for the
+  `language` and `territory` of a composition, the `language` and `encoding` of
+  an entry, and the `language` and `encoding` of a text. Other holders of a
+  code phrase are open as `A-111`.
 
 ### Unenforced openEHR checks
 
