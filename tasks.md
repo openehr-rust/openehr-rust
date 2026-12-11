@@ -1982,7 +1982,9 @@ before acting). Items worth keeping, each to be checked against the tree first:
       *Done 2026-12-11, differently:* each is already decided, with its reasons,
       in a requirement (`db:S1.5`, `db:M3.43`, `RV1`); separate ADRs would
       restate them (`W0.38`). `spec/decisions.md` lists them, and three more, with
-      links and no reasoning of its own.
+      links and no reasoning of its own. (Its first version said the reason for
+      committing `Cargo.lock` was written nowhere; it is `db:O10.10`, corrected
+      the same day.)
 - [x] A glossary of openEHR terms for newcomers (link from `openehr-skill`). — **S**
       *Done 2026-12-07:* `agents/glossary.md`. Writing it found `W-29`.
 - [ ] Outreach: This Week in Rust, awesome lists, openEHR community

@@ -12,7 +12,7 @@ alternative. It repeats no reasoning, so it cannot drift from it (`W0.38`).
 | The MSRV is a formula, **N−2**, not a number | 2026-08-29 (was N−3) | [`RV1`](rust-msrv-n-minus-2/index.md) | the `msrv` job re-derives it, so it goes red within six weeks of a Rust release, deliberately |
 | Every instant is stored **twice**: the text as written, and a derived, nullable UTC value | 2026-08-01 | [`db:M3.24`–`db:M3.27`](databases/03-storage-model.md) | `2024-05` is a date known to the month, not `2024-05-01` |
 | `ColTy` is **not** `#[non_exhaustive]` | — | [`CLAUDE.md`](../CLAUDE.md), *Things that will trip you up* | a new column type should break all six dialects at compile time, not be absorbed by a `_` arm |
-| `Cargo.lock` is **committed** in every crate, libraries included | — | [`CLAUDE.md`](../CLAUDE.md) | stated there as "leave it"; **its reason is not written down anywhere**, which is itself worth fixing |
+| `Cargo.lock` is **committed** in every crate, libraries included | 2026-08-01 | [`db:O10.10`](databases/10-operations.md) | so that "the tests passed" and "the audit ran against these versions" mean the same thing twice |
 
 A decision not listed here is not thereby open. Add a row when a decision is
 questioned twice.
