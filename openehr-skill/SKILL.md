@@ -125,9 +125,10 @@ If a claim here and the conformance matrix disagree, trust the matrix.
 
 ## Runnable examples in this repository
 
-- [`README.md`](../README.md)'s six tutorials, in order: build a composition,
+- [`README.md`](../README.md)'s seven tutorials, in order: build a composition,
   validate what you received, paths and AQL, versioning and audit, access
-  decisions and redaction, and store a record end to end.
+  decisions and redaction, store a record end to end, and check a record
+  against an archetype.
 - [`openehr/examples/`](../openehr/examples/) — the first five as standalone,
   runnable Rust files (`cargo run --example 01_build_composition`, and so
   on through `05_access_and_redaction`), and a sixth,

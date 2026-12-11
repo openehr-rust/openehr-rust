@@ -399,6 +399,46 @@ Eight steps, and the last four are the ones worth reading the source for:
 
 The tutorial uses embedded SQLite so it runs without provisioning a server.
 
+## Tutorial 7 — check a record against an archetype
+
+`validate()` asks whether a record is a valid `EVALUATION`. An archetype asks
+something narrower: whether it is the `EVALUATION` a clinical model describes.
+The two verdicts are different types (`K15.19`), and a record can pass the first
+and fail the second.
+
+```rust
+use openehr::am::{parse_definition, validate_against_archetype, Archetype};
+use openehr::path::Pathable;
+
+// The `definition` section of an archetype: a problem list must hold one
+// diagnosis.
+let definition = parse_definition(
+    "EVALUATION[id1] matches {
+        data matches {
+            ITEM_LIST[id2] matches {
+                items cardinality matches {1..*; unordered} matches {
+                    ELEMENT[id3] occurrences matches {1}
+                }
+            }
+        }
+    }",
+)?;
+let archetype = Archetype::new(id, definition, terminology)?;
+
+// A record with an empty list is a valid EVALUATION, and not conformant.
+assert!(empty.validate().is_empty());
+let report = validate_against_archetype(&archetype, empty.as_node());
+assert!(!report.is_conformant());
+// /data[id2]/items: openEHR-EHR-EVALUATION.problem.v1 does not satisfy Existence
+```
+
+A construct the check cannot evaluate is reported as unchecked, and an
+unchecked node makes the report non-conformant: there is no partial pass
+(`K15.20`). This crate reads a `definition` section, not a whole ADL file, and
+does not flatten a specialised archetype or build a template (`lib:A-40`).
+
+Runnable: `cargo run --example 06_check_against_an_archetype`
+
 ## Generating DDL for your engine
 
 ```rust
