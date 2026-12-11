@@ -702,6 +702,7 @@ impl Validate for DataValue {
                 }
             }
             Self::Parsable(p) => {
+                check_encapsulated(p.encapsulated(), ctx);
                 if p.value().is_empty() {
                     ctx.violation("DV_PARSABLE", "Value_valid", "value is empty");
                 }
@@ -1302,7 +1303,16 @@ impl Validate for Composition {
 /// Lifted out of `visit` because it grew past the length lint, and because
 /// these are the checks most likely to be extended: three of them compare
 /// against openEHR code sets, and openEHR adds to those.
+/// The two code phrases every `DV_ENCAPSULATED` may carry (`lib:A-111`).
+fn check_encapsulated(attrs: &crate::rm::data_types::EncapsulatedAttrs, ctx: &mut Context) {
+    for code in [attrs.charset(), attrs.language()].into_iter().flatten() {
+        check_code_phrase(code, ctx);
+    }
+}
+
 fn check_multimedia(m: &crate::rm::data_types::DvMultimedia, ctx: &mut Context) {
+    check_encapsulated(m.encapsulated(), ctx);
+    check_code_phrase(m.media_type(), ctx);
     if !m.has_content() {
         ctx.violation(
             "DV_MULTIMEDIA",
@@ -4044,6 +4054,47 @@ mod tests {
                 [("Code_string_valid", String::new())],
                 "DV_TEXT.{member}"
             );
+        }
+    }
+
+    /// `A-111`, `L10.14`: the code phrases of an encapsulated value.
+    #[test]
+    fn code_phrases_of_an_encapsulated_value_are_checked() {
+        let empty = serde_json::json!({"terminology_id": {"value": "local"}, "code_string": ""});
+        let full = serde_json::json!({"terminology_id": {"value": "local"}, "code_string": "x"});
+        let parsable = serde_json::json!({"_type": "DV_PARSABLE", "value": "x", "formalism": "f"});
+        // The class is named apart from the members: `openehr-assets` reads a
+        // class literal followed by another string as a cited invariant.
+        let multimedia = "DV_MULTIMEDIA";
+        let media = serde_json::json!({
+            "_type": multimedia,
+            "uri": {"value": "https://example.org/x"},
+            "size": 1,
+            "media_type": {"terminology_id": {"value": "IANA_media-types"}, "code_string": "text/plain"},
+        });
+        let count = |json: &serde_json::Value| -> usize {
+            serde_json::from_value::<DataValue>(json.clone())
+                .unwrap()
+                .validate()
+                .violations()
+                .iter()
+                .filter(|v| v.invariant == "Code_string_valid")
+                .count()
+        };
+        assert_eq!(count(&parsable), 0);
+        assert_eq!(count(&media), 0, "{media}");
+        for (base, members) in [
+            (&parsable, &["charset", "language"][..]),
+            (&media, &["charset", "language", "media_type"][..]),
+        ] {
+            for member in members {
+                let mut broken = base.clone();
+                broken[*member] = empty.clone();
+                assert_eq!(count(&broken), 1, "{member} of {base}");
+                let mut fine = base.clone();
+                fine[*member] = full.clone();
+                assert_eq!(count(&fine), 0, "{member} of {base}");
+            }
         }
     }
 

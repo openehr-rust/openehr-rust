@@ -15,11 +15,11 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**110 findings, 110 in the table below: 14 High, 59 Medium, 37 Low. 100 fixed or
-classified, 10 open.** These counts are checked against the table by CI
+**110 findings, 110 in the table below: 14 High, 59 Medium, 37 Low. 101 fixed or
+classified, 9 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
-verified), and the check should have failed. Every one of the 10 open findings
+verified), and the check should have failed. Every one of the 9 open findings
 is open by a stated reason rather than by omission — **A-40** is the largest,
 an entire specification section in force with no code behind it — **A-87**
 is a decode that names the record subject for an untyped party, open pending
@@ -198,7 +198,7 @@ in the documentation, which is the class this register most exists to catch.
 | A-108 | Medium | `validate()` did not repeat ten rules that data-value constructors enforce, so a document could carry a unitary proportion with denominator 2, a percentage over 50, a non-finite proportion or scale, a `DV_PARSABLE` with no formalism, an empty `DV_IDENTIFIER.id`, an empty `DV_PARAGRAPH`, an empty `formatting`, or an empty `code_string`. A non-empty `DV_TEXT` data value reached no check at all, mappings included. Found 2026-12-11 by listing every constructor invariant `validation.rs` never names. | **fixed** 2026-12-11 (`L10.12`), not released |
 | A-109 | Medium | `validate()` did not repeat seven rules that the constructors of structures enforce: `EHR.Directory_in_folders`, `PARTY.Uid_mandatory` and `Identities_valid`, `CONTACT.Addresses_valid`, `ACTIVITY.Action_archetype_id_valid`, `INSTRUCTION_DETAILS.Activity_path_valid` and `PARTY_IDENTIFIED.Name_valid`. Examined 2026-12-11 from the `A-108` list; `PARTY_IDENTIFIED.Basic_validity` was already reported, under the invariant of the attribute holding the party. | **fixed** 2026-12-11 (`L10.13`), not released |
 | A-110 | Medium | `CONTRIBUTION`, `REVISION_HISTORY` and `REVISION_HISTORY_ITEM` had no `Validate` implementation, so `Versions_valid`, `Audit_change_type_valid`, `Items_valid` and `Audit_valid` were enforced by their constructors only. `CODE_PHRASE.Code_string_valid` was not reported for a code phrase held by a composition, an entry or a text. No caller in this repository reads the three classes from a document; the types derive `Deserialize`, so any other caller can. Left from `A-109`. | **fixed** 2026-12-11 (`L10.14`), not released |
-| A-111 | Low | Not yet examined: `CODE_PHRASE.Code_string_valid` for a code phrase held by anything but a coded text, a term mapping, a text, an entry or a composition — `DV_ENCAPSULATED.charset` and `language` among them. | open |
+| A-111 | Low | `CODE_PHRASE.Code_string_valid` was not reported for the `charset` and `language` of a `DV_ENCAPSULATED` or the `media_type` of a `DV_MULTIMEDIA`. Examined 2026-12-11: every `CODE_PHRASE` field in `rm` is now either checked for it or held to a terminology group. | **fixed** 2026-12-11 (`L10.14`), not released |
 
 
 ---

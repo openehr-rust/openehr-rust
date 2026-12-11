@@ -94,8 +94,10 @@ Requirement prefix: `L10`.
   `Audit_change_type_valid`, `Items_valid` and `Audit_valid`, and checking each
   audit they hold. `CODE_PHRASE.Code_string_valid` MUST be reported for the
   `language` and `territory` of a composition, the `language` and `encoding` of
-  an entry, and the `language` and `encoding` of a text. Other holders of a
-  code phrase are open as `A-111`.
+  an entry, the `language` and `encoding` of a text, and the `charset`,
+  `language` and `media_type` of an encapsulated value (`A-111`). The two
+  algorithm codes of a `DV_MULTIMEDIA` are held to their terminology groups,
+  which an empty code is not in.
 
 ### Unenforced openEHR checks
 

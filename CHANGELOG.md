@@ -36,8 +36,9 @@ its activity; an identified party's name is not empty.
 `Contribution`, `RevisionHistory` and `RevisionHistoryItem` now implement
 `Validate` (`lib:A-110`, `lib:L10.14`); they had no check but their
 constructors'. An empty `code_string` is reported in the `language` and
-`territory` of a composition and the `language` and `encoding` of an entry or a
-text.
+`territory` of a composition, the `language` and `encoding` of an entry or a
+text, and the `charset`, `language` and `media_type` of an encapsulated value
+(`lib:A-111`).
 
 `FeederAudit` gains `feeder_system_audit()` and `feeder_system_item_ids()`,
 fields that were read and written but could not be asked for, and the builders
