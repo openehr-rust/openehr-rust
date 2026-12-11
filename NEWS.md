@@ -3,6 +3,17 @@
 Release notes with their reasoning live in [`CHANGELOG.md`](CHANGELOG.md); this
 page is the short form, plus what is coming and how to reach a human.
 
+## Coming next, not yet published
+
+On `main`, for the next minor release. `validate()` is stricter again: it now
+repeats the rules that only constructors enforced, so a document read from JSON
+meets the same checks as a value built in Rust. That covers typed date-times,
+feeder audits, proportions, scales, identifiers, paragraphs, parties, contacts,
+contributions, revision histories and code phrases. Documents that validated
+before may not now. One violation is renamed: an empty party is reported as
+`PARTY_IDENTIFIED.Basic_validity`, at the attribute holding it, in place of five
+names openEHR does not declare. [`CHANGELOG.md`](CHANGELOG.md) has the detail.
+
 ## 0.15.0, 2026-12-10
 
 All eight crates are published at 0.15.0. A JSON object that names a member twice is now
