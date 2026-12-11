@@ -27,6 +27,12 @@ percentage's is 100; a proportion's parts and a scale's value are finite; a
 `DV_PARAGRAPH` has items; `formatting` and `code_string` are not empty. A
 non-empty `DV_TEXT` value used to reach no check at all.
 
+And seven that only the constructors of structures enforced (`lib:A-109`,
+`lib:L10.13`): an `EHR`'s `directory` is the first of its folders when it has a
+folder list; a party has a uid and identities; a contact has addresses; an
+activity has an `action_archetype_id`; an action's `instruction_details` names
+its activity; an identified party's name is not empty.
+
 `FeederAudit` gains `feeder_system_audit()` and `feeder_system_item_ids()`,
 fields that were read and written but could not be asked for, and the builders
 `with_feeder_system_audit` and `with_feeder_item_id`.

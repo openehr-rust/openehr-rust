@@ -15,7 +15,7 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**108 findings, 108 in the table below: 14 High, 58 Medium, 36 Low. 98 fixed or
+**109 findings, 109 in the table below: 14 High, 59 Medium, 36 Low. 99 fixed or
 classified, 10 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
@@ -196,7 +196,8 @@ in the documentation, which is the class this register most exists to catch.
 | A-106 | Low | `validate()` does not check the accuracy of a date, time or duration held as a typed attribute, such as `EVENT.time`, rather than as a data value. | **fixed** 2026-12-10 (`D3.21c`): nine typed attributes, then both ends of `PARTICIPATION.time`, the feeder audits' times and `FEEDER_AUDIT.original_content`; not released |
 | A-107 | Low | `validate()` did not report a `FEEDER_AUDIT.original_content` that is not a `DV_ENCAPSULATED`; only the builder refused one, so a document read from JSON could carry a `DV_COUNT` there. Found 2026-12-11 while adding the feeder audit's builders. | **fixed** 2026-12-11 (`M5.10a`), not released |
 | A-108 | Medium | `validate()` did not repeat ten rules that data-value constructors enforce, so a document could carry a unitary proportion with denominator 2, a percentage over 50, a non-finite proportion or scale, a `DV_PARSABLE` with no formalism, an empty `DV_IDENTIFIER.id`, an empty `DV_PARAGRAPH`, an empty `formatting`, or an empty `code_string`. A non-empty `DV_TEXT` data value reached no check at all, mappings included. Found 2026-12-11 by listing every constructor invariant `validation.rs` never names. | **fixed** 2026-12-11 (`L10.12`), not released |
-| A-109 | Medium | Not yet examined: whether `validate()` repeats the other constructor-only rules the `A-108` list named — `PARTY_IDENTIFIED.Name_valid` and `Basic_validity`, `CONTRIBUTION.Versions_valid` and `Audit_change_type_valid`, `REVISION_HISTORY.Items_valid`, `REVISION_HISTORY_ITEM.Audit_valid`, `ACTIVITY.Action_archetype_id_valid`, `INSTRUCTION_DETAILS.Activity_path_valid`, `EHR.Directory_in_folders`, `CONTACT.Addresses_valid`, `PARTY.Identities_valid` and `Uid_mandatory` — and `CODE_PHRASE.Code_string_valid` for a code phrase held outside a coded text or a mapping. Some may be checked under another name. | open |
+| A-109 | Medium | `validate()` did not repeat seven rules that the constructors of structures enforce: `EHR.Directory_in_folders`, `PARTY.Uid_mandatory` and `Identities_valid`, `CONTACT.Addresses_valid`, `ACTIVITY.Action_archetype_id_valid`, `INSTRUCTION_DETAILS.Activity_path_valid` and `PARTY_IDENTIFIED.Name_valid`. Examined 2026-12-11 from the `A-108` list; `PARTY_IDENTIFIED.Basic_validity` was already reported, under the invariant of the attribute holding the party. | **fixed** 2026-12-11 (`L10.13`), not released |
+| A-110 | Medium | `CONTRIBUTION`, `REVISION_HISTORY` and `REVISION_HISTORY_ITEM` have no `Validate` implementation, so `Versions_valid`, `Audit_change_type_valid`, `Items_valid` and `Audit_valid` are enforced by their constructors only; whether each caller that reads one from a document checks it another way is not examined. `CODE_PHRASE.Code_string_valid` is not reported for a code phrase held outside a coded text or a term mapping, such as an entry's `language`. Left from `A-109`. | open |
 
 
 ---
