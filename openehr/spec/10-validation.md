@@ -73,6 +73,15 @@ Requirement prefix: `L10`.
   can drift: a rule quietly abandoned appears in the report and not the
   register, and a rule quietly enforced appears in the register and not the
   report.
+- **L10.12** *(added 2026-12-11, `A-108`)* A rule a data value's constructor
+  enforces MUST be reported by `validate()` on a value that did not pass that
+  constructor: `Unitary_validity`, `Percent_validity` and `Parts_finite` of
+  `DV_PROPORTION`; `Value_valid` and `Formalism_valid` of `DV_PARSABLE`;
+  `DV_IDENTIFIER.Id_valid`; `DV_SCALE.Value_finite`; `DV_PARAGRAPH.Items_valid`;
+  `DV_TEXT.Formatting_valid`; and `CODE_PHRASE.Code_string_valid` for a coded
+  text's `defining_code` and a term mapping's `target`. A `DV_TEXT` MUST reach
+  its checks whether or not its value is empty. Not covered: a `CODE_PHRASE`
+  held elsewhere, such as an entry's `language` (open, `A-109`).
 
 ### Unenforced openEHR checks
 
