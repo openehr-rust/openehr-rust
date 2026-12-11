@@ -31,6 +31,15 @@ const conformanceLevel = (markdown) => {
 	return match ? match[1].trim() : null;
 };
 
+// The dependency line a reader copies, read from the crate's own README rather
+// than typed into the page. The home page said `openehr = "0.8"` for seven
+// releases because it was hand-maintained; the README's line is checked by
+// scripts/check-docs.py against the published version.
+const dependencyLine = (markdown, name) => {
+	const match = new RegExp(`^${name} = "([^"]+)"$`, 'm').exec(markdown);
+	return match ? `${name} = "${match[1]}"` : null;
+};
+
 /**
  * The crates, in the order the site lists them: the core Reference Model
  * crate, then the shared persistence engine, then the database crates.
@@ -58,6 +67,7 @@ export const crates = [
 			title: firstHeading(markdown) || name,
 			summary: summarize(markdown),
 			conformance: conformanceLevel(markdown),
+			dependency: dependencyLine(markdown, name),
 			core: name === 'openehr'
 		};
 	});

@@ -15,7 +15,9 @@
 	// How far the crate has been verified, mapped onto Lily's badge variants.
 	// A dialect-only crate is a warning because nothing of it has been run.
 	const badgeType = (level) =>
-		({ store: 'success', schema: 'info', dialect: 'warning' })[level?.toLowerCase()] ?? 'default';
+		({ verified: 'success', store: 'success', schema: 'info', dialect: 'warning' })[
+			level?.toLowerCase()
+		] ?? 'default';
 </script>
 
 <svelte:head>
@@ -50,12 +52,12 @@
 		<div class="card-grid card-grid-single">
 			<Card class="crate-card" heading={core.title} headingLevel={3} href={core.route}>
 				<p>{core.summary}</p>
-				<!-- Hand-maintained, not derived from data.crates -- docs.js parses no
-				     version field. This is the same shape of bug as W-19
-				     (spec/audit.md): a dependency snippet nothing checks. Keep it in
-				     sync with agents/publishing.md's local version by hand until this
-				     is data-driven. -->
-				<p class="crate-install"><code>openehr = "0.8"</code></p>
+				<!-- Read from the crate README by docs.js. It was typed in here, and
+				     said "0.8" for seven releases (W-19's shape: a snippet nothing
+				     checked). -->
+				{#if core.dependency}
+					<p class="crate-install"><code>{core.dependency}</code></p>
+				{/if}
 			</Card>
 		</div>
 	{/if}
@@ -66,7 +68,8 @@
 	<p class="section-lede">
 		One engine-agnostic crate holds the storage model, the projection onto rows, the commit rules,
 		and the conformance suite. Each database crate states how much of that suite it has actually
-		run — <strong>Store</strong> means a working store verified against a real database,
+		run — <strong>Verified</strong> means a working store re-checked against a real database by
+		continuous integration, <strong>Store</strong> means a working store verified against a real database,
 		<strong>Schema</strong> means the DDL has been executed by a real server, and
 		<strong>Dialect</strong> means the crate emits DDL that no server of that kind has yet seen.
 	</p>
