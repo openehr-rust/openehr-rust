@@ -561,6 +561,20 @@ impl DvScale {
     /// Returns [`ParseError`] if the value is NaN or infinite. Neither has a
     /// position on a scale, and NaN in particular compares unequal to itself,
     /// which would break every ordering built on top of it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::{CodePhrase, DvCodedText, DvScale};
+    ///
+    /// let symbol = || -> Result<DvCodedText, Box<dyn std::error::Error>> {
+    ///     Ok(DvCodedText::new("Mild pain", CodePhrase::new("local", "at0012")?)?)
+    /// };
+    /// // Unlike an ordinal, a scale value need not be a whole number.
+    /// assert_eq!(DvScale::new(2.5, symbol()?)?.value(), 2.5);
+    /// assert!(DvScale::new(f64::NAN, symbol()?).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(value: f64, symbol: DvCodedText) -> Result<Self, ParseError> {
         if !value.is_finite() {
             return Err(ParseError::invariant("DV_SCALE", "Value_finite"));

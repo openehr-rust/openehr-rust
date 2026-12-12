@@ -34,6 +34,19 @@ pub const NAMESPACE_UNKNOWN: &str = "unknown";
 ///
 /// Returns [`ParseError`] if the namespace is empty, starts with a
 /// non-alphabetic character, or contains a character outside the permitted set.
+///
+/// # Examples
+///
+/// ```
+/// use openehr::base::{NAMESPACE_LOCAL, validate_namespace};
+///
+/// assert!(validate_namespace(NAMESPACE_LOCAL).is_ok());
+/// assert!(validate_namespace("demographic").is_ok());
+/// assert!(validate_namespace("org.example:ehr/v1").is_ok());
+/// assert!(validate_namespace("").is_err());
+/// assert!(validate_namespace("1st").is_err()); // must start with a letter
+/// assert!(validate_namespace("my ehr").is_err()); // no spaces
+/// ```
 pub fn validate_namespace(namespace: &str) -> Result<(), ParseError> {
     let mut bytes = namespace.bytes();
     let Some(first) = bytes.next() else {
