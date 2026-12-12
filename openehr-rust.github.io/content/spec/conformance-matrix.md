@@ -32,9 +32,9 @@ Doctests count as tests: they compile and run in CI (`T13.8`).
 ## Totals
 
 Counted mechanically from the tables below, with every requirement id in
-`spec/*.md` checked to appear exactly once — **347 ids, 347 covered, none
-missing** (344 before `K15.32`, 2026-09-03; `K15.33` added with `A-85`, `K15.34`
-with `A-98`).
+`spec/*.md` checked to appear exactly once — **362 ids, 362 covered, none
+missing**. CI checks this sentence and the newest column of the status table
+against the rows (`A-117`).
 
 A hand-written total in a file like this is a number nobody rechecks, and this
 one proved the point: it said 291 of 291 while six requirements added after the
@@ -73,17 +73,25 @@ replaced by the names that now assert the parse.
 `K15.33` was added and satisfied together with `A-85`: 346 ids, 272 **•**.
 `K15.34` likewise, with `A-98`, 2026-12-07: 347 ids, 273 **•**.
 
-| Status | 2026-09-03 | 2026-08-30 | 2026-08-26 | 2026-07-31 |
-| --- | --- | --- | --- | --- |
-| • verified | 271 | 268 | 258 | 175 |
-| doc | 33 | 33 | 33 | 30 |
-| **spec** — in force, unimplemented | 16 | 18 | 28 | — |
-| type | 13 | 13 | 13 | — |
-| — out of scope | 8 | 8 | 8 | 6 |
-| ? implemented, untested | 3 | 3 | 3 | 54 |
-| withdrawn | 1 | 1 | 1 | — |
-| open | 0 | 0 | 0 | 4 |
-| **total requirements** | **346** | **344** | **344** | 269 |
+**Re-derived 2026-12-12** (`A-117`), and wrong for the third time. The line
+above said 347 ids when the specification already defined 352, and ten more
+were added afterwards — `D3.21b`, `D3.21c`, `D3.22a`, `M5.10a`, `J9.16`,
+`J9.17`, `L10.12`–`L10.14` and `L10.1c` — each satisfied in the change that
+added it: **362 ids, 288 •**. `A-26` gave CI the per-id check and `A-41`
+re-derived the tally by hand; neither made CI read the numbers this section
+*states*, so both drifted again. Now it does.
+
+| Status | 2026-12-12 | 2026-09-03 | 2026-08-30 | 2026-08-26 | 2026-07-31 |
+| --- | --- | --- | --- | --- | --- |
+| • verified | 288 | 271 | 268 | 258 | 175 |
+| doc | 33 | 33 | 33 | 33 | 30 |
+| **spec** — in force, unimplemented | 16 | 16 | 18 | 28 | — |
+| type | 13 | 13 | 13 | 13 | — |
+| — out of scope | 8 | 8 | 8 | 8 | 6 |
+| ? implemented, untested | 3 | 3 | 3 | 3 | 54 |
+| withdrawn | 1 | 1 | 1 | 1 | — |
+| open | 0 | 0 | 0 | 0 | 4 |
+| **total requirements** | **362** | **346** | **344** | **344** | 269 |
 
 The **spec** rows are §15 plus `S1.21`, added on 2026-08-26 when `S1.4` was
 withdrawn and the Archetype Model brought into scope. There were 32 of them that
