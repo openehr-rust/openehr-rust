@@ -34,6 +34,24 @@ impl StoredInstant {
     /// # Panics
     ///
     /// Never: the epoch it differences against is a literal known to parse.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::iso8601::DateTime;
+    /// use openehr_store::record::StoredInstant;
+    ///
+    /// let exact: DateTime = "2024-05-17T10:00:00+01:00".parse()?;
+    /// let stored = StoredInstant::from_date_time(&exact);
+    /// assert_eq!(stored.text, "2024-05-17T10:00:00+01:00");
+    /// assert_eq!(stored.utc_seconds, Some(1_715_936_400));
+    ///
+    /// // No offset: a wall-clock time whose instant is not established. The
+    /// // text is kept exactly, and the derived half says "unknown", not a guess.
+    /// let local: DateTime = "2024-05-17T10:00:00".parse()?;
+    /// assert_eq!(StoredInstant::from_date_time(&local).utc_seconds, None);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn from_date_time(value: &iso8601::DateTime) -> Self {
         // The epoch is expressed as a value rather than a constant so the
