@@ -115,6 +115,17 @@ impl DvIdentifier {
     /// # Errors
     ///
     /// Returns [`ParseError`] if the id is empty (`Id_valid`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::DvIdentifier;
+    ///
+    /// let mrn = DvIdentifier::new("MRN-0042")?.with_type("MRN");
+    /// assert_eq!(mrn.id(), "MRN-0042");
+    /// assert!(DvIdentifier::new("").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(id: impl Into<String>) -> Result<Self, ParseError> {
         let id = id.into();
         if id.is_empty() {
