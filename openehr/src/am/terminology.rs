@@ -42,6 +42,19 @@ impl TermDefinition {
     ///
     /// Returns [`ParseError`] if the rubric is empty. A code whose text is
     /// blank is a node a clinician cannot be shown and a form cannot label.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::TermDefinition;
+    ///
+    /// let systolic = TermDefinition::new("Systolic", Some("Peak pressure.".to_owned()))?;
+    /// assert_eq!(systolic.text(), "Systolic");
+    /// assert_eq!(systolic.description(), Some("Peak pressure."));
+    /// // Whitespace is as blank as nothing.
+    /// assert!(TermDefinition::new("  ", None).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(text: impl Into<String>, description: Option<String>) -> Result<Self, ParseError> {
         let text = text.into();
         if text.trim().is_empty() {
@@ -106,6 +119,22 @@ impl ArchetypeTerminology {
     /// Returns [`ParseError`] if the language tag is empty, or if there are no
     /// definitions for it. An archetype whose original language defines nothing
     /// cannot name a single one of its own nodes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::collections::BTreeMap;
+    ///
+    /// use openehr::am::{ArchetypeTerminology, TermDefinition};
+    ///
+    /// let terms = BTreeMap::from([("id1".to_owned(), TermDefinition::new("Device", None)?)]);
+    /// let terminology = ArchetypeTerminology::new("en", terms.clone())?;
+    /// assert!(terminology.defines("id1") && !terminology.defines("id2"));
+    ///
+    /// assert!(ArchetypeTerminology::new("en", BTreeMap::new()).is_err());
+    /// assert!(ArchetypeTerminology::new("", terms).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         original_language: impl Into<String>,
         definitions: BTreeMap<String, TermDefinition>,
