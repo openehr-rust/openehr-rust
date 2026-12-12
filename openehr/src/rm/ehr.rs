@@ -474,6 +474,21 @@ impl EventContext {
     /// (`EVENT_CONTEXT.location_valid`). A present-but-empty location is
     /// indistinguishable from an absent one to every reader, and openEHR has a
     /// way to say absent.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::DvDateTime;
+    /// use openehr::rm::ehr::EventContext;
+    /// use openehr::terminology::setting;
+    ///
+    /// let started = DvDateTime::new("2024-05-17T09:00:00Z")?;
+    /// let context = || EventContext::new(started.clone(), setting::HOME);
+    ///
+    /// assert_eq!(context()?.with_location("Ward 7")?.location(), Some("Ward 7"));
+    /// assert!(context()?.with_location("").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_location(mut self, location: impl Into<String>) -> Result<Self, ParseError> {
         let location = location.into();
         if location.is_empty() {
@@ -1161,6 +1176,24 @@ impl Activity {
     /// # Errors
     ///
     /// Returns [`ParseError`] if `action_archetype_id` is empty.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::LocatableAttrs;
+    /// use openehr::rm::data_structures::{ItemStructure, ItemTree};
+    /// use openehr::rm::ehr::Activity;
+    ///
+    /// let at = |name: &str| LocatableAttrs::named(name, "at0001");
+    /// let description = || -> Result<ItemStructure, Box<dyn std::error::Error>> {
+    ///     Ok(ItemStructure::Tree(ItemTree::new(at("Order")?, vec![])))
+    /// };
+    ///
+    /// // Any action will do: a pattern, not an archetype id, and accepted.
+    /// assert!(Activity::new(at("Dose")?, description()?, "/.*/").is_ok());
+    /// assert!(Activity::new(at("Dose")?, description()?, "").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         locatable: LocatableAttrs,
         description: ItemStructure,
