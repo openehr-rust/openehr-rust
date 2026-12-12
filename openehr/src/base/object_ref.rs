@@ -181,6 +181,23 @@ impl PartyRef {
     ///
     /// Returns [`ParseError`] if the namespace is malformed or the type is not
     /// one of [`PartyRef::PERMITTED_TYPES`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::{HierObjectId, ObjectId, PartyRef};
+    ///
+    /// let id = || -> Result<ObjectId, Box<dyn std::error::Error>> {
+    ///     let uid: HierObjectId = "0d6e2a2c-5a54-4d6b-9a0e-6c1f4b8d9e01".parse()?;
+    ///     Ok(ObjectId::HierObjectId(uid))
+    /// };
+    /// assert!(PartyRef::new("demographic", "PERSON", id()?).is_ok());
+    /// // A party reference that points at something that is not a party.
+    /// assert!(PartyRef::new("demographic", "COMPOSITION", id()?).is_err());
+    /// // A namespace must start with a letter.
+    /// assert!(PartyRef::new("1demographic", "PERSON", id()?).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         namespace: impl Into<String>,
         type_name: impl Into<String>,
@@ -258,6 +275,24 @@ impl LocatableRef {
     /// openEHR gives "no path" the meaning *the root object*, and an empty
     /// string would be a second spelling of that with no way to tell them apart
     /// in a URI.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::{LocatableRef, UidBasedId};
+    ///
+    /// let version = || -> Result<UidBasedId, Box<dyn std::error::Error>> {
+    ///     Ok("8849182c-82ad-4088-a07f-48ead4180515::example.org::1".parse()?)
+    /// };
+    /// let at = |path: Option<&str>| -> Result<_, Box<dyn std::error::Error>> {
+    ///     Ok(LocatableRef::new("local", "COMPOSITION", version()?, path.map(str::to_owned)))
+    /// };
+    ///
+    /// assert!(at(Some("/content[at0001]"))?.is_ok());
+    /// assert!(at(None)?.is_ok()); // the whole composition
+    /// assert!(at(Some(""))?.is_err()); // a second spelling of "the whole composition"
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         namespace: impl Into<String>,
         type_name: impl Into<String>,
