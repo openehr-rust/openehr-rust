@@ -308,6 +308,60 @@ impl Ctx<'_> {
 /// root's own id here would be comparing two different things that happen to
 /// look alike, so this function checks the RM class the archetype declares
 /// and starts walking from there.
+///
+/// # Examples
+///
+/// A cluster archetype that requires one element, and a cluster that has
+/// none. The Reference Model accepts the cluster; the archetype does not.
+///
+/// ```
+/// use std::collections::BTreeMap;
+///
+/// use openehr::am::{
+///     Archetype, ArchetypeTerminology, TermDefinition, parse_definition,
+///     validate_against_archetype,
+/// };
+/// use openehr::path::Pathable;
+/// use openehr::rm::data_structures::Cluster;
+///
+/// let definition = parse_definition(
+///     "CLUSTER[id1] matches {
+///         items cardinality matches {1..*; unordered} matches {
+///             ELEMENT[id2] occurrences matches {1}
+///         }
+///     }",
+/// )?;
+/// let mut terms = BTreeMap::new();
+/// for (code, text) in [("id1", "Device"), ("id2", "Serial number")] {
+///     terms.insert(code.to_owned(), TermDefinition::new(text, None)?);
+/// }
+/// let archetype = Archetype::new(
+///     "openEHR-EHR-CLUSTER.device.v1".parse()?,
+///     definition,
+///     ArchetypeTerminology::new("en", terms)?,
+/// )?;
+///
+/// let empty: Cluster = serde_json::from_str(
+///     r#"{"name": {"value": "Device"},
+///         "archetype_node_id": "openEHR-EHR-CLUSTER.device.v1",
+///         "items": []}"#,
+/// )?;
+/// let report = validate_against_archetype(&archetype, empty.as_node());
+/// assert!(!report.is_conformant());
+/// // Each violation names an archetype path and the constraint broken.
+/// assert!(!report.violations().is_empty());
+///
+/// let with_one: Cluster = serde_json::from_str(
+///     r#"{"name": {"value": "Device"},
+///         "archetype_node_id": "openEHR-EHR-CLUSTER.device.v1",
+///         "items": [{"_type": "ELEMENT",
+///                    "name": {"value": "Serial number"},
+///                    "archetype_node_id": "id2",
+///                    "value": {"_type": "DV_TEXT", "value": "SN-1"}}]}"#,
+/// )?;
+/// assert!(validate_against_archetype(&archetype, with_one.as_node()).is_conformant());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[must_use]
 pub fn validate_against_archetype(archetype: &Archetype, root: Node<'_>) -> ArchetypeReport {
     let mut ctx = Ctx {
