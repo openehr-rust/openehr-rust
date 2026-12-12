@@ -2368,11 +2368,10 @@ What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
       to the constructors whose refusals were described only in prose, and
       writing them found one stale claim (`lib:A-114`). Left, by the same
       measure (a `# Errors` section with no example on the function itself),
-      by file, in `openehr/src`:
-      `am/cadl.rs` (`parse_definition`), `am/rm_overlay.rs`; in
-      `openehr-store/src`: `store.rs` (`require_owned`, `ehr_is_modifiable`,
-      `version_uid_at_time`, which need a `Store` to show), `record.rs`
-      (three `project`), `dialect.rs` (`ddl_script`). Re-run the scan rather than trusting this
+      by file: none left in `openehr/src`. In `openehr-store/src`: `store.rs`
+      (`require_owned`, `ehr_is_modifiable`, `version_uid_at_time`, which need
+      a `Store` to show), `record.rs` (three `project`), `dialect.rs`
+      (`ddl_script`). Re-run the scan rather than trusting this
       list. Some already have a type-level
       example, so check before adding. Inserting lines above a row of
       `coverage-exclusions.tsv` fails CI coverage: shift the row and re-hash.

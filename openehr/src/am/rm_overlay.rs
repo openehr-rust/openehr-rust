@@ -51,6 +51,21 @@ impl RmAttributeVisibility {
     /// Void`) — an alias for an attribute the statement does not also say
     /// whether to show or hide names something without saying anything a
     /// tool can act on.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::{RmAttributeVisibility, VisibilityType};
+    /// use openehr::base::TerminologyCode;
+    ///
+    /// let alias = || Some(TerminologyCode::new("local", "at25"));
+    /// let hidden = RmAttributeVisibility::new(Some(VisibilityType::Hide), alias())?;
+    /// assert_eq!(hidden.visibility(), Some(VisibilityType::Hide));
+    /// // Visibility alone is a statement; an alias alone is not (Inv_alias_validity).
+    /// assert!(RmAttributeVisibility::new(Some(VisibilityType::Show), None).is_ok());
+    /// assert!(RmAttributeVisibility::new(None, alias()).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         visibility: Option<VisibilityType>,
         alias: Option<TerminologyCode>,
