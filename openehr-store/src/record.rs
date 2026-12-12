@@ -346,6 +346,25 @@ impl ContributionRow {
 ///
 /// [`crate::StoreError::NotInContribution`], naming which of the three it
 /// was. [`crate::StoreError::Json`] if the stored list does not parse.
+///
+/// # Examples
+///
+/// ```
+/// use openehr_store::record::check_membership;
+///
+/// let stored = || Some(("ehr-1".to_owned(), r#"["v1::sys::1"]"#.to_owned()));
+///
+/// // Declared, by a contribution of this EHR.
+/// assert!(check_membership(stored(), "ehr-1", "c1", "v1::sys::1").is_ok());
+/// // Not declared by it.
+/// assert!(check_membership(stored(), "ehr-1", "c1", "v2::sys::1").is_err());
+///
+/// // Another EHR's contribution is refused with the same words as a missing
+/// // one, so the refusal says nothing about another patient's record.
+/// let foreign = check_membership(stored(), "ehr-2", "c1", "v1::sys::1").unwrap_err();
+/// let missing = check_membership(None, "ehr-2", "c1", "v1::sys::1").unwrap_err();
+/// assert_eq!(foreign.to_string(), missing.to_string());
+/// ```
 pub fn check_membership(
     stored: Option<(String, String)>,
     ehr_id: &str,
