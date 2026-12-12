@@ -178,6 +178,18 @@ impl ChainKey {
     ///
     /// Returns [`crate::ParseError`] if the key id is empty or the material is
     /// shorter than [`ChainKey::MIN_KEY_BYTES`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::security::audit_chain::ChainKey;
+    ///
+    /// // In production the material comes from a secret store, never a literal.
+    /// assert!(ChainKey::new("audit-2024", vec![7; ChainKey::MIN_KEY_BYTES]).is_ok());
+    /// // A placeholder that reached production fails here, not in an incident.
+    /// assert!(ChainKey::new("audit-2024", b"changeme".to_vec()).is_err());
+    /// assert!(ChainKey::new("", vec![7; ChainKey::MIN_KEY_BYTES]).is_err());
+    /// ```
     pub fn new(id: impl Into<String>, material: Vec<u8>) -> Result<Self, crate::ParseError> {
         let id = id.into();
         if id.is_empty() {
