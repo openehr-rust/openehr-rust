@@ -345,6 +345,20 @@ impl DvText {
     /// (`Formatting_valid`), or if it is `plain_no_newlines` and the value
     /// contains a newline — a self-contradicting pair that would otherwise be
     /// discovered by whichever renderer breaks first.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::DvText;
+    ///
+    /// let note = |value: &str| DvText::new(value);
+    /// assert!(note("**Allergy:** penicillin")?.with_formatting("markdown").is_ok());
+    /// assert!(note("one line")?.with_formatting("plain_no_newlines").is_ok());
+    /// // Says "no newlines" and has one.
+    /// assert!(note("two\nlines")?.with_formatting("plain_no_newlines").is_err());
+    /// assert!(note("one line")?.with_formatting("").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_formatting(mut self, formatting: impl Into<String>) -> Result<Self, ParseError> {
         let formatting = formatting.into();
         if formatting.is_empty() {
