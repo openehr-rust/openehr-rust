@@ -297,6 +297,17 @@ impl VersionTreeId {
     /// # Errors
     ///
     /// Returns [`ParseError`] if `trunk_version` is zero.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::VersionTreeId;
+    ///
+    /// assert_eq!(VersionTreeId::trunk(3)?.to_string(), "3");
+    /// // Versions count from 1.
+    /// assert!(VersionTreeId::trunk(0).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn trunk(trunk_version: u32) -> Result<Self, ParseError> {
         if trunk_version == 0 {
             return Err(ParseError::new(
