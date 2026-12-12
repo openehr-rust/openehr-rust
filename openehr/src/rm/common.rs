@@ -1434,15 +1434,15 @@ impl RevisionHistory {
 
     /// The most recent version's identifier: the **last** item.
     ///
-    /// # Panics
-    ///
-    /// Never: the constructor rejects an empty history.
+    /// `None` only for a history with no items, which [`RevisionHistory::new`]
+    /// refuses and `validate()` reports as `Items_valid`. This returned the
+    /// identifier itself, with "# Panics — Never: the constructor rejects an
+    /// empty history", until `A-116`: the derived `Deserialize` writes
+    /// `items` straight in, so `{"items":[]}` read cleanly and panicked here
+    /// (`L10.1c`).
     #[must_use]
-    pub fn most_recent_version(&self) -> &ObjectVersionId {
-        self.items
-            .last()
-            .map(RevisionHistoryItem::version_id)
-            .expect("constructor rejects an empty revision history")
+    pub fn most_recent_version(&self) -> Option<&ObjectVersionId> {
+        self.items.last().map(RevisionHistoryItem::version_id)
     }
 
     /// The commit time of the most recent item.
@@ -1450,15 +1450,17 @@ impl RevisionHistory {
     /// openEHR's `most_recent_version_time_committed`, whose postcondition
     /// reads `items.last.audits.first.time_committed`.
     ///
-    /// # Panics
-    ///
-    /// Never: both lists are non-empty by construction.
+    /// `None` for a history with no items, or whose last item has no audits.
+    /// Constructors refuse both and `validate()` reports both; a history read
+    /// from JSON has passed neither, and indexing `audits()[0]` on one
+    /// panicked (`A-116`, `L10.1c`).
     #[must_use]
-    pub fn most_recent_version_time_committed(&self) -> &DvDateTime {
+    pub fn most_recent_version_time_committed(&self) -> Option<&DvDateTime> {
         self.items
-            .last()
-            .map(|i| i.audits()[0].time_committed())
-            .expect("constructor rejects an empty revision history")
+            .last()?
+            .audits()
+            .first()
+            .map(AuditDetails::time_committed)
     }
 }
 

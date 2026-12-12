@@ -15,7 +15,7 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**114 findings, 114 in the table below: 14 High, 59 Medium, 41 Low. 106 fixed or
+**115 findings, 115 in the table below: 14 High, 60 Medium, 41 Low. 107 fixed or
 classified, 8 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
@@ -203,6 +203,7 @@ in the documentation, which is the class this register most exists to catch.
 | A-113 | Low | A party with no name, identifier or reference was reported as `AUDIT_DETAILS.Committer_valid`, `COMPOSITION.Composer_valid`, `ENTRY.Subject_valid`, `ENTRY.Provider_valid` or `PARTICIPATION.Performer_valid`. openEHR declares none of these, and the rule broken is `PARTY_IDENTIFIED.Basic_validity` (`L10.4`, `L10.5a`). The generated register listed all five as undeclared names; nothing failed on it. | **fixed** 2026-12-11: reported as `PARTY_IDENTIFIED.Basic_validity` at the holding attribute's path; not released |
 | A-114 | Low | The rustdoc of `CObject::occurrences` said `None` was impossible for every kind of node but a proxy. Since `A-71` every `C_OBJECT` constructor takes `Option<MultiplicityInterval>`, and the parser leaves an unstated `occurrences` as `None`, so a reader trusting the text would have treated an ordinary unstated node as a proxy. Found 2026-12-12 while writing an example for `effective_occurrences`. | **fixed** 2026-12-12: text corrected; `effective_occurrences` has a compiled example showing an unstated node and its inferred `0..3` |
 | A-115 | Low | The rustdoc of `Interval::point` said it fails "never in practice", and those of `Interval::closed` and `Interval::open` said they fail only when `lower > upper`. All three also refuse bounds with no order (`Limits_consistent`), and `Interval::point(f64::NAN)` is `Err`, because `NaN` is ordered against nothing, itself included. Found 2026-12-12 by running the constructors while writing their examples. | **fixed** 2026-12-12: text corrected; each constructor has a compiled example, `point`'s showing the `NaN` refusal |
+| A-116 | Medium | Two more of `A-36`'s kind: a `# Panics — Never` resting on a constructor or a parser that the derived `Deserialize` bypasses. `RevisionHistory::most_recent_version` and `most_recent_version_time_committed` panicked on `{"items":[]}` (and the second on a last item with no audits), which `validate()` already reported as `Items_valid`; `ArchetypeHrid::major_version` panicked on a deserialized `"release_version": "x"`. Found 2026-12-12 by reading every `# Panics — Never` in `openehr` and `openehr-store` and running the two whose reason was a constructor or a parser. | **fixed** 2026-12-12 (`L10.1c`): **BREAKING** — both `RevisionHistory` accessors return `Option`; `ArchetypeHrid` deserialization applies the parser's version rule to `release_version` (wire format unchanged); not released |
 
 
 ---
