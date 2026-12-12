@@ -140,6 +140,30 @@ impl ArchetypeTerminology {
     /// Returns [`ParseError`] if the value set is empty, or if any member is
     /// undefined in the original language (`VACDF`). A value set naming a code
     /// nobody defined offers a chooser with a blank option.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::collections::{BTreeMap, BTreeSet};
+    ///
+    /// use openehr::am::{ArchetypeTerminology, TermDefinition};
+    ///
+    /// let mut terms = BTreeMap::new();
+    /// for (code, text) in [("at1", "Sitting"), ("at2", "Standing")] {
+    ///     terms.insert(code.to_owned(), TermDefinition::new(text, None)?);
+    /// }
+    /// let terminology = ArchetypeTerminology::new("en", terms)?;
+    ///
+    /// let positions = BTreeSet::from(["at1".to_owned(), "at2".to_owned()]);
+    /// let terminology = terminology.with_value_set("ac1", positions)?;
+    /// assert_eq!(terminology.value_set("ac1").map(BTreeSet::len), Some(2));
+    /// assert_eq!(terminology.definition("at2").map(TermDefinition::text), Some("Standing"));
+    ///
+    /// // A member nobody defined is refused, not offered as a blank choice.
+    /// let lying = BTreeSet::from(["at9".to_owned()]);
+    /// assert!(terminology.with_value_set("ac2", lying).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_value_set(
         mut self,
         ac_code: impl Into<String>,
