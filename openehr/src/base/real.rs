@@ -70,6 +70,21 @@ impl Real {
     /// Returns [`ParseError`](crate::ParseError) when `value` is `NaN` or
     /// either infinity. Those values are not mathematical reals and have no
     /// JSON number representation (`D3.18g`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::Real;
+    ///
+    /// // The shortest text that round-trips: no digits are invented.
+    /// let computed = Real::from_f64(1.5)?;
+    /// assert_eq!(computed.as_str(), "1.5");
+    /// assert_ne!(computed, "1.50".parse::<Real>()?);
+    /// assert!(Real::from_f64(f64::NAN).is_err());
+    /// assert!(Real::from_f64(f64::INFINITY).is_err());
+    /// assert!(Real::from_f64(f64::NEG_INFINITY).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn from_f64(value: f64) -> Result<Self, crate::ParseError> {
         if !value.is_finite() {
             return Err(crate::ParseError::invariant("REAL", "Finite"));

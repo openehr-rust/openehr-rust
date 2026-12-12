@@ -92,6 +92,20 @@ impl HierObjectId {
     /// # Errors
     ///
     /// Returns [`ParseError`] if the text is not a valid `UID`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::HierObjectId;
+    ///
+    /// let id = HierObjectId::from_uid_str("7d44b88c-4199-4bad-97dc-d78268e01398")?;
+    /// assert_eq!(id.extension(), None);
+    /// assert_eq!(id.to_string(), "7d44b88c-4199-4bad-97dc-d78268e01398");
+    /// // The whole text is the root: an extension is not split off here.
+    /// assert!(HierObjectId::from_uid_str("7d44b88c-4199-4bad-97dc-d78268e01398::a").is_err());
+    /// assert!(HierObjectId::from_uid_str("").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn from_uid_str(uid: &str) -> Result<Self, ParseError> {
         Ok(Self {
             root: uid.parse()?,
@@ -343,6 +357,22 @@ impl VersionTreeId {
     /// # Errors
     ///
     /// Returns [`ParseError`] if any of the three numbers is zero.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::VersionTreeId;
+    ///
+    /// let v = VersionTreeId::branch(2, 1, 4)?;
+    /// assert_eq!(v.to_string(), "2.1.4");
+    /// assert!(v.is_branch());
+    /// assert_eq!((v.branch_number(), v.branch_version()), (Some(1), Some(4)));
+    /// // Every one of the three counts from 1.
+    /// assert!(VersionTreeId::branch(0, 1, 1).is_err());
+    /// assert!(VersionTreeId::branch(1, 0, 1).is_err());
+    /// assert!(VersionTreeId::branch(1, 1, 0).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn branch(
         trunk_version: u32,
         branch_number: u32,
