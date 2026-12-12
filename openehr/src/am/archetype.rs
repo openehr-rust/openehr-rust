@@ -101,6 +101,34 @@ impl Archetype {
     ///   not define.
     /// - `VACDF` — a `C_TERMINOLOGY_CODE` names an `ac`-code with no value set.
     /// - `VATCD` — a code is specialised more deeply than the archetype is.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::collections::BTreeMap;
+    ///
+    /// use openehr::am::{Archetype, ArchetypeTerminology, TermDefinition, parse_definition};
+    ///
+    /// let build = |id: &str, definition: &str| -> Result<_, Box<dyn std::error::Error>> {
+    ///     let mut terms = BTreeMap::new();
+    ///     for (code, text) in [("id1", "Device"), ("id2", "Serial number")] {
+    ///         terms.insert(code.to_owned(), TermDefinition::new(text, None)?);
+    ///     }
+    ///     let terminology = ArchetypeTerminology::new("en", terms)?;
+    ///     Ok(Archetype::new(id.parse()?, parse_definition(definition)?, terminology))
+    /// };
+    /// let cluster = "CLUSTER[id1] matches { items matches { ELEMENT[id2] } }";
+    ///
+    /// assert!(build("openEHR-EHR-CLUSTER.device.v1", cluster)?.is_ok());
+    /// // The identifier says OBSERVATION; the definition constrains a CLUSTER.
+    /// let vardt = build("openEHR-EHR-OBSERVATION.device.v1", cluster)?.unwrap_err();
+    /// assert!(vardt.to_string().contains("VARDT"), "{vardt}");
+    /// // id3 is used and never defined.
+    /// let undefined = "CLUSTER[id1] matches { items matches { ELEMENT[id3] } }";
+    /// let vatdf = build("openEHR-EHR-CLUSTER.device.v1", undefined)?.unwrap_err();
+    /// assert!(vatdf.to_string().contains("VATDF"), "{vatdf}");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         archetype_id: ArchetypeHrid,
         definition: CComplexObject,

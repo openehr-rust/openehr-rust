@@ -83,6 +83,19 @@ impl DvPeriodicTimeSpecification {
 }
 
 /// A schedule expressed as an HL7 `GTS` or `EIVL`.
+///
+/// ```
+/// use openehr::rm::data_types::{DvGeneralTimeSpecification, DvParsable};
+///
+/// let with_meals = DvParsable::new("ACM", "HL7:EIVL")?;
+/// let schedule = DvGeneralTimeSpecification::new(with_meals)?;
+/// // Carried, not interpreted: no HL7 engine here, so no guessed schedule.
+/// assert!(schedule.calendar_alignment().is_err());
+///
+/// let pivl = DvParsable::new("[200001010800;200001010900]/(12 h)", "HL7:PIVL")?;
+/// assert!(DvGeneralTimeSpecification::new(pivl).is_err());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DvGeneralTimeSpecification {
     value: DvParsable,
