@@ -184,7 +184,21 @@ impl<T: SemanticOrd> Interval<T> {
     ///
     /// # Errors
     ///
-    /// Returns [`ParseError`] if `lower > upper`.
+    /// Returns [`ParseError`] if `lower > upper`, or if the two have no order
+    /// at all (`Limits_consistent`; see [`Interval::new`]).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::Interval;
+    ///
+    /// let normal = Interval::closed(60, 100)?;
+    /// assert!(normal.contains(&60) && normal.contains(&100));
+    /// assert!(Interval::closed(100, 60).is_err());
+    /// // NaN is ordered against nothing, itself included.
+    /// assert!(Interval::closed(0.0, f64::NAN).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn closed(lower: T, upper: T) -> Result<Self, ParseError> {
         Self::new(Some(lower), Some(upper), Some(true), Some(true))
     }
@@ -193,7 +207,22 @@ impl<T: SemanticOrd> Interval<T> {
     ///
     /// # Errors
     ///
-    /// Returns [`ParseError`] if `lower > upper`.
+    /// Returns [`ParseError`] if `lower > upper`, or if the two have no order
+    /// at all (see [`Interval::closed`]).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::Interval;
+    ///
+    /// let between = Interval::open(60, 100)?;
+    /// assert!(between.contains(&61) && !between.contains(&60) && !between.contains(&100));
+    /// assert!(Interval::open(100, 60).is_err());
+    /// // Equal ends are consistent limits (`lower <= upper`), so `(5, 5)` is
+    /// // accepted, and it contains nothing.
+    /// assert!(!Interval::open(5, 5)?.contains(&5));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn open(lower: T, upper: T) -> Result<Self, ParseError> {
         Self::new(Some(lower), Some(upper), Some(false), Some(false))
     }
@@ -202,8 +231,20 @@ impl<T: SemanticOrd> Interval<T> {
     ///
     /// # Errors
     ///
-    /// Never in practice; the signature is fallible so that all constructors
-    /// compose the same way.
+    /// Never: with one bound there is no order to check. The signature is
+    /// fallible so that all constructors compose the same way.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::Interval;
+    ///
+    /// let adult = Interval::at_least(18)?;
+    /// assert!(adult.contains(&18) && adult.contains(&u32::MAX));
+    /// assert!(!adult.contains(&17));
+    /// assert!(adult.upper_unbounded());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn at_least(lower: T) -> Result<Self, ParseError> {
         Self::new(Some(lower), None, Some(true), None)
     }
@@ -212,7 +253,17 @@ impl<T: SemanticOrd> Interval<T> {
     ///
     /// # Errors
     ///
-    /// Never in practice; see [`Interval::at_least`].
+    /// Never; see [`Interval::at_least`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::Interval;
+    ///
+    /// let fever = Interval::greater_than(37.5)?;
+    /// assert!(fever.contains(&37.6) && !fever.contains(&37.5));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn greater_than(lower: T) -> Result<Self, ParseError> {
         Self::new(Some(lower), None, Some(false), None)
     }
@@ -221,7 +272,18 @@ impl<T: SemanticOrd> Interval<T> {
     ///
     /// # Errors
     ///
-    /// Never in practice; see [`Interval::at_least`].
+    /// Never; see [`Interval::at_least`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::Interval;
+    ///
+    /// let limit = Interval::at_most(4)?;
+    /// assert!(limit.contains(&4) && !limit.contains(&5));
+    /// assert!(limit.lower_unbounded());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn at_most(upper: T) -> Result<Self, ParseError> {
         Self::new(None, Some(upper), None, Some(true))
     }
@@ -230,7 +292,17 @@ impl<T: SemanticOrd> Interval<T> {
     ///
     /// # Errors
     ///
-    /// Never in practice; see [`Interval::at_least`].
+    /// Never; see [`Interval::at_least`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::Interval;
+    ///
+    /// let low = Interval::less_than(3.5)?;
+    /// assert!(low.contains(&3.4) && !low.contains(&3.5));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn less_than(upper: T) -> Result<Self, ParseError> {
         Self::new(None, Some(upper), None, Some(false))
     }
@@ -239,7 +311,21 @@ impl<T: SemanticOrd> Interval<T> {
     ///
     /// # Errors
     ///
-    /// Never in practice; see [`Interval::at_least`].
+    /// Returns [`ParseError`] if `value` has no order against itself, as
+    /// `f64::NAN` has none: `[NaN, NaN]` fails `Limits_consistent` like any
+    /// other pair of unordered bounds. This text said "never in practice"
+    /// until `lib:A-115`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::Interval;
+    ///
+    /// let exactly = Interval::point(7)?;
+    /// assert!(exactly.contains(&7) && !exactly.contains(&8));
+    /// assert!(Interval::point(f64::NAN).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn point(value: T) -> Result<Self, ParseError>
     where
         T: Clone,
