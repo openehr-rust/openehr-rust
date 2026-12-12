@@ -215,7 +215,7 @@ impl<'a> Lexer<'a> {
     /// exists in this lexer, unlike `INTEGER`/`REAL`'s own number-scanning
     /// (`A-65` — before this method, `2024-01-01` lexed as `Integer("2024")`,
     /// `Symbol('-')`, …, five tokens, because the word-scanner treats `-`
-    /// as a symbol). [`super::cadl::expect_temporal`] is the only caller,
+    /// as a symbol). `cadl::expect_temporal` is the only caller,
     /// and only where a temporal literal is grammatically expected, so
     /// there is no ambiguity with a plain `INTEGER`/`REAL` for this scan to
     /// resolve — it hands the result straight to `T::from_str`, the same as

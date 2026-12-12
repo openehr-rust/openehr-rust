@@ -752,7 +752,7 @@ fn data_value_children<'a>(value: &'a DataValue, attribute: &str) -> Vec<Node<'a
 /// The `DV_ORDERED` attributes of a value, for the nine classes that have them.
 ///
 /// The four temporal types were missing here until `lib:A-29`. They implement
-/// [`DvOrdered`] and carry the attributes like any other, so a `DV_DATE` could
+/// [`DvOrdered`](crate::rm::data_types::DvOrdered) and carry the attributes like any other, so a `DV_DATE` could
 /// hold a normal range that no path could reach — and `Q12.7a` requires
 /// navigation to reach them. "Results outside their own normal range" is the
 /// query that requirement exists for, and a due date or a gestational age is

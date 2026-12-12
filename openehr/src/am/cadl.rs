@@ -48,7 +48,7 @@
 //!   richer than the one shape above — a boolean operator, a quantifier, a
 //!   function call, or even the same `constraint_expr`'s own
 //!   `'{' c_inline_primitive_object '}'` alternative — is refused by name
-//!   ([`parse_slot_assertion`](self::parse_slot_assertion)'s own
+//!   ([`parse_slot_assertion`]'s own
 //!   documentation): the full BEOM `boolean_expr` grammar (`K15.10`) is not
 //!   implemented, and this crate makes no claim to have implemented more of
 //!   it than the one slice that is real.
@@ -100,7 +100,7 @@
 //!   defaultValue? )`, `cadl2.g4`) — checked against both grammars directly,
 //!   not assumed — so a real ADL 1.4 fixture using it is correctly refused by
 //!   the ADL 2 grammar this parser implements. Named specifically
-//!   ([`c_complex_object`](self::c_complex_object)) rather than left to read
+//!   ([`c_complex_object`]) rather than left to read
 //!   as "expected an attribute name, found `*`", which is true of the token
 //!   but not of the construct (corpus run 1, candidate 3; closed alongside
 //!   the id-less `use_archetype` case below).
@@ -112,7 +112,7 @@
 //! (needed for archetype identifiers and interval syntax elsewhere), so
 //! none of the four temporal kinds could be parsed at all until `A-65`
 //! added [`super::cadl_lexer::Lexer::read_iso8601`] — a second, dedicated
-//! scan reached only from [`expect_temporal`](self::expect_temporal),
+//! scan reached only from [`expect_temporal`],
 //! where a temporal literal is grammatically expected, never from the
 //! ordinary tokenizer, so there is no ambiguity with a plain
 //! `INTEGER`/`REAL` for it to resolve.
@@ -123,7 +123,7 @@
 //! ever treat as part of one token. `A-66` added
 //! [`super::cadl_lexer::Lexer::try_read_contained_regexp`], reached from
 //! both `c_attribute_def`'s own shorthand and
-//! [`parse_slot_assertion`](self::parse_slot_assertion), each already
+//! [`parse_slot_assertion`], each already
 //! committed to expecting one by grammar position before calling it —
 //! `try_`, not `expect_`, only because a bare `{` is ambiguous with an
 //! ordinary `{c_objects}` block until the character after it is seen.

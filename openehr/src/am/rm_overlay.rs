@@ -16,7 +16,7 @@
 //! Hiding an attribute from a tool, or aliasing it, does not change whether
 //! an instance conforms — `org.openehr.am.aom2.rm_overlay.adoc` names no
 //! invariant that would connect the two, and `am::validate::validate_against_archetype`
-//! does not read [`Archetype::rm_overlay`] at all. This is authoring-tool
+//! does not read [`Archetype::rm_overlay`](crate::am::Archetype::rm_overlay) at all. This is authoring-tool
 //! metadata, carried on [`Archetype`](crate::am::Archetype) so it survives a
 //! round trip (`K15.3`), and nothing more.
 
