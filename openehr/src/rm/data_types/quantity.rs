@@ -707,6 +707,19 @@ impl DvQuantity {
     ///
     /// Returns [`ParseError`] if `precision < -1`
     /// (`DV_QUANTITY.Precision_valid`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::DvQuantity;
+    ///
+    /// let q = DvQuantity::new(1.5, "mg")?;
+    /// assert_eq!(q.clone().with_precision(1)?.precision(), Some(1));
+    /// // "No limit", not "unknown": conformant, and kept.
+    /// assert_eq!(q.clone().with_precision(-1)?.precision(), Some(-1));
+    /// assert!(q.with_precision(-2).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_precision(mut self, precision: i32) -> Result<Self, ParseError> {
         if precision < Self::UNLIMITED_PRECISION {
             return Err(ParseError::invariant("DV_QUANTITY", "Precision_valid"));
@@ -754,6 +767,20 @@ impl DvQuantity {
     ///
     /// Returns [`ParseError`] if the accuracy is not finite, or if either rule
     /// above is broken.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::DvQuantity;
+    ///
+    /// let weight = || DvQuantity::new(72.4, "kg");
+    /// assert!(weight()?.with_accuracy(0.5, false).is_ok()); // ±0.5 kg
+    /// assert!(weight()?.with_accuracy(2.0, true).is_ok()); // ±2%
+    /// assert!(weight()?.with_accuracy(150.0, true).is_err()); // not a percentage
+    /// assert!(weight()?.with_accuracy(0.0, true).is_err()); // "0%" reads as wrong
+    /// assert!(weight()?.with_accuracy(DvQuantity::UNKNOWN_ACCURACY, false).is_ok());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_accuracy(mut self, accuracy: f64, is_percent: bool) -> Result<Self, ParseError> {
         self.accuracy = Some(amount_accuracy(accuracy, is_percent)?);
         self.accuracy_is_percent = Some(is_percent);

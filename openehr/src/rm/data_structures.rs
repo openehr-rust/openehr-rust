@@ -127,6 +127,29 @@ impl Element {
     /// Returns [`ParseError`] if the element has a value
     /// (`Null_reason_valid`): a reason for absence on a present value is a
     /// contradiction, and the value is the part a reader will act on.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::LocatableAttrs;
+    /// use openehr::rm::data_structures::Element;
+    /// use openehr::rm::data_types::{DataValue, DvQuantity, DvText};
+    /// use openehr::terminology::null_flavour;
+    ///
+    /// let at = || LocatableAttrs::named("Weight", "at0004");
+    /// let reason = || DvText::new("Patient could not stand");
+    ///
+    /// let missing =
+    ///     Element::new_null(at()?, null_flavour::UNKNOWN)?.with_null_reason(reason()?.into())?;
+    /// assert!(missing.value().is_none());
+    ///
+    /// // A fifth null flavour cannot be invented.
+    /// assert!(Element::new_null(at()?, "999").is_err());
+    /// // A reason the value is absent, on a value that is present.
+    /// let weighed = Element::new(at()?, DataValue::Quantity(DvQuantity::new(72.4, "kg")?));
+    /// assert!(weighed.with_null_reason(reason()?.into()).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_null_reason(mut self, reason: Text) -> Result<Self, ParseError> {
         if self.value.is_some() {
             return Err(ParseError::invariant("ELEMENT", "Inv_null_reason_valid"));
