@@ -19,6 +19,10 @@ macro_rules! temporal {
     (
         $(#[$attr:meta])*
         $ty:ident, $inner:ty, $class:literal, $variant:ident,
+        // One text this type accepts and one it refuses, for the compiled
+        // example on `new`: a macro-generated constructor otherwise shows
+        // its refusals in prose only, four times over.
+        accepts $ok:literal, refuses $bad:literal,
         { $($(#[$field_attr:meta])* $field:ident: $field_ty:ty),+ }
     ) => {
         $(#[$attr])*
@@ -39,6 +43,18 @@ macro_rules! temporal {
             ///
             /// Returns [`ParseError`] if the text is not a valid value of this
             /// type. See [`crate::base::iso8601`] for the accepted forms.
+            ///
+            /// # Examples
+            ///
+            /// ```
+            #[doc = concat!("use openehr::rm::data_types::", stringify!($ty), ";")]
+            ///
+            #[doc = concat!("let v = ", stringify!($ty), "::new(\"", $ok, "\")?;")]
+            #[doc = concat!("assert_eq!(v.as_str(), \"", $ok, "\");")]
+            #[doc = concat!("assert!(", stringify!($ty), "::new(\"", $bad, "\").is_err());")]
+            #[doc = concat!("assert!(", stringify!($ty), "::new(\"\").is_err());")]
+            /// # Ok::<(), Box<dyn std::error::Error>>(())
+            /// ```
             pub fn new(value: &str) -> Result<Self, ParseError> {
                 Ok(Self {
                     value: value.parse()?,
@@ -147,6 +163,7 @@ temporal! {
     /// assert_eq!(partial.semantic_cmp(&dob), None);
     /// ```
     DvDate, iso8601::Date, "DV_DATE", Date,
+    accepts "2024-02-29", refuses "2023-02-29",
     {
         // `DV_TEMPORAL.accuracy` is itself a duration (`D3.22a`, `A-101`).
         #[serde(skip_serializing_if = "Option::is_none", default)]
@@ -164,6 +181,7 @@ temporal! {
     /// assert_eq!(t.value().hour(), 9);
     /// ```
     DvTime, iso8601::Time, "DV_TIME", Time,
+    accepts "23:59:59", refuses "24:00:01",
     {
         // `DV_TEMPORAL.accuracy` is itself a duration (`D3.22a`, `A-101`).
         #[serde(skip_serializing_if = "Option::is_none", default)]
@@ -182,6 +200,7 @@ temporal! {
     /// assert!(t.value().offset().is_some());
     /// ```
     DvDateTime, iso8601::DateTime, "DV_DATE_TIME", DateTime,
+    accepts "2026-07-31T09:15:00+01:00", refuses "2026-07-31 09:15:00",
     {
         // `DV_TEMPORAL.accuracy` is itself a duration (`D3.22a`, `A-101`).
         #[serde(skip_serializing_if = "Option::is_none", default)]
@@ -202,6 +221,7 @@ temporal! {
     /// assert!(DvDuration::new("-PT30M").unwrap().value().is_negative());
     /// ```
     DvDuration, iso8601::Duration, "DV_DURATION", Duration,
+    accepts "P1Y2M10DT2H30M", refuses "8H",
     {
         // A duration is a `DV_AMOUNT`, not a `DV_TEMPORAL` (`D3.22a`, `A-101`).
         #[serde(skip_serializing_if = "Option::is_none", default)]
@@ -251,6 +271,19 @@ impl DvDuration {
     /// # Errors
     ///
     /// Returns [`ParseError`] if the accuracy is not finite or breaks a rule.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::DvDuration;
+    ///
+    /// let gestation = || DvDuration::new("P38W");
+    /// assert!(gestation()?.with_accuracy(1.0, false).is_ok());
+    /// assert!(gestation()?.with_accuracy(5.0, true).is_ok()); // ±5%
+    /// assert!(gestation()?.with_accuracy(101.0, true).is_err());
+    /// assert!(gestation()?.with_accuracy(f64::NAN, false).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_accuracy(mut self, accuracy: f64, is_percent: bool) -> Result<Self, ParseError> {
         self.accuracy = Some(amount_accuracy(accuracy, is_percent)?);
         self.accuracy_is_percent = Some(is_percent);
