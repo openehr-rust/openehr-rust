@@ -1464,6 +1464,25 @@ impl InstructionDetails {
     /// the instruction but not the activity cannot say *which* of a
     /// multi-activity order it fulfilled, and a three-times-daily order has
     /// three.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::LocatableRef;
+    /// use openehr::rm::ehr::InstructionDetails;
+    ///
+    /// let order = || -> Result<LocatableRef, Box<dyn std::error::Error>> {
+    ///     let version = "8849182c-82ad-4088-a07f-48ead4180515::example.org::1".parse()?;
+    ///     let path = "/content[openEHR-EHR-INSTRUCTION.medication_order.v3]".to_owned();
+    ///     Ok(LocatableRef::new("local", "COMPOSITION", version, Some(path))?)
+    /// };
+    ///
+    /// let given = InstructionDetails::new(order()?, "activities[at0001]")?;
+    /// assert_eq!(given.activity_id(), "activities[at0001]");
+    /// // Which of the order's activities was carried out?
+    /// assert!(InstructionDetails::new(order()?, "").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         instruction_id: LocatableRef,
         activity_id: impl Into<String>,
