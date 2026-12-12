@@ -152,6 +152,26 @@ impl CAttribute {
     /// effective upper bound depends on a target this crate does not
     /// resolve, so `VACSO` cannot be decided from the artefact alone, and
     /// is not enforced rather than guessed at.
+    ///
+    /// # Examples
+    ///
+    /// Through [`crate::am::parse_definition`], which builds an attribute with
+    /// no `cardinality` with this constructor:
+    ///
+    /// ```
+    /// use openehr::am::parse_definition;
+    ///
+    /// let element = |occurrences: &str| {
+    ///     parse_definition(&format!(
+    ///         "ELEMENT[id1] matches {{ value matches {{ DV_TEXT[id2] {occurrences} }} }}"
+    ///     ))
+    /// };
+    /// assert!(element("").is_ok());
+    /// assert!(element("occurrences matches {0..1}").is_ok());
+    /// // `value` holds one data value; a child allowed twice cannot fit (`VACSO`).
+    /// let twice = element("occurrences matches {0..2}").unwrap_err().to_string();
+    /// assert!(twice.contains("upper bound exceeds 1"), "{twice}");
+    /// ```
     pub fn single(
         rm_attribute_name: impl Into<String>,
         existence: MultiplicityInterval,
