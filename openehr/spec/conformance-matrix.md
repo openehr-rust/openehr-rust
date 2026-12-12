@@ -379,7 +379,7 @@ Process requirements; they govern this specification rather than the code.
 
 | Id | Status | Evidence |
 | --- | --- | --- |
-| L10.1, L10.1a, L10.1b | • | `validation::tests::deserialization_bypasses_constructors_and_validation_catches_it` |
+| L10.1, L10.1a, L10.1b, L10.1c | • | `validation::tests::deserialization_bypasses_constructors_and_validation_catches_it`; `L10.1c`: `guarantees::a_uri_that_never_saw_a_constructor_is_reported_rather_than_panicking`, `…a_revision_history_that_never_saw_a_constructor_answers_rather_than_panicking`, `…an_archetype_hrid_with_an_unreadable_release_version_is_refused_on_the_way_in` (`A-116`) |
 | L10.2 | doc | `validation` module header |
 | L10.3 | • | `validation::tests::every_violation_is_reported_not_just_the_first` |
 | L10.4 | • | `validation::tests::a_coded_text_that_contradicts_its_own_code_is_reported` |

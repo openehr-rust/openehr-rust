@@ -863,10 +863,12 @@ fn an_empty_history_has_no_revision_history_at_all() {
     // contradicts it. See `RevisionHistory`'s documentation for the resolution.
     assert_eq!(history.items()[0].version_id(), &version_id(1));
     assert_eq!(history.items()[1].version_id(), &version_id(2));
-    assert_eq!(history.most_recent_version(), &version_id(2));
+    assert_eq!(history.most_recent_version(), Some(&version_id(2)));
     assert_eq!(
-        history.most_recent_version_time_committed().as_str(),
-        "2026-07-31T09:10:00Z"
+        history
+            .most_recent_version_time_committed()
+            .map(openehr::rm::data_types::DvDateTime::as_str),
+        Some("2026-07-31T09:10:00Z")
     );
 }
 

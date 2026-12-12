@@ -52,6 +52,17 @@ needs updating.
 fields that were read and written but could not be asked for, and the builders
 `with_feeder_system_audit` and `with_feeder_item_id`.
 
+**Breaking: two accessors return `Option`.** `RevisionHistory::most_recent_version`
+and `most_recent_version_time_committed` now return `Option<&…>`. Both
+panicked on a history read from JSON with no items, and the second on a last
+item with no audits; constructors refuse those and `validate()` reports them,
+but a deserialized value has passed neither (`lib:A-116`, `lib:L10.1c`). For a
+history you built with `RevisionHistory::new`, `.expect(…)` the result.
+
+Reading an `ArchetypeHrid` from JSON now refuses a `release_version` that is
+not one to three numbers. `major_version` panicked on one (`lib:A-116`). The
+JSON form is unchanged, and a `Build` status still reads.
+
 AQL reads the node-id shorthand (`lib:A-30`, `lib:Q12.9c`): `c[at0001]` is
 `c[archetype_node_id = 'at0001']`, and `c[at0001, 'Systolic']` adds
 `AND name/value = 'Systolic'`. Both used to be refused. They parse to the tree

@@ -12,6 +12,14 @@ Requirement prefix: `L10`.
 - **L10.1b** Documentation MUST state that a service which deserializes and
   stores without validating has no invariant checking at all, whatever its
   constructors do.
+- **L10.1c** *(added 2026-12-12)* Every method of a type that derives
+  `Deserialize` MUST return for **any** field values that deserialization
+  accepts: never panic on a value only a constructor would have refused.
+  Either the method is total (`validate()` reports the bad value, and the
+  method answers `None` or fails closed), or deserialization itself refuses
+  the values the method cannot read. `D3.30a` was the first instance; `A-116`
+  found two more by reading every "# Panics — Never" that cited a constructor
+  or a parser as its reason.
 
 ## What validation means, and what it does not
 

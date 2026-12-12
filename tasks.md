@@ -2353,7 +2353,8 @@ What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
 
 - [ ] **Release 0.16.0** — owner. `main` carries, unreleased: stricter
       `validate()` (`lib:A-106`–`A-111`), the `PARTY_IDENTIFIED.Basic_validity`
-      rename (`lib:A-113`, visible to callers), the `FeederAudit` builders, and
+      rename (`lib:A-113`, visible to callers), `RevisionHistory`'s two
+      accessors returning `Option` (`lib:A-116`, breaking), the `FeederAudit` builders, and
       AQL's node-id shorthand (`lib:A-30`, `Q12.9c`). `CHANGELOG.md` §Unreleased
       and `NEWS.md` list them. Needs the owner's word and a publish-age waiver.
 - [ ] **Republish the site** (`W-24`) — owner. The live site still shows

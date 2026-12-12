@@ -117,6 +117,10 @@ pub enum VersionStatus {
 /// assert_eq!(id.semantic_id(), "openEHR-EHR-OBSERVATION.blood_pressure.v1");
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+// Read through `ArchetypeHridFields` so that `release_version` is checked on
+// the way in (`L10.1c`, `A-116`): `major_version` reads it and nothing else
+// on the type can be made to panic.
+#[serde(try_from = "ArchetypeHridFields")]
 pub struct ArchetypeHrid {
     namespace: Option<String>,
     rm_publisher: String,
@@ -194,8 +198,11 @@ impl ArchetypeHrid {
     ///
     /// # Panics
     ///
-    /// Never: the parser guarantees the first part of `release_version` is
-    /// numeric.
+    /// Never: `release_version` is one to three numbers on every path in —
+    /// the parser checks it, and so does deserialization. It said "the parser
+    /// guarantees" until `A-116`, and the derived `Deserialize` wrote any
+    /// text at all into the field: `"release_version": "x"` read cleanly and
+    /// panicked here (`L10.1c`).
     #[must_use]
     pub fn major_version(&self) -> u32 {
         self.release_version
@@ -372,6 +379,55 @@ fn parse_version(text: &str) -> Result<(String, VersionStatus, String), ParseErr
         }
     };
     Ok((release_version.to_owned(), version_status, build_count))
+}
+
+/// The serialized form of an [`ArchetypeHrid`], before `release_version` is
+/// checked. Same fields, same names, so the wire format is unchanged.
+#[derive(Deserialize)]
+struct ArchetypeHridFields {
+    namespace: Option<String>,
+    rm_publisher: String,
+    rm_package: String,
+    rm_class: String,
+    concept_id: String,
+    release_version: String,
+    version_status: VersionStatus,
+    build_count: String,
+}
+
+impl TryFrom<ArchetypeHridFields> for ArchetypeHrid {
+    type Error = ParseError;
+
+    /// Refuses a `release_version` that the parser's own rule would not read
+    /// back unchanged: not one to three numbers, a part too large for `u32`,
+    /// or a maturity suffix smuggled into the field (`"1.2-rc.4"` reads back
+    /// as `"1.2"`).
+    ///
+    /// Only that field is checked, deliberately. It is the one a method
+    /// reads in a way that can fail (`L10.1c`); the rest are written in as
+    /// they are, as before. Re-parsing the whole printed form would refuse
+    /// [`VersionStatus::Build`], which the parser never produces and
+    /// deserialization is the only way to reach.
+    fn try_from(fields: ArchetypeHridFields) -> Result<Self, Self::Error> {
+        let version = format!("v{}", fields.release_version);
+        if parse_version(&version)?.0 != fields.release_version {
+            return Err(ParseError::new(
+                "ARCHETYPE_HRID",
+                "release_version must be one to three numbers, with no suffix",
+                &fields.release_version,
+            ));
+        }
+        Ok(Self {
+            namespace: fields.namespace,
+            rm_publisher: fields.rm_publisher,
+            rm_package: fields.rm_package,
+            rm_class: fields.rm_class,
+            concept_id: fields.concept_id,
+            release_version: fields.release_version,
+            version_status: fields.version_status,
+            build_count: fields.build_count,
+        })
+    }
 }
 
 impl FromStr for ArchetypeHrid {
