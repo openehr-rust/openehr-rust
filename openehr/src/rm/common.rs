@@ -317,6 +317,25 @@ impl FeederAudit {
     /// definition in a formalism openEHR does not model; accepting a
     /// `DV_TEXT` here would invite a lossy stringification of the very thing
     /// that exists to be lossless.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::{FeederAudit, FeederAuditDetails};
+    /// use openehr::rm::data_types::{DataValue, DvParsable, DvText};
+    ///
+    /// let audit = || -> Result<FeederAudit, Box<dyn std::error::Error>> {
+    ///     Ok(FeederAudit::new(FeederAuditDetails::new("lab.example.org")?))
+    /// };
+    ///
+    /// // The HL7 v2 message the result was converted from, kept as it arrived.
+    /// let message = DvParsable::new("OBX|1|NM|8480-6^Systolic BP^LN||184|mm[Hg]", "HL7v2")?;
+    /// assert!(audit()?.with_original_content(DataValue::Parsable(message)).is_ok());
+    /// // Plain text is not encapsulated content, so it is refused.
+    /// let text = DataValue::Text(DvText::new("184/96")?);
+    /// assert!(audit()?.with_original_content(text).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_original_content(mut self, content: DataValue) -> Result<Self, ParseError> {
         if !matches!(content, DataValue::Parsable(_) | DataValue::Multimedia(_)) {
             return Err(ParseError::invariant(
@@ -644,6 +663,22 @@ impl PartyIdentified {
     /// Returns [`ParseError`] if all three of `name`, `identifiers`, and
     /// `external_ref` are absent (`Basic_validity`), or if `name` is present
     /// and empty.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::PartyIdentified;
+    /// use openehr::rm::data_types::DvIdentifier;
+    ///
+    /// // Identified by a registration number alone: no name is needed.
+    /// let id = DvIdentifier::new("GMC-7012345")?;
+    /// assert!(PartyIdentified::new(None, vec![id], None).is_ok());
+    ///
+    /// // Identified by nothing at all.
+    /// let nobody = PartyIdentified::new(None, vec![], None).unwrap_err();
+    /// assert!(nobody.to_string().contains("Basic_validity"), "{nobody}");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         name: Option<String>,
         identifiers: Vec<DvIdentifier>,
