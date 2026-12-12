@@ -2054,6 +2054,36 @@ impl Contribution {
     /// Returns [`ParseError`] if the version list is empty (`Versions_valid`)
     /// or if the audit's change type is not one of
     /// [`Contribution::PERMITTED_CHANGE_TYPES`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::{HierObjectId, ObjectVersionId};
+    /// use openehr::rm::common::{AuditDetails, Contribution, PartyIdentified};
+    /// use openehr::rm::data_types::DvDateTime;
+    /// use openehr::terminology::audit_change_type;
+    ///
+    /// let audit = |change: &str| -> Result<AuditDetails, Box<dyn std::error::Error>> {
+    ///     Ok(AuditDetails::new(
+    ///         "example.org",
+    ///         DvDateTime::new("2024-05-17T09:00:00Z")?,
+    ///         change,
+    ///         PartyIdentified::named("Dr A Nurse")?.into(),
+    ///     )?)
+    /// };
+    /// let uid: HierObjectId = "0d6e2a2c-5a54-4d6b-9a0e-6c1f4b8d9e01".parse()?;
+    /// let saved: ObjectVersionId =
+    ///     "8849182c-82ad-4088-a07f-48ead4180515::example.org::1".parse()?;
+    ///
+    /// let creation = audit(audit_change_type::CREATION)?;
+    /// assert!(Contribution::new(uid.clone(), vec![saved.clone()], creation.clone()).is_ok());
+    /// // A contribution that saves nothing.
+    /// assert!(Contribution::new(uid.clone(), vec![], creation).is_err());
+    /// // A version may be a modification; a contribution may not.
+    /// let modification = audit(audit_change_type::MODIFICATION)?;
+    /// assert!(Contribution::new(uid, vec![saved], modification).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         uid: HierObjectId,
         versions: Vec<ObjectVersionId>,
