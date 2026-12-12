@@ -15,7 +15,7 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**113 findings, 113 in the table below: 14 High, 59 Medium, 40 Low. 105 fixed or
+**114 findings, 114 in the table below: 14 High, 59 Medium, 41 Low. 106 fixed or
 classified, 8 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
