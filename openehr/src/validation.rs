@@ -193,20 +193,6 @@ fn check_locatable<L: crate::rm::common::Locatable>(node: &L, ctx: &mut Context)
     }
 }
 
-/// Checks a `DV_CODED_TEXT` against the openEHR support terminology.
-/// `TERM_MAPPING.Purpose_valid` — a mapping's purpose must come from openEHR's
-/// own group.
-///
-/// The group has shipped as `terminology::term_mapping_purpose` since the
-/// terminology was written, and nothing consulted it (`lib:A-24`). That is the
-/// same shape as `A-22`, which found three `DV_MULTIMEDIA` rules unenforced
-/// while the crate carried exactly the code sets they needed.
-///
-/// Reached from [`check_locatable`] for every node name and from
-/// [`check_coded_text`] for every coded text — `DV_CODED_TEXT` embeds a
-/// `DV_TEXT`, so one helper covers both. A `DV_TEXT` inside a data value the
-/// walk does not descend into is not reached, which is a property of the walk
-/// rather than of this rule.
 /// `DV_URI`, on data that arrived rather than data the program built.
 ///
 /// The constructor is the only definition of "well formed" — this re-runs it
@@ -257,6 +243,20 @@ fn check_ehr_uri(uri: &DvEhrUri, ctx: &mut Context) {
     }
 }
 
+/// Checks a `DV_TEXT`: an empty `formatting`, its code phrases, and
+/// `TERM_MAPPING.Purpose_valid` — a mapping's purpose must come from openEHR's
+/// own group.
+///
+/// The group has shipped as `terminology::term_mapping_purpose` since the
+/// terminology was written, and nothing consulted it (`lib:A-24`). That is the
+/// same shape as `A-22`, which found three `DV_MULTIMEDIA` rules unenforced
+/// while the crate carried exactly the code sets they needed.
+///
+/// Reached from [`check_locatable`] for every node name and from
+/// [`check_coded_text`] for every coded text — `DV_CODED_TEXT` embeds a
+/// `DV_TEXT`, so one helper covers both. A `DV_TEXT` inside a data value the
+/// walk does not descend into is not reached, which is a property of the walk
+/// rather than of this rule.
 fn check_text(text: &crate::rm::data_types::DvText, ctx: &mut Context) {
     // `A-108`: `with_formatting` refuses an empty name.
     if text.formatting().is_some_and(str::is_empty) {
@@ -291,6 +291,7 @@ fn check_code_phrase(code: &crate::rm::data_types::CodePhrase, ctx: &mut Context
     }
 }
 
+/// Checks a `DV_CODED_TEXT` against the openEHR support terminology.
 fn check_coded_text(coded: &DvCodedText, ctx: &mut Context) {
     check_text(coded.as_text(), ctx);
     check_code_phrase(coded.defining_code(), ctx);

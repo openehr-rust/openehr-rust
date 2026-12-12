@@ -2369,7 +2369,7 @@ What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
       writing them found one stale claim (`lib:A-114`). Left, by the same
       measure (a `# Errors` section with no example on the function itself),
       by file, in `openehr/src`: `rm/data_types/{quantity,
-      date_time, uri, basic}.rs`, `rm/ehr.rs` (`with_folders`),
+      date_time}.rs`, `rm/ehr.rs` (`with_folders`),
       `am/cadl.rs` (`parse_definition`), `am/adl14.rs` and `am/adl2.rs`
       (`parse_header`), `am/rm_overlay.rs`, `security/redact.rs`,
       `security/canonical.rs`, `security/audit_chain.rs` (`append`); in
