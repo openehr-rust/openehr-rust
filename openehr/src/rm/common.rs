@@ -1341,6 +1341,28 @@ impl RevisionHistoryItem {
     ///
     /// Returns [`ParseError`] if the audit list is empty (`Audits_valid`). A
     /// version with no audit is a change nobody made.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::ObjectVersionId;
+    /// use openehr::rm::common::{AuditDetails, PartyIdentified, RevisionHistoryItem};
+    /// use openehr::rm::data_types::DvDateTime;
+    /// use openehr::terminology::audit_change_type;
+    ///
+    /// let version: ObjectVersionId =
+    ///     "8849182c-82ad-4088-a07f-48ead4180515::example.org::1".parse()?;
+    /// let created = AuditDetails::new(
+    ///     "example.org",
+    ///     DvDateTime::new("2024-05-17T09:00:00Z")?,
+    ///     audit_change_type::CREATION,
+    ///     PartyIdentified::named("Dr A Nurse")?.into(),
+    /// )?;
+    ///
+    /// assert!(RevisionHistoryItem::new(version.clone(), vec![created]).is_ok());
+    /// assert!(RevisionHistoryItem::new(version, vec![]).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(version_id: ObjectVersionId, audits: Vec<AuditDetails>) -> Result<Self, ParseError> {
         if audits.is_empty() {
             return Err(ParseError::invariant(
