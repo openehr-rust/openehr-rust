@@ -125,6 +125,38 @@ pub fn ehr_status_container(ehr: &Ehr) -> Option<HierObjectId> {
 /// # Errors
 ///
 /// Returns [`StoreError::Unsupported`], naming what could not be kept.
+///
+/// # Examples
+///
+/// ```
+/// use openehr_store::{StoreError, require_storable_ehr};
+/// # use openehr::base::{HierObjectId, ObjectId, ObjectRef};
+/// # use openehr::rm::data_types::DvDateTime;
+/// # use openehr::rm::ehr::Ehr;
+/// # let reference = |kind: &str, id: &str| -> Result<ObjectRef, Box<dyn std::error::Error>> {
+/// #     Ok(ObjectRef::new("local", kind, ObjectId::HierObjectId(id.parse()?))?)
+/// # };
+/// # let ehr = Ehr::new(
+/// #     "example.org".parse::<HierObjectId>()?,
+/// #     "7d44b88c-4199-4bad-97dc-d78268e01398".parse()?,
+/// #     reference("VERSIONED_EHR_STATUS", "0d6e2a2c-5a54-4d6b-9a0e-6c1f4b8d9e01")?,
+/// #     reference("VERSIONED_EHR_ACCESS", "8849182c-82ad-4088-a07f-48ead4180515")?,
+/// #     DvDateTime::new("2024-05-17T09:00:00Z")?,
+/// # )?;
+///
+/// // A freshly created EHR, its two references in the `local` namespace.
+/// require_storable_ehr("example", &ehr)?;
+/// // A composition reference has no column; storing it would drop it.
+/// let with_content = ehr.with_composition(reference(
+///     "VERSIONED_COMPOSITION",
+///     "3f1c2b4a-1d2e-4f50-8a6b-7c8d9e0f1a2b",
+/// )?);
+/// assert!(matches!(
+///     require_storable_ehr("example", &with_content),
+///     Err(StoreError::Unsupported { .. })
+/// ));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn require_storable_ehr(engine: &'static str, ehr: &Ehr) -> Result<()> {
     let kept =
         |r: &ObjectRef| r.namespace() == "local" && matches!(r.id(), ObjectId::HierObjectId(_));
@@ -165,6 +197,34 @@ pub fn require_storable_ehr(engine: &'static str, ehr: &Ehr) -> Result<()> {
 ///
 /// Returns [`StoreError::Conflict`] (`ehr_status`) when `ehr.ehr_status()`
 /// does not name a `HierObjectId` matching `container_uid`.
+///
+/// # Examples
+///
+/// ```
+/// use openehr_store::{StoreError, require_ehr_status_container};
+/// # use openehr::base::{HierObjectId, ObjectId, ObjectRef};
+/// # use openehr::rm::data_types::DvDateTime;
+/// # use openehr::rm::ehr::Ehr;
+/// # let reference = |kind: &str, id: &str| -> Result<ObjectRef, Box<dyn std::error::Error>> {
+/// #     Ok(ObjectRef::new("local", kind, ObjectId::HierObjectId(id.parse()?))?)
+/// # };
+/// # let ehr = Ehr::new(
+/// #     "example.org".parse::<HierObjectId>()?,
+/// #     "7d44b88c-4199-4bad-97dc-d78268e01398".parse()?,
+/// #     reference("VERSIONED_EHR_STATUS", "0d6e2a2c-5a54-4d6b-9a0e-6c1f4b8d9e01")?,
+/// #     reference("VERSIONED_EHR_ACCESS", "8849182c-82ad-4088-a07f-48ead4180515")?,
+/// #     DvDateTime::new("2024-05-17T09:00:00Z")?,
+/// # )?;
+///
+/// // The container the EHR's own `ehr_status` reference names.
+/// require_ehr_status_container(&ehr, "0d6e2a2c-5a54-4d6b-9a0e-6c1f4b8d9e01")?;
+/// // Any other container would be an orphan status no read consults.
+/// assert!(matches!(
+///     require_ehr_status_container(&ehr, "3f1c2b4a-1d2e-4f50-8a6b-7c8d9e0f1a2b"),
+///     Err(StoreError::Conflict { .. })
+/// ));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn require_ehr_status_container(ehr: &Ehr, container_uid: &str) -> Result<()> {
     match ehr_status_container(ehr) {
         Some(expected) if expected.to_string() == container_uid => Ok(()),
@@ -324,6 +384,49 @@ pub struct CommitOutcome {
 /// # Errors
 ///
 /// Returns [`StoreError::Commit`] naming which rule was broken.
+///
+/// # Examples
+///
+/// ```
+/// use openehr::base::ObjectVersionId;
+/// use openehr::rm::common::CommitError;
+/// use openehr_store::{StoreError, check_commit_rules};
+///
+/// let v = |n: &str| -> Result<ObjectVersionId, Box<dyn std::error::Error>> {
+///     Ok(format!("87284370-2D4B-4E3D-A3F3-F303D2F4F34B::example.org::{n}").parse()?)
+/// };
+/// let rule = |r: openehr_store::Result<()>| match r {
+///     Err(StoreError::Commit(e)) => Some(e),
+///     _ => None,
+/// };
+/// let head = (v("2")?.to_string(), 2);
+///
+/// // An empty container takes a version that names no predecessor.
+/// check_commit_rules(None, false, &v("1")?, None)?;
+/// // The next version names the head and comes after it.
+/// check_commit_rules(Some(&head), false, &v("3")?, Some(&v("2")?))?;
+///
+/// assert_eq!(
+///     rule(check_commit_rules(Some(&head), true, &v("3")?, Some(&v("2")?))),
+///     Some(CommitError::DuplicateVersion)
+/// );
+/// // Written against version 1 after someone else committed version 2.
+/// assert_eq!(
+///     rule(check_commit_rules(Some(&head), false, &v("2.1.1")?, Some(&v("1")?))),
+///     Some(CommitError::NotLatest)
+/// );
+/// // A successor that would not become the head.
+/// assert_eq!(
+///     rule(check_commit_rules(Some(&head), false, &v("1.1.1")?, Some(&v("2")?))),
+///     Some(CommitError::NotAfterLatest)
+/// );
+/// // A container with a head takes no version that claims none.
+/// assert_eq!(
+///     rule(check_commit_rules(Some(&head), false, &v("3")?, None)),
+///     Some(CommitError::PrecedingVersionMismatch)
+/// );
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn check_commit_rules(
     head: Option<&(String, i64)>,
     already_exists: bool,
