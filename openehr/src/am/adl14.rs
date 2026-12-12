@@ -162,6 +162,33 @@ fn expect_archetype_id(
 /// Returns [`Adl14Error`] if the header does not match `archetype
 /// meta_data? <id> (specialize <id>)? concept [<code>]`, or if anything
 /// follows the concept section.
+///
+/// # Examples
+///
+/// ```
+/// use openehr::am::parse_adl14_header;
+///
+/// let source = "archetype (adl_version=1.4)
+///     openEHR-EHR-OBSERVATION.blood_pressure-home.v1
+/// specialize
+///     openEHR-EHR-OBSERVATION.blood_pressure.v1
+/// concept
+///     [at0000.1]
+/// ";
+/// let header = parse_adl14_header(source)?;
+/// assert_eq!(header.archetype_id.to_string(), "openEHR-EHR-OBSERVATION.blood_pressure-home.v1");
+/// assert_eq!(
+///     header.specializes.map(|p| p.to_string()).as_deref(),
+///     Some("openEHR-EHR-OBSERVATION.blood_pressure.v1"),
+/// );
+/// assert_eq!(header.concept, "at0000.1");
+///
+/// // The next section is refused by name, at its offset, not skipped.
+/// let full = format!("{source}language\n    original_language = <[ISO_639-1::en]>\n");
+/// let refusal = parse_adl14_header(&full).unwrap_err();
+/// assert_eq!(refusal.offset, source.len());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn parse_header(source: &str) -> Result<Adl14Header, Adl14Error> {
     let mut lexer = Lexer::new(source);
 

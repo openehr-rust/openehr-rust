@@ -150,6 +150,26 @@ fn expect_archetype_id(
 ///
 /// Returns [`Adl2Error`] if the header does not match `archetype
 /// meta_data? <id> (specialize <id>)?`, or if anything follows it.
+///
+/// # Examples
+///
+/// ```
+/// use openehr::am::parse_adl2_header;
+///
+/// let header = parse_adl2_header(
+///     "archetype (adl_version=2.0.6; rm_release=1.1.0)\n    openEHR-EHR-OBSERVATION.blood_pressure.v2.1.0\n",
+/// )?;
+/// assert_eq!(header.archetype_id.to_string(), "openEHR-EHR-OBSERVATION.blood_pressure.v2.1.0");
+/// assert!(header.specializes.is_none());
+///
+/// // `language` is where the real grammar continues; this reader stops there,
+/// // and says so rather than returning a header that looks complete.
+/// assert!(parse_adl2_header(
+///     "archetype\n    openEHR-EHR-OBSERVATION.blood_pressure.v2.1.0\nlanguage\n",
+/// ).is_err());
+/// assert!(parse_adl2_header("template\n    openEHR-EHR-COMPOSITION.t.v1.0.0\n").is_err());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn parse_header(source: &str) -> Result<Adl2Header, Adl2Error> {
     let mut lexer = Lexer::new(source);
 
