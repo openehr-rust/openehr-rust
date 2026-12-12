@@ -269,6 +269,33 @@ pub struct FeederAudit {
 
 impl FeederAudit {
     /// Builds a feeder audit.
+    ///
+    /// # Examples
+    ///
+    /// A result produced by a laboratory system and passed on by an
+    /// integration engine: two systems, each with its own identifier for the
+    /// same data.
+    ///
+    /// ```
+    /// use openehr::rm::common::{FeederAudit, FeederAuditDetails};
+    /// use openehr::rm::data_types::DvIdentifier;
+    ///
+    /// let audit = FeederAudit::new(FeederAuditDetails::new("lab.example.org")?)
+    ///     .with_originating_item_id(DvIdentifier::new("ACC-20240517-0042")?)
+    ///     .with_feeder_system_audit(FeederAuditDetails::new("engine.example.org")?)
+    ///     .with_feeder_item_id(DvIdentifier::new("MSG-981")?);
+    ///
+    /// assert_eq!(audit.originating_system_audit().system_id(), "lab.example.org");
+    /// assert_eq!(
+    ///     audit.feeder_system_audit().map(FeederAuditDetails::system_id),
+    ///     Some("engine.example.org")
+    /// );
+    /// assert_eq!(audit.feeder_system_item_ids()[0].id(), "MSG-981");
+    ///
+    /// // A system that does not say where the data came from is refused.
+    /// assert!(FeederAuditDetails::new("").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn new(originating_system_audit: FeederAuditDetails) -> Self {
         Self {
