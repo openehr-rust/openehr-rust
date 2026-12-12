@@ -238,6 +238,33 @@ impl Capability {
     /// question this method answers is usually "was this clinician registered
     /// when they signed?", and an unrecorded period is an unanswered question,
     /// not a yes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::Interval;
+    /// use openehr::rm::common::LocatableAttrs;
+    /// use openehr::rm::data_structures::{ItemList, ItemStructure};
+    /// use openehr::rm::data_types::DvDate;
+    /// use openehr::rm::demographic::Capability;
+    ///
+    /// let at = |name: &str| LocatableAttrs::named(name, "at0001");
+    /// let licence = Capability::new(
+    ///     at("licence")?,
+    ///     ItemStructure::List(ItemList::new(at("credentials")?, vec![])),
+    /// );
+    /// let signed = DvDate::new("2024-06-01")?;
+    ///
+    /// // No registration period recorded: an unanswered question, not a yes.
+    /// assert_eq!(licence.was_valid_on(&signed), None);
+    ///
+    /// let licence = licence.with_time_validity(Interval::closed(
+    ///     DvDate::new("2023-01-01")?,
+    ///     DvDate::new("2023-12-31")?,
+    /// )?);
+    /// assert_eq!(licence.was_valid_on(&signed), Some(false));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn was_valid_on(&self, date: &DvDate) -> Option<bool> {
         self.time_validity.as_ref().map(|v| v.contains(date))
