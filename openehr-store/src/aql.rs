@@ -139,6 +139,31 @@ where
 /// [`StoreError::AqlUnsupported`] when the query has no single-`EHR`
 /// containment or its `EHR` predicate is not `ehr_id/value = <string>`, which
 /// are the same refusals [`execute`] makes first.
+///
+/// # Examples
+///
+/// ```
+/// use std::collections::HashMap;
+///
+/// use openehr::aql::{AqlQuery, Literal};
+/// use openehr_store::aql::scoped_ehr;
+///
+/// let query: AqlQuery = "SELECT c/name/value FROM EHR e[ehr_id/value = $ehr] \
+///      CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] LIMIT 10"
+///     .parse()?;
+/// let params = HashMap::from([(
+///     "ehr".to_owned(),
+///     Literal::String("7d44b88c-4199-4bad-97dc-d78268e01398".to_owned()),
+/// )]);
+/// assert_eq!(scoped_ehr(&query, &params)?, "7d44b88c-4199-4bad-97dc-d78268e01398");
+///
+/// // A query over every EHR names no record, and is refused before any read.
+/// let unscoped: AqlQuery = "SELECT c/name/value FROM EHR e \
+///      CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] LIMIT 10"
+///     .parse()?;
+/// assert!(scoped_ehr(&unscoped, &params).is_err());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 // Same reason as `execute` below: a caller's own map.
 #[allow(clippy::implicit_hasher)]
 pub fn scoped_ehr(query: &AqlQuery, params: &HashMap<String, Literal>) -> Result<String> {

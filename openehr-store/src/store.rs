@@ -69,6 +69,22 @@ impl<T> RowPage<T> {
     /// What the default paged lookups use. Correct for any engine, and
     /// **unbounded**: the whole result is read to produce one page
     /// (`db:P6.25`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr_store::store::RowPage;
+    ///
+    /// // The last page of five rows, two at a time: one row, out of five.
+    /// let page = RowPage::of(vec!["a", "b", "c", "d", "e"], 4, 2);
+    /// assert_eq!(page.rows, ["e"]);
+    /// assert_eq!(page.total, 5);
+    ///
+    /// // Past the end: no rows, and the total still says why.
+    /// let past = RowPage::of(vec![1, 2], 10, 2);
+    /// assert!(past.rows.is_empty());
+    /// assert_eq!(past.total, 2);
+    /// ```
     #[must_use]
     pub fn of(all: Vec<T>, offset: usize, count: usize) -> Self {
         let total = all.len();
