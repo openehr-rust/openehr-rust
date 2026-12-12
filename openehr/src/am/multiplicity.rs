@@ -70,6 +70,18 @@ impl MultiplicityInterval {
     /// archetype that carries one has a defect a runtime cannot repair —
     /// refusing at construction is the only place it can be reported to the
     /// person who can fix it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::MultiplicityInterval;
+    ///
+    /// assert_eq!(MultiplicityInterval::new(1, Some(3))?.to_string(), "1..3");
+    /// assert_eq!(MultiplicityInterval::new(0, None)?.to_string(), "0..*");
+    /// // Satisfiable by nothing.
+    /// assert!(MultiplicityInterval::new(2, Some(1)).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(lower: u32, upper: Option<u32>) -> Result<Self, ParseError> {
         if let Some(upper) = upper
             && upper < lower

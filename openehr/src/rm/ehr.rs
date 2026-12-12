@@ -413,6 +413,21 @@ impl EventContext {
     /// # Errors
     ///
     /// Returns [`ParseError`] if the code is not in the `setting` group.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::DvDateTime;
+    /// use openehr::rm::ehr::EventContext;
+    /// use openehr::terminology::setting;
+    ///
+    /// let started = DvDateTime::new("2024-05-17T09:00:00Z")?;
+    /// let visit = EventContext::new(started.clone(), setting::PRIMARY_MEDICAL_CARE)?;
+    /// assert_eq!(visit.setting().defining_code().code_string(), "228");
+    /// // A setting openEHR does not define.
+    /// assert!(EventContext::new(started, "999").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(start_time: DvDateTime, setting_code: &str) -> Result<Self, ParseError> {
         let setting = terminology::setting::GROUP
             .coded_text(setting_code)
