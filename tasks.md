@@ -2370,8 +2370,9 @@ What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
       measure (a `# Errors` section with no example on the function itself),
       by file: none left in `openehr/src`. In `openehr-store/src`: `store.rs`
       (`require_owned`, `ehr_is_modifiable`, `version_uid_at_time`, which need
-      a `Store` to show), `record.rs` (three `project`), `dialect.rs`
-      (`ddl_script`). Re-run the scan rather than trusting this
+      a `Store` to show) and `record.rs` (`VersionRow::project` and
+      `ContributionRow::project`; the first sits above a pinned
+      `coverage-exclusions.tsv` line). Re-run the scan rather than trusting this
       list. Some already have a type-level
       example, so check before adding. Inserting lines above a row of
       `coverage-exclusions.tsv` fails CI coverage: shift the row and re-hash.

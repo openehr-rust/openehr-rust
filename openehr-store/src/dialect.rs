@@ -257,13 +257,15 @@ pub trait Dialect {
     }
 }
 
-/// Renders a dialect's DDL as one script.
+/// Renders a dialect's DDL as one script: every statement of [`Dialect::ddl`],
+/// each followed by the dialect's terminator.
 ///
-/// # Errors
+/// Infallible. This had a `# Errors` section saying so, on a function that
+/// returns a `String`; there is nothing to document there. Present as a free
+/// function so callers do not have to import the trait to get a script.
 ///
-/// Never fails; the signature is infallible and this returns a `String`
-/// directly. Present as a free function so callers do not have to import the
-/// trait to get a script.
+/// No dialect lives in this crate, so there is no example here: each engine
+/// crate prints its own script with `cargo run --example ddl`.
 #[must_use]
 pub fn ddl_script<D: Dialect + ?Sized>(dialect: &D) -> String {
     let terminator = dialect.terminator();
