@@ -88,6 +88,33 @@ impl Ehr {
     /// composition. openEHR states both as invariants; this crate did not check
     /// either, and its own fixture built both references with type `"EHR"` from
     /// the day it was written (`A-21`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::{HierObjectId, ObjectId, ObjectRef};
+    /// use openehr::rm::data_types::DvDateTime;
+    /// use openehr::rm::ehr::Ehr;
+    ///
+    /// let uid = |s: &str| s.parse::<HierObjectId>();
+    /// let reference = |kind: &str, id: &str| -> Result<ObjectRef, Box<dyn std::error::Error>> {
+    ///     Ok(ObjectRef::new("local", kind, ObjectId::HierObjectId(uid(id)?))?)
+    /// };
+    /// let ehr = |status_type: &str| -> Result<_, Box<dyn std::error::Error>> {
+    ///     Ok(Ehr::new(
+    ///         uid("example.org")?,
+    ///         uid("7d44b88c-4199-4bad-97dc-d78268e01398")?,
+    ///         reference(status_type, "0d6e2a2c-5a54-4d6b-9a0e-6c1f4b8d9e01")?,
+    ///         reference("VERSIONED_EHR_ACCESS", "8849182c-82ad-4088-a07f-48ead4180515")?,
+    ///         DvDateTime::new("2024-05-17T09:00:00Z")?,
+    ///     ))
+    /// };
+    ///
+    /// assert!(ehr("VERSIONED_EHR_STATUS")?.is_ok());
+    /// // A status reference whose type says it points at a composition.
+    /// assert!(ehr("VERSIONED_COMPOSITION")?.is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         system_id: HierObjectId,
         ehr_id: HierObjectId,
