@@ -76,6 +76,19 @@ impl CodePhrase {
     /// # Errors
     ///
     /// Returns [`ParseError`] if the code string is empty.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::CodePhrase;
+    ///
+    /// // 433 is "event" in the openEHR composition-category group.
+    /// let event = CodePhrase::openehr("433")?;
+    /// assert_eq!(event.terminology_id().to_string(), "openehr");
+    /// assert_eq!(event.to_string(), "openehr::433");
+    /// assert!(CodePhrase::openehr("").is_err()); // Code_string_valid
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn openehr(code_string: impl Into<String>) -> Result<Self, ParseError> {
         let code_string = code_string.into();
         if code_string.is_empty() {
@@ -161,6 +174,17 @@ impl MappingMatch {
     /// # Errors
     ///
     /// Returns [`ParseError`] for any character other than `>`, `=`, `<`, `?`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::MappingMatch;
+    ///
+    /// assert_eq!(MappingMatch::from_char('>')?, MappingMatch::Broader);
+    /// assert_eq!(MappingMatch::from_char('?')?.as_char(), '?');
+    /// assert!(MappingMatch::from_char('~').is_err()); // TERM_MAPPING.Match_valid
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn from_char(c: char) -> Result<Self, ParseError> {
         match c {
             '>' => Ok(Self::Broader),
@@ -307,7 +331,19 @@ impl DvText {
     ///
     /// # Errors
     ///
-    /// Returns [`ParseError`] if the value is empty (`Value_valid`).
+    /// Returns [`ParseError`] if the value is empty (`Valid_value`: openEHR
+    /// names this one with the words the other way round from its siblings).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::DvText;
+    ///
+    /// let t = DvText::new("Feels better today")?;
+    /// assert_eq!(t.value(), "Feels better today");
+    /// assert!(DvText::new("").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(value: impl Into<String>) -> Result<Self, ParseError> {
         let value = value.into();
         if value.is_empty() {
@@ -449,7 +485,20 @@ impl DvCodedText {
     ///
     /// # Errors
     ///
-    /// Returns [`ParseError`] if the value is empty.
+    /// Returns [`ParseError`] if the value is empty. The code does not stand
+    /// in for the text: openEHR requires both.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::{CodePhrase, DvCodedText};
+    ///
+    /// let code = CodePhrase::new("SNOMED-CT", "29857009")?;
+    /// let c = DvCodedText::new("Chest pain", code.clone())?;
+    /// assert_eq!(c.defining_code(), &code);
+    /// assert!(DvCodedText::new("", code).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(value: impl Into<String>, defining_code: CodePhrase) -> Result<Self, ParseError> {
         Ok(Self {
             text: DvText::new(value)?,
@@ -645,6 +694,18 @@ impl Text {
     /// # Errors
     ///
     /// Returns [`ParseError`] if the value is empty.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::Text;
+    ///
+    /// let t = Text::plain("Left arm")?;
+    /// assert_eq!(t.type_name(), "DV_TEXT");
+    /// assert_eq!(t.as_text().value(), "Left arm");
+    /// assert!(Text::plain("").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn plain(value: impl Into<String>) -> Result<Self, ParseError> {
         Ok(Self::Plain(DvText::new(value)?))
     }
@@ -775,6 +836,17 @@ impl DvParagraph {
     /// # Errors
     ///
     /// Returns [`ParseError`] if the item list is empty (`Items_valid`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::{DvParagraph, DvText};
+    ///
+    /// let p = DvParagraph::new(vec![DvText::new("First.")?, DvText::new("Second.")?])?;
+    /// assert_eq!(p.items().len(), 2);
+    /// assert!(DvParagraph::new(Vec::new()).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(items: Vec<DvText>) -> Result<Self, ParseError> {
         if items.is_empty() {
             return Err(ParseError::invariant("DV_PARAGRAPH", "Items_valid"));
