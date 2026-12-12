@@ -205,6 +205,35 @@ impl CadlError {
 /// Returns [`CadlError`] naming the offset and the construct, at the first
 /// point the source uses anything outside this parser's scope, or is
 /// malformed. Never a partial tree (`K15.7`).
+///
+/// # Examples
+///
+/// ```
+/// use openehr::am::parse_definition;
+///
+/// let definition = parse_definition(
+///     r#"OBSERVATION[id1] matches {
+///         data matches {
+///             HISTORY[id2] matches {
+///                 events cardinality matches {1..*; unordered} matches {
+///                     EVENT[id3] occurrences matches {0..1}
+///                 }
+///             }
+///         }
+///     }"#,
+/// )?;
+/// assert_eq!(definition.rm_type_name(), "OBSERVATION");
+/// assert_eq!(definition.node_id(), Some("id1"));
+/// assert_eq!(definition.attributes()[0].rm_attribute_name(), "data");
+///
+/// // Outside this parser's scope: refused by name, never skipped (`K15.6`).
+/// let sibling_order = "CLUSTER[id1] matches { items matches { after[id2] ELEMENT[id3] } }";
+/// assert!(parse_definition(sibling_order).is_err_and(|e| e.reason.contains("SIBLING_ORDER")));
+/// // Malformed: the refusal names where reading stopped.
+/// let unclosed = parse_definition("CLUSTER[id1] matches {").unwrap_err();
+/// assert_eq!(unclosed.offset, "CLUSTER[id1] matches {".len());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn parse_definition(source: &str) -> Result<CComplexObject, CadlError> {
     let mut lexer = Lexer::new(source);
     let root = c_complex_object(&mut lexer, true)?;
