@@ -1110,6 +1110,29 @@ impl AuditDetails {
     /// in the `audit_change_type` group. Taking the code rather than a
     /// `DV_CODED_TEXT` is deliberate: it makes it impossible to build an audit
     /// record whose rubric and code disagree.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::{AuditDetails, PartyIdentified};
+    /// use openehr::rm::data_types::DvDateTime;
+    /// use openehr::terminology::audit_change_type;
+    ///
+    /// let audit = |system: &str, change: &str| -> Result<_, Box<dyn std::error::Error>> {
+    ///     Ok(AuditDetails::new(
+    ///         system,
+    ///         DvDateTime::new("2024-05-17T09:00:00Z")?,
+    ///         change,
+    ///         PartyIdentified::named("Dr A Nurse")?.into(),
+    ///     ))
+    /// };
+    ///
+    /// assert!(audit("example.org", audit_change_type::AMENDMENT)?.is_ok());
+    /// // "250" is amendment; "999" is nothing, and a rubric cannot be invented.
+    /// assert!(audit("example.org", "999")?.is_err());
+    /// assert!(audit("", audit_change_type::AMENDMENT)?.is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         system_id: impl Into<String>,
         time_committed: DvDateTime,
