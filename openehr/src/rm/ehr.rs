@@ -437,6 +437,24 @@ impl EventContext {
     /// start time. Times that are not comparable — one with a UTC offset and
     /// one without — are accepted rather than guessed at, and reported by
     /// [`crate::validation`] instead.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::DvDateTime;
+    /// use openehr::rm::ehr::EventContext;
+    /// use openehr::terminology::setting;
+    ///
+    /// let started = DvDateTime::new("2024-05-17T09:00:00Z")?;
+    /// let start = || EventContext::new(started.clone(), setting::HOME);
+    ///
+    /// assert!(start()?.with_end_time(DvDateTime::new("2024-05-17T09:30:00Z")?).is_ok());
+    /// // Ended before it started.
+    /// assert!(start()?.with_end_time(DvDateTime::new("2024-05-17T08:30:00Z")?).is_err());
+    /// // No offset: not comparable with a UTC start, so not refused here.
+    /// assert!(start()?.with_end_time(DvDateTime::new("2024-05-17T08:30:00")?).is_ok());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_end_time(mut self, end_time: DvDateTime) -> Result<Self, ParseError> {
         if matches!(
             end_time.semantic_cmp(&self.start_time),
@@ -592,6 +610,31 @@ impl Composition {
     /// # Errors
     ///
     /// Returns [`ParseError`] if this composition is **persistent**.
+    ///
+    /// ```
+    /// use openehr::rm::common::{LocatableAttrs, PartyIdentified};
+    /// use openehr::rm::data_types::{CodePhrase, DvDateTime};
+    /// use openehr::rm::ehr::{Composition, EventContext};
+    /// use openehr::terminology::{composition_category, setting};
+    ///
+    /// let composition = |category: &str| {
+    ///     Composition::new(
+    ///         LocatableAttrs::named("Problems", "openEHR-EHR-COMPOSITION.problem_list.v2")
+    ///             .unwrap(),
+    ///         category,
+    ///         PartyIdentified::named("Dr A Nurse").unwrap().into(),
+    ///         CodePhrase::new("ISO_639-1", "en").unwrap(),
+    ///         CodePhrase::new("ISO_3166-1", "GB").unwrap(),
+    ///     )
+    /// };
+    /// let started = DvDateTime::new("2024-05-17T09:00:00Z")?;
+    /// let context = || EventContext::new(started.clone(), setting::HOME);
+    ///
+    /// assert!(composition(composition_category::EVENT)?.with_context(context()?).is_ok());
+    /// // A problem list is not a record of an encounter.
+    /// assert!(composition(composition_category::PERSISTENT)?.with_context(context()?).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     /// openEHR's `Is_persistent_validity: is_persistent implies context = Void`
     /// is a formal invariant, and the prose is blunter still: *"Persistent
     /// Compositions do not have an Event context."*
