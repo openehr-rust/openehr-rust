@@ -70,6 +70,21 @@ impl Archetyped {
     /// version is empty. The RM version matters: it says which release's
     /// invariants the data was built against, and data built against 1.0.2
     /// can contain things 1.1.0 forbids.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::Archetyped;
+    ///
+    /// let bp = Archetyped::new("openEHR-EHR-OBSERVATION.blood_pressure.v2", "1.1.0")?;
+    /// assert_eq!(bp.archetype_id().to_string(), "openEHR-EHR-OBSERVATION.blood_pressure.v2");
+    ///
+    /// // A concept name is not an archetype id.
+    /// assert!(Archetyped::new("blood_pressure", "1.1.0").is_err());
+    /// // Data that does not say which release it was built against.
+    /// assert!(Archetyped::new("openEHR-EHR-OBSERVATION.blood_pressure.v2", "").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(archetype_id: &str, rm_version: impl Into<String>) -> Result<Self, ParseError> {
         let rm_version = rm_version.into();
         if rm_version.is_empty() {
