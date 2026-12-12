@@ -350,15 +350,15 @@ impl CObject {
     /// How many times this node may occur under its parent attribute, if
     /// stated locally.
     ///
-    /// `None` for every kind but `Proxy` is impossible today, not merely
-    /// unobserved: [`CComplexObject`], [`CPrimitiveObject`],
-    /// [`ArchetypeSlot`], and [`CArchetypeRoot`] each require `occurrences`
-    /// at construction and have no way to leave it unset — only
-    /// [`CComplexObjectProxy`] can, meaning `use_target_occurrences()`
-    /// (`org.openehr.am.aom2.c_complex_object_proxy.adoc`). A caller seeing
-    /// `None` here is always looking at a proxy deferring to its target,
-    /// which this crate does not resolve — see that type's own
-    /// documentation.
+    /// `None` means the archetype did not state it: AOM2's `Void`, which
+    /// every kind of node may carry (`lib:A-71`, `K15.32`). It is not a
+    /// default to fill in. Ask [`Self::effective_occurrences`] for the value
+    /// that applies; on a [`CComplexObjectProxy`], `None` instead means
+    /// `use_target_occurrences()`
+    /// (`org.openehr.am.aom2.c_complex_object_proxy.adoc`), a target this
+    /// crate does not resolve. *Corrected 2026-12-12 (`lib:A-114`): this
+    /// text still said only a proxy could answer `None`, which was true
+    /// before `A-71` made `occurrences` optional on every constructor.*
     #[must_use]
     pub const fn occurrences(&self) -> Option<&MultiplicityInterval> {
         match self {
@@ -388,6 +388,29 @@ impl CObject {
     /// occurrences: AOM2's `use_target_occurrences()` defers to a target
     /// node this crate does not resolve, so the effective value is unknown
     /// there, not inferred.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::parse_definition;
+    ///
+    /// let root = parse_definition(
+    ///     "CLUSTER[id1] matches {
+    ///         items cardinality matches {0..3; unordered} matches {
+    ///             ELEMENT[id2]
+    ///         }
+    ///     }",
+    /// )?;
+    /// let items = &root.attributes()[0];
+    /// let element = &items.children()[0];
+    ///
+    /// // The author stated no occurrences, and parsing does not invent one.
+    /// assert!(element.occurrences().is_none());
+    /// // What applies: 0, and the owning attribute's cardinality upper bound.
+    /// let effective = element.effective_occurrences(items).expect("not a proxy");
+    /// assert_eq!(effective.to_string(), "0..3");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn effective_occurrences(&self, owner: &CAttribute) -> Option<MultiplicityInterval> {
         if let Some(stated) = self.occurrences() {
