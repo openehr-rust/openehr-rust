@@ -1274,6 +1274,36 @@ impl Instruction {
     ///
     /// Returns [`ParseError`] if the activity list is empty
     /// (`Activities_valid`). An order with no steps orders nothing.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::LocatableAttrs;
+    /// use openehr::rm::data_structures::{ItemStructure, ItemTree};
+    /// use openehr::rm::data_types::{CodePhrase, DvText};
+    /// use openehr::rm::ehr::{Activity, EntryAttrs, Instruction};
+    ///
+    /// let at = |name: &str, node: &str| LocatableAttrs::named(name, node);
+    /// let entry = || -> Result<EntryAttrs, Box<dyn std::error::Error>> {
+    ///     Ok(EntryAttrs::about_subject(
+    ///         CodePhrase::new("ISO_639-1", "en")?,
+    ///         CodePhrase::new("IANA_character-sets", "UTF-8")?,
+    ///     ))
+    /// };
+    /// // What the prescriber wrote, kept as written.
+    /// let narrative = || DvText::new("Amoxicillin 500 mg three times daily for 5 days");
+    /// let dose = Activity::new(
+    ///     at("Dose", "at0001")?,
+    ///     ItemStructure::Tree(ItemTree::new(at("Order", "at0002")?, vec![])),
+    ///     "/.*/",
+    /// )?;
+    /// let order = || at("Medication order", "openEHR-EHR-INSTRUCTION.medication_order.v3");
+    ///
+    /// assert!(Instruction::new(order()?, entry()?, narrative()?.into(), vec![dose]).is_ok());
+    /// // An order with no steps orders nothing.
+    /// assert!(Instruction::new(order()?, entry()?, narrative()?.into(), vec![]).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         locatable: LocatableAttrs,
         entry: EntryAttrs,
