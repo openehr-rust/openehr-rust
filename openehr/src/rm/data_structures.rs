@@ -221,6 +221,27 @@ impl Cluster {
     /// empty cluster is a heading with nothing under it; openEHR's way to say
     /// "this section was not filled in" is a null [`Element`], which carries a
     /// reason.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::LocatableAttrs;
+    /// use openehr::rm::data_structures::{Cluster, Element};
+    /// use openehr::rm::data_types::{DataValue, DvText};
+    /// use openehr::terminology::null_flavour;
+    ///
+    /// let at = |name: &str, node: &str| LocatableAttrs::named(name, node);
+    /// let device = || at("Device", "openEHR-EHR-CLUSTER.device.v1");
+    ///
+    /// let serial = Element::new(at("Serial", "at0001")?, DataValue::Text(DvText::new("SN-1")?));
+    /// assert!(Cluster::new(device()?, vec![serial.into()]).is_ok());
+    /// // A heading with nothing under it.
+    /// assert!(Cluster::new(device()?, vec![]).is_err());
+    /// // "Not filled in" is said with a null element, which carries a reason.
+    /// let unknown = Element::new_null(at("Serial", "at0001")?, null_flavour::UNKNOWN)?;
+    /// assert!(Cluster::new(device()?, vec![unknown.into()]).is_ok());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(locatable: LocatableAttrs, items: Vec<Item>) -> Result<Self, ParseError> {
         if items.is_empty() {
             return Err(ParseError::invariant("CLUSTER", "Items_non_empty"));
