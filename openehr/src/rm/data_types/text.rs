@@ -47,6 +47,18 @@ impl CodePhrase {
     ///
     /// Returns [`ParseError`] if the terminology id is malformed or the code
     /// string is empty (`Code_string_valid`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::CodePhrase;
+    ///
+    /// let asthma = CodePhrase::new("SNOMED-CT", "195967001")?;
+    /// assert_eq!(asthma.code_string(), "195967001");
+    /// assert!(CodePhrase::new("SNOMED-CT", "").is_err());
+    /// assert!(CodePhrase::new("", "195967001").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(terminology_id: &str, code_string: impl Into<String>) -> Result<Self, ParseError> {
         let code_string = code_string.into();
         if code_string.is_empty() {

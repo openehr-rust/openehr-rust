@@ -1079,6 +1079,31 @@ impl History {
     ///
     /// Returns [`ParseError`] if the period is zero or negative. A period of
     /// zero describes an infinite number of samples at one instant.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::LocatableAttrs;
+    /// use openehr::rm::data_structures::{History, ItemList, ItemStructure, PointEvent};
+    /// use openehr::rm::data_types::{DvDateTime, DvDuration};
+    ///
+    /// let series = || -> Result<History, Box<dyn std::error::Error>> {
+    ///     let at = |name: &str, node: &str| LocatableAttrs::named(name, node);
+    ///     let reading = PointEvent::new(
+    ///         at("any event", "at0002")?,
+    ///         DvDateTime::new("2024-05-17T09:15:00Z")?,
+    ///         ItemStructure::List(ItemList::new(at("readings", "at0003")?, vec![])),
+    ///     );
+    ///     let origin = DvDateTime::new("2024-05-17T09:00:00Z")?;
+    ///     Ok(History::new(at("Series", "at0001")?, origin, vec![reading.into()], None)?)
+    /// };
+    ///
+    /// let every_quarter_hour = series()?.with_period(DvDuration::new("PT15M")?)?;
+    /// assert!(every_quarter_hour.is_periodic());
+    /// assert!(series()?.with_period(DvDuration::new("PT0S")?).is_err());
+    /// assert!(series()?.with_period(DvDuration::new("-PT15M")?).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_period(mut self, period: DvDuration) -> Result<Self, ParseError> {
         if period.value().is_negative() || period.value().is_zero() {
             return Err(ParseError::invariant("HISTORY", "Periodic_validity"));
