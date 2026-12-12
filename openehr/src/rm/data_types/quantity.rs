@@ -1137,6 +1137,20 @@ impl DvProportion {
     /// | `Unitary` | denominator is 1 |
     /// | `Percent` | denominator is 100 |
     /// | `Fraction`, `IntegerFraction` | both parts are whole numbers |
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::{DvProportion, ProportionKind};
+    ///
+    /// assert!(DvProportion::new(37.5, 100.0, ProportionKind::Percent).is_ok());
+    /// assert!(DvProportion::new(3.0, 8.0, ProportionKind::Fraction).is_ok());
+    /// // A percentage over 50 is not a percentage.
+    /// assert!(DvProportion::new(37.5, 50.0, ProportionKind::Percent).is_err());
+    /// // Three and a half eighths is not a fraction.
+    /// assert!(DvProportion::new(3.5, 8.0, ProportionKind::Fraction).is_err());
+    /// assert!(DvProportion::new(1.0, 0.0, ProportionKind::Ratio).is_err());
+    /// ```
     pub fn new(numerator: f64, denominator: f64, kind: ProportionKind) -> Result<Self, ParseError> {
         if !numerator.is_finite() || !denominator.is_finite() {
             return Err(ParseError::invariant("DV_PROPORTION", "Parts_finite"));
