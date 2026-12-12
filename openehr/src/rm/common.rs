@@ -1987,6 +1987,54 @@ impl<T> VersionedObject<T> {
     ///
     /// See [`CommitError`]. Each variant is a history that would read back and
     /// not connect.
+    ///
+    /// # Examples
+    ///
+    /// Two clients read version 1 and both save a successor. The second is
+    /// refused rather than silently replacing the first:
+    ///
+    /// ```
+    /// use openehr::base::{HierObjectId, ObjectId, ObjectRef, ObjectVersionId};
+    /// use openehr::rm::common::{
+    ///     AuditDetails, CommitError, OriginalVersion, PartyIdentified, VersionedObject,
+    /// };
+    /// use openehr::rm::data_types::DvDateTime;
+    /// use openehr::terminology::{audit_change_type, version_lifecycle_state};
+    ///
+    /// const OBJECT: &str = "8849182c-82ad-4088-a07f-48ead4180515";
+    /// let id = |n: u32| -> Result<ObjectVersionId, Box<dyn std::error::Error>> {
+    ///     Ok(format!("{OBJECT}::example.org::{n}").parse()?)
+    /// };
+    /// let reference = |kind: &str| -> Result<ObjectRef, Box<dyn std::error::Error>> {
+    ///     let uid: HierObjectId = "0d6e2a2c-5a54-4d6b-9a0e-6c1f4b8d9e01".parse()?;
+    ///     Ok(ObjectRef::new("local", kind, ObjectId::HierObjectId(uid))?)
+    /// };
+    /// let version = |n: u32, after: Option<u32>| -> Result<_, Box<dyn std::error::Error>> {
+    ///     let audit = AuditDetails::new(
+    ///         "example.org",
+    ///         DvDateTime::new("2024-05-17T09:00:00Z")?,
+    ///         audit_change_type::CREATION,
+    ///         PartyIdentified::named("Dr A Nurse")?.into(),
+    ///     )?;
+    ///     let preceding = after.map(id).transpose()?;
+    ///     let state = version_lifecycle_state::COMPLETE;
+    ///     let data = Some(format!("revision {n}"));
+    ///     let contribution = reference("CONTRIBUTION")?;
+    ///     Ok(OriginalVersion::new(id(n)?, preceding, state, data, audit, contribution)?.into())
+    /// };
+    ///
+    /// let mut history = VersionedObject::new(
+    ///     OBJECT.parse()?,
+    ///     reference("EHR")?,
+    ///     DvDateTime::new("2024-05-17T09:00:00Z")?,
+    /// );
+    /// history.commit(version(1, None)?)?;
+    /// history.commit(version(2, Some(1))?)?;
+    /// // Also written after reading version 1, but version 2 is now the latest.
+    /// assert_eq!(history.commit(version(3, Some(1))?), Err(CommitError::NotLatest));
+    /// assert_eq!(history.commit(version(2, Some(1))?), Err(CommitError::DuplicateVersion));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn commit(&mut self, version: Version<T>) -> Result<(), CommitError> {
         if version.uid().object_id() != self.uid.root() {
             return Err(CommitError::WrongObject);
