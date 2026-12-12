@@ -776,6 +776,33 @@ impl IntervalEvent {
     /// — one month before 31 March is 28 February — and this crate does not
     /// carry one. Returning an approximation would place a clinical event on
     /// the wrong day, silently, in the direction nobody checks.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::LocatableAttrs;
+    /// use openehr::rm::data_structures::{IntervalEvent, ItemList, ItemStructure};
+    /// use openehr::rm::data_types::{DvDateTime, DvDuration};
+    /// use openehr::terminology::event_math_function;
+    ///
+    /// let mean_over = |width: &str| -> Result<IntervalEvent, Box<dyn std::error::Error>> {
+    ///     let at = |name: &str| LocatableAttrs::named(name, "at0002");
+    ///     Ok(IntervalEvent::new(
+    ///         at("Mean")?,
+    ///         DvDateTime::new("2024-03-31T12:00:00Z")?,
+    ///         ItemStructure::List(ItemList::new(at("readings")?, vec![])),
+    ///         DvDuration::new(width)?,
+    ///         event_math_function::MEAN,
+    ///     )?)
+    /// };
+    ///
+    /// let start = mean_over("PT2H")?.interval_start_time()?;
+    /// assert_eq!(start.as_str(), "2024-03-31T10:00:00Z");
+    /// // "One month before 31 March" needs a calendar, and is refused rather
+    /// // than approximated.
+    /// assert!(mean_over("P1M")?.interval_start_time().is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn interval_start_time(&self) -> Result<DvDateTime, crate::Error> {
         let width = self.width.value();
         if width.years() > 0 || width.months() > 0 {
