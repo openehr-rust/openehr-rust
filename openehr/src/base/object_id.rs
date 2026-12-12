@@ -55,6 +55,22 @@ impl HierObjectId {
     /// not the same as no extension: `x::` and `x` would print differently and
     /// compare unequal, which is a distinction with no meaning) or contains
     /// `::` (which would make the printed form re-parse into different parts).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::{HierObjectId, Uid};
+    ///
+    /// let root: Uid = "7d44b88c-4199-4bad-97dc-d78268e01398".parse()?;
+    /// let id = HierObjectId::new(root.clone(), Some("a.b".to_owned()))?;
+    /// assert_eq!(id.to_string(), "7d44b88c-4199-4bad-97dc-d78268e01398::a.b");
+    /// assert_eq!(id.to_string().parse::<HierObjectId>()?, id);
+    /// // `x::` and `x` would differ for no reason.
+    /// assert!(HierObjectId::new(root.clone(), Some(String::new())).is_err());
+    /// // Would print as three parts and re-parse as something else.
+    /// assert!(HierObjectId::new(root, Some("a::b".to_owned())).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(root: Uid, extension: Option<String>) -> Result<Self, ParseError> {
         if let Some(ext) = &extension {
             if ext.is_empty() {
