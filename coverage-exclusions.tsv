@@ -34,10 +34,10 @@ openehr	openehr/src/am/cadl.rs	1596	d708820be77a4c03770573ec302c9bd1cc4039f6f692
 openehr	openehr/src/am/cadl.rs	1597	1db42c671f6bdbbb8f220e865a127c93b04d40cbd208125cec2d832a87f2f706	parse_inline_primitive unknown kind continuation
 openehr	openehr/src/am/cadl.rs	1598	7d9c5ff2bd63615aa0d4e76fd205496709506e555aebb0daeac8ef5eb55fd8bb	parse_inline_primitive unknown kind continuation
 openehr	openehr/src/am/cadl.rs	2028	1653e42376c3dca9eb16103714825b64707945b7b759d21167043920e46a96d9	Interval::point cannot fail for reflexive ISO 8601 Date/Time/DateTime/Duration values
-openehr	openehr/src/am/validate.rs	552	54ff4774b2833f7fd9fc9e7b75aa4a1506a5c9bb3e9babd5cf7b045ba5e8fd06	u32::try_from(children.len()) overflow requires >4 billion live Node elements in memory
-openehr	openehr/src/am/validate.rs	553	02b405ba1a4dd22cbd7790c07372e427a8a39492bfe74220d81aba219d716f4c	u32::try_from(children.len()) overflow return
-openehr	openehr/src/am/validate.rs	693	9e32f15f82a3fed310550dff41fae36a0c709c17e09b58f5532040bef1a77c63	CObject::Primitive is returned early before this match in walk_object
-openehr	openehr/src/am/validate.rs	954	c25cfa0ebdd1c210e5cf1e1a6db5086b52842b094777fe4ee3008e29a0839f30	walk_temporal is only called from walk_primitive for the four temporal CPrimitive variants
+openehr	openehr/src/am/validate.rs	606	54ff4774b2833f7fd9fc9e7b75aa4a1506a5c9bb3e9babd5cf7b045ba5e8fd06	u32::try_from(children.len()) overflow requires >4 billion live Node elements in memory
+openehr	openehr/src/am/validate.rs	607	02b405ba1a4dd22cbd7790c07372e427a8a39492bfe74220d81aba219d716f4c	u32::try_from(children.len()) overflow return
+openehr	openehr/src/am/validate.rs	747	9e32f15f82a3fed310550dff41fae36a0c709c17e09b58f5532040bef1a77c63	CObject::Primitive is returned early before this match in walk_object
+openehr	openehr/src/am/validate.rs	1008	c25cfa0ebdd1c210e5cf1e1a6db5086b52842b094777fe4ee3008e29a0839f30	walk_temporal is only called from walk_primitive for the four temporal CPrimitive variants
 openehr	openehr/src/base/iso8601.rs	820	03f37491a8374dfd083265e39cfa40d7bde1a2fec43bc3dfaf76101a21ff595a	finite f64 seconds plus u32 calendar components (<1e18) cannot overflow IEEE 754 f64 to infinity
 openehr	openehr/src/base/iso8601.rs	946	782fe54b92668d91c68c0da004e8b6d7a5c22543c5108930d59d2d1281573179	allowed.contains(&ch) above restricts ch to Y/M/W/D or H/M/S before this match
 openehr	openehr/src/rm/data_structures.rs	808	9384ec8275c213e19c4e368ae54d8565078158469cf8099b54489a9381761e0d	ISO 8601 DateTime with a Time component always requires a full YYYY-MM-DD date
