@@ -155,6 +155,31 @@ impl Contact {
     /// recorded but not comparable with `date` — differing date precision —
     /// answers `false`, because "we cannot tell" must not become "yes" for
     /// something used to reach a patient.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::Interval;
+    /// use openehr::rm::common::LocatableAttrs;
+    /// use openehr::rm::data_structures::{ItemList, ItemStructure};
+    /// use openehr::rm::data_types::DvDate;
+    /// use openehr::rm::demographic::{Address, Contact};
+    ///
+    /// let at = |name: &str| LocatableAttrs::named(name, "at0001");
+    /// let address = Address::new(at("home")?, ItemStructure::List(ItemList::new(at("lines")?, vec![])));
+    /// let contact = Contact::new(at("home")?, vec![address])?.with_time_validity(Interval::closed(
+    ///     DvDate::new("2024-01-15")?,
+    ///     DvDate::new("2024-12-31")?,
+    /// )?);
+    ///
+    /// assert!(contact.is_valid_on(&DvDate::new("2024-06-01")?));
+    /// assert!(!contact.is_valid_on(&DvDate::new("2025-01-01")?));
+    /// // Known only to the month. Every day of June is inside, so June is;
+    /// // January straddles the 15th, and "cannot tell" is not "yes".
+    /// assert!(contact.is_valid_on(&DvDate::new("2024-06")?));
+    /// assert!(!contact.is_valid_on(&DvDate::new("2024-01")?));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn is_valid_on(&self, date: &DvDate) -> bool {
         self.time_validity.as_ref().is_none_or(|v| v.contains(date))
