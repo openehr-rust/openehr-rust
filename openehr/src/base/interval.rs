@@ -110,7 +110,27 @@ impl<T: SemanticOrd> Interval<T> {
     /// Returns [`ParseError`] if both bounds are absent (an interval bounded at
     /// neither end constrains nothing and is almost always a construction bug),
     /// if `lower > upper`, or if an `included` flag is given for an absent
-    /// bound.
+    /// bound. Bounds that cannot be ordered at all are refused like reversed
+    /// ones (`Limits_consistent`): an interval needs ends with an order.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::Interval;
+    /// use openehr::rm::data_types::DvQuantity;
+    ///
+    /// // "At most 5", with the bound excluded: (-∞, 5).
+    /// let under_five = Interval::new(None, Some(5), None, Some(false))?;
+    /// assert!(under_five.contains(&4) && !under_five.contains(&5));
+    ///
+    /// assert!(Interval::<i32>::new(None, None, None, None).is_err()); // bounds nothing
+    /// assert!(Interval::new(Some(9), Some(1), None, None).is_err()); // reversed
+    /// assert!(Interval::new(None, Some(5), Some(true), None).is_err()); // flag on no bound
+    /// // 1 mg to 2 kg: units are not converted, so the ends have no order here.
+    /// let mixed = Interval::closed(DvQuantity::new(1.0, "mg")?, DvQuantity::new(2.0, "kg")?);
+    /// assert!(mixed.is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         lower: Option<T>,
         upper: Option<T>,
