@@ -67,6 +67,18 @@ impl MagnitudeStatus {
     /// # Errors
     ///
     /// Returns [`ParseError`] for anything outside the six permitted values.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::MagnitudeStatus;
+    ///
+    /// assert_eq!(MagnitudeStatus::parse("<=")?, MagnitudeStatus::LessOrEqual);
+    /// assert_eq!(MagnitudeStatus::parse("~")?.as_str(), "~");
+    /// assert!(MagnitudeStatus::parse("=<").is_err());
+    /// assert!(MagnitudeStatus::parse("").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn parse(s: &str) -> Result<Self, ParseError> {
         Ok(match s {
             "=" => Self::Equal,
@@ -689,6 +701,18 @@ impl DvQuantity {
     /// Returns [`ParseError`] if the magnitude is not finite, or if the units
     /// string is empty (`Units_valid`). A quantity with no units is a number,
     /// and openEHR has `DV_COUNT` for numbers.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::DvQuantity;
+    ///
+    /// let bp = DvQuantity::new(120.0, "mm[Hg]")?;
+    /// assert_eq!((bp.magnitude(), bp.units()), (120.0, "mm[Hg]"));
+    /// assert!(DvQuantity::new(120.0, "").is_err()); // Units_valid
+    /// assert!(DvQuantity::new(f64::INFINITY, "mg").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(magnitude: f64, units: impl Into<String>) -> Result<Self, ParseError> {
         let units = units.into();
         if !magnitude.is_finite() {
@@ -1037,6 +1061,18 @@ impl ProportionKind {
     /// # Errors
     ///
     /// Returns [`ParseError`] for a value outside 0–4.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::ProportionKind;
+    ///
+    /// assert_eq!(ProportionKind::from_i32(2)?, ProportionKind::Percent);
+    /// assert_eq!(ProportionKind::from_i32(4)?.as_i32(), 4);
+    /// assert!(ProportionKind::from_i32(5).is_err()); // DV_PROPORTION.Type_validity
+    /// assert!(ProportionKind::from_i32(-1).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn from_i32(v: i32) -> Result<Self, ParseError> {
         Ok(match v {
             0 => Self::Ratio,
@@ -1260,6 +1296,21 @@ impl DvProportion {
     /// usually gets backwards. It does **not** say an integral *kind* forbids a
     /// non-zero precision; it says declaring precision `0` asserts that the
     /// numbers really are whole.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::{DvProportion, ProportionKind};
+    ///
+    /// let ratio = || DvProportion::new(1.5, 2.0, ProportionKind::Ratio);
+    /// assert_eq!(ratio()?.with_precision(1)?.precision(), Some(1));
+    /// // Precision 0 would claim 1.5 is whole.
+    /// assert!(ratio()?.with_precision(0).is_err());
+    /// // A ratio of whole numbers may declare it.
+    /// assert!(DvProportion::new(3.0, 4.0, ProportionKind::Ratio)?.with_precision(0).is_ok());
+    /// assert!(ratio()?.with_precision(-2).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_precision(mut self, precision: i32) -> Result<Self, ParseError> {
         if precision < DvQuantity::UNLIMITED_PRECISION {
             return Err(ParseError::invariant("DV_PROPORTION", "Precision_validity"));
