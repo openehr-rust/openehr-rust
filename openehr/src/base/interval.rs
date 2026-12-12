@@ -232,6 +232,22 @@ impl<T: SemanticOrd> Interval<T> {
     /// An absent `included` flag on a present bound is read as *included*,
     /// matching openEHR's default and the reading a clinician expects of "the
     /// normal range is 60 to 100".
+    ///
+    /// A value that cannot be compared with a bound is outside, never inside:
+    ///
+    /// ```
+    /// use openehr::base::Interval;
+    /// use openehr::rm::data_types::DvQuantity;
+    ///
+    /// let normal = Interval::closed(
+    ///     DvQuantity::new(60.0, "/min")?,
+    ///     DvQuantity::new(100.0, "/min")?,
+    /// )?;
+    /// assert!(normal.contains(&DvQuantity::new(72.0, "/min")?));
+    /// // 72 mg is not "between 60 and 100 per minute", and not below it either.
+    /// assert!(!normal.contains(&DvQuantity::new(72.0, "mg")?));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn contains(&self, value: &T) -> bool {
         // Written against `semantic_cmp` rather than `>=`/`<=` because `T` is
@@ -273,6 +289,17 @@ impl<T: SemanticOrd> Interval<T> {
     /// `false` and wrongly conclude `other` is not contained, when every
     /// actual point of `other` (everything strictly between `0` and `5`) is a
     /// point of `self`.
+    ///
+    /// ```
+    /// use openehr::base::Interval;
+    ///
+    /// let outer = Interval::open(0, 10)?;
+    /// assert!(outer.contains_interval(&Interval::open(0, 5)?));
+    /// assert!(!outer.contains(&0));
+    /// // [0, 5] includes 0, which (0, 10) does not.
+    /// assert!(!outer.contains_interval(&Interval::closed(0, 5)?));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn contains_interval(&self, other: &Self) -> bool {
         let lower_ok = match (&self.lower, &other.lower) {
