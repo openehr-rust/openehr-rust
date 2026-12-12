@@ -1585,6 +1585,40 @@ impl<T> OriginalVersion<T> {
     /// is not `deleted`. The second rule is the one worth having: a version
     /// with no data and a `complete` state claims the content is finished and
     /// then does not supply it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::{HierObjectId, ObjectId, ObjectRef, ObjectVersionId};
+    /// use openehr::rm::common::{AuditDetails, OriginalVersion, PartyIdentified};
+    /// use openehr::rm::data_types::DvDateTime;
+    /// use openehr::terminology::{audit_change_type, version_lifecycle_state};
+    ///
+    /// let audit = || -> Result<AuditDetails, Box<dyn std::error::Error>> {
+    ///     Ok(AuditDetails::new(
+    ///         "example.org",
+    ///         DvDateTime::new("2024-05-17T09:00:00Z")?,
+    ///         audit_change_type::CREATION,
+    ///         PartyIdentified::named("Dr A Nurse")?.into(),
+    ///     )?)
+    /// };
+    /// let first: ObjectVersionId =
+    ///     "8849182c-82ad-4088-a07f-48ead4180515::example.org::1".parse()?;
+    /// let contribution_id: HierObjectId = "0d6e2a2c-5a54-4d6b-9a0e-6c1f4b8d9e01".parse()?;
+    /// let contribution =
+    ///     ObjectRef::new("local", "CONTRIBUTION", ObjectId::HierObjectId(contribution_id))?;
+    /// let version = |state: &str, data: Option<String>| -> Result<_, Box<dyn std::error::Error>> {
+    ///     let (uid, to) = (first.clone(), contribution.clone());
+    ///     Ok(OriginalVersion::new(uid, None, state, data, audit()?, to))
+    /// };
+    ///
+    /// assert!(version(version_lifecycle_state::COMPLETE, Some("content".into()))?.is_ok());
+    /// // "Complete", and no content: refused.
+    /// assert!(version(version_lifecycle_state::COMPLETE, None)?.is_err());
+    /// // A deletion has no content to supply.
+    /// assert!(version(version_lifecycle_state::DELETED, None)?.is_ok());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         uid: ObjectVersionId,
         preceding_version_uid: Option<ObjectVersionId>,
