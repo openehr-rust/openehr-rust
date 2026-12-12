@@ -427,6 +427,43 @@ impl CompositionIndexRow {
     /// archetype root, because `archetype_id` is the column `AQL` filters on and
     /// there is nothing to put in it. Every other absent attribute becomes
     /// `NULL`, which is a fact; an invented archetype id would not be.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::{Archetyped, LocatableAttrs, PartyIdentified};
+    /// use openehr::rm::data_types::CodePhrase;
+    /// use openehr::rm::ehr::Composition;
+    /// use openehr::terminology::composition_category;
+    /// use openehr_store::{CompositionIndexRow, StoreError};
+    ///
+    /// let archetype = "openEHR-EHR-COMPOSITION.encounter.v1";
+    /// let composition = |attrs: LocatableAttrs| -> Result<_, Box<dyn std::error::Error>> {
+    ///     Ok(Composition::new(
+    ///         attrs,
+    ///         composition_category::EVENT,
+    ///         PartyIdentified::named("Dr A Nurse")?.into(),
+    ///         CodePhrase::new("ISO_639-1", "en")?,
+    ///         CodePhrase::new("ISO_3166-1", "GB")?,
+    ///     )?)
+    /// };
+    /// let root = composition(
+    ///     LocatableAttrs::named("Encounter", archetype)?
+    ///         .with_archetype_details(Archetyped::new(archetype, "1.1.0")?),
+    /// )?;
+    /// let row = CompositionIndexRow::project("v1::example.org::1", "ehr-1", &root)?;
+    /// assert_eq!(row.archetype_id, archetype);
+    /// assert_eq!(row.category_code, composition_category::EVENT);
+    /// assert_eq!(row.template_id, None); // absent, so NULL
+    ///
+    /// // Not an archetype root: no archetype id to index, and none is invented.
+    /// let bare = composition(LocatableAttrs::named("Encounter", archetype)?)?;
+    /// assert!(matches!(
+    ///     CompositionIndexRow::project("v1::example.org::1", "ehr-1", &bare),
+    ///     Err(StoreError::Invalid(_))
+    /// ));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn project(version_uid: &str, ehr_id: &str, composition: &Composition) -> Result<Self> {
         let details = composition.archetype_details().ok_or_else(|| {
             let mut report = openehr::ValidationReport::new();
