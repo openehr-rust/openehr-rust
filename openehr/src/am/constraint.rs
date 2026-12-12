@@ -541,6 +541,24 @@ impl CComplexObject {
     /// same RM attribute — AOM2's `VOKU`, keys unique among siblings. Two
     /// constraints on one attribute are not a conjunction; they are an artefact
     /// whose author meant one of them and a reader cannot tell which.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::{CAttribute, CComplexObject, MultiplicityInterval};
+    ///
+    /// let value = || CAttribute::single("value", MultiplicityInterval::new(1, Some(1))?, vec![]);
+    /// let element =
+    ///     |attributes| CComplexObject::new("ELEMENT", Some("id2".to_owned()), None, attributes);
+    ///
+    /// assert!(element(vec![value()?]).is_ok());
+    /// // `value` constrained twice: which did the author mean?
+    /// let twice = element(vec![value()?, value()?]).unwrap_err();
+    /// assert!(twice.to_string().contains("VOKU"), "{twice}");
+    /// // Not a node identifier at all.
+    /// assert!(CComplexObject::new("ELEMENT", Some("value".to_owned()), None, vec![]).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         rm_type_name: impl Into<String>,
         node_id: Option<String>,
