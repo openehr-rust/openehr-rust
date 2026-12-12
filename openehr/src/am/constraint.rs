@@ -193,6 +193,41 @@ impl CAttribute {
     /// `K15.32`), so it conforms by construction — or, for a
     /// [`CComplexObjectProxy`], depends on a target this crate does not
     /// resolve, the same reason [`Self::single`] gives.
+    ///
+    /// # Examples
+    ///
+    /// Each refusal through [`crate::am::parse_definition`], which builds
+    /// container attributes with this constructor:
+    ///
+    /// ```
+    /// use openehr::am::parse_definition;
+    ///
+    /// let cluster = |items: &str| {
+    ///     parse_definition(&format!(
+    ///         "CLUSTER[id1] matches {{ items cardinality matches {{{items}}} }}"
+    ///     ))
+    /// };
+    ///
+    /// // Room for two children that are each required once.
+    /// assert!(cluster(
+    ///     "0..2; unordered} matches {
+    ///         ELEMENT[id2] occurrences matches {1}
+    ///         ELEMENT[id3] occurrences matches {1}"
+    /// )
+    /// .is_ok());
+    /// // Room for one: nothing satisfies it.
+    /// assert!(cluster(
+    ///     "0..1; unordered} matches {
+    ///         ELEMENT[id2] occurrences matches {1}
+    ///         ELEMENT[id3] occurrences matches {1}"
+    /// )
+    /// .is_err_and(|e| e.to_string().contains("more occurrences than the cardinality permits")));
+    /// // A child allowed ten times under a cardinality of two (`VACMCU`).
+    /// assert!(
+    ///     cluster("0..2; unordered} matches { ELEMENT[id2] occurrences matches {0..10}")
+    ///         .is_err_and(|e| e.to_string().contains("exceeds the cardinality upper bound"))
+    /// );
+    /// ```
     pub fn container(
         rm_attribute_name: impl Into<String>,
         existence: MultiplicityInterval,
