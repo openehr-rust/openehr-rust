@@ -299,6 +299,12 @@ format family and not about the specific eight-digit case three real files
 now ask for. Still open, and still not this finding's decision to make
 unilaterally.
 
+**Added 2026-12-12.** The refusal departs from a BASE recommendation: BASE
+Release 1.2.0 *Foundation Types* §6.2 says "both forms should be supported"
+while strongly recommending the extended form for writing. A *should*, not a
+*must*; recorded in [`ambiguities.md`](ambiguities.md), where the question
+of whether it binds a canonical-JSON reader is written down for upstream.
+
 ---
 
 ## A-03 — Reading a composition cost more stack than a test thread has
