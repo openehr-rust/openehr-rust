@@ -163,6 +163,32 @@ impl Ehr {
     /// (`Directory_in_folders`): the `directory` attribute is defined to be the
     /// first folder, and setting it from nothing would leave the two
     /// disagreeing.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::{HierObjectId, ObjectId, ObjectRef};
+    /// use openehr::rm::data_types::DvDateTime;
+    /// use openehr::rm::ehr::Ehr;
+    ///
+    /// let reference = |kind: &str, id: &str| -> Result<ObjectRef, Box<dyn std::error::Error>> {
+    ///     Ok(ObjectRef::new("local", kind, ObjectId::HierObjectId(id.parse()?))?)
+    /// };
+    /// let ehr = Ehr::new(
+    ///     "example.org".parse::<HierObjectId>()?,
+    ///     "7d44b88c-4199-4bad-97dc-d78268e01398".parse()?,
+    ///     reference("VERSIONED_EHR_STATUS", "0d6e2a2c-5a54-4d6b-9a0e-6c1f4b8d9e01")?,
+    ///     reference("VERSIONED_EHR_ACCESS", "8849182c-82ad-4088-a07f-48ead4180515")?,
+    ///     DvDateTime::new("2024-05-17T09:00:00Z")?,
+    /// )?;
+    /// let root = reference("VERSIONED_FOLDER", "3f1c2b4a-1d2e-4f50-8a6b-7c8d9e0f1a2b")?;
+    /// let filed = ehr.clone().with_folders(vec![root.clone()])?;
+    /// // `directory` is the first folder, by definition.
+    /// assert_eq!(filed.directory(), Some(&root));
+    /// assert_eq!(filed.folders().len(), 1);
+    /// assert!(ehr.with_folders(Vec::new()).is_err()); // Directory_in_folders
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_folders(mut self, folders: Vec<ObjectRef>) -> Result<Self, ParseError> {
         let Some(first) = folders.first().cloned() else {
             return Err(ParseError::invariant("EHR", "Directory_in_folders"));
@@ -640,6 +666,29 @@ impl Composition {
     ///
     /// Returns [`ParseError`] if the code is not in the
     /// `composition_category` group.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::{LocatableAttrs, PartyIdentified};
+    /// use openehr::rm::data_types::CodePhrase;
+    /// use openehr::rm::ehr::Composition;
+    /// use openehr::terminology::composition_category;
+    ///
+    /// let build = |category: &str| -> Result<_, Box<dyn std::error::Error>> {
+    ///     Ok(Composition::new(
+    ///         LocatableAttrs::named("Report", "openEHR-EHR-COMPOSITION.report.v1")?,
+    ///         category,
+    ///         PartyIdentified::named("Dr A Nurse")?.into(),
+    ///         CodePhrase::new("ISO_639-1", "en")?,
+    ///         CodePhrase::new("ISO_3166-1", "GB")?,
+    ///     ))
+    /// };
+    /// assert!(build(composition_category::PERSISTENT)?.is_ok_and(|c| c.is_persistent()));
+    /// // 999 is no composition_category code (Category_validity).
+    /// assert!(build("999")?.is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         locatable: LocatableAttrs,
         category_code: &str,
@@ -1439,6 +1488,18 @@ impl IsmTransition {
     /// # Errors
     ///
     /// Returns [`ParseError`] if the code is not in the group.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::ehr::IsmTransition;
+    /// use openehr::terminology::instruction_state;
+    ///
+    /// let planned = IsmTransition::new(instruction_state::PLANNED)?;
+    /// assert_eq!(planned.current_state().value(), "planned");
+    /// assert!(IsmTransition::new("0").is_err()); // Current_state_valid
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(current_state_code: &str) -> Result<Self, ParseError> {
         let current_state = terminology::instruction_state::GROUP
             .coded_text(current_state_code)
@@ -1458,6 +1519,19 @@ impl IsmTransition {
     ///
     /// Returns [`ParseError`] if the code is not in the
     /// `instruction_transitions` group.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::ehr::IsmTransition;
+    /// use openehr::terminology::{instruction_state, instruction_transition};
+    ///
+    /// let active = || IsmTransition::new(instruction_state::ACTIVE);
+    /// assert!(active()?.with_transition(instruction_transition::START).is_ok());
+    /// // A state code is not a transition code.
+    /// assert!(active()?.with_transition(instruction_state::ACTIVE).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_transition(mut self, transition_code: &str) -> Result<Self, ParseError> {
         self.transition = Some(
             terminology::instruction_transition::GROUP
