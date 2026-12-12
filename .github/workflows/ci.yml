@@ -824,8 +824,61 @@ jobs:
               if items:
                   bad = 1
                   print(f"::error::{label}: {', '.join(items)}")
+
+          # `lib:A-117`: the rows above were checked on every push and the
+          # numbers *stated* about them were not, so the Totals paragraph said
+          # "347 ids" while the specification defined 352, and then 362 — the
+          # third drift after `A-26` and `A-41`. Check the stated total and the
+          # newest column of the status table against the rows as well.
+          text = pathlib.Path("openehr/spec/conformance-matrix.md").read_text()
+          stated = re.search(r"\*\*(\d+) ids, (\d+) covered, none\s+missing\*\*", text)
+          if not stated:
+              bad = 1
+              print("::error::the Totals sentence '**N ids, N covered, none missing**' "
+                    "was not found; update this check and the sentence together")
+          elif {int(stated.group(1)), int(stated.group(2))} != {len(defined)}:
+              bad = 1
+              print(f"::error::the Totals paragraph states {stated.group(1)} ids, "
+                    f"{stated.group(2)} covered; the specification defines {len(defined)}")
+
+          status = Counter()
+          for line in text.splitlines():
+              if line.startswith("|"):
+                  cells = [c.strip() for c in line.split("|")]
+                  if len(cells) > 2 and cells[1] not in ("Id", "---"):
+                      for rid in expand(cells[1]):
+                          if rid in defined:
+                              status[cells[2]] += 1
+          labels = {
+              "• verified": "•", "doc": "doc",
+              "**spec** — in force, unimplemented": "spec", "type": "type",
+              "— out of scope": "—", "? implemented, untested": "?",
+              "withdrawn": "withdrawn", "open": "open",
+          }
+          found_table = False
+          for line in text.splitlines():
+              cells = [c.strip() for c in line.split("|")]
+              if len(cells) > 3 and cells[1] in labels:
+                  found_table = True
+                  newest = int(cells[2].strip("*"))
+                  actual = status[labels[cells[1]]]
+                  if newest != actual:
+                      bad = 1
+                      print(f"::error::status table, newest column: {cells[1]} says "
+                            f"{newest}, the rows hold {actual}")
+              elif len(cells) > 3 and cells[1] == "**total requirements**":
+                  newest = int(cells[2].strip("*"))
+                  if newest != len(defined):
+                      bad = 1
+                      print(f"::error::status table, newest column: total says "
+                            f"{newest}, the specification defines {len(defined)}")
+          if not found_table:
+              bad = 1
+              print("::error::the status table was not found; update this check with it")
+
           if not bad:
-              print(f"{len(defined)} requirements, {len(defined)} covered exactly once")
+              print(f"{len(defined)} requirements, {len(defined)} covered exactly once; "
+                    f"stated totals agree")
           sys.exit(bad)
           PY
 
