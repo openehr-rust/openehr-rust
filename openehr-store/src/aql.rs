@@ -1180,6 +1180,13 @@ mod tests {
                 "SELECT c/name/value FROM EHR e[ehr_id/value=$ehrUid] CONTAINS COMPOSITION c LIMIT 10",
                 "must be predicated by a bare archetype id",
             ),
+            // A node id parses since `lib:A-30`, as a condition on
+            // `archetype_node_id`. It names no archetype, so the executor must
+            // still refuse it rather than run the query over every composition.
+            (
+                "SELECT c/name/value FROM EHR e[ehr_id/value=$ehrUid] CONTAINS COMPOSITION c[at0001] LIMIT 10",
+                "must be predicated by a bare archetype id",
+            ),
             (
                 "SELECT c/name/value FROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] LIMIT 10",
                 "EHR must be scoped",
