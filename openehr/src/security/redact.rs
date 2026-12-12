@@ -208,6 +208,48 @@ impl Redactor {
     /// # Errors
     ///
     /// See [`Redactor::redact`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use openehr::rm::common::{LocatableAttrs, PartyIdentified};
+    /// # use openehr::rm::data_structures::{Element, ItemTree};
+    /// # use openehr::rm::data_types::{CodePhrase, DataValue, DvText};
+    /// # use openehr::rm::ehr::{Composition, EntryAttrs, Evaluation};
+    /// # use openehr::terminology::composition_category;
+    /// use openehr::security::redact::{RedactionRule, Redactor};
+    ///
+    /// # let attrs = |n: &str, c: &str| LocatableAttrs::named(n, c);
+    /// # let text = |s: &str| -> Result<DataValue, Box<dyn std::error::Error>> {
+    /// #     Ok(DataValue::Text(DvText::new(s)?))
+    /// # };
+    /// # let hiv = Element::new(attrs("HIV status", "at0011")?, text("Positive")?);
+    /// # let weight = Element::new(attrs("Weight", "at0012")?, text("70 kg")?);
+    /// # let data = ItemTree::new(attrs("tree", "at0001")?, vec![hiv.into(), weight.into()]);
+    /// # let en = CodePhrase::new("ISO_639-1", "en")?;
+    /// # let composition = Composition::new(
+    /// #     attrs("Encounter", "openEHR-EHR-COMPOSITION.encounter.v1")?,
+    /// #     composition_category::EVENT,
+    /// #     PartyIdentified::named("Dr A Nurse")?.into(),
+    /// #     en.clone(),
+    /// #     CodePhrase::new("ISO_3166-1", "GB")?,
+    /// # )?
+    /// # .with_content(
+    /// #     Evaluation::new(
+    /// #         attrs("Problem", "at0000")?,
+    /// #         EntryAttrs::about_subject(en, CodePhrase::new("IANA_character-sets", "UTF-8")?),
+    /// #         data.into(),
+    /// #     )
+    /// #     .into(),
+    /// # );
+    /// // A composition holding two elements, `at0011` (HIV status) and `at0012`.
+    /// let redactor = Redactor::new().with_rule(RedactionRule::node_id("at0011"));
+    /// let (_filtered, count) = redactor.redact_counting(&composition)?;
+    /// assert_eq!((count.masked, count.examined), (1, 2));
+    /// // What goes in an access log: how much, never what.
+    /// assert_eq!(count.to_string(), "1 of 2 elements masked");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn redact_counting(
         &self,
         composition: &Composition,
