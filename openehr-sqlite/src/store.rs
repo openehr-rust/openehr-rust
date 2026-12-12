@@ -75,6 +75,38 @@ impl SqliteStore {
     /// Returns [`StoreError::Engine`] if the file does not exist or cannot be
     /// opened, and [`StoreError::SchemaVersionMismatch`] if it holds no
     /// installed schema of this version (`found: 0` when none is recorded).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr_sqlite::SqliteStore;
+    /// use openehr_store::{Store, conformance};
+    ///
+    /// let dir = std::env::temp_dir().join(format!("openehr-ro-{}", std::process::id()));
+    /// std::fs::create_dir_all(&dir)?;
+    /// let path = dir.join("backup.sqlite");
+    ///
+    /// // A path naming no database is an error, and no file is left behind.
+    /// assert!(SqliteStore::open_read_only(&path).is_err());
+    /// assert!(!path.exists());
+    ///
+    /// let ehr = conformance::sample_ehr();
+    /// {
+    ///     let mut store = SqliteStore::open(&path)?;
+    ///     store.install()?;
+    ///     store.create_ehr(&ehr)?;
+    /// }
+    ///
+    /// let mut backup = SqliteStore::open_read_only(&path)?;
+    /// assert_eq!(backup.get_ehr(ehr.ehr_id())?.ehr_id(), ehr.ehr_id());
+    /// // Inspection cannot change what it inspects: even a new record is refused.
+    /// let refused = backup.create_ehr(&conformance::second_ehr()).unwrap_err();
+    /// assert!(refused.to_string().contains("readonly"), "{refused}");
+    ///
+    /// drop(backup);
+    /// std::fs::remove_dir_all(&dir)?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn open_read_only(path: &std::path::Path) -> Result<Self> {
         use rusqlite::OpenFlags;
         // READ_ONLY without CREATE: SQLite refuses a missing file instead of
