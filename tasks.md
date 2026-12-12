@@ -2347,6 +2347,44 @@ already at 18, so no upgrade was made.
       the publish-age rule.* It was yanked
       (`cargo audit` warns; it predates this change). — **S**
 
+### Next, as of 2026-12-12
+
+What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
+
+- [ ] **Release 0.16.0** — owner. `main` carries, unreleased: stricter
+      `validate()` (`lib:A-106`–`A-111`), the `PARTY_IDENTIFIED.Basic_validity`
+      rename (`lib:A-113`, visible to callers), the `FeederAudit` builders, and
+      AQL's node-id shorthand (`lib:A-30`, `Q12.9c`). `CHANGELOG.md` §Unreleased
+      and `NEWS.md` list them. Needs the owner's word and a publish-age waiver.
+- [ ] **Republish the site** (`W-24`) — owner. The live site still shows
+      `openehr = "0.8"`; `main`'s source reads it from the README.
+- [ ] **Decide `lib:A-02`** — owner. BASE Release 1.2.0 *Foundation Types*
+      §6.2 says both ISO 8601 forms "should be supported"; `D3.13a` refuses the
+      compact one. Recorded in `openehr/spec/ambiguities.md` (PR #49).
+- [ ] **File the ambiguities upstream** — owner. Seven entries in
+      `openehr/spec/ambiguities.md`, each "Filed upstream: not yet" (two added
+      2026-12-12: ISO 8601 compact form, a party with no `_type`).
+- [ ] **Finish the rustdoc example sweep.** PRs #47–#84 gave compiled examples
+      to the constructors whose refusals were described only in prose, and
+      writing them found one stale claim (`lib:A-114`). Left, by the same
+      measure (a `# Errors` section with no example on the function itself),
+      by file, in `openehr/src`: `base/object_id.rs` (`from_uid_str`,
+      `branch`), `base/real.rs` (`from_f64`), `rm/data_types/{quantity,
+      date_time, text, uri, basic}.rs`, `rm/ehr.rs` (`with_folders`),
+      `am/cadl.rs` (`parse_definition`), `am/adl14.rs` and `am/adl2.rs`
+      (`parse_header`), `am/rm_overlay.rs`, `security/redact.rs`,
+      `security/canonical.rs`, `security/audit_chain.rs` (`append`); in
+      `openehr-store/src`: `store.rs` (`check_commit_rules`,
+      `require_storable_ehr` and four more), `record.rs` (three `project`),
+      `dialect.rs` (`ddl_script`). Re-run the scan rather than trusting this
+      list. Some already have a type-level
+      example, so check before adding. Inserting lines above a row of
+      `coverage-exclusions.tsv` fails CI coverage: shift the row and re-hash.
+      — **S** each
+- [ ] **SBOMs and GitHub release pages** for 0.13.1, 0.14.0 and 0.15.0, and
+      whether to re-create the unverified tags `v0.13.1` and `v0.14.0` (a
+      force-push) — owner.
+
 ## Done (condensed; full evidence in `git show 4761700:tasks.md`)
 
 All verified on the dates given; none is re-asserted here without the source.
