@@ -153,7 +153,7 @@ fn check_locatable<L: crate::rm::common::Locatable>(node: &L, ctx: &mut Context)
         );
     }
     // openEHR's `LOCATABLE.Name_valid` is only `name /= Void` — an *empty* name
-    // breaks `DV_TEXT.Value_valid` instead, and attributing it to `Name_valid`
+    // breaks `DV_TEXT.Valid_value` instead, and attributing it to `Name_valid`
     // would send a reader to the wrong class definition (`L10.4`).
     check_text(node.name().as_text(), ctx);
     if node.name().value().is_empty() {
