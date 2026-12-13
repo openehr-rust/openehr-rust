@@ -41,13 +41,16 @@
 use crate::base::TerminologyId;
 use crate::base::{ArchetypeId, TemplateId, UidBasedId};
 use crate::error::PathError;
-use crate::rm::common::{Archetyped, Locatable as _, LocatableAttrs, PartyProxy};
+use crate::rm::common::{
+    Archetyped, FeederAudit, FeederAuditDetails, Link, Locatable as _, LocatableAttrs,
+    PartyIdentified, PartyProxy,
+};
 use crate::rm::data_structures::{Cluster, Element, Event, History, Item, ItemStructure};
 use crate::rm::data_types::{
     CodePhrase, DataValue, DvCodedText, DvInterval, DvOrdered as _, DvText, OrderedAttrs,
     ReferenceRange, Text,
 };
-use crate::rm::data_types::{DvDateTime, DvDuration};
+use crate::rm::data_types::{DvDateTime, DvDuration, DvEhrUri, DvIdentifier};
 use crate::rm::ehr::{
     Activity, Composition, ContentItem, Entry, EventContext, InstructionDetails, IsmTransition,
     Section,
@@ -423,6 +426,20 @@ pub enum Node<'a> {
     /// A `PARTY_PROXY`: a composition's `composer`, an entry's `subject` or
     /// `provider` (`lib:A-137`).
     PartyProxy(&'a PartyProxy),
+    /// A `LOCATABLE`'s `links` (`lib:A-141`).
+    Link(&'a Link),
+    /// A link's `target` (`lib:A-141`).
+    EhrUri(&'a DvEhrUri),
+    /// A `LOCATABLE`'s `feeder_audit` (`lib:A-141`).
+    FeederAudit(&'a FeederAudit),
+    /// A feeder audit's `originating_system_audit` or `feeder_system_audit`
+    /// (`lib:A-141`).
+    FeederAuditDetails(&'a FeederAuditDetails),
+    /// A `PARTY_IDENTIFIED` held as one: a feeder audit's `location` or
+    /// `provider` (`lib:A-141`).
+    PartyIdentified(&'a PartyIdentified),
+    /// A `DV_IDENTIFIER` held as one: a feeder audit's item ids (`lib:A-141`).
+    Identifier(&'a DvIdentifier),
     /// A `LOCATABLE`'s `uid` (`lib:A-139`).
     Uid(&'a UidBasedId),
     /// A `LOCATABLE`'s `archetype_details` (`lib:A-139`).
@@ -494,6 +511,12 @@ impl<'a> Node<'a> {
                 PartyProxy::Identified(_) => "PARTY_IDENTIFIED",
                 PartyProxy::Related(_) => "PARTY_RELATED",
             },
+            Self::Link(_) => "LINK",
+            Self::EhrUri(_) => "DV_EHR_URI",
+            Self::FeederAudit(_) => "FEEDER_AUDIT",
+            Self::FeederAuditDetails(_) => "FEEDER_AUDIT_DETAILS",
+            Self::PartyIdentified(_) => "PARTY_IDENTIFIED",
+            Self::Identifier(_) => "DV_IDENTIFIER",
             Self::Uid(u) => u.type_name(),
             Self::Archetyped(_) => "ARCHETYPED",
             Self::ArchetypeId(_) => "ARCHETYPE_ID",
@@ -545,6 +568,12 @@ impl<'a> Node<'a> {
             | Self::Duration(_)
             | Self::EventContext(_)
             | Self::PartyProxy(_)
+            | Self::Link(_)
+            | Self::EhrUri(_)
+            | Self::FeederAudit(_)
+            | Self::FeederAuditDetails(_)
+            | Self::PartyIdentified(_)
+            | Self::Identifier(_)
             | Self::Uid(_)
             | Self::Archetyped(_)
             | Self::ArchetypeId(_)
@@ -594,6 +623,12 @@ impl<'a> Node<'a> {
             | Self::Duration(_)
             | Self::EventContext(_)
             | Self::PartyProxy(_)
+            | Self::Link(_)
+            | Self::EhrUri(_)
+            | Self::FeederAudit(_)
+            | Self::FeederAuditDetails(_)
+            | Self::PartyIdentified(_)
+            | Self::Identifier(_)
             | Self::Uid(_)
             | Self::Archetyped(_)
             | Self::ArchetypeId(_)
@@ -629,6 +664,12 @@ impl<'a> Node<'a> {
             | Self::Duration(_)
             | Self::EventContext(_)
             | Self::PartyProxy(_)
+            | Self::Link(_)
+            | Self::EhrUri(_)
+            | Self::FeederAudit(_)
+            | Self::FeederAuditDetails(_)
+            | Self::PartyIdentified(_)
+            | Self::Identifier(_)
             | Self::Uid(_)
             | Self::Archetyped(_)
             | Self::ArchetypeId(_)
@@ -654,6 +695,14 @@ impl<'a> Node<'a> {
                 "uid" => return locatable.uid().map(Node::Uid).into_iter().collect(),
                 "archetype_node_id" => {
                     return vec![Node::Scalar(Scalar::Str(locatable.archetype_node_id()))];
+                }
+                "links" => return locatable.links().iter().map(Node::Link).collect(),
+                "feeder_audit" => {
+                    return locatable
+                        .feeder_audit()
+                        .map(Node::FeederAudit)
+                        .into_iter()
+                        .collect();
                 }
                 "archetype_details" => {
                     return self
@@ -783,6 +832,77 @@ impl<'a> Node<'a> {
                 "value" => vec![Node::Scalar(Scalar::Str(t.value()))],
                 _ => Vec::new(),
             },
+            Self::Link(l) => match attribute {
+                "meaning" => vec![Node::Text(l.meaning())],
+                "type" => vec![Node::Text(l.link_type())],
+                "target" => vec![Node::EhrUri(l.target())],
+                _ => Vec::new(),
+            },
+            Self::EhrUri(u) => match attribute {
+                "value" => vec![Node::Scalar(Scalar::Str(u.value()))],
+                _ => Vec::new(),
+            },
+            Self::FeederAudit(f) => match attribute {
+                "originating_system_audit" => {
+                    vec![Node::FeederAuditDetails(f.originating_system_audit())]
+                }
+                "feeder_system_audit" => f
+                    .feeder_system_audit()
+                    .map(Node::FeederAuditDetails)
+                    .into_iter()
+                    .collect(),
+                "originating_system_item_ids" => f
+                    .originating_system_item_ids()
+                    .iter()
+                    .map(Node::Identifier)
+                    .collect(),
+                "feeder_system_item_ids" => f
+                    .feeder_system_item_ids()
+                    .iter()
+                    .map(Node::Identifier)
+                    .collect(),
+                "original_content" => f
+                    .original_content()
+                    .map(Node::DataValue)
+                    .into_iter()
+                    .collect(),
+                _ => Vec::new(),
+            },
+            Self::FeederAuditDetails(d) => match attribute {
+                "system_id" => vec![Node::Scalar(Scalar::Str(d.system_id()))],
+                "time" => d.time().map(Node::DateTime).into_iter().collect(),
+                "version_id" => d
+                    .version_id()
+                    .map(|v| Node::Scalar(Scalar::Str(v)))
+                    .into_iter()
+                    .collect(),
+                "location" => d
+                    .location()
+                    .map(Node::PartyIdentified)
+                    .into_iter()
+                    .collect(),
+                "provider" => d
+                    .provider()
+                    .map(Node::PartyIdentified)
+                    .into_iter()
+                    .collect(),
+                "subject" => d.subject().map(Node::PartyProxy).into_iter().collect(),
+                "other_details" => d
+                    .other_details()
+                    .map(Node::ItemStructure)
+                    .into_iter()
+                    .collect(),
+                _ => Vec::new(),
+            },
+            Self::PartyIdentified(p) => match attribute {
+                "name" => p
+                    .name()
+                    .map(|n| Node::Scalar(Scalar::Str(n)))
+                    .into_iter()
+                    .collect(),
+                _ => Vec::new(),
+            },
+            Self::Identifier(i) => identifier_children(i, attribute),
             Self::Uid(u) => match attribute {
                 "value" => vec![Node::Scalar(Scalar::Str(u.value()))],
                 _ => Vec::new(),
@@ -1004,10 +1124,26 @@ fn data_value_children<'a>(value: &'a DataValue, attribute: &str) -> Vec<Node<'a
         (DataValue::Duration(d), "value") => Scalar::Str(d.as_str()),
         (DataValue::Uri(u), "value") => Scalar::Str(u.value()),
         (DataValue::EhrUri(u), "value") => Scalar::Str(u.value()),
-        (DataValue::Identifier(i), "id") => Scalar::Str(i.id()),
+        (DataValue::Identifier(i), _) => return identifier_children(i, attribute),
         _ => return Vec::new(),
     };
     vec![Node::Scalar(scalar)]
+}
+
+/// A `DV_IDENTIFIER`'s attributes, whether it is a data value or held as one.
+/// Only `id` was navigable until `lib:A-141`.
+fn identifier_children<'a>(i: &'a DvIdentifier, attribute: &str) -> Vec<Node<'a>> {
+    let value = match attribute {
+        "id" => Some(i.id()),
+        "issuer" => i.issuer(),
+        "assigner" => i.assigner(),
+        "type" => i.id_type(),
+        _ => None,
+    };
+    value
+        .map(|v| Node::Scalar(Scalar::Str(v)))
+        .into_iter()
+        .collect()
 }
 
 /// The `DV_ORDERED` attributes of a value, for the nine classes that have them.
@@ -1883,6 +2019,47 @@ mod tests {
                 ),
             vec![],
         );
+        // A section with a link and a feeder audit (`A-141`). `version_id`
+        // has no builder, so the details arrive as JSON, as a feed's would.
+        let details: crate::rm::common::FeederAuditDetails = serde_json::from_str(
+            r#"{"system_id":"lab-feed","version_id":"3","time":{"value":"2026-07-31T07:00:00Z"}}"#,
+        )
+        .unwrap();
+        let party = PartyIdentified::named("Ward 4").unwrap();
+        let item_id = crate::rm::data_types::DvIdentifier::new("A-123")
+            .unwrap()
+            .with_issuer("Lab")
+            .with_assigner("Hospital")
+            .with_type("accession");
+        let audit = crate::rm::common::FeederAudit::new(
+            details
+                .with_location(party.clone())
+                .with_provider(party.clone())
+                .with_subject(crate::rm::common::PartySelf::anonymous().into())
+                .with_other_details(single("feed details").into()),
+        )
+        .with_feeder_system_audit(crate::rm::common::FeederAuditDetails::new("broker").unwrap())
+        .with_originating_item_id(item_id.clone())
+        .with_feeder_item_id(item_id.clone())
+        .with_original_content(DataValue::Parsable(
+            crate::rm::data_types::DvParsable::new("OBX|1|NM|8480-6", "HL7v2").unwrap(),
+        ))
+        .unwrap();
+        let bare_audit = crate::rm::common::FeederAudit::new(
+            crate::rm::common::FeederAuditDetails::new("lab-feed").unwrap(),
+        );
+        let link = crate::rm::common::Link::new(
+            Text::Plain(DvText::new("follow up").unwrap()),
+            Text::Plain(DvText::new("problem").unwrap()),
+            crate::rm::data_types::DvEhrUri::new("ehr://example/123").unwrap(),
+        );
+        let linked = Section::new(
+            attrs("Linked", "at0202")
+                .with_link(link.clone())
+                .with_feeder_audit(audit.clone()),
+            vec![],
+        );
+        let bare_identifier = crate::rm::data_types::DvIdentifier::new("B-1").unwrap();
         let untemplated = Archetyped::new("openEHR-EHR-SECTION.findings.v1", "1.1.0").unwrap();
         let context_end = DvDateTime::new("2026-07-31T10:00:00Z").unwrap();
         let bare_context = crate::rm::ehr::EventContext::new(
@@ -2265,6 +2442,120 @@ mod tests {
                 "2026-07-31T10:00:00Z",
             ),
             (Node::DateTime(&context_end), "nonesuch", ""),
+            // `lib:A-141`: links and the feeder audit, and what is under them.
+            (Node::Section(&linked), "links", "LINK"),
+            (Node::Section(&section), "links", ""),
+            (Node::Section(&linked), "feeder_audit", "FEEDER_AUDIT"),
+            (Node::Section(&section), "feeder_audit", ""),
+            (Node::Link(&link), "meaning", "DV_TEXT"),
+            (Node::Link(&link), "type", "DV_TEXT"),
+            (Node::Link(&link), "target", "DV_EHR_URI"),
+            (Node::Link(&link), "nonesuch", ""),
+            (Node::EhrUri(link.target()), "value", "ehr://example/123"),
+            (Node::EhrUri(link.target()), "nonesuch", ""),
+            (
+                Node::FeederAudit(&audit),
+                "originating_system_audit",
+                "FEEDER_AUDIT_DETAILS",
+            ),
+            (
+                Node::FeederAudit(&audit),
+                "feeder_system_audit",
+                "FEEDER_AUDIT_DETAILS",
+            ),
+            (Node::FeederAudit(&bare_audit), "feeder_system_audit", ""),
+            (
+                Node::FeederAudit(&audit),
+                "originating_system_item_ids",
+                "DV_IDENTIFIER",
+            ),
+            (
+                Node::FeederAudit(&audit),
+                "feeder_system_item_ids",
+                "DV_IDENTIFIER",
+            ),
+            (Node::FeederAudit(&bare_audit), "feeder_system_item_ids", ""),
+            (Node::FeederAudit(&audit), "original_content", "DV_PARSABLE"),
+            (Node::FeederAudit(&bare_audit), "original_content", ""),
+            (Node::FeederAudit(&audit), "nonesuch", ""),
+            (
+                Node::FeederAuditDetails(audit.originating_system_audit()),
+                "system_id",
+                "lab-feed",
+            ),
+            (
+                Node::FeederAuditDetails(audit.originating_system_audit()),
+                "time",
+                "DV_DATE_TIME",
+            ),
+            (
+                Node::FeederAuditDetails(audit.originating_system_audit()),
+                "version_id",
+                "3",
+            ),
+            (
+                Node::FeederAuditDetails(audit.originating_system_audit()),
+                "location",
+                "PARTY_IDENTIFIED",
+            ),
+            (
+                Node::FeederAuditDetails(audit.originating_system_audit()),
+                "provider",
+                "PARTY_IDENTIFIED",
+            ),
+            (
+                Node::FeederAuditDetails(audit.originating_system_audit()),
+                "subject",
+                "PARTY_SELF",
+            ),
+            (
+                Node::FeederAuditDetails(audit.originating_system_audit()),
+                "other_details",
+                "ITEM_SINGLE",
+            ),
+            (
+                Node::FeederAuditDetails(audit.originating_system_audit()),
+                "nonesuch",
+                "",
+            ),
+            (
+                Node::FeederAuditDetails(bare_audit.originating_system_audit()),
+                "time",
+                "",
+            ),
+            (
+                Node::FeederAuditDetails(bare_audit.originating_system_audit()),
+                "version_id",
+                "",
+            ),
+            (
+                Node::FeederAuditDetails(bare_audit.originating_system_audit()),
+                "location",
+                "",
+            ),
+            (
+                Node::FeederAuditDetails(bare_audit.originating_system_audit()),
+                "provider",
+                "",
+            ),
+            (
+                Node::FeederAuditDetails(bare_audit.originating_system_audit()),
+                "subject",
+                "",
+            ),
+            (
+                Node::FeederAuditDetails(bare_audit.originating_system_audit()),
+                "other_details",
+                "",
+            ),
+            (Node::PartyIdentified(&party), "name", "Ward 4"),
+            (Node::PartyIdentified(&party), "nonesuch", ""),
+            (Node::Identifier(&item_id), "id", "A-123"),
+            (Node::Identifier(&item_id), "issuer", "Lab"),
+            (Node::Identifier(&item_id), "assigner", "Hospital"),
+            (Node::Identifier(&item_id), "type", "accession"),
+            (Node::Identifier(&item_id), "nonesuch", ""),
+            (Node::Identifier(&bare_identifier), "issuer", ""),
             // `lib:A-139`: the LOCATABLE attributes, and the ids under them.
             (Node::Section(&located), "uid", "OBJECT_VERSION_ID"),
             (Node::Section(&section), "uid", ""),

@@ -72,6 +72,12 @@ Requirement prefix: `Q12`.
   (a `DV_DURATION` node with `value`), `math_function` and `sample_count`; a
   `POINT_EVENT` answers none of them. A duration at the end of a path reads as
   its text, as `Q12.7e` reads a date-time.
+- **Q12.7i** *(added 2026-12-13, `A-141`)* Every `LOCATABLE` node MUST answer
+  `links` (each `LINK` to `meaning`, `type` and `target/value`) and
+  `feeder_audit` (to its two `FEEDER_AUDIT_DETAILS`, with `system_id`, `time`,
+  `version_id`, `location`, `provider`, `subject` and `other_details`; its item
+  ids; and its `original_content`). A `DV_IDENTIFIER` MUST answer `issuer`,
+  `assigner` and `type` as well as `id`.
 - **Q12.7b** The `*_unbounded` flags MUST be navigable even though they are
   derived rather than stored (`base::interval`). Whether the answer is looked up
   or computed is not something a path should have to know.

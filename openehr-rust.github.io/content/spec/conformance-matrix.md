@@ -32,7 +32,7 @@ Doctests count as tests: they compile and run in CI (`T13.8`).
 ## Totals
 
 Counted mechanically from the tables below, with every requirement id in
-`spec/*.md` checked to appear exactly once — **383 ids, 383 covered, none
+`spec/*.md` checked to appear exactly once — **384 ids, 384 covered, none
 missing**. CI checks this sentence and the newest column of the status table
 against the rows (`A-117`).
 
@@ -91,11 +91,12 @@ with `A-129`: 370 ids, 296 **•**; then `L10.20`, with `A-130`: 371 ids, 297 **
 with `A-133` and `A-134`: 377 ids, 302 **•**; then `L10.24`, with `A-135`: 378 ids,
 303 **•**; then `Q12.7d`, with `A-136`: 379 ids, 304 **•**; then `Q12.7e`, with
 `A-137`: 380 ids, 305 **•**; then `Q12.7f`, with `A-138`: 381 ids, 306 **•**; then `Q12.7g`, with
-`A-139`: 382 ids, 307 **•**; then `Q12.7h`, with `A-140`: 383 ids, 308 **•**.
+`A-139`: 382 ids, 307 **•**; then `Q12.7h`, with `A-140`: 383 ids, 308 **•**; then `Q12.7i`, with
+`A-141`: 384 ids, 309 **•**.
 
 | Status | 2026-12-13 | 2026-12-12 | 2026-09-03 | 2026-08-30 | 2026-08-26 | 2026-07-31 |
 | --- | --- | --- | --- | --- | --- | --- |
-| • verified | 308 | 288 | 271 | 268 | 258 | 175 |
+| • verified | 309 | 288 | 271 | 268 | 258 | 175 |
 | doc | 33 | 33 | 33 | 33 | 33 | 30 |
 | **spec** — in force, unimplemented | 16 | 16 | 16 | 18 | 28 | — |
 | type | 13 | 13 | 13 | 13 | 13 | — |
@@ -103,7 +104,7 @@ with `A-133` and `A-134`: 377 ids, 302 **•**; then `L10.24`, with `A-135`: 378
 | ? implemented, untested | 3 | 3 | 3 | 3 | 3 | 54 |
 | withdrawn | 1 | 1 | 1 | 1 | 1 | — |
 | open | 0 | 0 | 0 | 0 | 0 | 4 |
-| **total requirements** | **383** | **362** | **346** | **344** | **344** | 269 |
+| **total requirements** | **384** | **362** | **346** | **344** | **344** | 269 |
 
 The **spec** rows are §15 plus `S1.21`, added on 2026-08-26 when `S1.4` was
 withdrawn and the Archetype Model brought into scope. There were 32 of them that
@@ -470,6 +471,7 @@ Process requirements; they govern this specification rather than the code.
 | Q12.5 | • | `guarantees::an_ambiguous_path_refuses_instead_of_choosing` |
 | Q12.6 | • | `path::tests::a_wrong_attribute_is_no_match_not_an_error` |
 | Q12.7 | • | `path::tests::a_full_path_reaches_a_magnitude` |
+| Q12.7i | • | `path::tests::every_navigable_attribute_of_a_structural_node_reaches_its_value`; **A-141** |
 | Q12.7h | • | `path::tests::every_navigable_attribute_of_a_structural_node_reaches_its_value`, `am::validate::tests::a_date_time_node_is_checked_as_its_text`, `openehr_store::aql::tests::an_interval_events_width_reads_as_its_text`; **A-140** |
 | Q12.7g | • | `path::tests::every_navigable_attribute_of_a_structural_node_reaches_its_value`, `base::object_id::tests::a_uid_based_id_lends_its_whole_text`; **A-139** |
 | Q12.7f | • | `path::tests::every_navigable_attribute_of_a_structural_node_reaches_its_value`; **A-138** |
