@@ -63,6 +63,11 @@ Requirement prefix: `Q12`.
   reaches the code, and its `null_reason` MUST be navigable. A path ending at
   `null_flavour` names a structure, which the store's executor refuses as it
   refuses `category`, rather than matching nothing.
+- **Q12.7g** *(added 2026-12-13, `A-139`)* Every `LOCATABLE` node MUST answer
+  `uid` (to a `UID_BASED_ID` with `value`), `archetype_node_id`, and
+  `archetype_details` (to an `ARCHETYPED` with `archetype_id/value`,
+  `template_id/value` and `rm_version`), so that `c/uid/value` and
+  `c/archetype_details/template_id/value` resolve.
 - **Q12.7b** The `*_unbounded` flags MUST be navigable even though they are
   derived rather than stored (`base::interval`). Whether the answer is looked up
   or computed is not something a path should have to know.
