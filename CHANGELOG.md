@@ -7,6 +7,11 @@ together.
 
 ## Unreleased
 
+**An element's `null_flavour` is a coded text** (`lib:A-138`, `lib:Q12.7f`).
+`…/null_flavour/defining_code/code_string` resolves, and `null_reason` is
+navigable. A path ending at `…/null_flavour` yields `Node::CodedText` rather
+than the code, and the store's AQL executor refuses it as a whole structure.
+
 **A composition's context and composer are navigable** (`lib:A-137`,
 `lib:Q12.7e`). `c/context/start_time/value`, `c/composer/name`, a composition's
 `language` and `territory`, and an entry's `subject`, `provider`, `language` and
