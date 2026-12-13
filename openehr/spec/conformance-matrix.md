@@ -481,7 +481,7 @@ Process requirements; they govern this specification rather than the code.
 | T13.5–T13.6 | • | `tests/guarantees.rs` |
 | T13.7 | • | `canonical_json::a_payload_written_by_another_implementation_reads` |
 | T13.8 | • | every doctest runs in `cargo test` in CI; a count stated here (it said 79, when `openehr` alone had 207) drifted, so none is |
-| T13.8a | • | `scripts/check-docs.py` `check_readme_fragments`; `openehr/tests/readme.rs`, `openehr-sqlite/tests/readme.rs`, `openehr-store/tests/readme.rs`, each dialect crate's `the_readme_fragment_prints_the_ddl`; **A-124** |
+| T13.8a | • | `scripts/check-docs.py` `check_readme_fragments`; `openehr/tests/readme.rs`, `openehr-sqlite/tests/readme.rs`, `openehr-store/tests/readme.rs`, `openehr-sqlite/tests/root_readme.rs` (the root README), each dialect crate's `the_readme_fragment_prints_the_ddl`; **A-124** |
 | T13.9 | — | no test in this crate self-skips |
 | T13.10 | • | this file |
 | T13.11 | • | `reading_a_composition_stays_within_a_small_stack` names its toolchain, method, and figures |

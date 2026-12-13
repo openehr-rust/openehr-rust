@@ -14,6 +14,7 @@ mod faults;
 mod read_only;
 mod readme;
 mod restore_drill;
+mod root_readme;
 mod schema_probe;
 mod tamper;
 mod uncovered_paths;

@@ -22,18 +22,20 @@ build, check, address, store, and safely disclose openEHR data without inventing
 its own idea of what a health record is.
 
 ```rust
+use openehr::path::Pathable;
 use openehr::rm::ehr::Composition;
 use openehr::validation::Validate;
-use openehr::path::Pathable;
 
 // Build it, check it against the Reference Model's own invariants…
 assert!(composition.validate().is_empty());
 
 // …address it by openEHR path…
-let systolic = composition.item_at_path(
-    "/content[openEHR-EHR-OBSERVATION.blood_pressure.v2]\
+let systolic = composition
+    .item_at_path(
+        "/content[openEHR-EHR-OBSERVATION.blood_pressure.v2]\
      /data/events[at0006]/data/items[at0004]/value/magnitude",
-).unwrap();
+    )
+    .unwrap();
 
 // …and round-trip it through openEHR canonical JSON.
 let json = serde_json::to_string(&composition)?;
@@ -62,7 +64,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("onset: {}", onset.as_str());
 
     // AQL is parsed and checked before anything runs it.
-    let query: AqlQuery = "SELECT c/name/value FROM EHR e CONTAINS COMPOSITION c LIMIT 10".parse()?;
+    let query: AqlQuery =
+        "SELECT c/name/value FROM EHR e CONTAINS COMPOSITION c LIMIT 10".parse()?;
     query.check()?;
     println!("query: {query}");
     Ok(())
@@ -152,7 +155,6 @@ checks the Reference Model's invariants, so an object that exists is an object
 that is structurally valid.
 
 ```rust
-use openehr::path::Pathable;
 use openehr::rm::common::{Archetyped, LocatableAttrs, PartyIdentified};
 use openehr::rm::data_structures::{Element, History, ItemTree, PointEvent};
 use openehr::rm::data_types::{CodePhrase, DataValue, DvDateTime, DvQuantity};
@@ -163,16 +165,22 @@ use openehr::validation::Validate;
 let at = |name: &str, node: &str| LocatableAttrs::named(name, node).unwrap();
 let quantity = |v: f64| DataValue::Quantity(DvQuantity::new(v, "mm[Hg]").unwrap());
 
-let readings = ItemTree::new(at("blood pressure", "at0003"), vec![
-    Element::new(at("Systolic", "at0004"), quantity(184.0)).into(),
-    Element::new(at("Diastolic", "at0005"), quantity(96.0)).into(),
-]);
+let readings = ItemTree::new(
+    at("blood pressure", "at0003"),
+    vec![
+        Element::new(at("Systolic", "at0004"), quantity(184.0)).into(),
+        Element::new(at("Diastolic", "at0005"), quantity(96.0)).into(),
+    ],
+);
 
 let observation = Observation::new(
-    at("Blood pressure", "openEHR-EHR-OBSERVATION.blood_pressure.v2")
-        .with_archetype_details(
-            Archetyped::new("openEHR-EHR-OBSERVATION.blood_pressure.v2", "1.1.0").unwrap(),
-        ),
+    at(
+        "Blood pressure",
+        "openEHR-EHR-OBSERVATION.blood_pressure.v2",
+    )
+    .with_archetype_details(
+        Archetyped::new("openEHR-EHR-OBSERVATION.blood_pressure.v2", "1.1.0").unwrap(),
+    ),
     EntryAttrs::about_subject(
         CodePhrase::new("ISO_639-1", "en").unwrap(),
         CodePhrase::new("IANA_character-sets", "UTF-8").unwrap(),
@@ -180,25 +188,30 @@ let observation = Observation::new(
     History::new(
         at("Event Series", "at0001"),
         DvDateTime::new("2026-07-31T09:00:00Z").unwrap(),
-        vec![PointEvent::new(
-            at("any event", "at0006"),
-            DvDateTime::new("2026-07-31T09:15:00Z").unwrap(),
-            readings.into(),
-        ).into()],
+        vec![
+            PointEvent::new(
+                at("any event", "at0006"),
+                DvDateTime::new("2026-07-31T09:15:00Z").unwrap(),
+                readings.into(),
+            )
+            .into(),
+        ],
         None,
-    ).unwrap(),
+    )
+    .unwrap(),
 );
 
 let composition = Composition::new(
-    at("Encounter", "openEHR-EHR-COMPOSITION.encounter.v1")
-        .with_archetype_details(
-            Archetyped::new("openEHR-EHR-COMPOSITION.encounter.v1", "1.1.0").unwrap(),
-        ),
+    at("Encounter", "openEHR-EHR-COMPOSITION.encounter.v1").with_archetype_details(
+        Archetyped::new("openEHR-EHR-COMPOSITION.encounter.v1", "1.1.0").unwrap(),
+    ),
     composition_category::EVENT,
     PartyIdentified::named("Dr A Nurse").unwrap().into(),
     CodePhrase::new("ISO_639-1", "en").unwrap(),
     CodePhrase::new("ISO_3166-1", "GB").unwrap(),
-).unwrap().with_content(observation.into());
+)
+.unwrap()
+.with_content(observation.into());
 
 assert!(composition.validate().is_empty());
 ```
@@ -223,9 +236,12 @@ let report = composition.validate();
 if !report.is_empty() {
     for violation in report.violations() {
         // Names the path, the class, and the invariant — never the value.
-        eprintln!("{}: {} failed {}", violation.path, violation.class, violation.invariant);
+        eprintln!(
+            "{}: {} failed {}",
+            violation.path, violation.class, violation.invariant
+        );
     }
-    return Err(/* … */);
+    return Err(report.into());
 }
 ```
 
@@ -257,13 +273,13 @@ the rest by name (`db:P6.20`). Parsing and checking:
 ```rust
 use openehr::aql::AqlQuery;
 
-let query: AqlQuery =
-    "SELECT c/uid/value FROM EHR e \
-     CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]".parse()?;
+let query: AqlQuery = "SELECT c/uid/value FROM EHR e \
+     CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]"
+    .parse()?;
 
-println!("{:?}", query.archetype_ids());  // what it would filter on
+println!("{:?}", query.archetype_ids()); // what it would filter on
 println!("{:?}", query.aliases());
-query.check()?;                            // static checks: unknown alias, …
+query.check()?; // static checks: unknown alias, …
 
 // It returns a syntax tree, never rows — and says so.
 ```
@@ -291,13 +307,12 @@ store.create_ehr(&ehr)?;
 
 store.create_contribution(ehr.ehr_id(), &contribution)?;
 // `version.contribution()` names that CONTRIBUTION; one that names another is refused.
-let outcome = store.commit_composition(ehr.ehr_id(), &version, &contribution.uid().to_string())?;
+let outcome =
+    store.commit_composition(ehr.ehr_id(), &version, &contribution.uid().to_string())?;
 
 // The one query the index exists for — AQL's `CONTAINS COMPOSITION c[...]`
-let found = store.find_compositions_by_archetype(
-    ehr.ehr_id(),
-    "openEHR-EHR-COMPOSITION.encounter.v1",
-)?;
+let found = store
+    .find_compositions_by_archetype(ehr.ehr_id(), "openEHR-EHR-COMPOSITION.encounter.v1")?;
 ```
 
 The store **validates before it writes**. A store that accepted an invalid
@@ -320,11 +335,17 @@ use openehr::security::{AccessRequest, EhrAccess, GroupSettings, Operation};
 
 // Everything defaults to deny: no settings recorded is not "wide open".
 let bare = EhrAccess::new(attrs);
-let request = AccessRequest { operation: Operation::Read, groups: &["care-team".to_owned()], is_subject: false };
+let request = AccessRequest {
+    operation: Operation::Read,
+    groups: &["care-team".to_owned()],
+    is_subject: false,
+};
 assert!(!bare.decide(&request).is_permit());
 
 let configured = bare.with_settings(
-    GroupSettings::new().permit(Operation::Read, "care-team").into(),
+    GroupSettings::new()
+        .permit(Operation::Read, "care-team")
+        .into(),
 );
 assert!(configured.decide(&request).is_permit());
 ```
@@ -407,7 +428,7 @@ The two verdicts are different types (`K15.19`), and a record can pass the first
 and fail the second.
 
 ```rust
-use openehr::am::{parse_definition, validate_against_archetype, Archetype};
+use openehr::am::{Archetype, parse_definition, validate_against_archetype};
 use openehr::path::Pathable;
 
 // The `definition` section of an archetype: a problem list must hold one

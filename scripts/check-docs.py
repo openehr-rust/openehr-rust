@@ -482,19 +482,19 @@ def check_shared_blocks(fix: bool = False) -> int:
 
 README_FRAGMENT = re.compile(r"^```rust\n(?P<body>.*?)^```", re.M | re.S)
 
-# Crates whose README carries Rust and whose tests compile it. The repository
-# root README is not here: its fragments draw on four crates and two of them
-# cannot compile as written (`return Err(/* … */)`), so it is an open residual
-# of `lib:A-124` rather than a silently unchecked file.
-README_CRATES = (
-    "openehr",
-    "openehr-store",
-    "openehr-sqlite",
-    "openehr-postgresql",
-    "openehr-mysql",
-    "openehr-mariadb",
-    "openehr-mssql",
-    "openehr-oracle",
+# Each README carrying Rust, and the crate whose tests compile it. The
+# repository root README's fragments use four crates, and `openehr-sqlite`'s
+# tests are the ones that can see all of them (`tests/root_readme.rs`).
+README_OWNERS = (
+    ("README.md", "openehr-sqlite"),
+    ("openehr/README.md", "openehr"),
+    ("openehr-store/README.md", "openehr-store"),
+    ("openehr-sqlite/README.md", "openehr-sqlite"),
+    ("openehr-postgresql/README.md", "openehr-postgresql"),
+    ("openehr-mysql/README.md", "openehr-mysql"),
+    ("openehr-mariadb/README.md", "openehr-mariadb"),
+    ("openehr-mssql/README.md", "openehr-mssql"),
+    ("openehr-oracle/README.md", "openehr-oracle"),
 )
 
 
@@ -505,16 +505,16 @@ def squeeze(text: str) -> str:
 
 
 def check_readme_fragments() -> int:
-    """`lib:A-124`: every Rust fragment in a crate README appears, whitespace
-    aside, in that crate's tests, where it is compiled and run.
+    """`lib:A-124`: every Rust fragment in a README appears, whitespace aside,
+    in its owning crate's tests, where it is compiled and run.
 
     `openehr/tests/readme.rs` said "a change to either that is not made to
     both fails here" while nothing compared the two, and the other seven
     crates' fragments were compiled nowhere."""
     bad = 0
     checked = 0
-    for crate in README_CRATES:
-        readme = (ROOT / crate / "README.md").read_text()
+    for readme_path, crate in README_OWNERS:
+        readme = (ROOT / readme_path).read_text()
         tests = "".join(
             p.read_text() for p in sorted((ROOT / crate / "tests").glob("*.rs"))
         ) if (ROOT / crate / "tests").is_dir() else ""
@@ -524,7 +524,7 @@ def check_readme_fragments() -> int:
             if squeeze(m.group("body")) not in haystack:
                 line = readme[: m.start()].count("\n") + 1
                 print(
-                    f"::error file={crate}/README.md,line={line}::this Rust fragment "
+                    f"::error file={readme_path},line={line}::this Rust fragment "
                     f"appears in none of {crate}/tests/*.rs, so nothing compiles it "
                     f"(lib:A-124); copy it there, whitespace aside, with its context"
                 )
