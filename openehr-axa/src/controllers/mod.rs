@@ -75,7 +75,7 @@ impl axum::response::IntoResponse for Refusal {
 
 /// Borrows the store from the shared state.
 ///
-/// A `503` when it is absent, because absent means [`crate::app::App::prepare`]
+/// A `503` when it is absent, because absent means [`crate::app::prepare`]
 /// did not run or did not finish — the service is not ready, which is a
 /// different thing from the request being wrong.
 ///
