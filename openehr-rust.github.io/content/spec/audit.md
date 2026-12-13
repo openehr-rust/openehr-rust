@@ -15,7 +15,7 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**126 findings, 126 in the table below: 14 High, 63 Medium, 49 Low. 119 fixed or
+**127 findings, 127 in the table below: 14 High, 64 Medium, 49 Low. 120 fixed or
 classified, 7 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
@@ -215,6 +215,7 @@ in the documentation, which is the class this register most exists to catch.
 | A-125 | Low | Four documents said `install()`, or the DDL a MySQL and a MariaDB server executed, makes "five tables"; it makes six, the schema-version table having been the sixth since 2026-08-02. `INSTALL.md`, both those READMEs and `openehr-sqlite`'s first tutorial carried it; `verify-schema.sh` counts no tables, so nothing contradicted them. (`M3.21`'s "five tables of openEHR data" was right all along: the sixth is not openEHR data.) Found 2026-12-13 while checking `INSTALL.md`'s one Rust fragment. | **fixed** 2026-12-13: all four say six tables and seven indexes; `check-docs.py` derives both counts from `openehr_store::TABLES` and the `Index` literals; `INSTALL.md`'s fragment joins the compiled ones (`T13.8a`), with a test counting what `install()` creates, twice |
 | A-126 | Low | `openehr-axa`'s README opened its evidence with "54 tests" for `tests/http.rs`, which held 98: the number had not moved since the crate was renamed on 2026-11-24, while the file nearly doubled. Found 2026-12-13 by grepping the documentation for counts nothing derives. | **fixed** 2026-12-13: the README states the file's own count, and `check-docs.py` derives it from the file's test attributes |
 | A-127 | Medium | `FOLDER` had no `Validate` implementation: a folder read from JSON could carry an empty `archetype_node_id`, an `ELEMENT` with neither value nor null flavour in its `details`, and broken subfolders to any depth, and nothing reported any of it, nor could a caller ask. `A-110`'s kind, for the one versioned class left. Found 2026-12-13 by comparing the classes with a `Validate` implementation against those openEHR versions. | **fixed** 2026-12-13 (`L10.17`): `Validate for Folder` applies the `LOCATABLE` checks, validates `details`, and recurses into subfolders; not released |
+| A-128 | Medium | `validate()` on a `PARTY` checked the party's own rules and reached none of its parts: an `ELEMENT` with neither value nor null flavour in a person's `details`, an identity's `details`, an address, a relationship's `details` or a role's capability `credentials` passed, and so did an address with an empty `archetype_node_id`. A demographic record's content lives almost entirely in those structures. Found 2026-12-13 by probing the party a `FOLDER` fix (`A-127`) had just compared against. | **fixed** 2026-12-13 (`L10.18`): every identity, contact, address, relationship and capability is checked as a `LOCATABLE` and its structure validated; not released |
 
 
 ---

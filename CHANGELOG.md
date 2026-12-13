@@ -7,6 +7,12 @@ together.
 
 ## Unreleased
 
+`validate()` on a party now reaches its parts (`lib:A-128`, `lib:L10.18`):
+identities, contacts and addresses, relationships and a role's capabilities,
+each checked as a `LOCATABLE` with its item structure validated. A party whose
+details, identity, address or credentials held an invalid element validated
+before, and no longer does.
+
 `Folder` implements `Validate` (`lib:A-127`, `lib:L10.17`): a folder, the
 structure in its `details` and its subfolders are checked. It had no
 implementation, so a folder read from a document could not be validated.
