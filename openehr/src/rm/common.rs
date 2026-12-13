@@ -102,6 +102,23 @@ impl Archetyped {
     /// # Errors
     ///
     /// Returns [`ParseError`] if the template id is malformed.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::Archetyped;
+    ///
+    /// let bp = Archetyped::new("openEHR-EHR-OBSERVATION.blood_pressure.v2", "1.1.0")?
+    ///     .with_template("ehrbase_blood_pressure_simple.de.v0")?;
+    /// assert_eq!(
+    ///     bp.template_id().map(ToString::to_string).as_deref(),
+    ///     Some("ehrbase_blood_pressure_simple.de.v0")
+    /// );
+    /// // An empty template id names no template.
+    /// let bare = Archetyped::new("openEHR-EHR-OBSERVATION.blood_pressure.v2", "1.1.0")?;
+    /// assert!(bare.with_template("").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_template(mut self, template_id: &str) -> Result<Self, ParseError> {
         self.template_id = Some(template_id.parse()?);
         Ok(self)
@@ -201,6 +218,17 @@ impl FeederAuditDetails {
     /// Returns [`ParseError`] if the system id is empty. A feeder audit whose
     /// system id is blank records that data came from somewhere without saying
     /// where, which is the one fact it exists to carry.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::FeederAuditDetails;
+    ///
+    /// let lab = FeederAuditDetails::new("lab.example.org")?;
+    /// assert_eq!(lab.system_id(), "lab.example.org");
+    /// assert!(FeederAuditDetails::new("").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(system_id: impl Into<String>) -> Result<Self, ParseError> {
         let system_id = system_id.into();
         if system_id.is_empty() {
@@ -450,6 +478,19 @@ impl LocatableAttrs {
     /// has one — an at-code such as `at0004` for an internal node, or a full
     /// archetype id at a root — and a node without one cannot be addressed by
     /// a path, which makes it unreachable by AQL and by templates alike.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::LocatableAttrs;
+    /// use openehr::rm::data_types::Text;
+    ///
+    /// let systolic = LocatableAttrs::new(Text::plain("Systolic")?, "at0004")?;
+    /// assert_eq!(systolic.archetype_node_id(), "at0004");
+    /// // A node with no node id cannot be reached by a path.
+    /// assert!(LocatableAttrs::new(Text::plain("Systolic")?, "").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(name: Text, archetype_node_id: impl Into<String>) -> Result<Self, ParseError> {
         let archetype_node_id = archetype_node_id.into();
         if archetype_node_id.is_empty() {
@@ -473,6 +514,16 @@ impl LocatableAttrs {
     /// # Errors
     ///
     /// Returns [`ParseError`] if the name is empty or the node id is empty.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::LocatableAttrs;
+    ///
+    /// assert!(LocatableAttrs::named("Systolic", "at0004").is_ok());
+    /// assert!(LocatableAttrs::named("", "at0004").is_err());
+    /// assert!(LocatableAttrs::named("Systolic", "").is_err());
+    /// ```
     pub fn named(name: &str, archetype_node_id: &str) -> Result<Self, ParseError> {
         Self::new(Text::plain(name)?, archetype_node_id)
     }
@@ -717,6 +768,17 @@ impl PartyIdentified {
     /// # Errors
     ///
     /// Returns [`ParseError`] if the name is empty.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::PartyIdentified;
+    ///
+    /// assert_eq!(PartyIdentified::named("Dr A Nurse")?.name(), Some("Dr A Nurse"));
+    /// // An empty name identifies nobody (`Name_valid`).
+    /// assert!(PartyIdentified::named("").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn named(name: impl Into<String>) -> Result<Self, ParseError> {
         Self::new(Some(name.into()), Vec::new(), None)
     }
@@ -765,6 +827,19 @@ impl PartyRelated {
     ///
     /// Returns [`ParseError`] if the code is not in the openEHR
     /// `subject_relationship` group (`Relationship_valid`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::{PartyIdentified, PartyRelated};
+    /// use openehr::terminology::subject_relationship;
+    ///
+    /// let mother = PartyRelated::new(PartyIdentified::named("A Mother")?, subject_relationship::MOTHER)?;
+    /// assert_eq!(mother.relationship().value(), "mother");
+    /// // A code outside the group is refused rather than carried.
+    /// assert!(PartyRelated::new(PartyIdentified::named("A Mother")?, "999").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(identified: PartyIdentified, relationship_code: &str) -> Result<Self, ParseError> {
         let relationship = terminology::subject_relationship::GROUP
             .coded_text(relationship_code)
@@ -1419,6 +1494,28 @@ impl RevisionHistory {
     /// # Errors
     ///
     /// Returns [`ParseError`] if the item list is empty.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::ObjectVersionId;
+    /// use openehr::rm::common::{AuditDetails, PartyIdentified, RevisionHistory, RevisionHistoryItem};
+    /// use openehr::rm::data_types::DvDateTime;
+    /// use openehr::terminology::audit_change_type;
+    ///
+    /// let audit = AuditDetails::new(
+    ///     "example.org",
+    ///     DvDateTime::new("2024-05-17T09:00:00Z")?,
+    ///     audit_change_type::CREATION,
+    ///     PartyIdentified::named("Dr A Nurse")?.into(),
+    /// )?;
+    /// let first: ObjectVersionId = "8849182c-82ad-4088-a07f-48ead4180515::example.org::1".parse()?;
+    /// let history = RevisionHistory::new(vec![RevisionHistoryItem::new(first.clone(), vec![audit])?])?;
+    /// assert_eq!(history.most_recent_version(), Some(&first));
+    /// // A history of nothing asserts an audit trail that is blank.
+    /// assert!(RevisionHistory::new(vec![]).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(items: Vec<RevisionHistoryItem>) -> Result<Self, ParseError> {
         if items.is_empty() {
             return Err(ParseError::invariant("REVISION_HISTORY", "Items_valid"));
