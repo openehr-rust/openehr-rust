@@ -1,0 +1,172 @@
+//! The paths openEHR's own AQL examples write resolve on a record read from
+//! canonical JSON, the way a stored composition is read (`lib:Q12.7`).
+//!
+//! Six findings in one day (`lib:A-136`–`lib:A-141`) were each one of these
+//! paths matching nothing: `…/defining_code/code_string`, `c/context/start_time/value`,
+//! `c/uid/value`, `c/archetype_details/template_id/value`, an interval event's
+//! `width`, a feeder audit's `system_id`. A path that resolves to nothing is
+//! not an error here (`Node::children` answers an unknown attribute with
+//! nothing, deliberately), so an AQL query on such a path returns no rows,
+//! which reads as "no such record". Each was found by reading the navigation
+//! table, never by a test failing. This suite asks the questions a query asks,
+//! of a record shaped as a real one is, and states the answer it must get.
+
+use openehr::path::{Node, Pathable, Scalar};
+use openehr::rm::ehr::Composition;
+
+const COMPOSITION: &str = r#"{
+  "_type": "COMPOSITION",
+  "name": {"value": "Vital signs"},
+  "uid": {"_type": "OBJECT_VERSION_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515::example.org::1"},
+  "archetype_node_id": "openEHR-EHR-COMPOSITION.encounter.v1",
+  "archetype_details": {
+    "archetype_id": {"value": "openEHR-EHR-COMPOSITION.encounter.v1"},
+    "template_id": {"value": "vital_signs.en.v1"},
+    "rm_version": "1.1.0"
+  },
+  "language": {"terminology_id": {"value": "ISO_639-1"}, "code_string": "en"},
+  "territory": {"terminology_id": {"value": "ISO_3166-1"}, "code_string": "GB"},
+  "category": {"value": "event",
+               "defining_code": {"terminology_id": {"value": "openehr"}, "code_string": "433"}},
+  "composer": {"_type": "PARTY_IDENTIFIED", "name": "Dr A Nurse"},
+  "context": {
+    "start_time": {"value": "2026-08-01T09:00:00Z"},
+    "setting": {"value": "other care",
+                "defining_code": {"terminology_id": {"value": "openehr"}, "code_string": "238"}},
+    "location": "Ward 4"
+  },
+  "content": [{
+    "_type": "OBSERVATION",
+    "name": {"value": "Blood pressure"},
+    "archetype_node_id": "openEHR-EHR-OBSERVATION.blood_pressure.v2",
+    "language": {"terminology_id": {"value": "ISO_639-1"}, "code_string": "en"},
+    "encoding": {"terminology_id": {"value": "IANA_character-sets"}, "code_string": "UTF-8"},
+    "subject": {"_type": "PARTY_SELF"},
+    "links": [{
+      "meaning": {"value": "follow up"},
+      "type": {"value": "problem"},
+      "target": {"value": "ehr://8849182c-82ad-4088-a07f-48ead4180515/"}
+    }],
+    "feeder_audit": {
+      "originating_system_audit": {"system_id": "bp-monitor"}
+    },
+    "data": {
+      "name": {"value": "History"},
+      "archetype_node_id": "at0001",
+      "origin": {"value": "2026-08-01T08:00:00Z"},
+      "events": [{
+        "_type": "INTERVAL_EVENT",
+        "name": {"value": "24 hour average"},
+        "archetype_node_id": "at0006",
+        "time": {"value": "2026-08-01T08:00:00Z"},
+        "width": {"value": "PT24H"},
+        "math_function": {"value": "mean",
+                          "defining_code": {"terminology_id": {"value": "openehr"}, "code_string": "146"}},
+        "data": {
+          "_type": "ITEM_TREE",
+          "name": {"value": "blood pressure"},
+          "archetype_node_id": "at0003",
+          "items": [
+            {"_type": "ELEMENT", "name": {"value": "Systolic"}, "archetype_node_id": "at0004",
+             "value": {"_type": "DV_QUANTITY", "magnitude": 120.0, "units": "mm[Hg]"}},
+            {"_type": "ELEMENT", "name": {"value": "Position"}, "archetype_node_id": "at0008",
+             "value": {"_type": "DV_CODED_TEXT", "value": "Sitting",
+                       "defining_code": {"terminology_id": {"value": "local"}, "code_string": "at1001"}}},
+            {"_type": "ELEMENT", "name": {"value": "Diastolic"}, "archetype_node_id": "at0005",
+             "null_flavour": {"value": "unknown",
+                              "defining_code": {"terminology_id": {"value": "openehr"}, "code_string": "253"}}}
+          ]
+        }
+      }]
+    }
+  }]
+}"#;
+
+const BP: &str = "/content[openEHR-EHR-OBSERVATION.blood_pressure.v2]";
+
+#[test]
+fn the_paths_queries_write_resolve_on_a_record_read_from_json() {
+    let composition: Composition = serde_json::from_str(COMPOSITION).unwrap();
+    let event = format!("{BP}/data[at0001]/events[at0006]");
+    let items = format!("{event}/data[at0003]/items");
+    let text = |s: &'static str| Node::Scalar(Scalar::Str(s));
+    let cases: Vec<(String, Node<'_>)> = vec![
+        // The composition's own attributes.
+        (
+            "/uid/value".into(),
+            text("8849182c-82ad-4088-a07f-48ead4180515::example.org::1"),
+        ),
+        (
+            "/archetype_node_id".into(),
+            text("openEHR-EHR-COMPOSITION.encounter.v1"),
+        ),
+        (
+            "/archetype_details/template_id/value".into(),
+            text("vital_signs.en.v1"),
+        ),
+        (
+            "/archetype_details/archetype_id/value".into(),
+            text("openEHR-EHR-COMPOSITION.encounter.v1"),
+        ),
+        ("/archetype_details/rm_version".into(), text("1.1.0")),
+        ("/name/value".into(), text("Vital signs")),
+        ("/language/code_string".into(), text("en")),
+        ("/territory/terminology_id/value".into(), text("ISO_3166-1")),
+        ("/category/defining_code/code_string".into(), text("433")),
+        ("/composer/name".into(), text("Dr A Nurse")),
+        (
+            "/context/start_time/value".into(),
+            text("2026-08-01T09:00:00Z"),
+        ),
+        (
+            "/context/setting/defining_code/code_string".into(),
+            text("238"),
+        ),
+        ("/context/location".into(), text("Ward 4")),
+        // An entry's.
+        (format!("{BP}/language/code_string"), text("en")),
+        (format!("{BP}/encoding/code_string"), text("UTF-8")),
+        (
+            format!("{BP}/links/target/value"),
+            text("ehr://8849182c-82ad-4088-a07f-48ead4180515/"),
+        ),
+        (
+            format!("{BP}/feeder_audit/originating_system_audit/system_id"),
+            text("bp-monitor"),
+        ),
+        (
+            format!("{BP}/data[at0001]/origin/value"),
+            text("2026-08-01T08:00:00Z"),
+        ),
+        // The event's.
+        (format!("{event}/time/value"), text("2026-08-01T08:00:00Z")),
+        (format!("{event}/width/value"), text("PT24H")),
+        (
+            format!("{event}/math_function/defining_code/code_string"),
+            text("146"),
+        ),
+        // The values.
+        (
+            format!("{items}[at0004]/value/magnitude"),
+            Node::Scalar(Scalar::Number(120.0)),
+        ),
+        (format!("{items}[at0004]/value/units"), text("mm[Hg]")),
+        (format!("{items}[at0008]/value/value"), text("Sitting")),
+        (
+            format!("{items}[at0008]/value/defining_code/code_string"),
+            text("at1001"),
+        ),
+        (
+            format!("{items}[at0008]/value/defining_code/terminology_id/value"),
+            text("local"),
+        ),
+        (
+            format!("{items}[at0005]/null_flavour/defining_code/code_string"),
+            text("253"),
+        ),
+    ];
+    for (path, want) in cases {
+        let got = composition.item_at_path(&path);
+        assert_eq!(got.as_ref().ok(), Some(&want), "{path}: {got:?}");
+    }
+}
