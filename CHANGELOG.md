@@ -7,6 +7,9 @@ together.
 
 ## Unreleased
 
+`validate()` reports an empty `LINK` meaning or type, an empty reference-range
+meaning and an empty actor language (`lib:A-130`, `lib:L10.20`).
+
 `validate()` reaches more of the instruction workflow (`lib:A-129`,
 `lib:L10.19`): each `ACTIVITY`'s own `LOCATABLE` rules, an `ISM_TRANSITION`'s
 `careflow_step` and `reason`, and `INSTRUCTION_DETAILS.wf_details`, which also

@@ -171,6 +171,12 @@ fn check_locatable<L: crate::rm::common::Locatable>(node: &L, ctx: &mut Context)
     // `A-36`.
     for (i, link) in node.links().iter().enumerate() {
         ctx.nested(format!("/links[{i}]"), |c| {
+            c.nested("/meaning".to_owned(), |c| {
+                check_text_value(link.meaning().as_text(), c);
+            });
+            c.nested("/type".to_owned(), |c| {
+                check_text_value(link.link_type().as_text(), c);
+            });
             c.nested("/target".to_owned(), |c| check_ehr_uri(link.target(), c));
         });
     }
@@ -257,6 +263,17 @@ fn check_ehr_uri(uri: &DvEhrUri, ctx: &mut Context) {
 /// `DV_TEXT`, so one helper covers both. A `DV_TEXT` inside a data value the
 /// walk does not descend into is not reached, which is a property of the walk
 /// rather than of this rule.
+/// A `DV_TEXT`-typed attribute: its own checks, and `DV_TEXT.Valid_value`
+/// for an empty value (`lib:A-130`). `check_text` alone does not report
+/// emptiness, which is why a `LINK`'s meaning and type, a reference range's
+/// meaning and an actor's languages could each be empty and pass.
+fn check_text_value(text: &crate::rm::data_types::DvText, ctx: &mut Context) {
+    check_text(text, ctx);
+    if text.value().is_empty() {
+        ctx.violation("DV_TEXT", "Valid_value", "value is empty");
+    }
+}
+
 fn check_text(text: &crate::rm::data_types::DvText, ctx: &mut Context) {
     // `A-108`: `with_formatting` refuses an empty name.
     if text.formatting().is_some_and(str::is_empty) {
@@ -352,6 +369,9 @@ fn check_ordered(
     for (i, range) in attrs.other_reference_ranges().iter().enumerate() {
         ctx.nested(format!("/other_reference_ranges[{i}]/range"), |c| {
             check_dv_interval(range.range(), c);
+        });
+        ctx.nested(format!("/other_reference_ranges[{i}]/meaning"), |c| {
+            check_text_value(range.meaning(), c);
         });
     }
     for range in attrs.other_reference_ranges() {
@@ -1873,6 +1893,13 @@ impl Validate for crate::rm::demographic::Party {
             }
         }
         check_party_parts(self.party(), ctx);
+        if let Some(actor) = self.actor() {
+            for (i, language) in actor.languages().iter().enumerate() {
+                ctx.nested(format!("/languages[{i}]"), |c| {
+                    check_text_value(language, c);
+                });
+            }
+        }
         if let Party::Role(role) = self {
             for (i, capability) in role.capabilities().iter().enumerate() {
                 ctx.nested(format!("/capabilities[{i}]"), |c| {
@@ -4525,6 +4552,65 @@ mod tests {
         assert_eq!(
             details.with_wf_details(structure.clone()).wf_details(),
             Some(&structure)
+        );
+    }
+
+    /// `A-130`, `L10.20`: a `DV_TEXT`-typed attribute with an empty value is
+    /// reported wherever it is held — a link's meaning and type, a reference
+    /// range's meaning, an actor's languages.
+    #[test]
+    fn empty_texts_in_links_ranges_and_languages_are_reported() {
+        let element = |meaning: &str| -> Element {
+            serde_json::from_value(serde_json::json!({
+                "name": {"value": "x"}, "archetype_node_id": "at0004",
+                "links": [{"meaning": {"value": meaning}, "type": {"value": meaning},
+                           "target": {"value": "ehr://6ba7b810-9dad-11d1-80b4-00c04fd430c8/"}}],
+                "value": {"_type": "DV_COUNT", "magnitude": 3,
+                    "other_reference_ranges": [{"meaning": {"value": meaning},
+                        "range": {"lower": {"_type": "DV_COUNT", "magnitude": 1},
+                                  "upper": {"_type": "DV_COUNT", "magnitude": 5},
+                                  "lower_unbounded": false, "upper_unbounded": false}}]},
+            }))
+            .unwrap()
+        };
+        let found = |report: &ValidationReport| -> Vec<(&'static str, String)> {
+            report
+                .violations()
+                .iter()
+                .map(|v| (v.invariant, v.path.clone()))
+                .collect()
+        };
+        assert!(element("follow-up").validate().is_empty());
+        assert_eq!(
+            found(&element("").validate()),
+            [
+                ("Valid_value", "/links[0]/meaning".to_owned()),
+                ("Valid_value", "/links[0]/type".to_owned()),
+                (
+                    "Valid_value",
+                    "/value/other_reference_ranges[0]/meaning".to_owned()
+                )
+            ]
+        );
+
+        let person = |language: &str| -> crate::rm::demographic::Party {
+            serde_json::from_value(serde_json::json!({
+                "_type": "PERSON", "name": {"value": "p"},
+                "archetype_node_id": "openEHR-DEMOGRAPHIC-PERSON.person.v1",
+                "uid": {"_type": "HIER_OBJECT_ID", "value": "6ba7b810-9dad-11d1-80b4-00c04fd430c8"},
+                "archetype_details": {"archetype_id": {"value": "openEHR-DEMOGRAPHIC-PERSON.person.v1"},
+                                      "rm_version": "1.1.0"},
+                "identities": [{"name": {"value": "legal"}, "archetype_node_id": "at0003",
+                    "details": {"_type": "ITEM_TREE", "name": {"value": "d"},
+                                "archetype_node_id": "at0001", "items": []}}],
+                "languages": [{"value": language}],
+            }))
+            .unwrap()
+        };
+        assert!(person("en").validate().is_empty());
+        assert_eq!(
+            found(&person("").validate()),
+            [("Valid_value", "/languages[0]".to_owned())]
         );
     }
 
