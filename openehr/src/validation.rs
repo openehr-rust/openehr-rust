@@ -1762,6 +1762,42 @@ impl Validate for crate::security::access::EhrAccess {
 ///
 /// A demographic `PARTY` is the root of a party archetype, exactly as a
 /// `COMPOSITION` is the root of a composition archetype.
+/// The parts a party holds, each a `LOCATABLE` and most carrying an
+/// `ITEM_STRUCTURE` (`lib:A-128`, `L10.18`). `Validate for Party` checked
+/// the party's own rules and reached none of them, so an `ELEMENT` with
+/// neither value nor null flavour in a person's details, an identity's
+/// details or an address passed.
+fn check_party_parts(party: &crate::rm::demographic::PartyAttrs, ctx: &mut Context) {
+    if let Some(details) = party.details() {
+        ctx.nested("/details".to_owned(), |c| details.visit(c));
+    }
+    for (i, identity) in party.identities().iter().enumerate() {
+        ctx.nested(format!("/identities[{i}]"), |c| {
+            check_locatable(identity, c);
+            c.nested("/details".to_owned(), |c| identity.details().visit(c));
+        });
+    }
+    for (i, contact) in party.contacts().iter().enumerate() {
+        ctx.nested(format!("/contacts[{i}]"), |c| {
+            check_locatable(contact, c);
+            for (j, address) in contact.addresses().iter().enumerate() {
+                c.nested(format!("/addresses[{j}]"), |c| {
+                    check_locatable(address, c);
+                    c.nested("/details".to_owned(), |c| address.details().visit(c));
+                });
+            }
+        });
+    }
+    for (i, relationship) in party.relationships().iter().enumerate() {
+        ctx.nested(format!("/relationships[{i}]"), |c| {
+            check_locatable(relationship, c);
+            if let Some(details) = relationship.details() {
+                c.nested("/details".to_owned(), |c| details.visit(c));
+            }
+        });
+    }
+}
+
 impl Validate for crate::rm::demographic::Party {
     fn visit(&self, ctx: &mut Context) {
         use crate::rm::common::Locatable;
@@ -1806,7 +1842,16 @@ impl Validate for crate::rm::demographic::Party {
                 });
             }
         }
+        check_party_parts(self.party(), ctx);
         if let Party::Role(role) = self {
+            for (i, capability) in role.capabilities().iter().enumerate() {
+                ctx.nested(format!("/capabilities[{i}]"), |c| {
+                    check_locatable(capability, c);
+                    c.nested("/credentials".to_owned(), |c| {
+                        capability.credentials().visit(c);
+                    });
+                });
+            }
             if let Some(validity) = role.time_validity() {
                 ctx.nested("/time_validity".to_owned(), |c| check_interval(validity, c));
             }
@@ -4307,6 +4352,60 @@ mod tests {
                 .iter()
                 .any(|(_, p)| p.starts_with("/folders[0]/folders[0]")),
             "a nested folder was not checked: {names:?}"
+        );
+    }
+
+    /// `A-128`, `L10.18`: every part a party holds is checked, and the
+    /// structure each part carries.
+    #[test]
+    fn the_parts_of_a_party_and_their_structures_are_checked() {
+        use crate::rm::demographic::Party;
+
+        // An ELEMENT with neither a value nor a null flavour.
+        let bad = serde_json::json!({"_type": "ITEM_TREE", "name": {"value": "d"},
+            "archetype_node_id": "at0001",
+            "items": [{"_type": "ELEMENT", "name": {"value": "x"}, "archetype_node_id": "at0002"}]});
+        let someone = serde_json::json!({"namespace": "demographic", "type": "PERSON",
+            "id": {"_type": "HIER_OBJECT_ID", "value": "6ba7b810-9dad-11d1-80b4-00c04fd430c8"}});
+        let role: Party = serde_json::from_value(serde_json::json!({
+            "_type": "ROLE", "name": {"value": "carer"},
+            "archetype_node_id": "openEHR-DEMOGRAPHIC-ROLE.role.v1",
+            "uid": {"_type": "HIER_OBJECT_ID", "value": "6ba7b810-9dad-11d1-80b4-00c04fd430c8"},
+            "archetype_details": {"archetype_id": {"value": "openEHR-DEMOGRAPHIC-ROLE.role.v1"},
+                                  "rm_version": "1.1.0"},
+            "performer": someone,
+            "details": bad,
+            "identities": [{"name": {"value": "legal"}, "archetype_node_id": "at0003",
+                            "details": bad}],
+            "contacts": [{"name": {"value": "home"}, "archetype_node_id": "at0004",
+                "addresses": [{"name": {"value": "a"}, "archetype_node_id": "", "details": bad}]}],
+            "relationships": [{"name": {"value": "r"}, "archetype_node_id": "at0006",
+                "source": someone, "target": someone, "details": bad}],
+            "capabilities": [{"name": {"value": "c"}, "archetype_node_id": "at0007",
+                "credentials": bad}],
+        }))
+        .unwrap();
+        let paths: Vec<String> = role
+            .validate()
+            .violations()
+            .iter()
+            .map(|v| format!("{} {}", v.invariant, v.path))
+            .collect();
+        for want in [
+            "/details/items[0]",
+            "/identities[0]/details/items[0]",
+            "/contacts[0]/addresses[0]/details/items[0]",
+            "/relationships[0]/details/items[0]",
+            "/capabilities[0]/credentials/items[0]",
+        ] {
+            assert!(
+                paths.iter().any(|p| p.ends_with(want)),
+                "nothing reported at {want}: {paths:?}"
+            );
+        }
+        assert!(
+            paths.contains(&"Archetype_node_id_valid /contacts[0]/addresses[0]".to_owned()),
+            "{paths:?}"
         );
     }
 

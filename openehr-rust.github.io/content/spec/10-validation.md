@@ -123,6 +123,12 @@ Requirement prefix: `L10`.
 - **L10.17** *(added 2026-12-13, `A-127`)* `FOLDER` MUST implement `Validate`,
   applying the `LOCATABLE` checks to the folder, validating the structure in
   its `details`, and checking every subfolder the same way.
+- **L10.18** *(added 2026-12-13, `A-128`)* `validate()` on a `PARTY` MUST reach
+  every part it holds — its identities, contacts and their addresses,
+  relationships and, for a `ROLE`, capabilities — applying the `LOCATABLE`
+  checks to each, and MUST validate every `ITEM_STRUCTURE` among them: the
+  party's and a relationship's `details`, an identity's and an address's
+  `details`, and a capability's `credentials`.
 ### Unenforced openEHR checks
 
 Declared under `L10.11`. Ten of RM 1.1.0's 155 invariants, and none of them is
