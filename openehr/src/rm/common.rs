@@ -2237,7 +2237,8 @@ impl Contribution {
     ///
     /// # Errors
     ///
-    /// As [`Contribution::new`].
+    /// As [`Contribution::new`]: an empty list or a change type a
+    /// contribution may not carry.
     ///
     /// # Examples
     ///
@@ -2271,8 +2272,8 @@ impl Contribution {
     ) -> Result<Self, ParseError> {
         let versions = versions
             .into_iter()
-            .map(|id| ObjectRef::new("local", "VERSION", ObjectId::ObjectVersionId(id)))
-            .collect::<Result<Vec<_>, _>>()?;
+            .map(|id| ObjectRef::local("VERSION", ObjectId::ObjectVersionId(id)))
+            .collect();
         Self::new(uid, versions, audit)
     }
 
@@ -3227,6 +3228,11 @@ mod tests {
                 ("local", "VERSION", id(1).to_string()),
                 ("local", "VERSION", id(2).to_string()),
             ]
+        );
+        // The infallible local constructor makes what the checked one does.
+        assert_eq!(
+            contribution.versions()[0],
+            ObjectRef::new("local", "VERSION", ObjectId::ObjectVersionId(id(1))).unwrap()
         );
         assert_eq!(contribution.audit().system_id(), "ehr1.example.org");
         assert!(

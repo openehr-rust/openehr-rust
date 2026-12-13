@@ -124,6 +124,20 @@ impl ObjectRef {
         })
     }
 
+    /// A reference in namespace `local` to a `type_name` this crate names
+    /// itself. Infallible, because both checks [`ObjectRef::new`] makes are
+    /// settled by the arguments: `local` is a valid namespace, and a
+    /// `&'static` type name is one the crate wrote. A fallible constructor
+    /// here left an error branch no input could reach (`lib:A-103`).
+    pub(crate) fn local(type_name: &'static str, id: ObjectId) -> Self {
+        Self {
+            declared_type: None,
+            namespace: "local".to_owned(),
+            type_name: type_name.to_owned(),
+            id,
+        }
+    }
+
     /// The identifier space the reference is resolved in.
     #[must_use]
     pub fn namespace(&self) -> &str {
