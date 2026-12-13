@@ -8,7 +8,8 @@
     "sync": "node bin/sync-content.mjs",
     "sync:lily": "node bin/sync-lily.mjs",
     "sync:llms": "node bin/sync-llms.mjs",
-    "check": "svelte-kit sync"
+    "check": "svelte-kit sync",
+    "check:links": "node bin/check-links.mjs"
   },
   "type": "module",
   "private": "true",

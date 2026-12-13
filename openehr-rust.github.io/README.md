@@ -30,6 +30,7 @@ the site builds standalone in CI without checking out the crate repository.
 | `/crates/<engine>/` | `<engine>/README.md` |
 | `/crates/openehr-store/conformance/` | `openehr-store/spec/conformance.md` |
 | `/spec/`, `/spec/<page>/` | `openehr/spec/*.md` |
+| `/changelog/` | `CHANGELOG.md` |
 
 Every path above is relative to the monorepo root: `openehr`, `openehr-store`,
 and the six `openehr-<engine>` crates are sibling directories there, this site

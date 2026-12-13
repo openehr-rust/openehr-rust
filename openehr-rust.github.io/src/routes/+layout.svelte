@@ -13,7 +13,8 @@
 	const links = [
 		{ href: '/', label: 'Overview' },
 		{ href: '/crates/', label: 'Crates' },
-		{ href: '/spec/', label: 'Specification' }
+		{ href: '/spec/', label: 'Specification' },
+		{ href: '/changelog/', label: 'Changelog' }
 	];
 
 	// A section link stays current for every page beneath it.

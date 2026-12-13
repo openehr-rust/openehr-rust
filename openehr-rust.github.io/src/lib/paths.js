@@ -51,6 +51,7 @@ export function contentPath(href, fromFile) {
 export function routeFor(path) {
 	if (path === 'crates/openehr-store-conformance.md') return '/crates/openehr-store/conformance/';
 	if (path === 'spec/index.md') return '/spec/';
+	if (path === 'changelog.md') return '/changelog/';
 	const crate = /^crates\/([\w.-]+)\.md$/.exec(path);
 	if (crate) return `/crates/${crate[1]}/`;
 	const spec = /^spec\/([\w.-]+)\.md$/.exec(path);
@@ -90,6 +91,8 @@ function blobUrl(crate, path) {
  * directory (`contentPath` only ever looks at the directory part).
  */
 function repositoryPath(href, fromFile) {
+	// The changelog sits at the repository root, unlike every other page.
+	if (fromFile === 'changelog.md') return contentPath(href, 'CHANGELOG.md');
 	const crate = crateOf(fromFile);
 	if (crate === null) return contentPath(href, `openehr/${fromFile}`); // openehr/spec/<file>.md
 	if (crate === 'openehr') return contentPath(href, 'openehr/README.md');
@@ -104,6 +107,19 @@ function repositoryPath(href, fromFile) {
  * database crate to `../openehr-store` is the sibling crate's page.
  */
 function publishedContentPath(href, fromFile) {
+	if (fromFile === 'changelog.md') {
+		// A repository-root path, mapped onto whichever page publishes it.
+		const path = repositoryPath(href, fromFile);
+		if (path.startsWith('openehr/spec/') && !path.slice('openehr/spec/'.length).includes('/')) {
+			return path.slice('openehr/'.length);
+		}
+		if (path === 'openehr' || path === 'openehr/README.md') return 'crates/openehr.md';
+		if (path === 'openehr-store/spec/conformance.md') return 'crates/openehr-store-conformance.md';
+		if (DATABASE_CRATES.has(path)) return `crates/${path}.md`;
+		const readme = /^([\w.-]+)\/README\.md$/.exec(path);
+		if (readme && DATABASE_CRATES.has(readme[1])) return `crates/${readme[1]}.md`;
+		return null;
+	}
 	const crate = crateOf(fromFile);
 
 	// Specification pages link to their siblings by bare filename.

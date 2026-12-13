@@ -88,6 +88,13 @@ if (existsSync(conformance)) {
 	console.warn('skip (missing): openehr-store/spec/conformance.md');
 }
 
+// The changelog of the eight published crates becomes /changelog/: what each
+// release changed, and what is merged and not yet released. Several of those
+// unreleased changes are breaking, and a reader choosing a version should not
+// have to leave the site to find out.
+await cp(join(root, 'CHANGELOG.md'), join(contentDir, 'changelog.md'));
+count += 1;
+
 // The core crate's normative specification becomes /spec/.
 const specDir = join(root, 'openehr', 'spec');
 for (const entry of (await readdir(specDir)).sort()) {

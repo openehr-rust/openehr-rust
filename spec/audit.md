@@ -26,11 +26,11 @@ generated DDL of all six dialects compared byte for byte; the three engines that
 can be provisioned locally actually provisioned and the DDL run against them;
 crates.io queried for what is already published.
 
-Thirty findings: three High (**W-01**, **W-02**, **W-04**), fifteen Medium
+Thirty-one findings: three High (**W-01**, **W-02**, **W-04**), fifteen Medium
 (**W-03**, **W-05**, **W-06**, **W-09**, **W-11**, **W-12**, **W-13**,
-**W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**), twelve Low (**W-07**, **W-08**, **W-10**,
+**W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**), thirteen Low (**W-07**, **W-08**, **W-10**,
 **W-15**, **W-17**, **W-19**, **W-21**, **W-22**, **W-26**, **W-27**,
-**W-28**, **W-30**). **Twenty-seven are fixed**; **W-03** is fixed going forward only, because the
+**W-28**, **W-30**, **W-31**). **Twenty-eight are fixed**; **W-03** is fixed going forward only, because the
 published `openehr` 0.1.0 is immutable and keeps its wrong `repository` field.
 
 **W-09 through W-18 were added on 2026-08-20 and -21**, outside the original audit date
@@ -1356,6 +1356,25 @@ A history cannot be signed without rewriting it, and these are published.
 commits are unsigned, and the sessions that commit now sign with a second key.
 GitHub reported `verified: true` for `d2c6e97`. What that signature is
 worth is stated there: it names the machine, not a review.
+
+## W-31 — The site's "view source" links named files that do not exist — **Low, fixed**
+
+**Found 2026-12-13**, while adding the changelog to the site. Every
+specification page linked its source to `blob/main/spec/<page>.md`, which is
+the repository-level specification, not the library one the page renders
+(`openehr/spec/<page>.md`); and the `openehr` crate page linked to the
+repository's own `README.md`, a different document from the crate README it
+renders. `scripts/check-docs.py` checks the Markdown the site copies, and
+nothing checked the links the site builds around it.
+
+**Fixed 2026-12-13** in the site source: each page links to the file
+`bin/sync-content.mjs` copied, at its monorepo path. `bin/check-links.mjs`
+fails a build that links to a page or anchor it did not build, or, with the
+monorepo beside it, to a repository file that does not exist; it runs in the
+site's deploy workflow and was seen to fail on a broken route. All 94
+repository links resolve. **The published site is not yet rebuilt:** it deploys
+from `openehr-rust/openehr-rust.github.io`, last pushed 2026-12-05, so the wrong
+links stay live until that repository is updated.
 
 ## Publish-age waivers
 
