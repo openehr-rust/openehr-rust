@@ -138,6 +138,11 @@ Requirement prefix: `L10`.
   for an empty `DV_TEXT`-typed attribute wherever it is held, including a
   `LINK`'s `meaning` and `type`, a `REFERENCE_RANGE`'s `meaning`, and each of
   an `ACTOR`'s `languages`.
+- **L10.21** *(added 2026-12-13, `A-131`)* A `DV_PARSABLE`, `DV_MULTIMEDIA` or
+  `DV_IDENTIFIER` held outside `ELEMENT.value` MUST be checked as one: an
+  `ACTIVITY`'s `timing`, an `INSTRUCTION`'s `wf_definition` (which the crate
+  MUST make readable), an `ATTESTATION`'s `attested_view`, a feeder audit's
+  item ids, and a `DV_MULTIMEDIA`'s own `uri` and `thumbnail`.
 ### Unenforced openEHR checks
 
 Declared under `L10.11`. Ten of RM 1.1.0's 155 invariants, and none of them is

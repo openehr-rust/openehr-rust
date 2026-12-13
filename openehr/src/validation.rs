@@ -540,6 +540,23 @@ fn check_audit_details(audit: &AuditDetails, ctx: &mut Context) {
 /// reached from here (`lib:A-106`).
 fn check_feeder_audit(audit: &crate::rm::common::FeederAudit, ctx: &mut Context) {
     ctx.nested("/feeder_audit".to_owned(), |c| {
+        // `A-131`: the item ids each system gave the data.
+        let ids = [
+            (
+                audit.originating_system_item_ids(),
+                "originating_system_item_ids",
+            ),
+            (audit.feeder_system_item_ids(), "feeder_system_item_ids"),
+        ];
+        for (ids, name) in ids {
+            for (i, id) in ids.iter().enumerate() {
+                if id.id().is_empty() {
+                    c.nested(format!("/{name}[{i}]"), |c| {
+                        c.violation("DV_IDENTIFIER", "Id_valid", "id is empty");
+                    });
+                }
+            }
+        }
         // `A-122`: `FeederAuditDetails::new` refuses an empty system id, the
         // one fact a feeder audit exists to carry; a document never met it.
         let details = [
@@ -609,6 +626,10 @@ pub fn check_attestation(attestation: &Attestation, ctx: &mut Context) {
         ctx,
     );
     check_audit_details(attestation.audit(), ctx);
+    // `A-131`: what was signed is a multimedia value like any other.
+    if let Some(view) = attestation.attested_view() {
+        ctx.nested("/attested_view".to_owned(), |c| check_multimedia(view, c));
+    }
 }
 
 /// An interval read from a document (`lib:A-121`, `L10.15`).
@@ -801,15 +822,7 @@ impl Validate for DataValue {
                     ctx.nested(format!("/items[{i}]"), |c| check_text(item, c));
                 }
             }
-            Self::Parsable(p) => {
-                check_encapsulated(p.encapsulated(), ctx);
-                if p.value().is_empty() {
-                    ctx.violation("DV_PARSABLE", "Value_valid", "value is empty");
-                }
-                if p.formalism().is_empty() {
-                    ctx.violation("DV_PARSABLE", "Formalism_valid", "formalism is empty");
-                }
-            }
+            Self::Parsable(p) => check_parsable(p, ctx),
             Self::Identifier(i) if i.id().is_empty() => {
                 ctx.violation("DV_IDENTIFIER", "Id_valid", "id is empty");
             }
@@ -1184,44 +1197,7 @@ impl Validate for Entry {
             }
             Self::Evaluation(e) => ctx.nested("/data".to_owned(), |c| e.data().visit(c)),
             Self::AdminEntry(a) => ctx.nested("/data".to_owned(), |c| a.data().visit(c)),
-            Self::Instruction(i) => {
-                if let Some(expiry) = i.expiry_time() {
-                    check_typed_date_time(expiry, "/expiry_time", ctx);
-                }
-                if i.activities().is_empty() {
-                    ctx.violation(
-                        "INSTRUCTION",
-                        "Activities_valid",
-                        "an instruction has no activities",
-                    );
-                }
-                if i.narrative().value().is_empty() {
-                    ctx.violation(
-                        "INSTRUCTION",
-                        "Narrative_valid",
-                        "an instruction has an empty narrative",
-                    );
-                }
-                for (n, activity) in i.activities().iter().enumerate() {
-                    // `A-109`: `Activity::new` refuses an empty one.
-                    if activity.action_archetype_id().is_empty() {
-                        ctx.nested(format!("/activities[{n}]"), |c| {
-                            c.violation(
-                                "ACTIVITY",
-                                "Action_archetype_id_valid",
-                                "action_archetype_id is empty",
-                            );
-                        });
-                    }
-                    // `A-129`: an activity is a `LOCATABLE` in its own right.
-                    ctx.nested(format!("/activities[{n}]"), |c| {
-                        check_locatable(activity, c);
-                    });
-                    ctx.nested(format!("/activities[{n}]/description"), |c| {
-                        activity.description().visit(c);
-                    });
-                }
-            }
+            Self::Instruction(i) => check_instruction(i, ctx),
             Self::Action(a) => {
                 check_typed_date_time(a.time(), "/time", ctx);
                 check_instruction_details(a, ctx);
@@ -1259,6 +1235,56 @@ impl Validate for Entry {
                 ctx.nested("/description".to_owned(), |c| a.description().visit(c));
             }
         }
+    }
+}
+
+/// The `INSTRUCTION` arm of [`Validate for Entry`], apart for its length.
+fn check_instruction(i: &crate::rm::ehr::Instruction, ctx: &mut Context) {
+    if let Some(expiry) = i.expiry_time() {
+        check_typed_date_time(expiry, "/expiry_time", ctx);
+    }
+    if i.activities().is_empty() {
+        ctx.violation(
+            "INSTRUCTION",
+            "Activities_valid",
+            "an instruction has no activities",
+        );
+    }
+    if let Some(definition) = i.wf_definition() {
+        ctx.nested("/wf_definition".to_owned(), |c| {
+            check_parsable(definition, c);
+        });
+    }
+    if i.narrative().value().is_empty() {
+        ctx.violation(
+            "INSTRUCTION",
+            "Narrative_valid",
+            "an instruction has an empty narrative",
+        );
+    }
+    for (n, activity) in i.activities().iter().enumerate() {
+        // `A-109`: `Activity::new` refuses an empty one.
+        if activity.action_archetype_id().is_empty() {
+            ctx.nested(format!("/activities[{n}]"), |c| {
+                c.violation(
+                    "ACTIVITY",
+                    "Action_archetype_id_valid",
+                    "action_archetype_id is empty",
+                );
+            });
+        }
+        // `A-129`: an activity is a `LOCATABLE` in its own right.
+        ctx.nested(format!("/activities[{n}]"), |c| {
+            check_locatable(activity, c);
+        });
+        if let Some(timing) = activity.timing() {
+            ctx.nested(format!("/activities[{n}]/timing"), |c| {
+                check_parsable(timing, c);
+            });
+        }
+        ctx.nested(format!("/activities[{n}]/description"), |c| {
+            activity.description().visit(c);
+        });
     }
 }
 
@@ -1472,8 +1498,29 @@ fn check_encapsulated(attrs: &crate::rm::data_types::EncapsulatedAttrs, ctx: &mu
     }
 }
 
+/// A `DV_PARSABLE`, wherever it is held: a data value, an activity's
+/// `timing`, an instruction's `wf_definition` (`lib:A-131`).
+fn check_parsable(p: &crate::rm::data_types::DvParsable, ctx: &mut Context) {
+    check_encapsulated(p.encapsulated(), ctx);
+    if p.value().is_empty() {
+        ctx.violation("DV_PARSABLE", "Value_valid", "value is empty");
+    }
+    if p.formalism().is_empty() {
+        ctx.violation("DV_PARSABLE", "Formalism_valid", "formalism is empty");
+    }
+}
+
 fn check_multimedia(m: &crate::rm::data_types::DvMultimedia, ctx: &mut Context) {
     check_encapsulated(m.encapsulated(), ctx);
+    // `A-131`: the reference and the thumbnail are values too. A
+    // `DV_MULTIMEDIA` with the uri `nocolon`, or a thumbnail of size -5,
+    // passed.
+    if let Some(uri) = m.uri() {
+        ctx.nested("/uri".to_owned(), |c| check_uri(uri, c));
+    }
+    if let Some(thumbnail) = m.thumbnail() {
+        ctx.nested("/thumbnail".to_owned(), |c| check_multimedia(thumbnail, c));
+    }
     check_code_phrase(m.media_type(), ctx);
     if !m.has_content() {
         ctx.violation(
@@ -4611,6 +4658,95 @@ mod tests {
         assert_eq!(
             found(&person("").validate()),
             [("Valid_value", "/languages[0]".to_owned())]
+        );
+    }
+
+    /// `A-131`, `L10.21`: a parsable, multimedia or identifier value held
+    /// outside `ELEMENT.value` is checked as one.
+    #[test]
+    fn values_held_outside_an_element_are_checked() {
+        let found = |report: &ValidationReport| -> Vec<String> {
+            report
+                .violations()
+                .iter()
+                .map(|v| format!("{} {}", v.invariant, v.path))
+                .collect()
+        };
+        let empty_parsable = serde_json::json!({"value": "", "formalism": ""});
+        let instruction: Entry = serde_json::from_value(serde_json::json!({
+            "_type": "INSTRUCTION", "name": {"value": "Order"},
+            "archetype_node_id": "openEHR-EHR-INSTRUCTION.order.v1",
+            "archetype_details": {"archetype_id": {"value": "openEHR-EHR-INSTRUCTION.order.v1"},
+                                  "rm_version": "1.1.0"},
+            "language": {"terminology_id": {"value": "ISO_639-1"}, "code_string": "en"},
+            "encoding": {"terminology_id": {"value": "IANA_character-sets"}, "code_string": "UTF-8"},
+            "subject": {"_type": "PARTY_SELF"}, "narrative": {"value": "order"},
+            "wf_definition": empty_parsable,
+            "activities": [{"name": {"value": "a"}, "archetype_node_id": "at0001",
+                "action_archetype_id": "/.*/", "timing": empty_parsable,
+                "description": {"_type": "ITEM_TREE", "name": {"value": "d"},
+                                "archetype_node_id": "at0002", "items": []}}],
+        }))
+        .unwrap();
+        let paths = found(&instruction.validate());
+        for want in [
+            "Value_valid /wf_definition",
+            "Formalism_valid /wf_definition",
+            "Value_valid /activities[0]/timing",
+        ] {
+            assert!(paths.contains(&want.to_owned()), "{want}: {paths:?}");
+        }
+
+        let png = serde_json::json!({"terminology_id": {"value": "IANA_media-types"},
+                                     "code_string": "image/png"});
+        let element: Element = serde_json::from_value(serde_json::json!({
+            "name": {"value": "x"}, "archetype_node_id": "at0004",
+            "value": {"_type": "DV_MULTIMEDIA", "media_type": png, "uri": {"value": "nocolon"},
+                      "thumbnail": {"_type": "DV_MULTIMEDIA", "media_type": png,
+                                    "uri": {"value": "https://example.org/t.png"}, "size": -5}},
+            "feeder_audit": {"originating_system_audit": {"system_id": "a"},
+                             "originating_system_item_ids": [{"id": ""}],
+                             "feeder_system_item_ids": [{"id": "lab-1"}, {"id": ""}]},
+        }))
+        .unwrap();
+        assert_eq!(
+            found(&element.validate()),
+            [
+                "Id_valid /feeder_audit/originating_system_item_ids[0]",
+                "Id_valid /feeder_audit/feeder_system_item_ids[1]",
+                "Uri_well_formed /value/uri",
+                "Size_valid /value/thumbnail"
+            ]
+        );
+
+        // An attestation's view is a multimedia value too.
+        let attestation: crate::rm::common::Attestation =
+            serde_json::from_value(serde_json::json!({
+                "system_id": "ehr1.example.org",
+                "time_committed": {"value": "2026-08-01T09:00:00Z"},
+                "change_type": {"value": "attestation", "defining_code":
+                    {"terminology_id": {"value": "openehr"}, "code_string": "666"}},
+                "committer": {"_type": "PARTY_IDENTIFIED", "name": "Dr A"},
+                "reason": {"value": "signed"}, "is_pending": false,
+                "attested_view": {"media_type": png, "uri": {"value": "nocolon"}},
+            }))
+            .unwrap();
+        let mut ctx = Context::default();
+        check_attestation(&attestation, &mut ctx);
+        let paths = found(&ctx.finish());
+        assert!(
+            paths.contains(&"Uri_well_formed /attested_view/uri".to_owned()),
+            "{paths:?}"
+        );
+
+        // The workflow definition's accessor and builder agree.
+        let Entry::Instruction(order) = instruction else {
+            unreachable!("an INSTRUCTION")
+        };
+        let defined = crate::rm::data_types::DvParsable::new("start", "local:wf").unwrap();
+        assert_eq!(
+            order.with_wf_definition(defined.clone()).wf_definition(),
+            Some(&defined)
         );
     }
 

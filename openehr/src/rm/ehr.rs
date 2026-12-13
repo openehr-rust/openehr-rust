@@ -1440,6 +1440,22 @@ impl Instruction {
         self.expiry_time.as_ref()
     }
 
+    /// Records the workflow the instruction is to be carried out under:
+    /// `INSTRUCTION.wf_definition`.
+    #[must_use]
+    pub fn with_wf_definition(mut self, wf_definition: DvParsable) -> Self {
+        self.wf_definition = Some(wf_definition);
+        self
+    }
+
+    /// The workflow definition, if any. Read and written back since the
+    /// field existed, and reachable by no caller, nor by `validate()`, until
+    /// `lib:A-131`.
+    #[must_use]
+    pub fn wf_definition(&self) -> Option<&DvParsable> {
+        self.wf_definition.as_ref()
+    }
+
     /// The entry attributes.
     #[must_use]
     pub fn entry(&self) -> &EntryAttrs {
