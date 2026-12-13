@@ -7,6 +7,10 @@ together.
 
 ## Unreleased
 
+`Folder` implements `Validate` (`lib:A-127`, `lib:L10.17`): a folder, the
+structure in its `details` and its subfolders are checked. It had no
+implementation, so a folder read from a document could not be validated.
+
 `validate()` reports an empty `system_id` in a feeder audit's details
 (`lib:A-122`, `lib:L10.16`), and `DvProportion::new` now names the rule it
 refuses a fractional kind under as `Fraction_validity`, the name

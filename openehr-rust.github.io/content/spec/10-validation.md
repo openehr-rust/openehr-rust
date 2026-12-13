@@ -120,6 +120,9 @@ Requirement prefix: `L10`.
   `FEEDER_AUDIT_DETAILS.System_id_valid` for an empty `system_id` in a feeder
   audit's `originating_system_audit` and `feeder_system_audit`, which
   `FeederAuditDetails::new` refuses.
+- **L10.17** *(added 2026-12-13, `A-127`)* `FOLDER` MUST implement `Validate`,
+  applying the `LOCATABLE` checks to the folder, validating the structure in
+  its `details`, and checking every subfolder the same way.
 ### Unenforced openEHR checks
 
 Declared under `L10.11`. Ten of RM 1.1.0's 155 invariants, and none of them is

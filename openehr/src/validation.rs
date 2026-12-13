@@ -1345,6 +1345,24 @@ impl Validate for EhrStatus {
     }
 }
 
+/// A `FOLDER` read from a document (`lib:A-127`, `L10.17`). It had no
+/// `Validate` implementation, so a folder's own `LOCATABLE` rules, the
+/// structure in its `details` and every subfolder below it met no check, and
+/// a caller had no way to ask. Its `items` are references, which their reader
+/// checks (`I2.21a`). openEHR does not make a folder an archetype root, so
+/// `Is_archetype_root` is not applied.
+impl Validate for crate::rm::ehr::Folder {
+    fn visit(&self, ctx: &mut Context) {
+        check_locatable(self, ctx);
+        if let Some(details) = self.details() {
+            ctx.nested("/details".to_owned(), |c| details.visit(c));
+        }
+        for (i, folder) in self.folders().iter().enumerate() {
+            ctx.nested(format!("/folders[{i}]"), |c| folder.visit(c));
+        }
+    }
+}
+
 impl Validate for Composition {
     fn visit(&self, ctx: &mut Context) {
         let previous_language = ctx.rubric_language.replace(self.language().clone());
@@ -4241,6 +4259,55 @@ mod tests {
         .unwrap_err()
         .to_string();
         assert!(fraction.contains("Fraction_validity"), "{fraction}");
+    }
+
+    /// `A-127`, `L10.17`: a folder, its details and its subfolders are
+    /// checked.
+    #[test]
+    fn a_folder_its_details_and_its_subfolders_are_checked() {
+        use crate::rm::ehr::Folder;
+
+        let folder: Folder = serde_json::from_value(serde_json::json!({
+            "_type": "FOLDER",
+            "name": {"value": "Episodes"},
+            "archetype_node_id": "openEHR-EHR-FOLDER.episodes.v1",
+            "details": {"_type": "ITEM_TREE", "name": {"value": "d"},
+                        "archetype_node_id": "at0001", "items": []},
+            "folders": [{"_type": "FOLDER", "name": {"value": "2024"},
+                         "archetype_node_id": "at0002"}],
+        }))
+        .unwrap();
+        assert!(folder.validate().is_empty(), "{:?}", folder.validate());
+
+        let broken: Folder = edited(&folder, |json| {
+            json["details"]["items"] = serde_json::json!([{
+                "_type": "ELEMENT", "name": {"value": "x"}, "archetype_node_id": "at0003",
+            }]);
+            json["folders"][0]["archetype_node_id"] = "".into();
+            json["folders"][0]["folders"] = serde_json::json!([{
+                "_type": "FOLDER", "name": {"value": ""}, "archetype_node_id": "at0004",
+            }]);
+        });
+        let names: Vec<(&str, String)> = broken
+            .validate()
+            .violations()
+            .iter()
+            .map(|v| (v.invariant, v.path.clone()))
+            .collect();
+        assert!(
+            names.iter().any(|(_, p)| p.starts_with("/details")),
+            "the details structure was not checked: {names:?}"
+        );
+        assert!(
+            names.contains(&("Archetype_node_id_valid", "/folders[0]".to_owned())),
+            "{names:?}"
+        );
+        assert!(
+            names
+                .iter()
+                .any(|(_, p)| p.starts_with("/folders[0]/folders[0]")),
+            "a nested folder was not checked: {names:?}"
+        );
     }
 
     /// `A-121`, `L10.15`: `PARTICIPATION.time` is an interval too.
