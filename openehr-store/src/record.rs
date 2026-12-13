@@ -150,6 +150,21 @@ impl VersionRow {
     ///
     /// Never: the chain entry is read back immediately after the `append` that
     /// pushed it, on a chain this function owns and nothing else can touch.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr_store::VersionRow;
+    /// use openehr_store::conformance::{CONTRIBUTION, sample_version};
+    ///
+    /// let first = sample_version(1, None, 0);
+    /// let row = VersionRow::project(&first, CONTRIBUTION, None, None)?;
+    /// assert_eq!(row.contribution_uid, CONTRIBUTION);
+    /// // The version names its own contribution; a row recording another would
+    /// // discard that without a word (`db:H5.22`).
+    /// assert!(VersionRow::project(&first, "33333333-4444-5555-6666-777777777777", None, None).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn project<T: Serialize>(
         version: &Version<T>,
         contribution_uid: &str,
@@ -316,6 +331,19 @@ impl ContributionRow {
     /// # Errors
     ///
     /// [`crate::StoreError::Json`] if a value cannot be canonicalised.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr_store::ContributionRow;
+    /// use openehr_store::conformance::{CONTRIBUTION, RECORD, composition_version_uid, sample_contribution};
+    ///
+    /// let row = ContributionRow::project(RECORD, &sample_contribution(CONTRIBUTION, &[1, 2]))?;
+    /// assert_eq!(row.audit_change_type_code, "249"); // creation
+    /// let declared: Vec<String> = serde_json::from_str(&row.versions_json)?;
+    /// assert_eq!(declared, [composition_version_uid(1), composition_version_uid(2)]);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn project(ehr_id: &str, contribution: &openehr::rm::common::Contribution) -> Result<Self> {
         let audit = contribution.audit();
         let versions: Vec<String> = contribution
