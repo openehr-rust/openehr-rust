@@ -7,6 +7,14 @@ together.
 
 ## Unreleased
 
+**A reference read from a document meets its constructor's rules**
+(`lib:A-118`, `lib:I2.21a`). `ObjectRef`, `PartyRef`, `LocatableRef` and
+`AccessGroupRef` are now read through their constructors, so a document
+holding a reference with a malformed namespace, an empty type, a `PARTY_REF`
+type outside the demographic classes, an empty `LOCATABLE_REF.path`, or an
+`ACCESS_GROUP_REF` of another type is refused when read. These were read and
+passed `validate()` before; a document carrying one no longer reads.
+
 **Breaking: `CONTRIBUTION.versions` holds references** (`lib:A-103`,
 `lib:V8.16a`). The RM types it `List<OBJECT_REF>`; it was a list of bare
 version ids, so a contribution in the canonical form every openEHR server

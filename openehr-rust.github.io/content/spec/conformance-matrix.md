@@ -32,7 +32,7 @@ Doctests count as tests: they compile and run in CI (`T13.8`).
 ## Totals
 
 Counted mechanically from the tables below, with every requirement id in
-`spec/*.md` checked to appear exactly once — **363 ids, 363 covered, none
+`spec/*.md` checked to appear exactly once — **364 ids, 364 covered, none
 missing**. CI checks this sentence and the newest column of the status table
 against the rows (`A-117`).
 
@@ -81,11 +81,11 @@ added it: **362 ids, 288 •**. `A-26` gave CI the per-id check and `A-41`
 re-derived the tally by hand; neither made CI read the numbers this section
 *states*, so both drifted again. Now it does.
 `V8.16a` was added and satisfied together with `A-103`, 2026-12-13: 363
-ids, 289 **•**.
+ids, 289 **•**; then `I2.21a`, with `A-118`, the same day: 364 ids, 290 **•**.
 
 | Status | 2026-12-13 | 2026-12-12 | 2026-09-03 | 2026-08-30 | 2026-08-26 | 2026-07-31 |
 | --- | --- | --- | --- | --- | --- | --- |
-| • verified | 289 | 288 | 271 | 268 | 258 | 175 |
+| • verified | 290 | 288 | 271 | 268 | 258 | 175 |
 | doc | 33 | 33 | 33 | 33 | 33 | 30 |
 | **spec** — in force, unimplemented | 16 | 16 | 16 | 18 | 28 | — |
 | type | 13 | 13 | 13 | 13 | 13 | — |
@@ -93,7 +93,7 @@ ids, 289 **•**.
 | ? implemented, untested | 3 | 3 | 3 | 3 | 3 | 54 |
 | withdrawn | 1 | 1 | 1 | 1 | 1 | — |
 | open | 0 | 0 | 0 | 0 | 0 | 4 |
-| **total requirements** | **363** | **362** | **346** | **344** | **344** | 269 |
+| **total requirements** | **364** | **362** | **346** | **344** | **344** | 269 |
 
 The **spec** rows are §15 plus `S1.21`, added on 2026-08-26 when `S1.4` was
 withdrawn and the Archetype Model brought into scope. There were 32 of them that
@@ -195,6 +195,7 @@ Process requirements; they govern this specification rather than the code.
 | I2.21–I2.22 | • | `object_ref::tests::namespace_grammar_is_enforced` |
 | I2.23 | • | `object_ref::tests::party_ref_refuses_a_non_demographic_class` |
 | I2.24 | • | `invariants::a_locatable_ref_refuses_an_empty_path` |
+| I2.21a | • | `object_ref::tests::a_reference_read_from_a_document_meets_its_constructors_rules` |
 | I2.25 | • | `object_ref::tests::locatable_ref_uri_does_not_double_the_slash` |
 
 ## §3 Data types — `D3`

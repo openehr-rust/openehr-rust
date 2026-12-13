@@ -89,6 +89,7 @@ pub fn validate_namespace(namespace: &str) -> Result<(), ParseError> {
 /// assert_eq!(r.type_name(), "COMPOSITION");
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "ObjectRefWire")]
 pub struct ObjectRef {
     #[serde(rename = "_type", skip_serializing_if = "Option::is_none", default)]
     declared_type: Option<String>,
@@ -180,6 +181,7 @@ impl ObjectRef {
 /// assert!(PartyRef::new("demographic", "COMPOSITION", id).is_err());
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "PartyRefWire")]
 pub struct PartyRef {
     #[serde(rename = "_type", skip_serializing_if = "Option::is_none", default)]
     declared_type: Option<String>,
@@ -281,6 +283,7 @@ impl PartyRef {
 /// assert_eq!(r.uri(), "local:87284370-2D4B-4E3D-A3F3-F303D2F4F34B::ehr1.example::1/content[0]");
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "LocatableRefWire")]
 pub struct LocatableRef {
     #[serde(rename = "_type", skip_serializing_if = "Option::is_none", default)]
     declared_type: Option<String>,
@@ -393,6 +396,7 @@ impl LocatableRef {
 /// party id: a group is a security principal set, not a demographic entity, and
 /// conflating them is how "the cardiology team" ends up modelled as a person.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "AccessGroupRefWire")]
 pub struct AccessGroupRef {
     #[serde(rename = "_type", skip_serializing_if = "Option::is_none", default)]
     declared_type: Option<String>,
@@ -435,6 +439,109 @@ impl AccessGroupRef {
     #[must_use]
     pub fn id(&self) -> &ObjectId {
         &self.id
+    }
+}
+
+// The readers. Each reference type is read into its wire form and then
+// through its own constructor, so a document is held to exactly the rules a
+// caller is: the namespace grammar (`I2.21`), a non-empty type, a party
+// type from the demographic classes (`I2.23`), a path that is absent rather
+// than empty (`I2.24`), and `ACCESS_GROUP` for a group. A derived
+// `Deserialize` wrote the fields straight in, and no `validate()` visit
+// reached any of the thirty-odd places a reference is held, so a reference in
+// namespace `not a namespace!` with an empty type read and validated clean
+// (`lib:A-118`, `lib:I2.21a`). Refusing at the reader, as the identifier
+// types already do, covers every one of those places, including any added
+// later, where a visit per field covers only the fields someone remembered.
+
+#[derive(Deserialize)]
+struct ObjectRefWire {
+    #[serde(rename = "_type", default)]
+    declared_type: Option<String>,
+    namespace: String,
+    #[serde(rename = "type")]
+    type_name: String,
+    id: ObjectId,
+}
+
+impl TryFrom<ObjectRefWire> for ObjectRef {
+    type Error = ParseError;
+
+    fn try_from(wire: ObjectRefWire) -> Result<Self, ParseError> {
+        let mut read = Self::new(wire.namespace, wire.type_name, wire.id)?;
+        read.declared_type = wire.declared_type;
+        Ok(read)
+    }
+}
+
+#[derive(Deserialize)]
+struct PartyRefWire {
+    #[serde(rename = "_type", default)]
+    declared_type: Option<String>,
+    namespace: String,
+    #[serde(rename = "type")]
+    type_name: String,
+    id: ObjectId,
+}
+
+impl TryFrom<PartyRefWire> for PartyRef {
+    type Error = ParseError;
+
+    fn try_from(wire: PartyRefWire) -> Result<Self, ParseError> {
+        let mut read = Self::new(wire.namespace, wire.type_name, wire.id)?;
+        read.declared_type = wire.declared_type;
+        Ok(read)
+    }
+}
+
+#[derive(Deserialize)]
+struct LocatableRefWire {
+    #[serde(rename = "_type", default)]
+    declared_type: Option<String>,
+    namespace: String,
+    #[serde(rename = "type")]
+    type_name: String,
+    id: UidBasedId,
+    #[serde(default)]
+    path: Option<String>,
+}
+
+impl TryFrom<LocatableRefWire> for LocatableRef {
+    type Error = ParseError;
+
+    fn try_from(wire: LocatableRefWire) -> Result<Self, ParseError> {
+        let mut read = Self::new(wire.namespace, wire.type_name, wire.id, wire.path)?;
+        read.declared_type = wire.declared_type;
+        Ok(read)
+    }
+}
+
+#[derive(Deserialize)]
+struct AccessGroupRefWire {
+    #[serde(rename = "_type", default)]
+    declared_type: Option<String>,
+    namespace: String,
+    #[serde(rename = "type")]
+    type_name: String,
+    id: ObjectId,
+}
+
+impl TryFrom<AccessGroupRefWire> for AccessGroupRef {
+    type Error = ParseError;
+
+    fn try_from(wire: AccessGroupRefWire) -> Result<Self, ParseError> {
+        // The constructor fixes the type, so a reader must refuse any other
+        // rather than overwrite it: a group read as `PERSON` is not a group.
+        if wire.type_name != "ACCESS_GROUP" {
+            return Err(ParseError::new(
+                "ACCESS_GROUP_REF",
+                "type is not ACCESS_GROUP",
+                &wire.type_name,
+            ));
+        }
+        let mut read = Self::new(wire.namespace, wire.id)?;
+        read.declared_type = wire.declared_type;
+        Ok(read)
     }
 }
 
@@ -634,5 +741,59 @@ mod tests {
 
         let other = AccessGroupRef::new("registry", ObjectId::HierObjectId(uid)).unwrap();
         assert_ne!(other.namespace(), group.namespace());
+    }
+
+    /// `A-118`, `I2.21a`: a document is held to the constructors' rules.
+    /// Each reference written by this crate reads back equal, `_type`
+    /// included; each one a constructor refuses is refused by the reader.
+    #[test]
+    fn a_reference_read_from_a_document_meets_its_constructors_rules() {
+        use serde_json::{Value, json};
+        let id =
+            json!({"_type": "HIER_OBJECT_ID", "value": "6BA7B810-9DAD-11D1-80B4-00C04FD430C8"});
+        let version = json!({"_type": "OBJECT_VERSION_ID",
+            "value": "6BA7B810-9DAD-11D1-80B4-00C04FD430C8::s.example::1"});
+        let with = |base: &Value, key: &str, value: Value| {
+            let mut v = base.clone();
+            v[key] = value;
+            v
+        };
+        let object = json!({"_type": "OBJECT_REF", "namespace": "local", "type": "EHR", "id": id});
+        let party = json!({"namespace": "demographic", "type": "PERSON", "id": id});
+        let located = json!({"namespace": "local", "type": "COMPOSITION", "id": version,
+            "path": "/content[0]"});
+        let group = json!({"namespace": "local", "type": "ACCESS_GROUP", "id": id});
+
+        let read = serde_json::from_value::<ObjectRef>(object.clone()).unwrap();
+        assert_eq!(
+            serde_json::to_value(&read).unwrap(),
+            object,
+            "_type was not kept"
+        );
+        assert!(serde_json::from_value::<PartyRef>(party.clone()).is_ok());
+        assert!(serde_json::from_value::<LocatableRef>(located.clone()).is_ok());
+        assert!(serde_json::from_value::<AccessGroupRef>(group.clone()).is_ok());
+
+        for bad in ["", "1st", "not a namespace!"] {
+            let ns = || json!(bad);
+            assert!(serde_json::from_value::<ObjectRef>(with(&object, "namespace", ns())).is_err());
+            assert!(serde_json::from_value::<PartyRef>(with(&party, "namespace", ns())).is_err());
+            assert!(
+                serde_json::from_value::<LocatableRef>(with(&located, "namespace", ns())).is_err()
+            );
+            assert!(
+                serde_json::from_value::<AccessGroupRef>(with(&group, "namespace", ns())).is_err()
+            );
+        }
+        assert!(serde_json::from_value::<ObjectRef>(with(&object, "type", json!(""))).is_err());
+        assert!(
+            serde_json::from_value::<PartyRef>(with(&party, "type", json!("COMPOSITION"))).is_err()
+        );
+        assert!(serde_json::from_value::<LocatableRef>(with(&located, "type", json!(""))).is_err());
+        assert!(serde_json::from_value::<LocatableRef>(with(&located, "path", json!(""))).is_err());
+        assert!(
+            serde_json::from_value::<AccessGroupRef>(with(&group, "type", json!("PERSON")))
+                .is_err()
+        );
     }
 }
