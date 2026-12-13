@@ -248,6 +248,47 @@ impl FeederAuditDetails {
         })
     }
 
+    /// Records where the system's handling took place.
+    #[must_use]
+    pub fn with_location(mut self, location: PartyIdentified) -> Self {
+        self.location = Some(location);
+        self
+    }
+
+    /// Records whom the data the system handled was about.
+    #[must_use]
+    pub fn with_subject(mut self, subject: PartyProxy) -> Self {
+        self.subject = Some(subject);
+        self
+    }
+
+    /// Records who provided the data to the system.
+    #[must_use]
+    pub fn with_provider(mut self, provider: PartyIdentified) -> Self {
+        self.provider = Some(provider);
+        self
+    }
+
+    /// Where the system's handling took place. This and the next two were
+    /// read and written back since the fields existed, and reachable by no
+    /// caller, nor by `validate()`, until `lib:A-135`.
+    #[must_use]
+    pub fn location(&self) -> Option<&PartyIdentified> {
+        self.location.as_ref()
+    }
+
+    /// Whom the data was about.
+    #[must_use]
+    pub fn subject(&self) -> Option<&PartyProxy> {
+        self.subject.as_ref()
+    }
+
+    /// Who provided the data.
+    #[must_use]
+    pub fn provider(&self) -> Option<&PartyIdentified> {
+        self.provider.as_ref()
+    }
+
     /// Records whatever else the system said about its handling.
     #[must_use]
     pub fn with_other_details(
