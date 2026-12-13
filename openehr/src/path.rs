@@ -44,7 +44,9 @@ use crate::rm::data_structures::{Cluster, Element, Event, History, Item, ItemStr
 use crate::rm::data_types::{
     DataValue, DvCodedText, DvInterval, DvOrdered as _, DvText, OrderedAttrs, ReferenceRange, Text,
 };
-use crate::rm::ehr::{Composition, ContentItem, Entry, Section};
+use crate::rm::ehr::{
+    Activity, Composition, ContentItem, Entry, InstructionDetails, IsmTransition, Section,
+};
 use core::fmt;
 
 /// One condition inside a predicate.
@@ -386,6 +388,15 @@ pub enum Node<'a> {
     Interval(&'a DvInterval),
     /// A `REFERENCE_RANGE` from `DV_ORDERED.other_reference_ranges`.
     ReferenceRange(&'a ReferenceRange),
+    /// An `ACTIVITY` of an `INSTRUCTION`. Until `lib:A-133` an instruction's
+    /// `activities` led straight to each activity's `description`, so the
+    /// path openEHR tooling writes, `activities[at0001]/description[…]`,
+    /// matched nothing.
+    Activity(&'a Activity),
+    /// An `ACTION`'s `ISM_TRANSITION` (`lib:A-133`).
+    IsmTransition(&'a IsmTransition),
+    /// An `ACTION`'s `INSTRUCTION_DETAILS` (`lib:A-133`).
+    InstructionDetails(&'a InstructionDetails),
     /// A primitive reached inside a data value, such as `value/magnitude`.
     Scalar(Scalar<'a>),
 }
@@ -436,6 +447,9 @@ impl<'a> Node<'a> {
             Self::PlainText(_) => "DV_TEXT",
             Self::Interval(_) => "DV_INTERVAL",
             Self::ReferenceRange(_) => "REFERENCE_RANGE",
+            Self::Activity(_) => "ACTIVITY",
+            Self::IsmTransition(_) => "ISM_TRANSITION",
+            Self::InstructionDetails(_) => "INSTRUCTION_DETAILS",
             Self::Scalar(_) => "primitive",
         }
     }
@@ -452,12 +466,15 @@ impl<'a> Node<'a> {
             Self::Element(e) => e.archetype_node_id(),
             Self::History(h) => h.archetype_node_id(),
             Self::Event(e) => e.locatable().archetype_node_id(),
+            Self::Activity(a) => a.archetype_node_id(),
             Self::DataValue(_)
             | Self::Text(_)
             | Self::CodedText(_)
             | Self::PlainText(_)
             | Self::Interval(_)
             | Self::ReferenceRange(_)
+            | Self::IsmTransition(_)
+            | Self::InstructionDetails(_)
             | Self::Scalar(_) => return None,
         })
     }
@@ -488,12 +505,15 @@ impl<'a> Node<'a> {
             Self::Element(e) => e.archetype_details(),
             Self::History(h) => h.archetype_details(),
             Self::Event(e) => e.archetype_details(),
+            Self::Activity(a) => a.archetype_details(),
             Self::DataValue(_)
             | Self::Text(_)
             | Self::CodedText(_)
             | Self::PlainText(_)
             | Self::Interval(_)
             | Self::ReferenceRange(_)
+            | Self::IsmTransition(_)
+            | Self::InstructionDetails(_)
             | Self::Scalar(_) => None,
         }
     }
@@ -510,12 +530,15 @@ impl<'a> Node<'a> {
             Self::Element(e) => e.name().value(),
             Self::History(h) => h.name().value(),
             Self::Event(e) => e.locatable().name().value(),
+            Self::Activity(a) => a.name().value(),
             Self::DataValue(_)
             | Self::Text(_)
             | Self::CodedText(_)
             | Self::PlainText(_)
             | Self::Interval(_)
             | Self::ReferenceRange(_)
+            | Self::IsmTransition(_)
+            | Self::InstructionDetails(_)
             | Self::Scalar(_) => return None,
         })
     }
@@ -594,6 +617,27 @@ impl<'a> Node<'a> {
                 _ => Vec::new(),
             },
             Self::Interval(i) => interval_children(i, attribute),
+            Self::Activity(a) => match attribute {
+                "description" => vec![Node::ItemStructure(a.description())],
+                "action_archetype_id" => vec![Node::Scalar(Scalar::Str(a.action_archetype_id()))],
+                "name" => vec![Node::Text(a.name())],
+                _ => Vec::new(),
+            },
+            Self::IsmTransition(t) => match attribute {
+                "current_state" => vec![Node::CodedText(t.current_state())],
+                "transition" => t.transition().map(Node::CodedText).into_iter().collect(),
+                "careflow_step" => t.careflow_step().map(Node::CodedText).into_iter().collect(),
+                _ => Vec::new(),
+            },
+            Self::InstructionDetails(d) => match attribute {
+                "activity_id" => vec![Node::Scalar(Scalar::Str(d.activity_id()))],
+                "wf_details" => d
+                    .wf_details()
+                    .map(Node::ItemStructure)
+                    .into_iter()
+                    .collect(),
+                _ => Vec::new(),
+            },
             Self::ReferenceRange(r) => match attribute {
                 "meaning" => vec![Node::PlainText(r.meaning())],
                 "range" => vec![Node::Interval(r.range())],
@@ -622,22 +666,32 @@ fn entry_children<'a>(entry: &'a Entry, attribute: &str) -> Vec<Node<'a>> {
     match (entry, attribute) {
         (Entry::Observation(o), "data") => vec![Node::History(o.data())],
         (Entry::Observation(o), "state") => o.state().map(Node::History).into_iter().collect(),
-        (Entry::Observation(o), "protocol") => o
+        // Every care entry, not only an observation (`lib:A-133`, `lib:A-134`).
+        (_, "protocol") => entry
             .care_entry()
-            .protocol()
+            .and_then(|c| c.protocol())
             .map(Node::ItemStructure)
             .into_iter()
             .collect(),
         (Entry::Evaluation(e), "data") => vec![Node::ItemStructure(e.data())],
         (Entry::AdminEntry(a), "data") => vec![Node::ItemStructure(a.data())],
         (Entry::Instruction(i), "narrative") => vec![Node::Text(i.narrative())],
-        (Entry::Instruction(i), "activities") => i
-            .activities()
-            .iter()
-            .map(|a| Node::ItemStructure(a.description()))
+        (Entry::Instruction(i), "activities") => {
+            i.activities().iter().map(Node::Activity).collect()
+        }
+        (Entry::Instruction(i), "expiry_time") => i
+            .expiry_time()
+            .map(|t| Node::Scalar(Scalar::Str(t.as_str())))
+            .into_iter()
             .collect(),
         (Entry::Action(a), "description") => vec![Node::ItemStructure(a.description())],
         (Entry::Action(a), "time") => vec![Node::Scalar(Scalar::Str(a.time().as_str()))],
+        (Entry::Action(a), "ism_transition") => vec![Node::IsmTransition(a.ism_transition())],
+        (Entry::Action(a), "instruction_details") => a
+            .instruction_details()
+            .map(Node::InstructionDetails)
+            .into_iter()
+            .collect(),
         (_, "name") => vec![Node::Text(entry.locatable().name())],
         _ => Vec::new(),
     }
@@ -1642,11 +1696,16 @@ mod tests {
         )
         .with_state(state)
         .with_care_entry(CareEntryAttrs::default().with_protocol(single("protocol").into()));
+        // Every care entry carries a protocol here, so that `protocol` is
+        // shown reachable on all four, not only on an OBSERVATION (`A-133`).
+        let protocol =
+            || crate::rm::ehr::CareEntryAttrs::default().with_protocol(single("protocol").into());
         let evaluation = Evaluation::new(
             attrs("Problem", "openEHR-EHR-EVALUATION.problem_diagnosis.v1"),
             entry_attrs(),
             single("evaluation data").into(),
-        );
+        )
+        .with_care_entry(protocol());
         let admin = AdminEntry::new(
             attrs("Admission", "openEHR-EHR-ADMIN_ENTRY.admission.v0"),
             entry_attrs(),
@@ -1665,14 +1724,40 @@ mod tests {
                 .unwrap(),
             ],
         )
+        .unwrap()
+        .with_expiry_time(DvDateTime::new("2026-08-31T10:00:00Z").unwrap())
+        .with_care_entry(protocol());
+        let reference = crate::base::LocatableRef::new(
+            "local",
+            "INSTRUCTION",
+            "87284370-2d4b-4e3d-a3f3-f303d2f4f34b::ehr1.example.org::1"
+                .parse()
+                .unwrap(),
+            Some("/content[openEHR-EHR-INSTRUCTION.medication_order.v3]".into()),
+        )
+        .unwrap();
+        let careflow_step = crate::rm::data_types::DvCodedText::new(
+            "Administered",
+            crate::rm::data_types::CodePhrase::new("local", "at0042").unwrap(),
+        )
         .unwrap();
         let action = Action::new(
             attrs("Given", "openEHR-EHR-ACTION.medication.v1"),
             entry_attrs(),
             DvDateTime::new("2026-07-31T10:00:00Z").unwrap(),
             single("action description").into(),
-            IsmTransition::new("532").unwrap(),
-        );
+            IsmTransition::new("532")
+                .unwrap()
+                .with_transition("166")
+                .unwrap()
+                .with_careflow_step(careflow_step),
+        )
+        .with_instruction_details(
+            crate::rm::ehr::InstructionDetails::new(reference, "activities[at0400]")
+                .unwrap()
+                .with_wf_details(single("workflow").into()),
+        )
+        .with_care_entry(protocol());
 
         // --- the four ITEM_STRUCTUREs, CLUSTER, ELEMENT ---------------------
         let item_single = single("single");
@@ -1735,6 +1820,13 @@ mod tests {
         let admin_entry = Entry::AdminEntry(admin);
         let instruction_entry = Entry::Instruction(instruction);
         let action_entry = Entry::Action(action);
+        let (Entry::Instruction(order), Entry::Action(given)) = (&instruction_entry, &action_entry)
+        else {
+            unreachable!("built just above")
+        };
+        let activity = &order.activities()[0];
+        let transition = given.ism_transition();
+        let details = given.instruction_details().expect("built with details");
         let single_structure: ItemStructure = item_single.clone().into();
         let list_structure: ItemStructure = item_list.into();
         let table_structure: ItemStructure = item_table.into();
@@ -1776,7 +1868,62 @@ mod tests {
             (Node::Entry(&admin_entry), "data", "ITEM_SINGLE"),
             (Node::Entry(&admin_entry), "name", "DV_TEXT"),
             (Node::Entry(&instruction_entry), "narrative", "DV_TEXT"),
-            (Node::Entry(&instruction_entry), "activities", "ITEM_SINGLE"),
+            (Node::Entry(&evaluation_entry), "protocol", "ITEM_SINGLE"),
+            (Node::Entry(&instruction_entry), "protocol", "ITEM_SINGLE"),
+            (Node::Entry(&action_entry), "protocol", "ITEM_SINGLE"),
+            // An ADMIN_ENTRY is not a CARE_ENTRY and has no protocol.
+            (Node::Entry(&admin_entry), "protocol", ""),
+            (Node::Entry(&instruction_entry), "activities", "ACTIVITY"),
+            (
+                Node::Entry(&instruction_entry),
+                "expiry_time",
+                "2026-08-31T10:00:00Z",
+            ),
+            (Node::Activity(activity), "description", "ITEM_SINGLE"),
+            (
+                Node::Activity(activity),
+                "action_archetype_id",
+                "openEHR-EHR-ACTION.medication.v1",
+            ),
+            (Node::Activity(activity), "name", "DV_TEXT"),
+            (Node::Activity(activity), "nonesuch", ""),
+            (
+                Node::Entry(&action_entry),
+                "ism_transition",
+                "ISM_TRANSITION",
+            ),
+            (
+                Node::Entry(&action_entry),
+                "instruction_details",
+                "INSTRUCTION_DETAILS",
+            ),
+            (
+                Node::IsmTransition(transition),
+                "current_state",
+                "DV_CODED_TEXT",
+            ),
+            (
+                Node::IsmTransition(transition),
+                "transition",
+                "DV_CODED_TEXT",
+            ),
+            (
+                Node::IsmTransition(transition),
+                "careflow_step",
+                "DV_CODED_TEXT",
+            ),
+            (Node::IsmTransition(transition), "nonesuch", ""),
+            (
+                Node::InstructionDetails(details),
+                "activity_id",
+                "activities[at0400]",
+            ),
+            (
+                Node::InstructionDetails(details),
+                "wf_details",
+                "ITEM_SINGLE",
+            ),
+            (Node::InstructionDetails(details), "nonesuch", ""),
             (Node::Entry(&instruction_entry), "name", "DV_TEXT"),
             (Node::Entry(&action_entry), "description", "ITEM_SINGLE"),
             (Node::Entry(&action_entry), "time", "2026-07-31T10:00:00Z"),

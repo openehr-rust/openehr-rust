@@ -32,7 +32,7 @@ Doctests count as tests: they compile and run in CI (`T13.8`).
 ## Totals
 
 Counted mechanically from the tables below, with every requirement id in
-`spec/*.md` checked to appear exactly once — **375 ids, 375 covered, none
+`spec/*.md` checked to appear exactly once — **377 ids, 377 covered, none
 missing**. CI checks this sentence and the newest column of the status table
 against the rows (`A-117`).
 
@@ -87,11 +87,12 @@ with `A-121`: 365 ids, 291 **•**; then `L10.16`, with `A-122`: 366 ids,
 368 ids, 294 **•**; then `L10.18`, with `A-128`: 369 ids, 295 **•**; then `L10.19`,
 with `A-129`: 370 ids, 296 **•**; then `L10.20`, with `A-130`: 371 ids, 297 **•**; then `L10.21`, with `A-131`:
 372 ids, 298 **•**; then `L10.22`, with `A-132`: 373 ids, 299 **•**; then `V8.20` (**•**) and `S1.22`
-(out of scope), with `A-104`: 375 ids, 300 **•**.
+(out of scope), with `A-104`: 375 ids, 300 **•**; then `Q12.7c` and `L10.23`,
+with `A-133` and `A-134`: 377 ids, 302 **•**.
 
 | Status | 2026-12-13 | 2026-12-12 | 2026-09-03 | 2026-08-30 | 2026-08-26 | 2026-07-31 |
 | --- | --- | --- | --- | --- | --- | --- |
-| • verified | 300 | 288 | 271 | 268 | 258 | 175 |
+| • verified | 302 | 288 | 271 | 268 | 258 | 175 |
 | doc | 33 | 33 | 33 | 33 | 33 | 30 |
 | **spec** — in force, unimplemented | 16 | 16 | 16 | 18 | 28 | — |
 | type | 13 | 13 | 13 | 13 | 13 | — |
@@ -99,7 +100,7 @@ with `A-129`: 370 ids, 296 **•**; then `L10.20`, with `A-130`: 371 ids, 297 **
 | ? implemented, untested | 3 | 3 | 3 | 3 | 3 | 54 |
 | withdrawn | 1 | 1 | 1 | 1 | 1 | — |
 | open | 0 | 0 | 0 | 0 | 0 | 4 |
-| **total requirements** | **375** | **362** | **346** | **344** | **344** | 269 |
+| **total requirements** | **377** | **362** | **346** | **344** | **344** | 269 |
 
 The **spec** rows are §15 plus `S1.21`, added on 2026-08-26 when `S1.4` was
 withdrawn and the Archetype Model brought into scope. There were 32 of them that
@@ -409,6 +410,7 @@ Process requirements; they govern this specification rather than the code.
 | L10.7 | • | `invariants::violations_are_reported_in_document_order_and_that_order_is_stable` |
 | L10.8 | • | `text::tests::rubric_checking_reports_unchecked_separately_from_valid` |
 | L10.9–L10.10 | • | the crate-added register in [`10-validation.md`](10-validation.md); `openehr-assets` fails the build when it and the generated report disagree |
+| L10.23 | • | `validation::tests::every_care_entrys_protocol_is_checked`; **A-134** |
 | L10.22 | • | `validation::tests::attestations_and_typed_durations_are_checked`, `validation_reach::every_checkable_accessor_is_read_by_validate` (seen to fail with the `duration` check removed); **A-132** |
 | L10.21 | • | `validation::tests::values_held_outside_an_element_are_checked`; **A-131** |
 | L10.20 | • | `validation::tests::empty_texts_in_links_ranges_and_languages_are_reported`; **A-130** |
@@ -464,6 +466,7 @@ Process requirements; they govern this specification rather than the code.
 | Q12.5 | • | `guarantees::an_ambiguous_path_refuses_instead_of_choosing` |
 | Q12.6 | • | `path::tests::a_wrong_attribute_is_no_match_not_an_error` |
 | Q12.7 | • | `path::tests::a_full_path_reaches_a_magnitude` |
+| Q12.7c | • | `workflow_paths::an_instruction_workflow_is_navigable_by_the_paths_queries_write`, `path::tests::every_navigable_attribute_of_a_structural_node_reaches_its_value`; **A-133** |
 | Q12.7a, Q12.7b | • | `path::tests::reference_ranges_are_navigable`, `…::an_interval_valued_element_is_navigable` |
 | Q12.8 | • | `path::tests::predicates_round_trip_through_display_in_long_form`, `…::rendering_preserves_quotes_in_predicate_values` |
 | Q12.9 | • | `aql::tests::the_canonical_blood_pressure_query_parses`, `…::aggregates_and_distinct_parse`, `…::not_contains_parses_and_keeps_its_negation`, `…::like_and_offset_parse`, `…::a_path_predicate_preserves_brackets_inside_quoted_names`, `…::an_unclosed_path_predicate_reports_its_opening_bracket` |

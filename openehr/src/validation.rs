@@ -1210,14 +1210,16 @@ impl Validate for Entry {
                 check_participation(participation, c);
             });
         }
+        // `A-134`: every care entry's protocol, not only an observation's.
+        // The other three carried one that no accessor reached.
+        if let Some(protocol) = self.care_entry().and_then(|c| c.protocol()) {
+            ctx.nested("/protocol".to_owned(), |c| protocol.visit(c));
+        }
         match self {
             Self::Observation(o) => {
                 ctx.nested("/data".to_owned(), |c| o.data().visit(c));
                 if let Some(state) = o.state() {
                     ctx.nested("/state".to_owned(), |c| state.visit(c));
-                }
-                if let Some(protocol) = o.care_entry().protocol() {
-                    ctx.nested("/protocol".to_owned(), |c| protocol.visit(c));
                 }
             }
             Self::Evaluation(e) => ctx.nested("/data".to_owned(), |c| e.data().visit(c)),
@@ -4918,6 +4920,65 @@ mod tests {
             back.target().to_string(),
             "87284370-2d4b-4e3d-a3f3-f303d2f4f34b"
         );
+    }
+
+    /// `A-134`, `L10.23`: every care entry's protocol is checked, not only an
+    /// observation's.
+    #[test]
+    fn every_care_entrys_protocol_is_checked() {
+        let bad = serde_json::json!({"_type": "ITEM_TREE", "name": {"value": "p"},
+            "archetype_node_id": "at0032",
+            "items": [{"_type": "ELEMENT", "name": {"value": "x"}, "archetype_node_id": "at0033"}]});
+        for (kind, extra) in [
+            (
+                "EVALUATION",
+                serde_json::json!({"data": {"_type": "ITEM_TREE", "name": {"value": "d"},
+                "archetype_node_id": "at0001", "items": []}}),
+            ),
+            (
+                "INSTRUCTION",
+                serde_json::json!({"narrative": {"value": "order"},
+                "activities": [{"name": {"value": "a"}, "archetype_node_id": "at0001",
+                    "action_archetype_id": "/.*/", "description": {"_type": "ITEM_TREE",
+                    "name": {"value": "d"}, "archetype_node_id": "at0002", "items": []}}]}),
+            ),
+            (
+                "ACTION",
+                serde_json::json!({"time": {"value": "2026-08-01T09:00:00Z"},
+                "description": {"_type": "ITEM_TREE", "name": {"value": "d"},
+                    "archetype_node_id": "at0002", "items": []},
+                "ism_transition": {"current_state": {"value": "completed", "defining_code":
+                    {"terminology_id": {"value": "openehr"}, "code_string": "532"}}}}),
+            ),
+        ] {
+            let id = format!("openEHR-EHR-{kind}.x.v1");
+            let mut json = serde_json::json!({
+                "_type": kind, "name": {"value": "n"}, "archetype_node_id": id,
+                "archetype_details": {"archetype_id": {"value": id}, "rm_version": "1.1.0"},
+                "language": {"terminology_id": {"value": "ISO_639-1"}, "code_string": "en"},
+                "encoding": {"terminology_id": {"value": "IANA_character-sets"},
+                             "code_string": "UTF-8"},
+                "subject": {"_type": "PARTY_SELF"}, "protocol": bad,
+            });
+            for (k, v) in extra.as_object().unwrap() {
+                json[k] = v.clone();
+            }
+            let entry: Entry = serde_json::from_value(json).unwrap();
+            let paths: Vec<String> = entry
+                .validate()
+                .violations()
+                .iter()
+                .map(|v| v.path.clone())
+                .collect();
+            assert!(
+                paths.iter().any(|p| p.starts_with("/protocol/items[0]")),
+                "{kind}: the protocol was not checked: {paths:?}"
+            );
+            assert!(
+                entry.care_entry().and_then(|c| c.protocol()).is_some(),
+                "{kind}"
+            );
+        }
     }
 
     /// `A-121`, `L10.15`: `PARTICIPATION.time` is an interval too.
