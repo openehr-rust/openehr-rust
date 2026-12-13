@@ -105,6 +105,22 @@ impl Element {
     /// Taking a code rather than a `DV_CODED_TEXT` makes it impossible to
     /// invent a fifth null flavour, which is what happens the moment the type
     /// permits free text here.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::LocatableAttrs;
+    /// use openehr::rm::data_structures::Element;
+    /// use openehr::terminology::null_flavour;
+    ///
+    /// let smoking = LocatableAttrs::named("Smoking status", "at0002")?;
+    /// let withheld = Element::new_null(smoking.clone(), null_flavour::MASKED)?;
+    /// assert!(withheld.value().is_none());
+    /// assert_eq!(withheld.null_flavour().map(|c| c.value()), Some("masked"));
+    /// // There are four null flavours, and a fifth cannot be invented.
+    /// assert!(Element::new_null(smoking, "999").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new_null(
         locatable: LocatableAttrs,
         null_flavour_code: &str,
@@ -718,6 +734,34 @@ impl IntervalEvent {
     /// Returns [`ParseError`] if the math-function code is not in the
     /// `event_math_function` group, or if `width` is negative. A negative width
     /// would put the interval's start after its end.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::LocatableAttrs;
+    /// use openehr::rm::data_structures::{IntervalEvent, ItemStructure, ItemTree};
+    /// use openehr::rm::data_types::{DvDateTime, DvDuration};
+    /// use openehr::terminology::event_math_function;
+    ///
+    /// let data = || -> Result<ItemStructure, Box<dyn std::error::Error>> {
+    ///     Ok(ItemTree::new(LocatableAttrs::named("Tree", "at0003")?, vec![]).into())
+    /// };
+    /// let event = |width: &str, function: &str| -> Result<_, Box<dyn std::error::Error>> {
+    ///     Ok(IntervalEvent::new(
+    ///         LocatableAttrs::named("24 hour average", "at0002")?,
+    ///         DvDateTime::new("2024-05-17T09:00:00Z")?,
+    ///         data()?,
+    ///         DvDuration::new(width)?,
+    ///         function,
+    ///     ))
+    /// };
+    /// assert!(event("PT24H", event_math_function::MEAN)?.is_ok());
+    /// // The end of the interval would come before its start.
+    /// assert!(event("-PT24H", event_math_function::MEAN)?.is_err());
+    /// // A summary that does not say what it computed.
+    /// assert!(event("PT24H", "999")?.is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         locatable: LocatableAttrs,
         time: DvDateTime,

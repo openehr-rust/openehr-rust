@@ -1005,6 +1005,20 @@ impl DvCount {
     /// # Errors
     ///
     /// Returns [`ParseError`] if the accuracy is not finite or breaks a rule.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::DvCount;
+    ///
+    /// let pulses = DvCount::new(72).with_accuracy(5.0, true)?;
+    /// assert_eq!(pulses.accuracy_is_percent(), Some(true));
+    /// // A percentage past 100, and a perfect accuracy flagged as a percentage.
+    /// assert!(DvCount::new(72).with_accuracy(150.0, true).is_err());
+    /// assert!(DvCount::new(72).with_accuracy(0.0, true).is_err());
+    /// assert!(DvCount::new(72).with_accuracy(f64::NAN, false).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_accuracy(mut self, accuracy: f64, is_percent: bool) -> Result<Self, ParseError> {
         self.accuracy = Some(amount_accuracy(accuracy, is_percent)?);
         self.accuracy_is_percent = Some(is_percent);
@@ -1169,6 +1183,19 @@ impl DvProportion {
     /// # Errors
     ///
     /// Returns [`ParseError`] if the accuracy is not finite or breaks a rule.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::{DvProportion, ProportionKind};
+    ///
+    /// let saturation = DvProportion::new(97.0, 100.0, ProportionKind::Percent)?.with_accuracy(2.0, true)?;
+    /// assert_eq!(saturation.accuracy_is_percent(), Some(true));
+    /// assert!(DvProportion::new(97.0, 100.0, ProportionKind::Percent)?
+    ///     .with_accuracy(f64::INFINITY, false)
+    ///     .is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_accuracy(mut self, accuracy: f64, is_percent: bool) -> Result<Self, ParseError> {
         self.accuracy = Some(amount_accuracy(accuracy, is_percent)?);
         self.accuracy_is_percent = Some(is_percent);
