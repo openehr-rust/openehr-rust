@@ -7,6 +7,10 @@ together.
 
 ## Unreleased
 
+**Links and feeder audits are navigable** (`lib:A-141`, `lib:Q12.7i`).
+`…/links/target/value` and `…/feeder_audit/originating_system_audit/system_id`
+resolve, as do a `DV_IDENTIFIER`'s `issuer`, `assigner` and `type`.
+
 **An interval event's `width`, `math_function` and `sample_count` are navigable**
 (`lib:A-140`, `lib:Q12.7h`), so a query can tell a 24-hour mean from a point
 reading. `width` is a `Node::Duration`, read as its text at the end of a path.

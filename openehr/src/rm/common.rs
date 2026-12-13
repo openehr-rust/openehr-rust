@@ -624,6 +624,18 @@ impl LocatableAttrs {
     pub fn uid(&self) -> Option<&UidBasedId> {
         self.uid.as_ref()
     }
+
+    /// The links, for path navigation (`lib:A-141`); the public reading is
+    /// [`Locatable::links`].
+    pub(crate) fn links(&self) -> &[Link] {
+        &self.links
+    }
+
+    /// The feeder audit, for path navigation (`lib:A-141`); the public
+    /// reading is [`Locatable::feeder_audit`].
+    pub(crate) fn feeder_audit(&self) -> Option<&FeederAudit> {
+        self.feeder_audit.as_deref()
+    }
 }
 
 /// Read access to the attributes of `LOCATABLE`.
