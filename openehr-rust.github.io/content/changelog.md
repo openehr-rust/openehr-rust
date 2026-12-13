@@ -7,6 +7,15 @@ together.
 
 ## Unreleased
 
+**A composition's context and composer are navigable** (`lib:A-137`,
+`lib:Q12.7e`). `c/context/start_time/value`, `c/composer/name`, a composition's
+`language` and `territory`, and an entry's `subject`, `provider`, `language` and
+`encoding` resolve; they matched nothing before. A typed date-time (`time`,
+`origin`, `expiry_time`, `start_time`) is now a `Node::DateTime` with `value`;
+at the end of a path the store's executor and archetype validation still read it
+as its text. Code that matched `Node::Scalar` at `…/time` now gets
+`Node::DateTime`.
+
 **`…/defining_code/code_string` resolves** (`lib:A-136`, `lib:Q12.7d`). A coded
 text's `defining_code` and a value's `normal_status` are now `CODE_PHRASE` nodes
 with `code_string`, `terminology_id/value` and `preferred_term`; they resolved to
