@@ -2387,6 +2387,133 @@ impl Contribution {
     }
 }
 
+/// A tag on a versioned object, or on a node within one: `ITEM_TAG`
+/// (RM 1.1.0, `lib:V8.20`).
+///
+/// A key, an optional value, the object tagged, an optional path into it,
+/// and the container that owns the tag. openEHR keeps tags beside the data
+/// rather than in it, so tagging never creates a version.
+///
+/// ```
+/// use openehr::base::{HierObjectId, ObjectId, ObjectRef, UidBasedId};
+/// use openehr::rm::common::ItemTag;
+///
+/// let ehr: HierObjectId = "6ba7b810-9dad-11d1-80b4-00c04fd430c8".parse()?;
+/// let target: UidBasedId = "87284370-2d4b-4e3d-a3f3-f303d2f4f34b::ehr1.example.org::1".parse()?;
+/// let owner = ObjectRef::new("local", "EHR", ObjectId::HierObjectId(ehr))?;
+///
+/// let tag = ItemTag::new("review", target.clone(), owner.clone())?
+///     .with_value("pending")?
+///     .with_target_path("/content[openEHR-EHR-OBSERVATION.blood_pressure.v2]")?;
+/// assert_eq!((tag.key(), tag.value()), ("review", Some("pending")));
+///
+/// // A tag with no key names nothing (`Inv_key_valid`), and an empty value or
+/// // path is a second spelling of "none".
+/// assert!(ItemTag::new("", target.clone(), owner.clone()).is_err());
+/// assert!(ItemTag::new("review", target.clone(), owner.clone())?.with_value("").is_err());
+/// assert!(ItemTag::new("review", target, owner)?.with_target_path("").is_err());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ItemTag {
+    key: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    value: Option<String>,
+    target: UidBasedId,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    target_path: Option<String>,
+    owner_id: ObjectRef,
+}
+
+impl ItemTag {
+    /// Builds a tag with a key and no value.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ParseError`] if the key is empty (`Inv_key_valid`).
+    pub fn new(
+        key: impl Into<String>,
+        target: UidBasedId,
+        owner_id: ObjectRef,
+    ) -> Result<Self, ParseError> {
+        let key = key.into();
+        if key.is_empty() {
+            return Err(ParseError::invariant("ITEM_TAG", "Inv_key_valid"));
+        }
+        Ok(Self {
+            key,
+            value: None,
+            target,
+            target_path: None,
+            owner_id,
+        })
+    }
+
+    /// Gives the tag a value.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ParseError`] if the value is empty (`Inv_value_valid`): omit it
+    /// for a tag that is only a key.
+    pub fn with_value(mut self, value: impl Into<String>) -> Result<Self, ParseError> {
+        let value = value.into();
+        if value.is_empty() {
+            return Err(ParseError::invariant("ITEM_TAG", "Inv_value_valid"));
+        }
+        self.value = Some(value);
+        Ok(self)
+    }
+
+    /// Narrows the tag to a node within the target.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ParseError`] if the path is empty: omit it to tag the whole
+    /// target, as `LOCATABLE_REF.path` does (`I2.24`).
+    pub fn with_target_path(mut self, path: impl Into<String>) -> Result<Self, ParseError> {
+        let path = path.into();
+        if path.is_empty() {
+            return Err(ParseError::new(
+                "ITEM_TAG",
+                "empty target_path (omit it to tag the whole target)",
+                "",
+            ));
+        }
+        self.target_path = Some(path);
+        Ok(self)
+    }
+
+    /// The tag's key.
+    #[must_use]
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+
+    /// The tag's value, if it has one.
+    #[must_use]
+    pub fn value(&self) -> Option<&str> {
+        self.value.as_deref()
+    }
+
+    /// The versioned object or version tagged.
+    #[must_use]
+    pub fn target(&self) -> &UidBasedId {
+        &self.target
+    }
+
+    /// The node within the target, or `None` for the whole of it.
+    #[must_use]
+    pub fn target_path(&self) -> Option<&str> {
+        self.target_path.as_deref()
+    }
+
+    /// The container that owns the tag.
+    #[must_use]
+    pub fn owner_id(&self) -> &ObjectRef {
+        &self.owner_id
+    }
+}
+
 /// A time-bounded validity period, used across the demographic model.
 pub type DateValidity = Interval<DvDate>;
 
@@ -2452,6 +2579,38 @@ mod tests {
         )
         .unwrap();
         assert_eq!(c.uid(), &uid);
+    }
+
+    /// `V8.20`: each `ITEM_TAG` builder accepts and refuses as documented,
+    /// naming openEHR's invariant where it has one.
+    #[test]
+    fn an_item_tag_builds_and_refuses_as_documented() {
+        let target: UidBasedId = "87284370-2d4b-4e3d-a3f3-f303d2f4f34b".parse().unwrap();
+        let owner = ObjectRef::new(
+            "local",
+            "EHR",
+            ObjectId::HierObjectId(
+                HierObjectId::from_uid_str("6ba7b810-9dad-11d1-80b4-00c04fd430c8").unwrap(),
+            ),
+        )
+        .unwrap();
+        let tag = || ItemTag::new("review", target.clone(), owner.clone()).unwrap();
+        let full = tag()
+            .with_value("pending")
+            .unwrap()
+            .with_target_path("/content")
+            .unwrap();
+        assert_eq!(
+            (full.key(), full.value(), full.target_path()),
+            ("review", Some("pending"), Some("/content"))
+        );
+        assert_eq!(full.target(), &target);
+        assert_eq!(full.owner_id(), &owner);
+
+        let error = |r: Result<ItemTag, ParseError>| r.unwrap_err().to_string();
+        assert!(error(ItemTag::new("", target.clone(), owner.clone())).contains("Inv_key_valid"));
+        assert!(error(tag().with_value("")).contains("Inv_value_valid"));
+        assert!(error(tag().with_target_path("")).contains("target_path"));
     }
 
     fn audit(code: &str) -> AuditDetails {

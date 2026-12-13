@@ -528,18 +528,6 @@ const DISPOSITIONS: &[(&str, &str, Disposition, &str)] = &[
     ),
     // --- out of scope: classes this crate does not carry ---------------------
     (
-        "ITEM_TAG",
-        "Inv_key_valid",
-        Disposition::Excluded,
-        "ITEM_TAG is an RM 1.1.0 addition this crate does not model",
-    ),
-    (
-        "ITEM_TAG",
-        "Inv_value_valid",
-        Disposition::Excluded,
-        "ITEM_TAG is an RM 1.1.0 addition this crate does not model",
-    ),
-    (
         "VERSIONED_COMPOSITION",
         "Persistent_validity",
         Disposition::Excluded,

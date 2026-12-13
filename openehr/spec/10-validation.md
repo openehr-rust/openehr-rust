@@ -200,6 +200,7 @@ which this crate enforces anyway.
 | `EVENT_CONTEXT` | `End_time_valid` | end time is at or after start time | a consultation that ended before it began |
 | `INSTRUCTION` | `Narrative_valid` | the narrative is non-empty | the narrative is what a human reads when the structured form is not understood |
 | `INTERVAL_EVENT` | `Width_non_negative` | width is not negative | an interval of negative duration |
+| `ITEM_TAG` | `Target_path_not_empty` | a present `target_path` is not empty | omitting it tags the whole target; an empty string would be a second spelling of that, as `I2.24` refuses for `LOCATABLE_REF.path` |
 | `ITEM_TABLE` | `Rows_regular` | every row has the same column count | openEHR requires rows of `ELEMENT`; a ragged table renders as a table and is not one |
 | `ORIGINAL_VERSION` | `Data_valid` | data is present unless the lifecycle state is `deleted` | a version claiming `complete` and supplying nothing |
 | `ORIGINAL_VERSION` | `Lifecycle_state_valid` | the state is in the openEHR group | openEHR states this on `VERSION`; reported on the concrete class the caller constructed |

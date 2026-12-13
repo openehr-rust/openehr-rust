@@ -92,3 +92,11 @@ that true in code rather than by convention.
 - **V8.19** `attested_view` MUST be modelled. A clinician signs what was on the
   screen, and the screen is a template's rendering of the data; keeping the
   rendering is what makes the signature meaningful after the template changes.
+
+- **V8.20** *(added 2026-12-13, `A-104`)* The crate MUST implement `ITEM_TAG`:
+  a non-empty key (`Inv_key_valid`), an optional value that is not empty
+  when present (`Inv_value_valid`), the tagged object's uid, an optional
+  target path that is not empty when present (crate-added,
+  `Target_path_not_empty`), and the owner's reference. The builders MUST
+  refuse each, and `validate()` MUST report each for a tag read from a
+  document.

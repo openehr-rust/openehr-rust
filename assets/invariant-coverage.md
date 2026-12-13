@@ -25,15 +25,15 @@ merely names — see `rm-1.1.0-invariants.json`.
 | | Count |
 | --- | --- |
 | Invariants in RM 1.1.0 | 155 |
-| Named in the crate's source | 74 |
-| Not named | 81 |
+| Named in the crate's source | 76 |
+| Not named | 79 |
 
 Every not-named invariant is accounted for below, and the build fails if one is not (`W0.4`). This file used to say that telling them apart "needs a human" — which was true only for as long as nobody did it, and while it stood a genuine gap was indistinguishable from a class this crate deliberately does not model.
 
 - **Not enforced**: **10**
 - Cannot fail in Rust: **33**
 - Enforced under another name (`lib:L10.4`): **5**
-- Out of scope: **33**
+- Out of scope: **31**
 
 ## Invariant names that diverge from openEHR (`lib:L10.4`)
 
@@ -56,6 +56,7 @@ Only classes openEHR gives invariants to are listed; where openEHR states none, 
 | `INSTRUCTION` | `Narrative_valid` | yes | `Activities_valid` |
 | `INTERVAL_EVENT` | `Width_non_negative` | yes | `Interval_start_time_valid`, `Math_function_validity` |
 | `ITEM_TABLE` | `Rows_regular` | yes | `Valid_structure` |
+| `ITEM_TAG` | `Target_path_not_empty` | yes | `Inv_key_valid`, `Inv_value_valid` |
 | `ORIGINAL_VERSION` | `Data_valid` | yes | `Attestations_valid`, `Is_merged_validity`, `Other_input_version_uids_valid` |
 | `ORIGINAL_VERSION` | `Lifecycle_state_valid` | yes | `Attestations_valid`, `Is_merged_validity`, `Other_input_version_uids_valid` |
 
@@ -126,7 +127,7 @@ Grouped by why. **Not enforced** is the only group that is a gap; the others are
 | `VERSIONED_OBJECT` | `Latest_version_valid` | latest_version() returns versions.last(); a derived function (BMM) |
 | `VERSIONED_OBJECT` | `Version_count_valid` | the count is a usize |
 
-### Out of scope — 33
+### Out of scope — 31
 
 | Class | Invariant | Why |
 | --- | --- | --- |
@@ -144,8 +145,6 @@ Grouped by why. **Not enforced** is the only group that is a gap; the others are
 | `EXTRACT_UPDATE_SPEC` | `Send_changes_only_validity` | EHR Extract is not modelled |
 | `EXTRACT_UPDATE_SPEC` | `Trigger_events_validity` | EHR Extract is not modelled |
 | `EXTRACT_VERSION_SPEC` | `Includes_revision_history_valid` | EHR Extract is not modelled |
-| `ITEM_TAG` | `Inv_key_valid` | ITEM_TAG is an RM 1.1.0 addition this crate does not model |
-| `ITEM_TAG` | `Inv_value_valid` | ITEM_TAG is an RM 1.1.0 addition this crate does not model |
 | `PARTY` | `Relationships_validity` | no demographic repository is modelled (undeclared: lib:A-24) |
 | `PARTY` | `Reverse_relationships_validity` | no demographic repository is modelled (undeclared: lib:A-24) |
 | `PARTY_RELATIONSHIP` | `Source_valid` | no demographic repository is modelled (undeclared: lib:A-24) |

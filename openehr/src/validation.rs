@@ -1828,6 +1828,26 @@ impl Validate for crate::rm::common::Contribution {
     }
 }
 
+/// An `ITEM_TAG` read from a document (`lib:V8.20`): the rules
+/// [`crate::rm::common::ItemTag`]'s builders enforce.
+impl Validate for crate::rm::common::ItemTag {
+    fn visit(&self, ctx: &mut Context) {
+        if self.key().is_empty() {
+            ctx.violation("ITEM_TAG", "Inv_key_valid", "a tag has an empty key");
+        }
+        if self.value().is_some_and(str::is_empty) {
+            ctx.violation("ITEM_TAG", "Inv_value_valid", "a tag has an empty value");
+        }
+        if self.target_path().is_some_and(str::is_empty) {
+            ctx.violation(
+                "ITEM_TAG",
+                "Target_path_not_empty",
+                "an empty target_path; omit it to tag the whole target",
+            );
+        }
+    }
+}
+
 /// One version's audits, read from a document (`lib:A-110`).
 impl Validate for crate::rm::common::RevisionHistoryItem {
     fn visit(&self, ctx: &mut Context) {
@@ -4853,6 +4873,51 @@ mod tests {
         for want in ["/period", "/duration", "/events[0]/width"] {
             assert!(paths.iter().any(|p| p == want), "{want}: {paths:?}");
         }
+    }
+
+    /// `V8.20`: an `ITEM_TAG` read from a document meets its builders' rules.
+    #[test]
+    fn an_item_tag_read_from_a_document_is_checked() {
+        use crate::rm::common::ItemTag;
+
+        let tag = |key: &str, value: &str, path: &str| -> ItemTag {
+            serde_json::from_value(serde_json::json!({
+                "_type": "ITEM_TAG", "key": key, "value": value, "target_path": path,
+                "target": {"_type": "HIER_OBJECT_ID", "value": "87284370-2d4b-4e3d-a3f3-f303d2f4f34b"},
+                "owner_id": {"namespace": "local", "type": "EHR",
+                    "id": {"_type": "HIER_OBJECT_ID", "value": "6ba7b810-9dad-11d1-80b4-00c04fd430c8"}},
+            }))
+            .unwrap()
+        };
+        assert!(
+            tag("review", "pending", "/content[at0001]")
+                .validate()
+                .is_empty()
+        );
+        let names: Vec<&str> = tag("", "", "")
+            .validate()
+            .violations()
+            .iter()
+            .map(|v| v.invariant)
+            .collect();
+        assert_eq!(
+            names,
+            ["Inv_key_valid", "Inv_value_valid", "Target_path_not_empty"]
+        );
+        // A tag round-trips, absent value and path included.
+        let bare = ItemTag::new(
+            "review",
+            "87284370-2d4b-4e3d-a3f3-f303d2f4f34b".parse().unwrap(),
+            tag("k", "v", "/p").owner_id().clone(),
+        )
+        .unwrap();
+        let back: ItemTag = serde_json::from_value(serde_json::to_value(&bare).unwrap()).unwrap();
+        assert_eq!(back, bare);
+        assert_eq!((back.value(), back.target_path()), (None, None));
+        assert_eq!(
+            back.target().to_string(),
+            "87284370-2d4b-4e3d-a3f3-f303d2f4f34b"
+        );
     }
 
     /// `A-121`, `L10.15`: `PARTICIPATION.time` is an interval too.
