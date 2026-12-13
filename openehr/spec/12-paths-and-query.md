@@ -38,6 +38,13 @@ Requirement prefix: `Q12`.
   `range`. A reference range is queried in practice — "results outside their own
   normal range" is a population query a clinician actually asks — and a path
   that stops at the value cannot express it.
+- **Q12.7c** *(added 2026-12-13, `A-133`)* Navigation MUST reach the
+  instruction workflow: an `INSTRUCTION`'s `activities` MUST yield each
+  `ACTIVITY` (matched by its own node id, and leading to its `description` and
+  `action_archetype_id`) and its `expiry_time`; an `ACTION`'s
+  `ism_transition` (`current_state`, `transition`, `careflow_step`) and
+  `instruction_details` (`activity_id`, `wf_details`); and `protocol` on every
+  `CARE_ENTRY`, not only an `OBSERVATION`.
 - **Q12.7b** The `*_unbounded` flags MUST be navigable even though they are
   derived rather than stored (`base::interval`). Whether the answer is looked up
   or computed is not something a path should have to know.

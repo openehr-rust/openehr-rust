@@ -17,3 +17,4 @@ mod properties;
 mod range_position;
 mod readme;
 mod validation_reach;
+mod workflow_paths;

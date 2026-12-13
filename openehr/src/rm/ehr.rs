@@ -1233,6 +1233,21 @@ impl Evaluation {
         &self.entry
     }
 
+    /// Attaches the care-entry attributes: `protocol` and `guideline_id`.
+    #[must_use]
+    pub fn with_care_entry(mut self, care_entry: CareEntryAttrs) -> Self {
+        self.care_entry = care_entry;
+        self
+    }
+
+    /// The care-entry attributes. Read and written back for an `EVALUATION` since
+    /// the field existed, and reachable by no caller, nor by `validate()`,
+    /// until `lib:A-134`: only an `OBSERVATION` had this accessor.
+    #[must_use]
+    pub fn care_entry(&self) -> &CareEntryAttrs {
+        &self.care_entry
+    }
+
     /// The judgement.
     #[must_use]
     pub fn data(&self) -> &ItemStructure {
@@ -1460,6 +1475,21 @@ impl Instruction {
     #[must_use]
     pub fn entry(&self) -> &EntryAttrs {
         &self.entry
+    }
+
+    /// Attaches the care-entry attributes: `protocol` and `guideline_id`.
+    #[must_use]
+    pub fn with_care_entry(mut self, care_entry: CareEntryAttrs) -> Self {
+        self.care_entry = care_entry;
+        self
+    }
+
+    /// The care-entry attributes. Read and written back for an `INSTRUCTION` since
+    /// the field existed, and reachable by no caller, nor by `validate()`,
+    /// until `lib:A-134`: only an `OBSERVATION` had this accessor.
+    #[must_use]
+    pub fn care_entry(&self) -> &CareEntryAttrs {
+        &self.care_entry
     }
 }
 
@@ -1768,6 +1798,21 @@ impl Action {
     pub fn entry(&self) -> &EntryAttrs {
         &self.entry
     }
+
+    /// Attaches the care-entry attributes: `protocol` and `guideline_id`.
+    #[must_use]
+    pub fn with_care_entry(mut self, care_entry: CareEntryAttrs) -> Self {
+        self.care_entry = care_entry;
+        self
+    }
+
+    /// The care-entry attributes. Read and written back for an `ACTION` since
+    /// the field existed, and reachable by no caller, nor by `validate()`,
+    /// until `lib:A-134`: only an `OBSERVATION` had this accessor.
+    #[must_use]
+    pub fn care_entry(&self) -> &CareEntryAttrs {
+        &self.care_entry
+    }
 }
 
 /// Any clinical or administrative statement.
@@ -1858,6 +1903,19 @@ impl Entry {
     #[must_use]
     pub fn is_care_entry(&self) -> bool {
         !matches!(self, Self::AdminEntry(_))
+    }
+
+    /// The care-entry attributes, for an entry that is a `CARE_ENTRY`;
+    /// `None` for an `ADMIN_ENTRY`.
+    #[must_use]
+    pub fn care_entry(&self) -> Option<&CareEntryAttrs> {
+        match self {
+            Self::Observation(o) => Some(o.care_entry()),
+            Self::Evaluation(e) => Some(e.care_entry()),
+            Self::Instruction(i) => Some(i.care_entry()),
+            Self::Action(a) => Some(a.care_entry()),
+            Self::AdminEntry(_) => None,
+        }
     }
 
     /// Who the statement is about.

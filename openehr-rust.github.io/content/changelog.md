@@ -7,6 +7,20 @@ together.
 
 ## Unreleased
 
+**Paths reach the instruction workflow** (`lib:A-133`, `lib:Q12.7c`):
+`ACTION.ism_transition` and `instruction_details`, `INSTRUCTION.expiry_time`, the
+`ACTIVITY` node, and `protocol` on every care entry. A query filtering
+medication orders by state returned no rows before. **Behaviour change:** an
+instruction's `activities` now yields each `ACTIVITY` — so
+`activities[at0001]/description` resolves — where it yielded the activity's
+`description` directly; a path that relied on the old shortcut must add
+`/description`. `Node` gains `Activity`, `IsmTransition` and
+`InstructionDetails` (it is `#[non_exhaustive]`).
+
+`Evaluation`, `Instruction` and `Action` gain `care_entry` and `with_care_entry`,
+and `Entry` gains `care_entry`; their `protocol` was carried and unreachable,
+and `validate()` now checks it (`lib:A-134`, `lib:L10.23`).
+
 `ItemTag` implements RM 1.1.0's `ITEM_TAG` (`lib:V8.20`, `lib:A-104`): a key, an
 optional value, the tagged object, an optional path into it, and its owner,
 with `Validate`. The other RM 1.1.0 classes this crate does not carry —

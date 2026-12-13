@@ -150,6 +150,10 @@ Requirement prefix: `L10`.
   value `validate()` can check MUST be read by `validation.rs`, or be listed
   in `tests/validation_reach.rs` with the reason; that test MUST fail
   otherwise.
+- **L10.23** *(added 2026-12-13, `A-134`)* `EVALUATION`, `INSTRUCTION` and
+  `ACTION` MUST make their care-entry attributes readable and settable, as
+  `OBSERVATION` does, and `validate()` MUST check the `protocol` of every care
+  entry.
 ### Unenforced openEHR checks
 
 Declared under `L10.11`. Ten of RM 1.1.0's 155 invariants, and none of them is
