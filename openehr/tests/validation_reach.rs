@@ -149,3 +149,118 @@ fn every_checkable_accessor_is_read_by_validate() {
         );
     }
 }
+
+/// Field types whose holder must expose them: the checkable types above, and
+/// the attribute groups that hold them.
+const FIELD_TYPES: &[&str] = &[
+    "CareEntryAttrs",
+    "EntryAttrs",
+    "LocatableAttrs",
+    "PartyAttrs",
+    "ActorAttrs",
+    "ObjectRef",
+    "PartyRef",
+    "LocatableRef",
+];
+
+/// `struct.field`s reached through something other than an accessor of the
+/// field's own name, each with how. A field called `locatable` is always
+/// reached through the `Locatable` trait and is not listed.
+const REACHED_OTHERWISE: &[(&str, &str)] = &[
+    ("LocatableAttrs.links", "the Locatable trait's links()"),
+    (
+        "LocatableAttrs.archetype_details",
+        "the Locatable trait's archetype_details()",
+    ),
+    (
+        "LocatableAttrs.feeder_audit",
+        "the Locatable trait's feeder_audit()",
+    ),
+    ("PartyRelated.identified", "as_identified()"),
+    (
+        "OriginalVersion.lifecycle_state",
+        "lifecycle_state_code() and the Version accessors",
+    ),
+    ("DvCodedText.text", "as_text()"),
+    ("DvEhrUri.uri", "value() and the DvUri it wraps"),
+];
+
+/// `lib:A-135`: every field holding a checkable value has a public accessor
+/// of the same name in its own file.
+///
+/// `every_checkable_accessor_is_read_by_validate` sees only accessors that
+/// exist. Three times in one day a field had none — `INSTRUCTION_DETAILS.wf_details`,
+/// the care-entry attributes of three entry classes, a feeder audit's parties
+/// — so it was read and written back, unreachable by any caller, and never
+/// validated, and that test could not see it.
+#[test]
+fn every_checkable_field_has_an_accessor() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    sources(&src, &mut files);
+
+    let mut missing = String::new();
+    let mut excused = Vec::new();
+    for (path, body) in &files {
+        let accessors: Vec<&str> = body
+            .lines()
+            .filter_map(|l| {
+                let l = l.trim().strip_prefix("pub ")?;
+                let l = l.strip_prefix("const ").unwrap_or(l);
+                let (name, rest) = l.strip_prefix("fn ")?.split_once('(')?;
+                rest.starts_with("&self").then_some(name)
+            })
+            .collect();
+        let mut rest = body.as_str();
+        while let Some(at) = rest.find("pub struct ") {
+            rest = &rest[at + "pub struct ".len()..];
+            let name: String = rest
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            let (Some(open), Some(close)) = (rest.find('{'), rest.find("\n}")) else {
+                break;
+            };
+            if open > close || rest[..open].contains(';') {
+                continue;
+            }
+            for line in rest[open + 1..close].lines() {
+                let Some((field, ty)) = line.trim().split_once(": ") else {
+                    continue;
+                };
+                if field.starts_with("//") || field.starts_with('#') || field == "locatable" {
+                    continue;
+                }
+                let ty = ty.trim_end_matches(',');
+                let base = ty
+                    .trim_start_matches("Option<")
+                    .trim_start_matches("Vec<")
+                    .trim_start_matches("Box<");
+                let base = base.split(['<', '>', ',']).next().unwrap_or_default();
+                if !(CHECKABLE.contains(&base) || FIELD_TYPES.contains(&base)) {
+                    continue;
+                }
+                let key = format!("{name}.{field}");
+                if accessors.contains(&field) {
+                    continue;
+                }
+                if REACHED_OTHERWISE.iter().any(|(k, _)| *k == key) {
+                    excused.push(key);
+                    continue;
+                }
+                writeln!(missing, "  {key}: {ty}  ({path})").expect("a String");
+            }
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "fields holding a checkable value with no accessor of their name:\n{missing}\
+         add one (and check it in validate()), or list how it is reached in REACHED_OTHERWISE"
+    );
+    for (key, _) in REACHED_OTHERWISE {
+        assert!(
+            excused.iter().any(|k| k == key),
+            "REACHED_OTHERWISE names {key}, which now has an accessor or is gone; remove it"
+        );
+    }
+}

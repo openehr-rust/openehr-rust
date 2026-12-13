@@ -154,6 +154,12 @@ Requirement prefix: `L10`.
   `ACTION` MUST make their care-entry attributes readable and settable, as
   `OBSERVATION` does, and `validate()` MUST check the `protocol` of every care
   entry.
+- **L10.24** *(added 2026-12-13, `A-135`)* `validate()` MUST check a feeder
+  audit's `location`, `subject`, `provider` and `other_details`, which the crate
+  MUST make readable and settable, as it MUST `ENTRY.workflow_id`. Every field
+  holding a checkable value MUST have a public accessor of its own name, or be
+  listed in `tests/validation_reach.rs` with how it is reached; that test MUST
+  fail otherwise.
 ### Unenforced openEHR checks
 
 Declared under `L10.11`. Ten of RM 1.1.0's 155 invariants, and none of them is

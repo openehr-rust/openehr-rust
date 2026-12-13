@@ -1051,6 +1051,20 @@ impl EntryAttrs {
     pub fn other_participations(&self) -> &[Participation] {
         &self.other_participations
     }
+
+    /// Records the workflow this entry belongs to: `ENTRY.workflow_id`.
+    #[must_use]
+    pub fn with_workflow_id(mut self, workflow_id: ObjectRef) -> Self {
+        self.workflow_id = Some(workflow_id);
+        self
+    }
+
+    /// The workflow this entry belongs to, if recorded. Read and written back
+    /// since the field existed, and reachable by no caller until `lib:A-135`.
+    #[must_use]
+    pub fn workflow_id(&self) -> Option<&ObjectRef> {
+        self.workflow_id.as_ref()
+    }
 }
 
 /// The attributes every `CARE_ENTRY` adds to `ENTRY`.

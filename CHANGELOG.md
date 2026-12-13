@@ -7,6 +7,11 @@ together.
 
 ## Unreleased
 
+`FeederAuditDetails` gains `location`, `subject` and `provider` with their
+builders, and `EntryAttrs` gains `workflow_id` and `with_workflow_id`: all four
+were carried and unreachable. `validate()` checks a feeder audit's three
+parties and its `other_details` (`lib:A-135`, `lib:L10.24`).
+
 **Paths reach the instruction workflow** (`lib:A-133`, `lib:Q12.7c`):
 `ACTION.ism_transition` and `instruction_details`, `INSTRUCTION.expiry_time`, the
 `ACTIVITY` node, and `protocol` on every care entry. A query filtering

@@ -181,7 +181,9 @@ warnings — keep it there.**
   `validation.rs`. Six findings in one day (`lib:A-127`–`lib:A-132`) were such
   a field: a folder, a party's parts, an instruction's workflow details, an
   attestation. Check the field in `validate()`; allowlist it in that test only
-  with the reason it needs no check. A reference type, by contrast, is checked
+  with the reason it needs no check. Its second test fails when a field holding
+  such a value has no accessor of its own name at all (`lib:A-135`). A reference
+  type, by contrast, is checked
   by its *reader* (`lib:I2.21a`), not by `validate()`.
 - **Nothing may index a column an engine cannot search.** A schema test refuses
   an index over `LongText` or `Json`; searching one needs the adjuncts of

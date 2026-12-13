@@ -567,15 +567,33 @@ fn check_feeder_audit(audit: &crate::rm::common::FeederAudit, ctx: &mut Context)
             (audit.feeder_system_audit(), "/feeder_system_audit"),
         ];
         for (details, path) in details {
-            if details.is_some_and(|d| d.system_id().is_empty()) {
-                c.nested(path.to_owned(), |c| {
+            let Some(details) = details else { continue };
+            c.nested(path.to_owned(), |c| {
+                if details.system_id().is_empty() {
                     c.violation(
                         "FEEDER_AUDIT_DETAILS",
                         "System_id_valid",
                         "a feeder audit names no system",
                     );
-                });
-            }
+                }
+                // `A-135`: the parties and the details each system recorded.
+                if let Some(location) = details.location() {
+                    c.nested("/location".to_owned(), |c| {
+                        check_party_identified(location, c);
+                    });
+                }
+                if let Some(subject) = details.subject() {
+                    check_party(subject, "/subject", c);
+                }
+                if let Some(provider) = details.provider() {
+                    c.nested("/provider".to_owned(), |c| {
+                        check_party_identified(provider, c);
+                    });
+                }
+                if let Some(other) = details.other_details() {
+                    c.nested("/other_details".to_owned(), |c| other.visit(c));
+                }
+            });
         }
         if let Some(time) = audit.originating_system_audit().time() {
             check_typed_date_time(time, "/originating_system_audit/time", c);
@@ -1392,6 +1410,12 @@ fn check_party_here(party: &PartyProxy, ctx: &mut Context) {
             p.as_identified()
         }
     };
+    check_party_identified(identified, ctx);
+}
+
+/// The `PARTY_IDENTIFIED` rules, for one held directly (a feeder audit's
+/// `location` and `provider`, `lib:A-135`) or inside a `PARTY_PROXY`.
+fn check_party_identified(identified: &crate::rm::common::PartyIdentified, ctx: &mut Context) {
     // `A-109`: `PartyIdentified::new` refuses a name that is present and empty.
     if identified.name().is_some_and(str::is_empty) {
         ctx.violation(
@@ -4979,6 +5003,77 @@ mod tests {
                 "{kind}"
             );
         }
+    }
+
+    /// `A-135`, `L10.24`: a feeder audit's parties and other details are
+    /// checked, and the builders and accessors that made them reachable agree.
+    #[test]
+    fn feeder_audit_parties_and_details_are_checked() {
+        use crate::rm::common::{FeederAuditDetails, PartyIdentified, PartySelf};
+
+        let nameless = serde_json::json!({"name": ""});
+        let element: Element = serde_json::from_value(serde_json::json!({
+            "name": {"value": "x"}, "archetype_node_id": "at0004",
+            "value": {"_type": "DV_COUNT", "magnitude": 1},
+            "feeder_audit": {"originating_system_audit": {
+                "system_id": "lab.example.org",
+                "location": nameless, "provider": nameless,
+                "subject": {"_type": "PARTY_IDENTIFIED"},
+                "other_details": {"_type": "ITEM_TREE", "name": {"value": "d"},
+                    "archetype_node_id": "at0001",
+                    "items": [{"_type": "ELEMENT", "name": {"value": "x"}, "archetype_node_id": "at0002"}]}
+            }},
+        }))
+        .unwrap();
+        let found: Vec<String> = element
+            .validate()
+            .violations()
+            .iter()
+            .map(|v| format!("{} {}", v.invariant, v.path))
+            .collect();
+        let base = "/feeder_audit/originating_system_audit";
+        for want in [
+            format!("Name_valid {base}/location"),
+            format!("Name_valid {base}/provider"),
+            format!("Basic_validity {base}/subject"),
+        ] {
+            assert!(found.contains(&want), "{want}: {found:?}");
+        }
+        assert!(
+            found
+                .iter()
+                .any(|f| f.contains(&format!("{base}/other_details/items[0]"))),
+            "{found:?}"
+        );
+
+        let lab = PartyIdentified::named("Lab").unwrap();
+        let details = FeederAuditDetails::new("lab.example.org")
+            .unwrap()
+            .with_location(lab.clone())
+            .with_provider(lab.clone())
+            .with_subject(PartySelf::anonymous().into());
+        assert_eq!(details.location(), Some(&lab));
+        assert_eq!(details.provider(), Some(&lab));
+        assert!(matches!(details.subject(), Some(PartyProxy::SelfParty(_))));
+
+        let workflow = crate::base::ObjectRef::new(
+            "local",
+            "WORKFLOW",
+            crate::base::ObjectId::HierObjectId(
+                crate::base::HierObjectId::from_uid_str("6ba7b810-9dad-11d1-80b4-00c04fd430c8")
+                    .unwrap(),
+            ),
+        )
+        .unwrap();
+        let attrs = EntryAttrs::about_subject(
+            CodePhrase::new("ISO_639-1", "en").unwrap(),
+            CodePhrase::new("IANA_character-sets", "UTF-8").unwrap(),
+        );
+        assert_eq!(attrs.workflow_id(), None);
+        assert_eq!(
+            attrs.with_workflow_id(workflow.clone()).workflow_id(),
+            Some(&workflow)
+        );
     }
 
     /// `A-121`, `L10.15`: `PARTICIPATION.time` is an interval too.
