@@ -9,6 +9,7 @@ mod adl_corpus;
 mod archetype_model;
 mod cadl_contract;
 mod canonical_json;
+mod common_paths;
 mod fuzz_seeds;
 mod guarantees;
 mod invariants;

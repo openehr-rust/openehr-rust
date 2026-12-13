@@ -470,7 +470,7 @@ Process requirements; they govern this specification rather than the code.
 | Q12.3–Q12.4 | • | `path::tests::index_predicates_are_zero_based_and_quoted_digits_are_names` |
 | Q12.5 | • | `guarantees::an_ambiguous_path_refuses_instead_of_choosing` |
 | Q12.6 | • | `path::tests::a_wrong_attribute_is_no_match_not_an_error` |
-| Q12.7 | • | `path::tests::a_full_path_reaches_a_magnitude` |
+| Q12.7 | • | `path::tests::a_full_path_reaches_a_magnitude`; on a record read from canonical JSON, the paths openEHR's AQL examples write: `tests/common_paths.rs` |
 | Q12.7i | • | `path::tests::every_navigable_attribute_of_a_structural_node_reaches_its_value`; **A-141** |
 | Q12.7h | • | `path::tests::every_navigable_attribute_of_a_structural_node_reaches_its_value`, `am::validate::tests::a_date_time_node_is_checked_as_its_text`, `openehr_store::aql::tests::an_interval_events_width_reads_as_its_text`; **A-140** |
 | Q12.7g | • | `path::tests::every_navigable_attribute_of_a_structural_node_reaches_its_value`, `base::object_id::tests::a_uid_based_id_lends_its_whole_text`; **A-139** |
