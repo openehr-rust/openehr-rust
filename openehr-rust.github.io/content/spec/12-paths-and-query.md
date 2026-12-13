@@ -45,6 +45,12 @@ Requirement prefix: `Q12`.
   `ism_transition` (`current_state`, `transition`, `careflow_step`) and
   `instruction_details` (`activity_id`, `wf_details`); and `protocol` on every
   `CARE_ENTRY`, not only an `OBSERVATION`.
+- **Q12.7d** *(added 2026-12-13, `A-136`)* A `CODE_PHRASE` — a coded text's
+  `defining_code`, a value's `normal_status` — MUST be a node, navigable to
+  `code_string`, `terminology_id` (and its `value`) and `preferred_term`, so that
+  `…/defining_code/code_string` resolves as openEHR writes it. `Q12.7`'s
+  "`defining_code`" leaf reads, at the end of a path, as the code string, for
+  the store's executor and archetype validation alike.
 - **Q12.7b** The `*_unbounded` flags MUST be navigable even though they are
   derived rather than stored (`base::interval`). Whether the answer is looked up
   or computed is not something a path should have to know.

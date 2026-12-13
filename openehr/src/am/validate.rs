@@ -1018,6 +1018,14 @@ fn walk_primitive(
     path: &str,
     ctx: &mut Ctx<'_>,
 ) {
+    // A `CODE_PHRASE` is the leaf a `C_TERMINOLOGY_CODE` constrains in AOM2.
+    // Paths reach it as a node since `lib:A-136` (they yielded its code
+    // string before), so it is read here as that code string, which is all
+    // this check has ever compared; its terminology is not checked.
+    let node = match node {
+        Node::CodePhrase(code) => Node::Scalar(crate::path::Scalar::Str(code.code_string())),
+        other => other,
+    };
     let Node::Scalar(scalar) = node else {
         // A `C_PRIMITIVE_OBJECT` governs a scalar attribute; the RM shape
         // does not match what the archetype expects if the walk reached

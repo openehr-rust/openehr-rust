@@ -823,6 +823,11 @@ crate::impl_valued_serde!(TemplateId, "TEMPLATE_ID");
 pub struct TerminologyId {
     name: String,
     version_id: Option<String>,
+    /// The whole identifier, `name` or `name(version)`, kept so that
+    /// [`TerminologyId::value`] can lend it: a path ending
+    /// `terminology_id/value` yields a borrowed string (`lib:A-136`). Always
+    /// what `Display` writes, since both constructors set it.
+    text: String,
 }
 
 impl TerminologyId {
@@ -840,7 +845,24 @@ impl TerminologyId {
         Self {
             name: "openehr".to_owned(),
             version_id: None,
+            text: "openehr".to_owned(),
         }
+    }
+
+    /// The whole identifier — openEHR's `OBJECT_ID.value` — as `name` or
+    /// `name(version)`.
+    ///
+    /// ```
+    /// use openehr::base::TerminologyId;
+    ///
+    /// let snomed: TerminologyId = "SNOMED-CT(2024)".parse()?;
+    /// assert_eq!(snomed.value(), "SNOMED-CT(2024)");
+    /// assert_eq!(snomed.value(), snomed.to_string());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn value(&self) -> &str {
+        &self.text
     }
 
     /// The terminology's name.
@@ -868,10 +890,7 @@ impl TerminologyId {
 
 impl fmt::Display for TerminologyId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match &self.version_id {
-            Some(v) => write!(f, "{}({v})", self.name),
-            None => f.write_str(&self.name),
-        }
+        f.write_str(&self.text)
     }
 }
 
@@ -901,6 +920,9 @@ impl FromStr for TerminologyId {
         Ok(Self {
             name: name.to_owned(),
             version_id,
+            // `s` is exactly `name` or `name(version)`: anything else was
+            // refused above.
+            text: s.to_owned(),
         })
     }
 }
