@@ -69,6 +69,16 @@ impl PostgresqlStore {
     /// platform trust store and the certificate must cover the configured
     /// server name. Negotiation failure never falls back to plaintext
     /// (`db:O10.7`, `db:O10.18`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr_postgresql::PostgresqlStore;
+    ///
+    /// // A port that is not a number: refused while parsing, before any network.
+    /// let refused = PostgresqlStore::connect("host=localhost port=five dbname=openehr");
+    /// assert!(refused.is_err());
+    /// ```
     pub fn connect(params: &str) -> Result<Self> {
         // Loaded here, not by `MakeRustlsConnect::with_native_certs`: that
         // takes the process-default crypto provider, which this crate does
@@ -88,6 +98,16 @@ impl PostgresqlStore {
     ///
     /// Returns [`StoreError::Engine`] if the bundle is empty or malformed, or
     /// if a verified TLS connection cannot be established.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr_postgresql::PostgresqlStore;
+    ///
+    /// // No certificate is no trust anchor: refused before any connection is tried,
+    /// // never read as "verify nothing".
+    /// assert!(PostgresqlStore::connect_with_ca("host=localhost dbname=openehr", b"").is_err());
+    /// ```
     pub fn connect_with_ca(params: &str, ca_pem: &[u8]) -> Result<Self> {
         let certificates = CertificateDer::pem_slice_iter(ca_pem)
             .collect::<std::result::Result<Vec<_>, _>>()

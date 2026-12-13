@@ -40,6 +40,17 @@ impl SqliteStore {
     /// # Errors
     ///
     /// Returns [`StoreError::Engine`] if `SQLite` cannot be opened or configured.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr_sqlite::SqliteStore;
+    /// use openehr_store::Store;
+    ///
+    /// let mut store = SqliteStore::in_memory()?;
+    /// store.install()?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn in_memory() -> Result<Self> {
         Self::from_connection(Connection::open_in_memory().map_err(engine)?)
     }
@@ -53,6 +64,20 @@ impl SqliteStore {
     /// # Errors
     ///
     /// Returns [`StoreError::Engine`] if the file cannot be opened.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr_sqlite::SqliteStore;
+    ///
+    /// let dir = std::env::temp_dir().join(format!("openehr-sqlite-open-{}", std::process::id()));
+    /// std::fs::create_dir_all(&dir)?;
+    /// assert!(SqliteStore::open(&dir.join("records.sqlite")).is_ok());
+    /// // A directory that does not exist holds no file to open or create.
+    /// assert!(SqliteStore::open(&dir.join("no-such-directory").join("records.sqlite")).is_err());
+    /// std::fs::remove_dir_all(&dir)?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn open(path: &std::path::Path) -> Result<Self> {
         let connection = Connection::open(path).map_err(engine)?;
         connection
@@ -143,6 +168,18 @@ impl SqliteStore {
     /// # Errors
     ///
     /// Returns [`StoreError::Engine`] if the connection cannot be configured.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr_sqlite::{SqliteStore, rusqlite::Connection};
+    ///
+    /// let store = SqliteStore::from_connection(Connection::open_in_memory()?)?;
+    /// // Foreign keys are switched on, which SQLite leaves off per connection.
+    /// let enforced: i64 = store.connection().query_row("PRAGMA foreign_keys", [], |row| row.get(0))?;
+    /// assert_eq!(enforced, 1);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn from_connection(connection: Connection) -> Result<Self> {
         connection
             .execute_batch("PRAGMA foreign_keys = ON;")

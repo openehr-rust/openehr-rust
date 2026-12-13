@@ -309,6 +309,30 @@ pub fn version_at_time_candidates_sql(placeholder: crate::Placeholder) -> String
 /// # Errors
 ///
 /// Returns a driver error or a parsing error for malformed stored metadata.
+///
+/// # Examples
+///
+/// ```
+/// use openehr::rm::data_types::DvDateTime;
+/// use openehr_store::store::version_uid_at_time;
+///
+/// let uid = |n: u32| format!("87284370-2d4b-4e3d-a3f3-f303d2f4f34b::example.org::{n}");
+/// let candidates = || {
+///     [
+///         Ok((uid(1), "2024-05-17T09:00:00Z".to_owned(), 1)),
+///         Ok((uid(2), "2024-05-17T10:00:00Z".to_owned(), 2)),
+///     ]
+/// };
+/// let at = |t: &str| DvDateTime::new(t);
+/// // The cutoff is inclusive, and a time before every commit finds nothing.
+/// assert_eq!(version_uid_at_time(&at("2024-05-17T09:30:00Z")?, candidates())?.map(|v| v.to_string()), Some(uid(1)));
+/// assert_eq!(version_uid_at_time(&at("2024-05-17T10:00:00Z")?, candidates())?.map(|v| v.to_string()), Some(uid(2)));
+/// assert_eq!(version_uid_at_time(&at("2024-05-17T08:00:00Z")?, candidates())?, None);
+/// // A stored uid that is not a version id is refused, not skipped.
+/// let broken = [Ok(("not-a-version".to_owned(), "2024-05-17T09:00:00Z".to_owned(), 1))];
+/// assert!(version_uid_at_time(&at("2024-05-17T09:30:00Z")?, broken).is_err());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn version_uid_at_time(
     at: &DvDateTime,
     candidates: impl IntoIterator<Item = Result<(String, String, i64)>>,
