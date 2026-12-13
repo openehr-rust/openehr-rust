@@ -35,7 +35,7 @@ Requirement prefix: `T13`.
   example that does not compile is worse than none, because it costs the reader
   the time to find out.
 - **T13.8a** *(added 2026-12-13, `A-124`)* Every Rust fragment in a published
-  crate's `README.md`, and in the repository root `README.md`, MUST appear, whitespace aside, in that crate's tests,
+  crate's `README.md`, and in the repository root `README.md` and `INSTALL.md`, MUST appear, whitespace aside, in that crate's tests,
   where it is compiled (and run, where the crate can supply what it needs), and
   `scripts/check-docs.py` MUST fail when one does not. The root README's
   fragments are compiled by `openehr-sqlite`, the one crate whose tests see

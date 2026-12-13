@@ -31,7 +31,7 @@ use openehr_store::{CommitOutcome, Store, StoreError};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // ---- 1. Install ------------------------------------------------------
     //
-    // `install()` creates five tables and seven indexes and records
+    // `install()` creates six tables and seven indexes and records
     // `SCHEMA_VERSION`. It is idempotent: running it twice is a no-op, which is
     // what `verify-schema.sh` checks against every engine's own server, because
     // a DDL script that only works on an empty database is one nobody can

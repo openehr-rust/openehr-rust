@@ -34,3 +34,31 @@ fn the_readme_fragment_runs() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(then.uid, version.uid().to_string());
     Ok(())
 }
+
+/// The tables and indexes in a store's database, as `SQLite` lists them.
+fn installed_shape(store: &openehr_sqlite::SqliteStore) -> rusqlite::Result<(i64, i64)> {
+    let count = |kind: &str| -> rusqlite::Result<i64> {
+        store.connection().query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = ?1 AND name NOT LIKE 'sqlite_%'",
+            [kind],
+            |row| row.get(0),
+        )
+    };
+    Ok((count("table")?, count("index")?))
+}
+
+/// `INSTALL.md`'s fragment, run, and its comment's counts checked against
+/// what `install()` creates (`lib:A-125`): it said five tables, and there are six.
+#[test]
+fn the_install_fragment_creates_what_it_says() -> Result<(), Box<dyn std::error::Error>> {
+    use openehr_sqlite::SqliteStore;
+    use openehr_store::Store;
+
+    let mut store = SqliteStore::in_memory()?; // or `SqliteStore::open(path)?`
+    store.install()?; // idempotent: six tables and seven indexes
+
+    assert_eq!(installed_shape(&store)?, (6, 7));
+    store.install()?;
+    assert_eq!(installed_shape(&store)?, (6, 7), "install() is idempotent");
+    Ok(())
+}

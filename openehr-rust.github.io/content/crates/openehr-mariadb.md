@@ -10,7 +10,7 @@ openEHR® persistence for **MariaDB 11.4** — the schema dialect.
 ## Conformance level: Schema
 
 This crate emits DDL for the shared openEHR schema, and a MariaDB 11.4 server has
-executed it: five tables, seven indexes, idempotent on re-application, foreign
+executed it: six tables and seven indexes, idempotent on re-application, foreign
 keys enforced, and both append-only tables refusing `UPDATE` and `DELETE` with a
 row present and intact afterwards.
 

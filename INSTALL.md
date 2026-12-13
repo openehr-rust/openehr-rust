@@ -55,7 +55,7 @@ use openehr_sqlite::SqliteStore;
 use openehr_store::Store;
 
 let mut store = SqliteStore::in_memory()?;   // or `SqliteStore::open(path)?`
-store.install()?;                            // idempotent: five tables, seven indexes
+store.install()?;                            // idempotent: six tables and seven indexes
 ```
 
 Then commit a contribution, read a version back, query it, and verify the stored
