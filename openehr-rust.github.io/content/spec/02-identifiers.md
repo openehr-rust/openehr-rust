@@ -94,7 +94,9 @@ text is produced are load-bearing rather than cosmetic.
   (`OBJECT_REF`, `PARTY_REF`, `LOCATABLE_REF`, `ACCESS_GROUP_REF`) MUST be
   held to its constructor's rules — `I2.21`, a non-empty type, `I2.23`,
   `I2.24`, and `ACCESS_GROUP` as a group's type — and MUST be refused by the
-  reader when it breaks one. The reader, not `validate()`, is the place: a
+  reader when it breaks one. So MUST a `GENERIC_ID` read on its own with an
+  empty value or scheme, as one read inside an `OBJECT_ID` already was
+  (`A-119`). The reader, not `validate()`, is the place: a
   reference is a value like an identifier, and is held in more than thirty
   attributes that a visit per attribute would each have to remember.
 - **I2.25** `LOCATABLE_REF` MUST render as the URI `namespace ':' id [ '/' path ]`

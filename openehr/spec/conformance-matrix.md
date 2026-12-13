@@ -195,7 +195,7 @@ Process requirements; they govern this specification rather than the code.
 | I2.21–I2.22 | • | `object_ref::tests::namespace_grammar_is_enforced` |
 | I2.23 | • | `object_ref::tests::party_ref_refuses_a_non_demographic_class` |
 | I2.24 | • | `invariants::a_locatable_ref_refuses_an_empty_path` |
-| I2.21a | • | `object_ref::tests::a_reference_read_from_a_document_meets_its_constructors_rules` |
+| I2.21a | • | `object_ref::tests::a_reference_read_from_a_document_meets_its_constructors_rules`, `object_id::tests::a_terminology_id_renders_its_version_and_a_generic_id_defaults_its_type` |
 | I2.25 | • | `object_ref::tests::locatable_ref_uri_does_not_double_the_slash` |
 
 ## §3 Data types — `D3`

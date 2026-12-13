@@ -15,7 +15,7 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**117 findings, 117 in the table below: 14 High, 61 Medium, 42 Low. 110 fixed or
+**118 findings, 118 in the table below: 14 High, 61 Medium, 43 Low. 111 fixed or
 classified, 7 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
@@ -206,6 +206,7 @@ in the documentation, which is the class this register most exists to catch.
 | A-116 | Medium | Two more of `A-36`'s kind: a `# Panics — Never` resting on a constructor or a parser that the derived `Deserialize` bypasses. `RevisionHistory::most_recent_version` and `most_recent_version_time_committed` panicked on `{"items":[]}` (and the second on a last item with no audits), which `validate()` already reported as `Items_valid`; `ArchetypeHrid::major_version` panicked on a deserialized `"release_version": "x"`. Found 2026-12-12 by reading every `# Panics — Never` in `openehr` and `openehr-store` and running the two whose reason was a constructor or a parser. | **fixed** 2026-12-12 (`L10.1c`): **BREAKING** — both `RevisionHistory` accessors return `Option`; `ArchetypeHrid` deserialization applies the parser's version rule to `release_version` (wire format unchanged); not released |
 | A-117 | Low | `conformance-matrix.md`'s Totals said **347 ids, 347 covered**, written 2026-12-07, when the specification already defined 352; by 2026-12-12 it defined 362, and the status table's newest column said 271 **•** against 288. The third drift of these numbers after `A-26` and `A-41`: CI re-derived each id's coverage on every push and never read the totals the paragraph states. Found 2026-12-12 while adding `L10.1c`. | **fixed** 2026-12-12: totals re-derived (362 ids, 288 **•**, a 2026-12-12 column); the CI matrix step now fails when the bold total or the status table's newest column disagrees with the rows, and was run against the stale text first to see it fail |
 | A-118 | Medium | A reference read from a document was held to none of its constructor's rules: an `OBJECT_REF` in namespace `not a namespace!` with an empty `type`, a `PARTY_REF` naming `COMPOSITION`, a `LOCATABLE_REF` with an empty path and an `ACCESS_GROUP_REF` of type `PERSON` all read, and `validate()` reported nothing, since no visit reached any of the thirty-odd attributes holding one. `A-23`'s kind. Found 2026-12-13 by reading a `CONTRIBUTION` while fixing `A-103`. | **fixed** 2026-12-13 (`I2.21a`): each reference type is read through its constructor; a document breaking one of the rules is refused at the reader; not released |
+| A-119 | Low | A `GENERIC_ID` deserialized on its own accepted an empty value and an empty scheme, both of which `GenericId::new` refuses; read inside an `OBJECT_ID` it went through the constructor. No attribute holds a bare `GenericId`, so only a caller reading one directly was exposed. Found 2026-12-13 by listing the `base` types whose derived `Deserialize` bypasses a fallible constructor. | **fixed** 2026-12-13 (`I2.21a`): read through `GenericId::new`; not released |
 
 
 ---

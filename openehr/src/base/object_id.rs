@@ -921,6 +921,7 @@ crate::impl_valued_serde!(TerminologyId, "TERMINOLOGY_ID");
 /// assert_eq!(id.scheme(), "uk.nhs.nhs_number");
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(try_from = "GenericIdWire")]
 pub struct GenericId {
     #[serde(rename = "_type", default = "generic_id_type")]
     _type: GenericIdType,
@@ -930,6 +931,27 @@ pub struct GenericId {
 
 fn generic_id_type() -> GenericIdType {
     GenericIdType::GenericId
+}
+
+/// A `GENERIC_ID` as written, before [`GenericId::new`] has checked it.
+/// Read inside an [`ObjectId`] it always went through the constructor; read
+/// on its own, the derived reader wrote an empty value and scheme straight in
+/// (`lib:A-119`, `lib:I2.21a`).
+#[derive(serde::Deserialize)]
+struct GenericIdWire {
+    // Read so that a payload naming another class is still refused.
+    #[serde(rename = "_type", default = "generic_id_type")]
+    _type: GenericIdType,
+    value: String,
+    scheme: String,
+}
+
+impl TryFrom<GenericIdWire> for GenericId {
+    type Error = ParseError;
+
+    fn try_from(wire: GenericIdWire) -> Result<Self, ParseError> {
+        Self::new(wire.value, wire.scheme)
+    }
 }
 
 /// The `_type` discriminator of [`GenericId`], as a type so that a payload
@@ -1745,6 +1767,18 @@ mod tests {
         let id: GenericId =
             serde_json::from_str(r#"{"value":"NHS-1","scheme":"uk.nhs"}"#).expect("no _type");
         assert_eq!(id.scheme(), "uk.nhs");
+        // Read on its own, as inside an OBJECT_ID, both parts are required
+        // (`A-119`), and another class is refused.
+        for bad in [
+            r#"{"value":"","scheme":"uk.nhs"}"#,
+            r#"{"value":"NHS-1","scheme":""}"#,
+            r#"{"_type":"HIER_OBJECT_ID","value":"NHS-1","scheme":"uk.nhs"}"#,
+        ] {
+            assert!(
+                serde_json::from_str::<GenericId>(bad).is_err(),
+                "{bad} was read"
+            );
+        }
 
         let missing_uid =
             serde_json::from_str::<UidBasedId>(r#"{"_type":"HIER_OBJECT_ID"}"#).unwrap_err();
