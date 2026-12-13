@@ -3624,7 +3624,7 @@ mod store_tests {
     //! `openehr-sqlite`.
 
     use super::{
-        EHR_STATUS_RECORD, run, run_append_order, run_aql, run_atomic_creation,
+        EHR_STATUS_RECORD, run, run_append_order, run_aql, run_aql_paths, run_atomic_creation,
         run_contribution_membership, run_deletion_content, run_ehr_scope, run_ehr_status,
         run_ehr_status_binding, run_fractional_history, run_is_modifiable_gate,
         run_language_validation, run_paging, run_status_amendment,
@@ -4014,6 +4014,7 @@ mod store_tests {
             run_ehr_status,
             run_is_modifiable_gate,
             run_aql,
+            run_aql_paths,
             run_ehr_scope,
             run_ehr_status_binding,
             run_paging,
@@ -4100,6 +4101,7 @@ mod store_tests {
             run_contribution_identity,
             run_append_order,
             run_deletion_content,
+            run_aql_paths,
         ] {
             let mut broken = MemoryStore {
                 refuse_creation: true,
