@@ -2500,6 +2500,88 @@ pub fn run_ehr_scope<S: Store>(store: &mut S) -> Result<()> {
     Ok(())
 }
 
+/// The paths openEHR's AQL examples write resolve through a real engine
+/// (`lib:Q12.7`): a committed composition, read back from the store, answers
+/// `SELECT` and `WHERE` on its code phrases, identifiers and composer.
+///
+/// Each of `lib:A-136`–`lib:A-141` was such a path matching nothing, which a
+/// query reports as no rows. `openehr/tests/common_paths.rs` asks the
+/// navigation table; this asks the store, so a JSON round trip that dropped
+/// or reshaped one of these attributes fails here too.
+///
+/// # Errors
+///
+/// Returns the first unexpected engine error. A conformance failure panics.
+///
+/// # Panics
+///
+/// Panics when the engine fails a conformance assertion.
+pub fn run_aql_paths<S: Store>(store: &mut S) -> Result<()> {
+    use crate::aql::Cell;
+    use openehr::aql::{AqlQuery, Literal};
+    use std::collections::HashMap;
+
+    let engine = store.engine();
+    store.install()?;
+    let ehr = sample_ehr();
+    let ehr_id = ehr.ehr_id().clone();
+    store.create_ehr(&ehr)?;
+    let contribution_uid = "99999999-3333-4444-5555-666666666666";
+    store.create_contribution(
+        &ehr_id,
+        &sample_contribution_of(contribution_uid, &[1], &[1]),
+    )?;
+    store.commit_composition(
+        &ehr_id,
+        &in_contribution(&sample_version(1, None, 0), contribution_uid),
+        contribution_uid,
+    )?;
+    let params = HashMap::from([("ehrUid".to_owned(), Literal::String(ehr_id.to_string()))]);
+
+    let selected: AqlQuery = "
+        SELECT c/composer/name, c/language/code_string,
+               c/territory/terminology_id/value, c/category/defining_code/code_string,
+               c/archetype_details/archetype_id/value, c/archetype_details/rm_version
+        FROM EHR e[ehr_id/value=$ehrUid]
+            CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]
+        WHERE c/category/defining_code/code_string = '433'
+        LIMIT 10
+    "
+    .parse()?;
+    let result = crate::aql::execute(store, &selected, &params)?;
+    let text = |s: &str| Cell::Str(s.to_owned());
+    assert_eq!(
+        result.rows,
+        vec![vec![
+            text("Dr A Nurse"),
+            text("en"),
+            text("ISO_3166-1"),
+            text("433"),
+            text("openEHR-EHR-COMPOSITION.encounter.v1"),
+            text("1.1.0"),
+        ]],
+        "{engine}: the paths openEHR writes did not resolve on a stored composition"
+    );
+
+    // And a WHERE on the same path excludes: a filter that matched nothing
+    // either way would pass the query above.
+    let excluded: AqlQuery = "
+        SELECT c/name/value
+        FROM EHR e[ehr_id/value=$ehrUid]
+            CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]
+        WHERE c/category/defining_code/code_string = '431'
+        LIMIT 10
+    "
+    .parse()?;
+    assert!(
+        crate::aql::execute(store, &excluded, &params)?
+            .rows
+            .is_empty(),
+        "{engine}: a WHERE on defining_code/code_string did not exclude"
+    );
+    Ok(())
+}
+
 /// The bounded AQL executor (`db:P6.20`–`P6.24`, `crate::aql`): one `EHR`
 /// scope, one archetype-predicated containment, `WHERE`/`SELECT`/
 /// `ORDER BY`/`LIMIT` over scalar leaves, and refusal by name for every
@@ -3542,7 +3624,7 @@ mod store_tests {
     //! `openehr-sqlite`.
 
     use super::{
-        EHR_STATUS_RECORD, run, run_append_order, run_aql, run_atomic_creation,
+        EHR_STATUS_RECORD, run, run_append_order, run_aql, run_aql_paths, run_atomic_creation,
         run_contribution_membership, run_deletion_content, run_ehr_scope, run_ehr_status,
         run_ehr_status_binding, run_fractional_history, run_is_modifiable_gate,
         run_language_validation, run_paging, run_status_amendment,
@@ -3932,6 +4014,7 @@ mod store_tests {
             run_ehr_status,
             run_is_modifiable_gate,
             run_aql,
+            run_aql_paths,
             run_ehr_scope,
             run_ehr_status_binding,
             run_paging,
@@ -4018,6 +4101,7 @@ mod store_tests {
             run_contribution_identity,
             run_append_order,
             run_deletion_content,
+            run_aql_paths,
         ] {
             let mut broken = MemoryStore {
                 refuse_creation: true,

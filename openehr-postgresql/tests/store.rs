@@ -106,6 +106,16 @@ fn the_bounded_aql_executor_passes_against_a_real_database() {
     conformance::run_aql(&mut store).expect("AQL conformance suite");
 }
 
+/// `lib:Q12.7`: the paths openEHR's AQL examples write resolve on a
+/// composition read back from a real PostgreSQL server.
+#[test]
+#[ignore = "needs a real PostgreSQL server, see this file's own module doc"]
+fn the_paths_openehr_writes_resolve_on_a_stored_composition() {
+    let mut store = connect();
+    reset(&mut store);
+    conformance::run_aql_paths(&mut store).expect("AQL paths suite");
+}
+
 /// `db:H5.18`, `db:H5.19`, `db:D-19`: the same chart-ownership suite
 /// `openehr-sqlite` runs, against a real PostgreSQL server.
 #[test]
