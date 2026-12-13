@@ -345,6 +345,15 @@ fn check_ordered(
     // this rule a range can nest to any depth, and a renderer walking it to
     // show "normal: 4.0–6.0" either recurses forever or silently shows the
     // outermost layer.
+    // `A-121`: the ranges themselves, which nothing checked.
+    if let Some(normal) = attrs.normal_range() {
+        ctx.nested("/normal_range".to_owned(), |c| check_dv_interval(normal, c));
+    }
+    for (i, range) in attrs.other_reference_ranges().iter().enumerate() {
+        ctx.nested(format!("/other_reference_ranges[{i}]/range"), |c| {
+            check_dv_interval(range.range(), c);
+        });
+    }
     for range in attrs.other_reference_ranges() {
         // `DataValue` has no single accessor for ordered attributes — only the
         // ordered variants carry them — so the check names them. Written out
@@ -469,6 +478,7 @@ fn check_participation(participation: &Participation, ctx: &mut Context) {
     }
     // `PARTICIPATION.time` is a `DV_INTERVAL<DV_DATE_TIME>`: each end is one.
     if let Some(time) = participation.time() {
+        ctx.nested("/time".to_owned(), |c| check_interval(time, c));
         for (end, path) in [(time.lower(), "/time/lower"), (time.upper(), "/time/upper")] {
             if let Some(end) = end {
                 check_typed_date_time(end, path, ctx);
@@ -559,6 +569,60 @@ pub fn check_attestation(attestation: &Attestation, ctx: &mut Context) {
         ctx,
     );
     check_audit_details(attestation.audit(), ctx);
+}
+
+/// An interval read from a document (`lib:A-121`, `L10.15`).
+///
+/// Every constructor of [`crate::base::Interval`] refuses reversed or
+/// unordered bounds (`DV_INTERVAL.Limits_consistent`) and an `included` flag
+/// on an absent bound, but an interval is read through an infallible wire
+/// conversion, and until this nothing checked either afterwards: a
+/// `DV_INTERVAL` of `5..1` read and validated clean, wherever it was held.
+/// Only `true` breaks the flag rule, as BASE states it (`lower_unbounded
+/// implies not lower_included`); the constructors' stricter "no flag at all"
+/// is a construction choice, not an invariant to report.
+fn check_interval<T: crate::base::SemanticOrd>(
+    interval: &crate::base::Interval<T>,
+    ctx: &mut Context,
+) {
+    if let (Some(lower), Some(upper)) = (interval.lower(), interval.upper())
+        && !matches!(
+            lower.semantic_cmp(upper),
+            Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
+        )
+    {
+        ctx.violation(
+            "DV_INTERVAL",
+            "Limits_consistent",
+            "the lower bound is above the upper bound, or the two have no order",
+        );
+    }
+    if interval.lower().is_none() && interval.lower_included() == Some(true) {
+        ctx.violation(
+            "INTERVAL",
+            "Lower_included_valid",
+            "an unbounded lower end is marked included",
+        );
+    }
+    if interval.upper().is_none() && interval.upper_included() == Some(true) {
+        ctx.violation(
+            "INTERVAL",
+            "Upper_included_valid",
+            "an unbounded upper end is marked included",
+        );
+    }
+}
+
+/// A `DV_INTERVAL` of data values: its own rules, and each bound checked as
+/// the data value it is (`lib:A-121`). A bound reached no check before, so a
+/// normal range of `DV_QUANTITY` with empty units passed.
+fn check_dv_interval(interval: &crate::base::Interval<DataValue>, ctx: &mut Context) {
+    check_interval(interval, ctx);
+    for (bound, path) in [(interval.lower(), "/lower"), (interval.upper(), "/upper")] {
+        if let Some(bound) = bound {
+            ctx.nested(path.to_owned(), |c| bound.visit(c));
+        }
+    }
 }
 
 /// The `DV_QUANTITY` arm of [`Validate for DataValue`], apart for its length.
@@ -711,6 +775,12 @@ impl Validate for DataValue {
             }
             Self::Uri(u) => check_uri(u, ctx),
             Self::EhrUri(u) => check_ehr_uri(u, ctx),
+            // `A-121`: both reached the `_` arm below, so an interval's
+            // bounds and order, and a state's coded value, met no check.
+            Self::Interval(i) => check_dv_interval(i, ctx),
+            Self::State(s) => ctx.nested("/value".to_owned(), |c| check_coded_text(s.value(), c)),
+            // `DV_BOOLEAN` has no invariant, and a non-empty `DV_IDENTIFIER`
+            // meets the one it has.
             _ => {}
         }
     }
@@ -1682,6 +1752,32 @@ impl Validate for crate::rm::demographic::Party {
                 ctx.nested(format!("/contacts[{i}]"), |c| {
                     c.violation("CONTACT", "Addresses_valid", "a contact has no addresses");
                 });
+            }
+            if let Some(validity) = contact.time_validity() {
+                ctx.nested(format!("/contacts[{i}]/time_validity"), |c| {
+                    check_interval(validity, c);
+                });
+            }
+        }
+        // `A-121`: a validity period is an interval of dates, held to the
+        // same rule as any other.
+        for (i, relationship) in self.party().relationships().iter().enumerate() {
+            if let Some(validity) = relationship.time_validity() {
+                ctx.nested(format!("/relationships[{i}]/time_validity"), |c| {
+                    check_interval(validity, c);
+                });
+            }
+        }
+        if let Party::Role(role) = self {
+            if let Some(validity) = role.time_validity() {
+                ctx.nested("/time_validity".to_owned(), |c| check_interval(validity, c));
+            }
+            for (i, capability) in role.capabilities().iter().enumerate() {
+                if let Some(validity) = capability.time_validity() {
+                    ctx.nested(format!("/capabilities[{i}]/time_validity"), |c| {
+                        check_interval(validity, c);
+                    });
+                }
             }
         }
         match self {
@@ -3848,6 +3944,67 @@ mod tests {
             [("Addresses_valid", "/contacts[0]".to_owned())]
         );
 
+        // `A-121`: every validity period a party holds is an interval.
+        let backwards = serde_json::json!({
+            "lower": {"_type": "DV_DATE", "value": "2025-01-01"},
+            "upper": {"_type": "DV_DATE", "value": "2024-01-01"},
+            "lower_unbounded": false, "upper_unbounded": false,
+        });
+        let someone = serde_json::json!({"namespace": "demographic", "type": "PERSON",
+            "id": {"_type": "HIER_OBJECT_ID", "value": uid.to_string()}});
+        let misdated: Party = edited(&person, |json| {
+            json["contacts"][0]["time_validity"] = backwards.clone();
+            json["relationships"] = serde_json::json!([{
+                "name": {"value": "carer"}, "archetype_node_id": "at0009",
+                "source": someone, "target": someone, "time_validity": backwards,
+            }, {
+                // Undated: a relationship with no validity period is fine.
+                "name": {"value": "next of kin"}, "archetype_node_id": "at0011",
+                "source": someone, "target": someone,
+            }]);
+        });
+        assert_eq!(
+            names(&misdated.validate()),
+            [
+                ("Limits_consistent", "/contacts[0]/time_validity".to_owned()),
+                (
+                    "Limits_consistent",
+                    "/relationships[0]/time_validity".to_owned()
+                )
+            ]
+        );
+        let role: Party = edited(&person, |json| {
+            json["_type"] = "ROLE".into();
+            let id = &mut json["archetype_details"]["archetype_id"];
+            let role_id = "openEHR-DEMOGRAPHIC-ROLE.role.v1";
+            if id.is_object() {
+                id["value"] = role_id.into();
+            } else {
+                *id = role_id.into();
+            }
+            json["performer"] = someone.clone();
+            json["time_validity"] = backwards.clone();
+            let credentials = json["identities"][0]["details"].clone();
+            json["capabilities"] = serde_json::json!([{
+                "name": {"value": "licence"}, "archetype_node_id": "at0010",
+                "credentials": credentials, "time_validity": backwards,
+            }, {
+                // Undated, and fine.
+                "name": {"value": "first aid"}, "archetype_node_id": "at0012",
+                "credentials": credentials,
+            }]);
+        });
+        assert_eq!(
+            names(&role.validate()),
+            [
+                ("Limits_consistent", "/time_validity".to_owned()),
+                (
+                    "Limits_consistent",
+                    "/capabilities[0]/time_validity".to_owned()
+                )
+            ]
+        );
+
         // ACTIVITY.Action_archetype_id_valid
         let instruction: Entry = crate::rm::ehr::Instruction::new(
             attrs("Order", "openEHR-EHR-INSTRUCTION.order.v1").with_archetype_details(
@@ -3918,6 +4075,131 @@ mod tests {
             names(&ctx.finish()),
             [("Name_valid", "/performer".to_owned())]
         );
+    }
+
+    /// `A-121`, `L10.15`: an interval read from a document is held to
+    /// `Limits_consistent` and the included-flag rules wherever it is, and a
+    /// `DV_INTERVAL`'s bounds and a `DV_STATE`'s value are checked as values.
+    #[test]
+    fn intervals_and_states_read_from_a_document_are_checked() {
+        let found = |json: &str| -> Vec<(&'static str, String)> {
+            let value: DataValue = serde_json::from_str(json).unwrap();
+            value
+                .validate()
+                .violations()
+                .iter()
+                .map(|v| (v.invariant, v.path.clone()))
+                .collect()
+        };
+        let interval = |lower: &str, upper: &str| {
+            format!(
+                r#"{{"_type":"DV_INTERVAL","lower":{lower},"upper":{upper},
+                   "lower_unbounded":false,"upper_unbounded":false}}"#
+            )
+        };
+        let count = |n: i64| format!(r#"{{"_type":"DV_COUNT","magnitude":{n}}}"#);
+
+        assert!(found(&interval(&count(1), &count(5))).is_empty());
+        assert!(
+            found(&interval(&count(5), &count(5))).is_empty(),
+            "a point is ordered"
+        );
+        assert_eq!(
+            found(&interval(&count(5), &count(1))),
+            [("Limits_consistent", String::new())]
+        );
+        // Bounds of two classes have no order.
+        let mg = r#"{"_type":"DV_QUANTITY","magnitude":2.0,"units":"mg"}"#;
+        assert_eq!(
+            found(&interval(&count(1), mg)),
+            [("Limits_consistent", String::new())]
+        );
+        // A bound is a data value, and is checked as one.
+        // (Both without units, so the two still compare.)
+        let unitless =
+            |m: f64| format!(r#"{{"_type":"DV_QUANTITY","magnitude":{m:?},"units":""}}"#);
+        assert_eq!(
+            found(&interval(&unitless(1.0), &unitless(2.0))),
+            [
+                ("Units_valid", "/lower".to_owned()),
+                ("Units_valid", "/upper".to_owned())
+            ]
+        );
+        // An absent end cannot be included; `false` is not a contradiction.
+        let open = |flag: bool| {
+            format!(
+                r#"{{"_type":"DV_INTERVAL","upper":{},"lower_included":{flag},
+                   "lower_unbounded":true,"upper_unbounded":false}}"#,
+                count(5)
+            )
+        };
+        assert_eq!(
+            found(&open(true)),
+            [("Lower_included_valid", String::new())]
+        );
+        assert!(found(&open(false)).is_empty());
+        let open_above = format!(
+            r#"{{"_type":"DV_INTERVAL","lower":{},"upper_included":true,
+               "lower_unbounded":false,"upper_unbounded":true}}"#,
+            count(1)
+        );
+        assert_eq!(
+            found(&open_above),
+            [("Upper_included_valid", String::new())]
+        );
+        // A bounded end may be included: the rule is about absent ends only.
+        let closed = format!(
+            r#"{{"_type":"DV_INTERVAL","lower":{},"upper":{},"lower_included":true,
+               "upper_included":true,"lower_unbounded":false,"upper_unbounded":false}}"#,
+            count(1),
+            count(5)
+        );
+        assert!(found(&closed).is_empty());
+
+        // A normal range is an interval too.
+        let ranged = format!(
+            r#"{{"_type":"DV_COUNT","magnitude":3,"normal_range":{}}}"#,
+            interval(&count(5), &count(1))
+        );
+        assert_eq!(
+            found(&ranged),
+            [("Limits_consistent", "/normal_range".to_owned())]
+        );
+
+        // A state's value is a coded text.
+        let state = r#"{"_type":"DV_STATE","is_terminal":false,
+            "value":{"value":"active","defining_code":{"terminology_id":{"value":"local"},"code_string":""}}}"#;
+        assert_eq!(found(state), [("Code_string_valid", "/value".to_owned())]);
+    }
+
+    /// `A-121`, `L10.15`: `PARTICIPATION.time` is an interval too.
+    #[test]
+    fn a_reversed_participation_time_is_reported() {
+        let at = |t: &str| DvDateTime::new(t).unwrap();
+        let participation = crate::rm::common::Participation::new(
+            DvText::new("performer").unwrap().into(),
+            PartyIdentified::named("Dr A").unwrap().into(),
+        )
+        .with_time(
+            Interval::closed(at("2026-07-31T09:00:00Z"), at("2026-07-31T10:00:00Z")).unwrap(),
+        );
+        let context = EventContext::new(at("2026-07-31T09:00:00Z"), "238")
+            .unwrap()
+            .with_participation(participation);
+        assert!(context.validate().is_empty());
+        let reversed: EventContext = edited(&context, |json| {
+            let time = &mut json["participations"][0]["time"];
+            let lower = time["lower"].take();
+            time["lower"] = time["upper"].take();
+            time["upper"] = lower;
+        });
+        let report = reversed.validate();
+        let names: Vec<(&str, &str)> = report
+            .violations()
+            .iter()
+            .map(|v| (v.invariant, v.path.as_str()))
+            .collect();
+        assert_eq!(names, [("Limits_consistent", "/participations[0]/time")]);
     }
 
     /// `A-110`, `L10.14`: a contribution and a revision history read from a
