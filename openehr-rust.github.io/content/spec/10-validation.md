@@ -107,6 +107,15 @@ Requirement prefix: `L10`.
   algorithm codes of a `DV_MULTIMEDIA` are held to their terminology groups,
   which an empty code is not in.
 
+- **L10.15** *(added 2026-12-13, `A-121`)* An interval read from a document
+  MUST be held to `DV_INTERVAL.Limits_consistent` and to BASE `INTERVAL`'s
+  `Lower_included_valid` and `Upper_included_valid` (an unbounded end is not
+  included) wherever it is held: a `DV_INTERVAL` data value, a
+  `DV_ORDERED`'s `normal_range` and each reference range,
+  `PARTICIPATION.time`, and every demographic `time_validity`. A
+  `DV_INTERVAL`'s bounds MUST be validated as the data values they are, and
+  a `DV_STATE`'s value as the coded text it is. Bounds with no order break
+  `Limits_consistent`, as they do at construction.
 ### Unenforced openEHR checks
 
 Declared under `L10.11`. Ten of RM 1.1.0's 155 invariants, and none of them is

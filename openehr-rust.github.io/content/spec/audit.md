@@ -15,7 +15,7 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**119 findings, 119 in the table below: 14 High, 61 Medium, 44 Low. 112 fixed or
+**120 findings, 120 in the table below: 14 High, 62 Medium, 44 Low. 113 fixed or
 classified, 7 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
@@ -208,6 +208,7 @@ in the documentation, which is the class this register most exists to catch.
 | A-118 | Medium | A reference read from a document was held to none of its constructor's rules: an `OBJECT_REF` in namespace `not a namespace!` with an empty `type`, a `PARTY_REF` naming `COMPOSITION`, a `LOCATABLE_REF` with an empty path and an `ACCESS_GROUP_REF` of type `PERSON` all read, and `validate()` reported nothing, since no visit reached any of the thirty-odd attributes holding one. `A-23`'s kind. Found 2026-12-13 by reading a `CONTRIBUTION` while fixing `A-103`. | **fixed** 2026-12-13 (`I2.21a`): each reference type is read through its constructor; a document breaking one of the rules is refused at the reader; not released |
 | A-119 | Low | A `GENERIC_ID` deserialized on its own accepted an empty value and an empty scheme, both of which `GenericId::new` refuses; read inside an `OBJECT_ID` it went through the constructor. No attribute holds a bare `GenericId`, so only a caller reading one directly was exposed. Found 2026-12-13 by listing the `base` types whose derived `Deserialize` bypasses a fallible constructor. | **fixed** 2026-12-13 (`I2.21a`): read through `GenericId::new`; not released |
 | A-120 | Low | CI's `Doc` step ran `cargo doc` with no `RUSTDOCFLAGS` and without `--document-private-items`, so rustdoc's own lints were warnings and a private item's docs were never read. `openehr-axa` carried two defects that passed: a link to `crate::app::App::prepare`, which does not exist (the function is `crate::app::prepare`), and a public doc linking the private `configured_path`. Found 2026-12-13 by running `RUSTDOCFLAGS="-D warnings" cargo doc --document-private-items` in every crate. | **fixed** 2026-12-13: both links corrected; the `Doc` step now sets `RUSTDOCFLAGS: -D warnings` and documents private items, which all ten crates in its matrix pass |
+| A-121 | Medium | An interval read from a document met no check: `Interval` reads through an infallible wire conversion, and `validate()` applied `Limits_consistent` nowhere, so a `DV_INTERVAL` of `5..1`, one between a `DV_COUNT` and a `DV_QUANTITY`, a normal range upside down, a reversed `PARTICIPATION.time` and a contact valid from 2025 to 2024 all validated clean. A `DV_INTERVAL` data value and a `DV_STATE` reached the `_` arm of `Validate for DataValue`, so an interval's bounds (a quantity with empty units) and a state's coded value (an empty `code_string`) were never checked. Found 2026-12-13 by listing the variants that `_` arm still caught. | **fixed** 2026-12-13 (`L10.15`): every interval-holding attribute checked for `Limits_consistent` and the included-flag rules; `DV_INTERVAL` bounds and `DV_STATE` values validated as values; not released |
 
 
 ---

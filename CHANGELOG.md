@@ -7,6 +7,14 @@ together.
 
 ## Unreleased
 
+**`validate()` checks intervals** (`lib:A-121`, `lib:L10.15`). An interval read
+from a document is now held to `Limits_consistent` — its lower bound at or
+below its upper, the two comparable — and an unbounded end may not be marked
+included, wherever an interval is held: a `DV_INTERVAL` value, a normal or
+reference range, `PARTICIPATION.time`, a demographic `time_validity`. A
+`DV_INTERVAL`'s bounds and a `DV_STATE`'s value are validated as values. All
+of these passed `validate()` before.
+
 **A reference read from a document meets its constructor's rules**
 (`lib:A-118`, `lib:I2.21a`). `ObjectRef`, `PartyRef`, `LocatableRef` and
 `AccessGroupRef` are now read through their constructors, so a document
