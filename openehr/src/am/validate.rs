@@ -1009,6 +1009,23 @@ fn walk_temporal(
     }
 }
 
+/// Reads a typed leaf that a path reaches as a node of its own as the scalar a
+/// primitive constraint compares.
+fn typed_leaf_as_scalar(node: Node<'_>) -> Node<'_> {
+    // A `CODE_PHRASE` is the leaf a `C_TERMINOLOGY_CODE` constrains in AOM2.
+    // Paths reach it as a node since `lib:A-136` (they yielded its code
+    // string before), so it is read here as that code string, which is all
+    // this check has ever compared; its terminology is not checked.
+    match node {
+        Node::CodePhrase(code) => Node::Scalar(crate::path::Scalar::Str(code.code_string())),
+        // A typed date-time likewise reads as its text (`lib:A-137`).
+        Node::DateTime(time) => Node::Scalar(crate::path::Scalar::Str(time.as_str())),
+        // And a typed duration, an interval event's `width` (`lib:A-140`).
+        Node::Duration(width) => Node::Scalar(crate::path::Scalar::Str(width.as_str())),
+        other => other,
+    }
+}
+
 /// A leaf primitive constraint against the scalar the path walk reached.
 fn walk_primitive(
     archetype_id: &ArchetypeHrid,
@@ -1018,16 +1035,7 @@ fn walk_primitive(
     path: &str,
     ctx: &mut Ctx<'_>,
 ) {
-    // A `CODE_PHRASE` is the leaf a `C_TERMINOLOGY_CODE` constrains in AOM2.
-    // Paths reach it as a node since `lib:A-136` (they yielded its code
-    // string before), so it is read here as that code string, which is all
-    // this check has ever compared; its terminology is not checked.
-    let node = match node {
-        Node::CodePhrase(code) => Node::Scalar(crate::path::Scalar::Str(code.code_string())),
-        // A typed date-time likewise reads as its text (`lib:A-137`).
-        Node::DateTime(time) => Node::Scalar(crate::path::Scalar::Str(time.as_str())),
-        other => other,
-    };
+    let node = typed_leaf_as_scalar(node);
     let Node::Scalar(scalar) = node else {
         // A `C_PRIMITIVE_OBJECT` governs a scalar attribute; the RM shape
         // does not match what the archetype expects if the walk reached
@@ -1300,6 +1308,32 @@ mod tests {
                 &mut ctx,
             );
             assert_eq!(ctx.violations.is_empty(), conformant, "{time:?}");
+        }
+        // An interval event's `width`, likewise (`lib:A-140`).
+        let constraint = CPrimitive::Duration {
+            range: vec![
+                Interval::closed("PT0S".parse().unwrap(), "PT1H".parse().unwrap()).unwrap(),
+            ],
+            pattern: None,
+        };
+        for (width, conformant) in [("PT30M", true), ("PT2H", false)] {
+            let width = DvDuration::new(width).unwrap();
+            let mut ctx = Ctx {
+                repository: None,
+                options: RepositoryOptions::default(),
+                violations: Vec::new(),
+                unchecked: Vec::new(),
+                unverified_provenance: Vec::new(),
+            };
+            walk_primitive(
+                &id,
+                &terminology,
+                &constraint,
+                Node::Duration(&width),
+                "/width",
+                &mut ctx,
+            );
+            assert_eq!(ctx.violations.is_empty(), conformant, "{width:?}");
         }
     }
 

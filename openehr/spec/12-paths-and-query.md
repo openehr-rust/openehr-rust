@@ -68,6 +68,10 @@ Requirement prefix: `Q12`.
   `archetype_details` (to an `ARCHETYPED` with `archetype_id/value`,
   `template_id/value` and `rm_version`), so that `c/uid/value` and
   `c/archetype_details/template_id/value` resolve.
+- **Q12.7h** *(added 2026-12-13, `A-140`)* An `INTERVAL_EVENT` MUST answer `width`
+  (a `DV_DURATION` node with `value`), `math_function` and `sample_count`; a
+  `POINT_EVENT` answers none of them. A duration at the end of a path reads as
+  its text, as `Q12.7e` reads a date-time.
 - **Q12.7b** The `*_unbounded` flags MUST be navigable even though they are
   derived rather than stored (`base::interval`). Whether the answer is looked up
   or computed is not something a path should have to know.
