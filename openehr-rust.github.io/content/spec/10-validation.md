@@ -134,6 +134,10 @@ Requirement prefix: `L10`.
   `ISM_TRANSITION`'s `careflow_step` as coded text and each `reason` as
   text, and MUST validate `INSTRUCTION_DETAILS.wf_details`, which the crate
   MUST also make readable.
+- **L10.20** *(added 2026-12-13, `A-130`)* `DV_TEXT.Valid_value` MUST be reported
+  for an empty `DV_TEXT`-typed attribute wherever it is held, including a
+  `LINK`'s `meaning` and `type`, a `REFERENCE_RANGE`'s `meaning`, and each of
+  an `ACTOR`'s `languages`.
 ### Unenforced openEHR checks
 
 Declared under `L10.11`. Ten of RM 1.1.0's 155 invariants, and none of them is
