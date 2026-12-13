@@ -520,6 +520,26 @@ fn check_audit_details(audit: &AuditDetails, ctx: &mut Context) {
 /// reached from here (`lib:A-106`).
 fn check_feeder_audit(audit: &crate::rm::common::FeederAudit, ctx: &mut Context) {
     ctx.nested("/feeder_audit".to_owned(), |c| {
+        // `A-122`: `FeederAuditDetails::new` refuses an empty system id, the
+        // one fact a feeder audit exists to carry; a document never met it.
+        let details = [
+            (
+                Some(audit.originating_system_audit()),
+                "/originating_system_audit",
+            ),
+            (audit.feeder_system_audit(), "/feeder_system_audit"),
+        ];
+        for (details, path) in details {
+            if details.is_some_and(|d| d.system_id().is_empty()) {
+                c.nested(path.to_owned(), |c| {
+                    c.violation(
+                        "FEEDER_AUDIT_DETAILS",
+                        "System_id_valid",
+                        "a feeder audit names no system",
+                    );
+                });
+            }
+        }
         if let Some(time) = audit.originating_system_audit().time() {
             check_typed_date_time(time, "/originating_system_audit/time", c);
         }
@@ -4170,6 +4190,57 @@ mod tests {
         let state = r#"{"_type":"DV_STATE","is_terminal":false,
             "value":{"value":"active","defining_code":{"terminology_id":{"value":"local"},"code_string":""}}}"#;
         assert_eq!(found(state), [("Code_string_valid", "/value".to_owned())]);
+    }
+
+    /// `A-122`: a feeder audit's two system ids, required by
+    /// `FeederAuditDetails::new`, are required of a document; and `A-123`:
+    /// the constructor and `validate()` name the fraction rule alike.
+    #[test]
+    fn feeder_system_ids_and_the_fraction_rule_reach_a_document() {
+        let element = |originating: &str, feeder: Option<&str>| -> Element {
+            let mut audit =
+                serde_json::json!({"originating_system_audit": {"system_id": originating}});
+            if let Some(feeder) = feeder {
+                audit["feeder_system_audit"] = serde_json::json!({"system_id": feeder});
+            }
+            serde_json::from_value(serde_json::json!({
+                "name": {"value": "x"}, "archetype_node_id": "at0004",
+                "value": {"_type": "DV_COUNT", "magnitude": 1},
+                "feeder_audit": audit,
+            }))
+            .unwrap()
+        };
+        let found = |e: &Element| -> Vec<(&'static str, String)> {
+            e.validate()
+                .violations()
+                .iter()
+                .map(|v| (v.invariant, v.path.clone()))
+                .collect()
+        };
+        assert!(found(&element("lab.example.org", None)).is_empty());
+        assert!(found(&element("lab.example.org", Some("hub.example.org"))).is_empty());
+        assert_eq!(
+            found(&element("", Some(""))),
+            [
+                (
+                    "System_id_valid",
+                    "/feeder_audit/originating_system_audit".to_owned()
+                ),
+                (
+                    "System_id_valid",
+                    "/feeder_audit/feeder_system_audit".to_owned()
+                )
+            ]
+        );
+
+        let fraction = crate::rm::data_types::DvProportion::new(
+            1.5,
+            4.0,
+            crate::rm::data_types::ProportionKind::Fraction,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(fraction.contains("Fraction_validity"), "{fraction}");
     }
 
     /// `A-121`, `L10.15`: `PARTICIPATION.time` is an interval too.

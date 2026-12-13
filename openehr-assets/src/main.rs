@@ -658,6 +658,12 @@ const DISPOSITIONS: &[(&str, &str, Disposition, &str)] = &[
         "is_merged() returns !other_input_version_uids.is_empty()",
     ),
     (
+        "DV_PROPORTION",
+        "Is_integral_validity",
+        Disposition::Vacuous,
+        "is_integral() is computed from the parts' fractional parts (lib:A-123)",
+    ),
+    (
         "VERSIONED_OBJECT",
         "All_version_ids_valid",
         Disposition::Vacuous,

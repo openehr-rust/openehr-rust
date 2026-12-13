@@ -25,13 +25,13 @@ merely names — see `rm-1.1.0-invariants.json`.
 | | Count |
 | --- | --- |
 | Invariants in RM 1.1.0 | 155 |
-| Named in the crate's source | 75 |
-| Not named | 80 |
+| Named in the crate's source | 74 |
+| Not named | 81 |
 
 Every not-named invariant is accounted for below, and the build fails if one is not (`W0.4`). This file used to say that telling them apart "needs a human" — which was true only for as long as nobody did it, and while it stood a genuine gap was indistinguishable from a class this crate deliberately does not model.
 
 - **Not enforced**: **10**
-- Cannot fail in Rust: **32**
+- Cannot fail in Rust: **33**
 - Enforced under another name (`lib:L10.4`): **5**
 - Out of scope: **33**
 
@@ -88,7 +88,7 @@ Grouped by why. **Not enforced** is the only group that is a gap; the others are
 | `DV_TIME` | `Value_valid` | as DV_DATE |
 | `VERSION` | `Lifecycle_state_ valid` | checked and cited as ORIGINAL_VERSION; openEHR declares it on VERSION |
 
-### Cannot fail in Rust — 32
+### Cannot fail in Rust — 33
 
 | Class | Invariant | Why |
 | --- | --- | --- |
@@ -100,6 +100,7 @@ Grouped by why. **Not enforced** is the only group that is a gap; the others are
 | `DV_ORDERED` | `Is_simple_validity` | is_simple is derived as `no reference ranges`; the rule restates it (BMM) |
 | `DV_ORDERED` | `Other_reference_ranges_validity` | other_reference_ranges is a Vec |
 | `DV_PARSABLE` | `Size_valid` | size is not stored, so it cannot disagree with the value's length |
+| `DV_PROPORTION` | `Is_integral_validity` | is_integral() is computed from the parts' fractional parts (lib:A-123) |
 | `DV_TEXT` | `Mappings_valid` | mappings is a Vec |
 | `ELEMENT` | `Inv_is_null_valid` | is_null() returns value.is_none() |
 | `ENTRY` | `Other_participations_valid` | other_participations is a Vec |
