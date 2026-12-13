@@ -7,6 +7,10 @@ together.
 
 ## Unreleased
 
+**An interval event's `width`, `math_function` and `sample_count` are navigable**
+(`lib:A-140`, `lib:Q12.7h`), so a query can tell a 24-hour mean from a point
+reading. `width` is a `Node::Duration`, read as its text at the end of a path.
+
 **Every `LOCATABLE`'s `uid` and `archetype_details` are navigable** (`lib:A-139`,
 `lib:Q12.7g`). `c/uid/value`, `…/archetype_node_id` and
 `c/archetype_details/template_id/value` resolve; they matched nothing before.

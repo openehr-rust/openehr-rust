@@ -670,6 +670,10 @@ fn resolve_scalar(
             openehr::path::Node::DateTime(time) => {
                 scalar_to_cell(openehr::path::Scalar::Str(time.as_str()), version_uid)
             }
+            // And a typed duration (`…/width`, `lib:A-140`).
+            openehr::path::Node::Duration(width) => {
+                scalar_to_cell(openehr::path::Scalar::Str(width.as_str()), version_uid)
+            }
             _ => Err(unsupported(format!(
                 "path `{}` on version {version_uid} names a whole structure, \
                  not a scalar — this executor compares and projects scalar leaves only",
@@ -1662,6 +1666,59 @@ mod tests {
             assert_eq!(
                 resolve_scalar(&started, &at, "uid").expect(path),
                 Cell::Str(want.to_owned()),
+                "{path}"
+            );
+        }
+    }
+
+    /// `lib:A-140`: an interval event's `width` reads as its text at the end of
+    /// a path, and `…/width/value` reaches the same.
+    #[test]
+    fn an_interval_events_width_reads_as_its_text() {
+        use openehr::rm::common::LocatableAttrs;
+        use openehr::rm::data_structures::{History, IntervalEvent, ItemTree};
+        use openehr::rm::data_types::{CodePhrase, DvDateTime, DvDuration};
+        use openehr::rm::ehr::{EntryAttrs, Observation};
+
+        let at = |n: &str, id: &str| LocatableAttrs::named(n, id).expect("attrs");
+        let event = IntervalEvent::new(
+            at("24 hour mean", "at0002"),
+            DvDateTime::new("2026-07-31T08:00:00Z").expect("time"),
+            ItemTree::new(at("tree", "at0003"), vec![]).into(),
+            DvDuration::new("PT24H").expect("width"),
+            openehr::terminology::event_math_function::MEAN,
+        )
+        .expect("interval event");
+        let observation = Observation::new(
+            at(
+                "Blood pressure",
+                "openEHR-EHR-OBSERVATION.blood_pressure.v2",
+            ),
+            EntryAttrs::about_subject(
+                CodePhrase::new("ISO_639-1", "en").expect("language"),
+                CodePhrase::new("IANA_character-sets", "UTF-8").expect("encoding"),
+            ),
+            History::new(
+                at("history", "at0001"),
+                DvDateTime::new("2026-07-31T08:00:00Z").expect("origin"),
+                vec![event.into()],
+                None,
+            )
+            .expect("history"),
+        );
+        let composition =
+            conformance::sample_composition("Encounter").with_content(observation.into());
+        for path in [
+            "content/data/events/width",
+            "content/data/events/width/value",
+        ] {
+            let at = IdentifiedPath {
+                root: "c".to_owned(),
+                path: Some(path.to_owned()),
+            };
+            assert_eq!(
+                resolve_scalar(&composition, &at, "uid").expect(path),
+                Cell::Str("PT24H".to_owned()),
                 "{path}"
             );
         }

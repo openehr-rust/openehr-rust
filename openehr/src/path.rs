@@ -43,11 +43,11 @@ use crate::base::{ArchetypeId, TemplateId, UidBasedId};
 use crate::error::PathError;
 use crate::rm::common::{Archetyped, Locatable as _, LocatableAttrs, PartyProxy};
 use crate::rm::data_structures::{Cluster, Element, Event, History, Item, ItemStructure};
-use crate::rm::data_types::DvDateTime;
 use crate::rm::data_types::{
     CodePhrase, DataValue, DvCodedText, DvInterval, DvOrdered as _, DvText, OrderedAttrs,
     ReferenceRange, Text,
 };
+use crate::rm::data_types::{DvDateTime, DvDuration};
 use crate::rm::ehr::{
     Activity, Composition, ContentItem, Entry, EventContext, InstructionDetails, IsmTransition,
     Section,
@@ -414,6 +414,10 @@ pub enum Node<'a> {
     /// itself until `lib:A-137`, so `…/time/value`, the spelling openEHR
     /// writes, matched nothing.
     DateTime(&'a DvDateTime),
+    /// A `DV_DURATION` held as a typed attribute: an interval event's
+    /// `width` (`lib:A-140`). Read at the end of a path as its text, as a
+    /// [`Node::DateTime`] is.
+    Duration(&'a DvDuration),
     /// A composition's `EVENT_CONTEXT` (`lib:A-137`).
     EventContext(&'a EventContext),
     /// A `PARTY_PROXY`: a composition's `composer`, an entry's `subject` or
@@ -483,6 +487,7 @@ impl<'a> Node<'a> {
             Self::CodePhrase(_) => "CODE_PHRASE",
             Self::TerminologyId(_) => "TERMINOLOGY_ID",
             Self::DateTime(_) => "DV_DATE_TIME",
+            Self::Duration(_) => "DV_DURATION",
             Self::EventContext(_) => "EVENT_CONTEXT",
             Self::PartyProxy(p) => match p {
                 PartyProxy::SelfParty(_) => "PARTY_SELF",
@@ -537,6 +542,7 @@ impl<'a> Node<'a> {
             | Self::CodePhrase(_)
             | Self::TerminologyId(_)
             | Self::DateTime(_)
+            | Self::Duration(_)
             | Self::EventContext(_)
             | Self::PartyProxy(_)
             | Self::Uid(_)
@@ -585,6 +591,7 @@ impl<'a> Node<'a> {
             | Self::CodePhrase(_)
             | Self::TerminologyId(_)
             | Self::DateTime(_)
+            | Self::Duration(_)
             | Self::EventContext(_)
             | Self::PartyProxy(_)
             | Self::Uid(_)
@@ -619,6 +626,7 @@ impl<'a> Node<'a> {
             | Self::CodePhrase(_)
             | Self::TerminologyId(_)
             | Self::DateTime(_)
+            | Self::Duration(_)
             | Self::EventContext(_)
             | Self::PartyProxy(_)
             | Self::Uid(_)
@@ -704,6 +712,20 @@ impl<'a> Node<'a> {
                 "state" => e.state().map(Node::ItemStructure).into_iter().collect(),
                 "time" => vec![Node::DateTime(e.time())],
                 "name" => vec![Node::Text(e.locatable().name())],
+                // `lib:A-140`: what an INTERVAL_EVENT summarises, and over
+                // how long. A POINT_EVENT has none of the three.
+                "width" | "math_function" | "sample_count" => match e {
+                    Event::Interval(i) => match attribute {
+                        "width" => vec![Node::Duration(i.width())],
+                        "math_function" => vec![Node::CodedText(i.math_function())],
+                        _ => i
+                            .sample_count()
+                            .map(|n| Node::Scalar(Scalar::Integer(n)))
+                            .into_iter()
+                            .collect(),
+                    },
+                    Event::Point(_) => Vec::new(),
+                },
                 _ => Vec::new(),
             },
             Self::DataValue(v) => data_value_children(v, attribute),
@@ -781,6 +803,10 @@ impl<'a> Node<'a> {
             },
             Self::DateTime(t) => match attribute {
                 "value" => vec![Node::Scalar(Scalar::Str(t.as_str()))],
+                _ => Vec::new(),
+            },
+            Self::Duration(d) => match attribute {
+                "value" => vec![Node::Scalar(Scalar::Str(d.as_str()))],
                 _ => Vec::new(),
             },
             Self::EventContext(c) => match attribute {
@@ -2048,6 +2074,27 @@ mod tests {
             item_single.clone().into(),
         )
         .into();
+        // An INTERVAL_EVENT, with and without a sample count (`A-140`).
+        let interval: Event = crate::rm::data_structures::IntervalEvent::new(
+            attrs("24 hour mean", "at1102"),
+            DvDateTime::new("2026-07-31T08:00:00Z").unwrap(),
+            item_single.clone().into(),
+            crate::rm::data_types::DvDuration::new("PT24H").unwrap(),
+            terminology::event_math_function::MEAN,
+        )
+        .unwrap()
+        .with_sample_count(24)
+        .into();
+        let unsampled: Event = crate::rm::data_structures::IntervalEvent::new(
+            attrs("24 hour mean", "at1103"),
+            DvDateTime::new("2026-07-31T08:00:00Z").unwrap(),
+            item_single.clone().into(),
+            crate::rm::data_types::DvDuration::new("PT24H").unwrap(),
+            terminology::event_math_function::MEAN,
+        )
+        .unwrap()
+        .into();
+        let width = crate::rm::data_types::DvDuration::new("PT24H").unwrap();
         let event_with_state = PointEvent::new(
             attrs("point", "at1101"),
             DvDateTime::new("2026-07-31T08:35:00Z").unwrap(),
@@ -2338,6 +2385,15 @@ mod tests {
             (Node::Event(&event), "time", "DV_DATE_TIME"),
             (Node::Event(&event), "name", "DV_TEXT"),
             (Node::Event(&event), "state", ""),
+            (Node::Event(&event), "width", ""),
+            (Node::Event(&event), "math_function", ""),
+            (Node::Event(&event), "sample_count", ""),
+            (Node::Event(&interval), "width", "DV_DURATION"),
+            (Node::Event(&interval), "math_function", "DV_CODED_TEXT"),
+            (Node::Event(&interval), "sample_count", "24"),
+            (Node::Event(&unsampled), "sample_count", ""),
+            (Node::Duration(&width), "value", "PT24H"),
+            (Node::Duration(&width), "nonesuch", ""),
             (Node::Event(&event_state), "state", "ITEM_SINGLE"),
         ];
 
