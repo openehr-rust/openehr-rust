@@ -1659,6 +1659,22 @@ impl InstructionDetails {
     pub fn activity_id(&self) -> &str {
         &self.activity_id
     }
+
+    /// Records workflow details the action carried for the instruction:
+    /// `INSTRUCTION_DETAILS.wf_details`.
+    #[must_use]
+    pub fn with_wf_details(mut self, wf_details: ItemStructure) -> Self {
+        self.wf_details = Some(wf_details);
+        self
+    }
+
+    /// The workflow details, if any. Read and written back since the field
+    /// existed, and reachable by no caller, nor by `validate()`, until
+    /// `lib:A-129`.
+    #[must_use]
+    pub fn wf_details(&self) -> Option<&ItemStructure> {
+        self.wf_details.as_ref()
+    }
 }
 
 /// A record that something was done.
