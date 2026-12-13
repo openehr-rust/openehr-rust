@@ -2350,6 +2350,28 @@ mod tests {
                 node.type_name()
             );
         }
+        // Every LOCATABLE kind answers `archetype_node_id` through the one
+        // generic arm (`A-139`): dropping a kind from `Node::locatable` would
+        // otherwise go unseen, since the rows above ask it of a section.
+        for node in [
+            Node::Composition(&composition),
+            Node::Section(&section),
+            Node::Entry(&observation_entry),
+            Node::ItemStructure(&single_structure),
+            Node::Cluster(&cluster),
+            Node::Element(&valued),
+            Node::History(&history),
+            Node::Event(&event),
+            Node::Activity(activity),
+        ] {
+            let id = node.archetype_node_id().expect("a locatable node");
+            assert_eq!(
+                node.children("archetype_node_id"),
+                vec![Node::Scalar(Scalar::Str(id))],
+                "{}",
+                node.type_name()
+            );
+        }
         // No row reaches a PARTY_RELATED as a child, so its name is asked
         // directly (`A-137`).
         assert_eq!(Node::PartyProxy(&related).type_name(), "PARTY_RELATED");
