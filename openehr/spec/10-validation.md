@@ -143,6 +143,13 @@ Requirement prefix: `L10`.
   `ACTIVITY`'s `timing`, an `INSTRUCTION`'s `wf_definition` (which the crate
   MUST make readable), an `ATTESTATION`'s `attested_view`, a feeder audit's
   item ids, and a `DV_MULTIMEDIA`'s own `uri` and `thumbnail`.
+- **L10.22** *(added 2026-12-13, `A-132`)* `validate()` on a `VERSION` MUST
+  check each of its attestations, and MUST check a duration held as a typed
+  attribute (`INTERVAL_EVENT.width`, `HISTORY.period` and `duration`) as a
+  `DV_DURATION`. Every public accessor in the Reference Model that returns a
+  value `validate()` can check MUST be read by `validation.rs`, or be listed
+  in `tests/validation_reach.rs` with the reason; that test MUST fail
+  otherwise.
 ### Unenforced openEHR checks
 
 Declared under `L10.11`. Ten of RM 1.1.0's 155 invariants, and none of them is

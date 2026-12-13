@@ -613,10 +613,28 @@ fn check_typed_date_time(time: &crate::rm::data_types::DvDateTime, path: &str, c
     });
 }
 
+/// A duration held as a typed attribute (`INTERVAL_EVENT.width`,
+/// `HISTORY.period` and `duration`), checked as a `DV_DURATION` data value
+/// is: its accuracy and its `DV_ORDERED` attributes. `A-106` did this for
+/// date-times and named durations, and none was reached (`lib:A-132`).
+fn check_typed_duration(
+    duration: &crate::rm::data_types::DvDuration,
+    path: &str,
+    ctx: &mut Context,
+) {
+    ctx.nested(path.to_owned(), |c| {
+        check_accuracy(duration.accuracy_real(), duration.accuracy_is_percent(), c);
+        check_ordered(duration.ordered_attrs(), duration.range_position(), c);
+    });
+}
+
 /// Checks one `ATTESTATION`.
 ///
-/// Not reachable from a `COMPOSITION`: attestations hang off a `VERSION`, which
-/// is why this is public — a caller validating a version calls it directly.
+/// Not reachable from a `COMPOSITION`: attestations hang off a `VERSION`.
+/// `Validate for Version` calls this for each of its attestations; until
+/// `lib:A-132` nothing did, and this comment said a caller "calls it
+/// directly", which no caller in this repository did. Public still, for a
+/// caller holding an attestation alone.
 pub fn check_attestation(attestation: &Attestation, ctx: &mut Context) {
     check_optional_group(
         attestation.reason(),
@@ -972,6 +990,7 @@ impl Validate for Event {
             Self::Interval(e) => {
                 check_locatable(e, ctx);
                 check_typed_date_time(e.time(), "/time", ctx);
+                check_typed_duration(e.width(), "/width", ctx);
                 if e.width().value().is_negative() {
                     ctx.violation(
                         "INTERVAL_EVENT",
@@ -1007,6 +1026,12 @@ impl Validate for History {
     fn visit(&self, ctx: &mut Context) {
         check_locatable(self, ctx);
         check_typed_date_time(self.origin(), "/origin", ctx);
+        if let Some(period) = self.period() {
+            check_typed_duration(period, "/period", ctx);
+        }
+        if let Some(duration) = self.duration() {
+            check_typed_duration(duration, "/duration", ctx);
+        }
         if self.events().is_empty() && self.summary().is_none() {
             ctx.violation(
                 "HISTORY",
@@ -1643,6 +1668,12 @@ impl<T: Validate> Validate for crate::rm::common::Version<T> {
         // *attestation's* `AUDIT_DETAILS`, and nothing covered the version's
         // own, which is the one every commit actually carries.
         check_audit_details(self.commit_audit(), ctx);
+        // `A-132`: each attestation, which nothing reached before.
+        for (i, attestation) in self.attestations().iter().enumerate() {
+            ctx.nested(format!("/attestations[{i}]"), |c| {
+                check_attestation(attestation, c);
+            });
+        }
         if let Some(data) = self.data() {
             ctx.nested("/data".to_owned(), |c| data.visit(c));
         }
@@ -4748,6 +4779,80 @@ mod tests {
             order.with_wf_definition(defined.clone()).wf_definition(),
             Some(&defined)
         );
+    }
+
+    /// `A-132`, `L10.22`: a version's attestations are checked, and so are the
+    /// durations a history and an interval event hold as typed attributes.
+    #[test]
+    fn attestations_and_typed_durations_are_checked() {
+        use crate::base::{HierObjectId, ObjectId, ObjectRef};
+        use crate::rm::common::{OriginalVersion, Version};
+
+        let audit = || {
+            AuditDetails::new(
+                "ehr1.example.org",
+                DvDateTime::new("2026-08-01T09:00:00Z").unwrap(),
+                terminology::audit_change_type::DELETED,
+                PartyIdentified::named("Dr A").unwrap().into(),
+            )
+            .unwrap()
+        };
+        let container = HierObjectId::from_uid_str("6ba7b810-9dad-11d1-80b4-00c04fd430c8").unwrap();
+        let version: Version<Composition> = OriginalVersion::new(
+            "6ba7b810-9dad-11d1-80b4-00c04fd430c8::ehr1.example.org::1"
+                .parse()
+                .unwrap(),
+            None,
+            terminology::version_lifecycle_state::DELETED,
+            None,
+            audit(),
+            ObjectRef::new("local", "CONTRIBUTION", ObjectId::HierObjectId(container)).unwrap(),
+        )
+        .unwrap()
+        .into();
+        assert!(version.validate().is_empty(), "{}", version.validate());
+        let attested: Version<Composition> = edited(&version, |json| {
+            json["attestations"] = serde_json::json!([{
+                "system_id": "",
+                "time_committed": {"value": "2026-08-01T09:30:00Z"},
+                "change_type": {"value": "attestation", "defining_code":
+                    {"terminology_id": {"value": "openehr"}, "code_string": "666"}},
+                "committer": {"_type": "PARTY_IDENTIFIED", "name": "Dr B"},
+                "reason": {"value": "signed"}, "is_pending": false,
+            }]);
+        });
+        let paths: Vec<String> = attested
+            .validate()
+            .violations()
+            .iter()
+            .map(|v| format!("{} {}", v.invariant, v.path))
+            .collect();
+        assert_eq!(paths, ["System_id_valid /attestations[0]"]);
+
+        // A duration claiming a 500% accuracy, as each typed attribute.
+        let imprecise = |value: &str| serde_json::json!({"value": value, "accuracy": 500.0, "accuracy_is_percent": true});
+        let history: History = serde_json::from_value(serde_json::json!({
+            "name": {"value": "h"}, "archetype_node_id": "at0001",
+            "origin": {"value": "2026-08-01T09:00:00Z"},
+            "period": imprecise("PT1H"), "duration": imprecise("PT2H"),
+            "events": [{"_type": "INTERVAL_EVENT", "name": {"value": "e"},
+                "archetype_node_id": "at0002", "time": {"value": "2026-08-01T10:00:00Z"},
+                "width": imprecise("PT1H"),
+                "math_function": {"value": "mean", "defining_code":
+                    {"terminology_id": {"value": "openehr"}, "code_string": "146"}},
+                "data": {"_type": "ITEM_TREE", "name": {"value": "d"},
+                         "archetype_node_id": "at0003", "items": []}}],
+        }))
+        .unwrap();
+        let paths: Vec<String> = history
+            .validate()
+            .violations()
+            .iter()
+            .map(|v| v.path.clone())
+            .collect();
+        for want in ["/period", "/duration", "/events[0]/width"] {
+            assert!(paths.iter().any(|p| p == want), "{want}: {paths:?}");
+        }
     }
 
     /// `A-121`, `L10.15`: `PARTICIPATION.time` is an interval too.
