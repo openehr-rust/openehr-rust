@@ -624,11 +624,11 @@ impl<'a> Node<'a> {
             },
             Self::Element(e) => match attribute {
                 "value" => e.value().map(Node::DataValue).into_iter().collect(),
-                "null_flavour" => e
-                    .null_flavour()
-                    .map(|f| Node::Scalar(Scalar::Str(f.defining_code().code_string())))
-                    .into_iter()
-                    .collect(),
+                // A DV_CODED_TEXT, as openEHR defines it (`lib:A-138`): it
+                // yielded the code string until then, so
+                // `null_flavour/defining_code/code_string` matched nothing.
+                "null_flavour" => e.null_flavour().map(Node::CodedText).into_iter().collect(),
+                "null_reason" => e.null_reason().map(Node::Text).into_iter().collect(),
                 "name" => vec![Node::Text(e.name())],
                 _ => Vec::new(),
             },
@@ -1926,6 +1926,10 @@ mod tests {
         // is the attribute that distinguishes "not measured" from "measured as
         // nothing", and it was reachable by no test.
         let absent = Element::new_null(attrs("absent", "at0901"), "253").unwrap();
+        let reasoned = absent
+            .clone()
+            .with_null_reason(Text::Plain(DvText::new("patient declined").unwrap()))
+            .unwrap();
 
         // --- HISTORY, EVENT --------------------------------------------------
         let history = History::new(
@@ -2178,7 +2182,9 @@ mod tests {
             (Node::Element(&valued), "name", "DV_TEXT"),
             (Node::Element(&valued), "null_flavour", ""),
             (Node::Element(&absent), "value", ""),
-            (Node::Element(&absent), "null_flavour", "253"),
+            (Node::Element(&absent), "null_flavour", "DV_CODED_TEXT"),
+            (Node::Element(&absent), "null_reason", ""),
+            (Node::Element(&reasoned), "null_reason", "DV_TEXT"),
             (Node::History(&history), "events", "POINT_EVENT"),
             (Node::History(&history), "summary", "ITEM_SINGLE"),
             (Node::History(&history), "origin", "DV_DATE_TIME"),

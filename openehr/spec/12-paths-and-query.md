@@ -58,6 +58,11 @@ Requirement prefix: `Q12`.
   `PARTY_RELATED` to `relationship`). A `DV_DATE_TIME` held as a typed attribute
   (`time`, `origin`, `start_time`, `expiry_time`) MUST be a node with `value`;
   at the end of a path it reads as its text, as `Q12.7d` reads a code phrase.
+- **Q12.7f** *(added 2026-12-13, `A-138`)* An `ELEMENT`'s `null_flavour` MUST
+  resolve to its `DV_CODED_TEXT`, so that `null_flavour/defining_code/code_string`
+  reaches the code, and its `null_reason` MUST be navigable. A path ending at
+  `null_flavour` names a structure, which the store's executor refuses as it
+  refuses `category`, rather than matching nothing.
 - **Q12.7b** The `*_unbounded` flags MUST be navigable even though they are
   derived rather than stored (`base::interval`). Whether the answer is looked up
   or computed is not something a path should have to know.
