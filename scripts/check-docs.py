@@ -75,6 +75,9 @@ HISTORICAL = {
     "spec/databases/audit.md",
     "openehr/spec/audit.md",
     "CHANGELOG.md",
+    # The site's verbatim copies of two of them (`W-31`).
+    "openehr-rust.github.io/content/spec/audit.md",
+    "openehr-rust.github.io/content/changelog.md",
 }
 
 # Directory names `documents()` never descends into: build output and

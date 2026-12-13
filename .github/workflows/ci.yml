@@ -314,7 +314,9 @@ jobs:
           # would destroy the finding. Everything else must match.
           historical() {
             case "$1" in
-              *spec/audit.md:*|*spec/rust-msrv-n-minus-2/index.md:*|*CHANGELOG.md:*) return 0 ;;
+              # The site publishes the changelog verbatim (`W-31`), so its copy
+              # is the same register under another name.
+              *spec/audit.md:*|*spec/rust-msrv-n-minus-2/index.md:*|*CHANGELOG.md:*|*content/changelog.md:*) return 0 ;;
               *) return 1 ;;
             esac
           }
