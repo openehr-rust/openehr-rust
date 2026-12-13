@@ -174,6 +174,15 @@ warnings — keep it there.**
   must be total for *any* field values, and `validate()` is what reports the bad
   ones. Check the `_ => {}` arm in `Validate for DataValue` when you add a
   variant: that arm is how a whole class of values reached no check at all.
+
+  **A new accessor must be read by `validate()`.** `openehr/tests/validation_reach.rs`
+  fails when a public RM accessor returning a checkable type (a structure, a
+  coded text, an interval, a multimedia value, …) is called nowhere in
+  `validation.rs`. Six findings in one day (`lib:A-127`–`lib:A-132`) were such
+  a field: a folder, a party's parts, an instruction's workflow details, an
+  attestation. Check the field in `validate()`; allowlist it in that test only
+  with the reason it needs no check. A reference type, by contrast, is checked
+  by its *reader* (`lib:I2.21a`), not by `validate()`.
 - **Nothing may index a column an engine cannot search.** A schema test refuses
   an index over `LongText` or `Json`; searching one needs the adjuncts of
   [`spec/databases/search-adjuncts.md`](spec/databases/search-adjuncts.md), and

@@ -63,6 +63,7 @@ A published version is immutable and a conformance claim becomes permanent on pu
 - Read the last CI run before believing a claim about CI (`gh run list`); a red job on the default branch has been missed here before.
 - The mutation job re-checks only the lines a push carried (`event.before..HEAD`): a survivor in earlier code is never seen again. Run `cargo mutants --in-diff` over the exact range and `--re '<function>'` over any function you touched; a `TIMEOUT` is a hang and counts as a survivor.
 - Anything arriving as JSON must go through `validate()`: a derived `Deserialize` writes fields straight in, so no accessor may rely on a constructor's guarantee.
+- A new RM accessor returning a checkable value must be read by `validation.rs`, or `openehr/tests/validation_reach.rs` fails (`lib:A-132`). Reference types are checked by their reader instead (`lib:I2.21a`).
 - `W0.x` ids (`W0.3`, `W0.4`, ...) are the repository-wide rules in `spec/index.md`.
 
 ## Where to go deeper
