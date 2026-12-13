@@ -3957,6 +3957,10 @@ mod tests {
             json["relationships"] = serde_json::json!([{
                 "name": {"value": "carer"}, "archetype_node_id": "at0009",
                 "source": someone, "target": someone, "time_validity": backwards,
+            }, {
+                // Undated: a relationship with no validity period is fine.
+                "name": {"value": "next of kin"}, "archetype_node_id": "at0011",
+                "source": someone, "target": someone,
             }]);
         });
         assert_eq!(
@@ -3980,10 +3984,14 @@ mod tests {
             }
             json["performer"] = someone.clone();
             json["time_validity"] = backwards.clone();
+            let credentials = json["identities"][0]["details"].clone();
             json["capabilities"] = serde_json::json!([{
                 "name": {"value": "licence"}, "archetype_node_id": "at0010",
-                "credentials": json["identities"][0]["details"].clone(),
-                "time_validity": backwards,
+                "credentials": credentials, "time_validity": backwards,
+            }, {
+                // Undated, and fine.
+                "name": {"value": "first aid"}, "archetype_node_id": "at0012",
+                "credentials": credentials,
             }]);
         });
         assert_eq!(
