@@ -15,7 +15,7 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**129 findings, 129 in the table below: 14 High, 65 Medium, 50 Low. 122 fixed or
+**130 findings, 130 in the table below: 14 High, 66 Medium, 50 Low. 123 fixed or
 classified, 7 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
@@ -218,6 +218,7 @@ in the documentation, which is the class this register most exists to catch.
 | A-128 | Medium | `validate()` on a `PARTY` checked the party's own rules and reached none of its parts: an `ELEMENT` with neither value nor null flavour in a person's `details`, an identity's `details`, an address, a relationship's `details` or a role's capability `credentials` passed, and so did an address with an empty `archetype_node_id`. A demographic record's content lives almost entirely in those structures. Found 2026-12-13 by probing the party a `FOLDER` fix (`A-127`) had just compared against. | **fixed** 2026-12-13 (`L10.18`): every identity, contact, address, relationship and capability is checked as a `LOCATABLE` and its structure validated; not released |
 | A-129 | Medium | Three parts of the instruction workflow met no check: an `ACTIVITY`'s own `LOCATABLE` rules (an empty name and node id passed), an `ISM_TRANSITION`'s `careflow_step` and `reason` (an empty code and an empty reason passed), and `INSTRUCTION_DETAILS.wf_details`, an `ITEM_STRUCTURE` that was read and written back but had no accessor, so neither a caller nor `validate()` could reach it. Found 2026-12-13 by listing every `ITEM_STRUCTURE`-typed attribute and the accessors `validation.rs` calls. | **fixed** 2026-12-13 (`L10.19`): all three checked; `InstructionDetails::wf_details` and `with_wf_details` added; not released |
 | A-130 | Low | Four `DV_TEXT`-typed attributes could be empty and pass `validate()`: a `LINK`'s `meaning` and `type`, a `REFERENCE_RANGE`'s `meaning`, and an `ACTOR`'s `languages`. Nothing read any of them; each breaks `DV_TEXT.Valid_value`. Found 2026-12-13 by listing every `Text`-typed attribute against the accessors `validation.rs` calls. | **fixed** 2026-12-13 (`L10.20`): `check_text_value` applies the text checks and the empty-value rule to all four; not released |
+| A-131 | Medium | Values held outside `ELEMENT.value` met no check: an `ACTIVITY`'s `timing` and an `INSTRUCTION`'s `wf_definition` could be `DV_PARSABLE`s with no value or formalism (and `wf_definition` had no accessor at all); a `DV_MULTIMEDIA`'s own `uri` could be `nocolon` and its `thumbnail` have size -5; an `ATTESTATION`'s `attested_view` was never visited; a feeder audit's item ids could be empty. Found 2026-12-13 by listing every value-typed attribute against the accessors `validation.rs` calls. | **fixed** 2026-12-13 (`L10.21`): each checked as the value it is, through `check_parsable` and `check_multimedia`; `Instruction::wf_definition` and `with_wf_definition` added; not released |
 
 
 ---

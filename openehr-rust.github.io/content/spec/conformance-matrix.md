@@ -32,7 +32,7 @@ Doctests count as tests: they compile and run in CI (`T13.8`).
 ## Totals
 
 Counted mechanically from the tables below, with every requirement id in
-`spec/*.md` checked to appear exactly once — **371 ids, 371 covered, none
+`spec/*.md` checked to appear exactly once — **372 ids, 372 covered, none
 missing**. CI checks this sentence and the newest column of the status table
 against the rows (`A-117`).
 
@@ -85,11 +85,12 @@ ids, 289 **•**; then `I2.21a`, with `A-118`, the same day: 364 ids, 290 **•*
 with `A-121`: 365 ids, 291 **•**; then `L10.16`, with `A-122`: 366 ids,
 292 **•**; then `T13.8a`, with `A-124`: 367 ids, 293 **•**; then `L10.17`, with `A-127`:
 368 ids, 294 **•**; then `L10.18`, with `A-128`: 369 ids, 295 **•**; then `L10.19`,
-with `A-129`: 370 ids, 296 **•**; then `L10.20`, with `A-130`: 371 ids, 297 **•**.
+with `A-129`: 370 ids, 296 **•**; then `L10.20`, with `A-130`: 371 ids, 297 **•**; then `L10.21`, with `A-131`:
+372 ids, 298 **•**.
 
 | Status | 2026-12-13 | 2026-12-12 | 2026-09-03 | 2026-08-30 | 2026-08-26 | 2026-07-31 |
 | --- | --- | --- | --- | --- | --- | --- |
-| • verified | 297 | 288 | 271 | 268 | 258 | 175 |
+| • verified | 298 | 288 | 271 | 268 | 258 | 175 |
 | doc | 33 | 33 | 33 | 33 | 33 | 30 |
 | **spec** — in force, unimplemented | 16 | 16 | 16 | 18 | 28 | — |
 | type | 13 | 13 | 13 | 13 | 13 | — |
@@ -97,7 +98,7 @@ with `A-129`: 370 ids, 296 **•**; then `L10.20`, with `A-130`: 371 ids, 297 **
 | ? implemented, untested | 3 | 3 | 3 | 3 | 3 | 54 |
 | withdrawn | 1 | 1 | 1 | 1 | 1 | — |
 | open | 0 | 0 | 0 | 0 | 0 | 4 |
-| **total requirements** | **371** | **362** | **346** | **344** | **344** | 269 |
+| **total requirements** | **372** | **362** | **346** | **344** | **344** | 269 |
 
 The **spec** rows are §15 plus `S1.21`, added on 2026-08-26 when `S1.4` was
 withdrawn and the Archetype Model brought into scope. There were 32 of them that
@@ -405,6 +406,7 @@ Process requirements; they govern this specification rather than the code.
 | L10.7 | • | `invariants::violations_are_reported_in_document_order_and_that_order_is_stable` |
 | L10.8 | • | `text::tests::rubric_checking_reports_unchecked_separately_from_valid` |
 | L10.9–L10.10 | • | the crate-added register in [`10-validation.md`](10-validation.md); `openehr-assets` fails the build when it and the generated report disagree |
+| L10.21 | • | `validation::tests::values_held_outside_an_element_are_checked`; **A-131** |
 | L10.20 | • | `validation::tests::empty_texts_in_links_ranges_and_languages_are_reported`; **A-130** |
 | L10.19 | • | `validation::tests::activities_transitions_and_workflow_details_are_checked`; **A-129** |
 | L10.18 | • | `validation::tests::the_parts_of_a_party_and_their_structures_are_checked`; **A-128** |

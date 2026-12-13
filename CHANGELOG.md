@@ -7,6 +7,12 @@ together.
 
 ## Unreleased
 
+`validate()` checks values held outside an element (`lib:A-131`,
+`lib:L10.21`): an activity's `timing`, an instruction's `wf_definition` (now
+readable through `Instruction::wf_definition` and settable through
+`with_wf_definition`), an attestation's `attested_view`, a feeder audit's item
+ids, and a multimedia value's own `uri` and `thumbnail`.
+
 `validate()` reports an empty `LINK` meaning or type, an empty reference-range
 meaning and an empty actor language (`lib:A-130`, `lib:L10.20`).
 
