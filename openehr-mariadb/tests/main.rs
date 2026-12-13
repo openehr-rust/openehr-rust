@@ -101,3 +101,13 @@ fn the_dialect_names_itself_and_the_trigger_refuses_both_mutations() {
     assert!(sql.contains(openehr_store::schema::VERSION.name), "{sql}");
     assert!(sql.contains("openEHR V8.10"), "{sql}");
 }
+
+/// The README's fragment, compiled and run (`lib:A-124`); `check-docs.py`
+/// fails if the two drift apart.
+#[test]
+fn the_readme_fragment_prints_the_ddl() {
+    use openehr_mariadb::MariadbDialect;
+    use openehr_store::ddl_script;
+
+    println!("{}", ddl_script(&MariadbDialect));
+}
