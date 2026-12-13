@@ -120,6 +120,7 @@ function siblings(route) {
 
 /** Which section a route belongs to, for the breadcrumb. */
 function section(file) {
+	if (file === 'changelog.md') return { label: 'Changelog', route: '/changelog/' };
 	return file.startsWith('spec/')
 		? { label: 'Specification', route: '/spec/' }
 		: { label: 'Crates', route: '/crates/' };

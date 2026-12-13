@@ -19,15 +19,22 @@
 	// Where this page's Markdown actually lives upstream. The site flattens the
 	// two repositories into one URL space, so the link back has to be rebuilt
 	// rather than derived from the route.
+	//
+	// Each branch names the file bin/sync-content.mjs copied, at its path in
+	// the monorepo. Two did not (`W-31`): every specification page linked to
+	// `spec/…` at the repository root, where the repository-level
+	// specification lives, rather than to `openehr/spec/…`; and the `openehr`
+	// crate page linked to the repository README, a different document from
+	// the crate README it renders.
 	const source = $derived.by(() => {
 		const file = doc.file;
-		if (file.startsWith('spec/')) return `${REPOSITORIES.core}/blob/main/${file}`;
-		if (file === 'crates/openehr.md') return `${REPOSITORIES.core}/blob/main/README.md`;
+		if (file === 'changelog.md') return `${REPOSITORIES.core}/blob/main/CHANGELOG.md`;
+		if (file.startsWith('spec/')) return `${REPOSITORIES.core}/blob/main/openehr/${file}`;
 		if (file === 'crates/openehr-store-conformance.md') {
 			return `${REPOSITORIES.databases}/blob/main/openehr-store/spec/conformance.md`;
 		}
-		const crate = /^crates\/(.+)\.md$/.exec(file)[1];
-		return `${REPOSITORIES.databases}/blob/main/${crate}/README.md`;
+		const crate = /^crates\/(.+)\.md$/.exec(file)?.[1];
+		return crate ? `${REPOSITORIES.databases}/blob/main/${crate}/README.md` : REPOSITORIES.core;
 	});
 </script>
 

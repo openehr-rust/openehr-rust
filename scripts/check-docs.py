@@ -55,7 +55,9 @@ WORDS = {
     20: "twenty", 21: "twenty-one", 22: "twenty-two", 23: "twenty-three",
     24: "twenty-four", 25: "twenty-five",
     26: "twenty-six", 27: "twenty-seven", 28: "twenty-eight", 29: "twenty-nine",
-    30: "thirty",
+    30: "thirty", 31: "thirty-one", 32: "thirty-two", 33: "thirty-three",
+    34: "thirty-four", 35: "thirty-five", 36: "thirty-six", 37: "thirty-seven",
+    38: "thirty-eight", 39: "thirty-nine", 40: "forty",
 }
 # A number word or a numeral, so a document may spell it either way. Longest
 # first, so that `twenty-one` is not matched as `one` -- and every pattern is
@@ -73,6 +75,9 @@ HISTORICAL = {
     "spec/databases/audit.md",
     "openehr/spec/audit.md",
     "CHANGELOG.md",
+    # The site's verbatim copies of two of them (`W-31`).
+    "openehr-rust.github.io/content/spec/audit.md",
+    "openehr-rust.github.io/content/changelog.md",
 }
 
 # Directory names `documents()` never descends into: build output and
