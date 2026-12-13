@@ -220,11 +220,6 @@ fn spelled(class: &str, property: &str) -> Option<Value> {
         ("POINT_EVENT" | "INTERVAL_EVENT", "data") => {
             json!({"_type": "ITEM_TREE", "name": {"value": "x"}, "archetype_node_id": "at0001"})
         }
-        // RM types these `OBJECT_REF`; the crate reads only the version id and
-        // refuses a reference (`lib:A-103`, open).
-        ("CONTRIBUTION", "versions") => {
-            json!({"_type": "OBJECT_VERSION_ID", "value": format!("{UUID}::local::1")})
-        }
         _ => return None,
     })
 }

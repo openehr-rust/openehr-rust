@@ -193,7 +193,7 @@ async fn update(
     .into();
     // A contribution's own change type is restricted to three codes
     // (`Audit_change_type_valid`), and `modification` is not one of them.
-    let contribution = Contribution::new(
+    let contribution = Contribution::from_version_ids(
         contribution_uid,
         vec![version_uid.clone()],
         audit_of(audit_change_type::AMENDMENT)?,

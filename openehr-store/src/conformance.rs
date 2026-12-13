@@ -192,7 +192,7 @@ fn sample_version_at(
 /// Never: every input is a literal known to parse.
 #[must_use]
 pub fn sample_contribution(uid: &str, versions: &[u32]) -> Contribution {
-    Contribution::new(
+    Contribution::from_version_ids(
         HierObjectId::from_uid_str(uid).expect("literal"),
         versions
             .iter()
@@ -220,7 +220,7 @@ pub fn sample_contribution(uid: &str, versions: &[u32]) -> Contribution {
 /// If a version id does not parse, which is a fixture bug.
 #[must_use]
 pub fn sample_contribution_declaring(uid: &str, versions: &[String]) -> Contribution {
-    Contribution::new(
+    Contribution::from_version_ids(
         HierObjectId::from_uid_str(uid).expect("literal"),
         versions
             .iter()
@@ -796,7 +796,7 @@ pub fn run_language_validation<S: Store>(store: &mut S) -> Result<()> {
     };
     store.create_contribution(
         ehr.ehr_id(),
-        &Contribution::new(
+        &Contribution::from_version_ids(
             HierObjectId::from_uid_str(CONTRIBUTION).expect("fixture"),
             vec![version_id(1), version_id(2)],
             AuditDetails::new(

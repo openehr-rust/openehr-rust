@@ -209,8 +209,8 @@ fn create_record(
     )
     .map_err(internal)?
     .into();
-    let contribution =
-        Contribution::new(contribution_uid, vec![version_uid], audit).map_err(internal)?;
+    let contribution = Contribution::from_version_ids(contribution_uid, vec![version_uid], audit)
+        .map_err(internal)?;
 
     // Everything checked before the first write: a status that is not valid
     // RM is refused with nothing created (`db:S1.22`).

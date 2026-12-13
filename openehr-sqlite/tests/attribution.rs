@@ -35,7 +35,7 @@ fn version_by(n: u32, preceding: Option<u32>, party: &PartyProxy) -> Version<Com
 }
 
 fn contribution_by(uid: &str, n: u32, party: PartyProxy) -> Contribution {
-    Contribution::new(
+    Contribution::from_version_ids(
         HierObjectId::from_uid_str(uid).expect("literal"),
         vec![
             conformance::composition_version_uid(n)

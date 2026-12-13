@@ -303,8 +303,10 @@ pub struct ContributionRow {
     pub audit_committer_json: String,
     /// When it was committed.
     pub audit_time_committed: StoredInstant,
-    /// The declared version uids, as a canonical JSON array of strings
-    /// (`db:H5.22`).
+    /// The id of each declared version reference, as a canonical JSON array
+    /// of strings (`db:H5.22`). A reference whose id is not an
+    /// `OBJECT_VERSION_ID` is kept as its id's text: it can match no
+    /// version, so a commit naming it is refused, never silently admitted.
     pub versions_json: String,
 }
 
@@ -319,7 +321,7 @@ impl ContributionRow {
         let versions: Vec<String> = contribution
             .versions()
             .iter()
-            .map(ToString::to_string)
+            .map(|r| r.id().value())
             .collect();
         Ok(Self {
             uid: contribution.uid().to_string(),

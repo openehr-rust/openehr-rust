@@ -71,6 +71,12 @@ that true in code rather than by convention.
   `amendment`, and `deleted`, as openEHR requires — `synthesis` is a valid
   `AUDIT_DETAILS` change type and not a valid `CONTRIBUTION` one.
 - **V8.16** `CONTRIBUTION.versions` MUST be non-empty.
+- **V8.16a** *(added 2026-12-13, `A-103`)* `CONTRIBUTION.versions` MUST hold
+  `OBJECT_REF`s, as the RM types it, and MUST keep each reference's
+  namespace, type and identifier through a read and a write. A reader MUST NOT
+  accept a bare version id in its place, since that would mean inventing the
+  namespace and type. `Contribution::from_version_ids` makes local references
+  of type `VERSION` for a caller holding only ids.
 
 ## `ATTESTATION`
 

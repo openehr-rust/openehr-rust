@@ -7,6 +7,17 @@ together.
 
 ## Unreleased
 
+**Breaking: `CONTRIBUTION.versions` holds references** (`lib:A-103`,
+`lib:V8.16a`). The RM types it `List<OBJECT_REF>`; it was a list of bare
+version ids, so a contribution in the canonical form every openEHR server
+writes failed to read, and one written here was not that form.
+`Contribution::new` now takes `Vec<ObjectRef>` and `versions()` returns
+`&[ObjectRef]`; `Contribution::from_version_ids` takes the old argument and
+makes a `local` reference of type `VERSION` for each id. A contribution
+serialized by 0.15.0 or earlier no longer reads. `openehr-store` projects
+each reference's id into `versions_json`, so the column's contents and the
+membership rule (`db:H5.22`) are unchanged.
+
 **Validation is stricter again.** `validate()` now applies the accuracy and
 `DV_ORDERED` checks to a date-time held as a typed attribute — `EVENT.time`,
 `HISTORY.origin`, an `EVENT_CONTEXT`'s start and end, an audit's
