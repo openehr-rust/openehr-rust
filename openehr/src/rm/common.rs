@@ -25,8 +25,8 @@
 //! that is invisible until someone asks what changed.
 
 use crate::base::{
-    ArchetypeId, HierObjectId, Interval, LocatableRef, ObjectRef, ObjectVersionId, PartyRef,
-    TemplateId, UidBasedId,
+    ArchetypeId, HierObjectId, Interval, LocatableRef, ObjectId, ObjectRef, ObjectVersionId,
+    PartyRef, TemplateId, UidBasedId,
 };
 use crate::error::ParseError;
 use crate::rm::data_types::{
@@ -2145,7 +2145,11 @@ impl<T> VersionedObject<T> {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Contribution {
     uid: HierObjectId,
-    versions: Vec<ObjectVersionId>,
+    /// `OBJECT_REF`s, as the RM types them, not bare version ids. Holding
+    /// only the id read a canonical contribution as an error and would have
+    /// dropped each reference's namespace and type on the way back out
+    /// (`lib:A-103`, `lib:V8.16a`).
+    versions: Vec<ObjectRef>,
     audit: AuditDetails,
 }
 
@@ -2157,7 +2161,11 @@ impl Contribution {
         terminology::audit_change_type::DELETED,
     ];
 
-    /// Builds a contribution.
+    /// Builds a contribution from references to the versions it committed.
+    ///
+    /// Each reference is kept as given: its namespace, type and identifier
+    /// are what a serialized contribution writes back. Most callers want
+    /// [`Contribution::from_version_ids`], which makes the local references.
     ///
     /// # Errors
     ///
@@ -2168,7 +2176,7 @@ impl Contribution {
     /// # Examples
     ///
     /// ```
-    /// use openehr::base::{HierObjectId, ObjectVersionId};
+    /// use openehr::base::{HierObjectId, ObjectId, ObjectRef, ObjectVersionId};
     /// use openehr::rm::common::{AuditDetails, Contribution, PartyIdentified};
     /// use openehr::rm::data_types::DvDateTime;
     /// use openehr::terminology::audit_change_type;
@@ -2182,11 +2190,13 @@ impl Contribution {
     ///     )?)
     /// };
     /// let uid: HierObjectId = "0d6e2a2c-5a54-4d6b-9a0e-6c1f4b8d9e01".parse()?;
-    /// let saved: ObjectVersionId =
+    /// let id: ObjectVersionId =
     ///     "8849182c-82ad-4088-a07f-48ead4180515::example.org::1".parse()?;
+    /// let saved = ObjectRef::new("local", "COMPOSITION", ObjectId::ObjectVersionId(id))?;
     ///
     /// let creation = audit(audit_change_type::CREATION)?;
-    /// assert!(Contribution::new(uid.clone(), vec![saved.clone()], creation.clone()).is_ok());
+    /// let made = Contribution::new(uid.clone(), vec![saved.clone()], creation.clone())?;
+    /// assert_eq!(made.versions()[0].type_name(), "COMPOSITION");
     /// // A contribution that saves nothing.
     /// assert!(Contribution::new(uid.clone(), vec![], creation).is_err());
     /// // A version may be a modification; a contribution may not.
@@ -2196,7 +2206,7 @@ impl Contribution {
     /// ```
     pub fn new(
         uid: HierObjectId,
-        versions: Vec<ObjectVersionId>,
+        versions: Vec<ObjectRef>,
         audit: AuditDetails,
     ) -> Result<Self, ParseError> {
         if versions.is_empty() {
@@ -2221,9 +2231,54 @@ impl Contribution {
         &self.uid
     }
 
-    /// The versions committed in this change.
+    /// Builds a contribution naming each committed version by its id, as a
+    /// reference in namespace `local` of type `VERSION` — the form an
+    /// openEHR server writes for its own versions.
+    ///
+    /// # Errors
+    ///
+    /// As [`Contribution::new`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::{HierObjectId, ObjectId, ObjectVersionId};
+    /// use openehr::rm::common::{AuditDetails, Contribution, PartyIdentified};
+    /// use openehr::rm::data_types::DvDateTime;
+    /// use openehr::terminology::audit_change_type;
+    ///
+    /// let audit = AuditDetails::new(
+    ///     "example.org",
+    ///     DvDateTime::new("2024-05-17T09:00:00Z")?,
+    ///     audit_change_type::CREATION,
+    ///     PartyIdentified::named("Dr A Nurse")?.into(),
+    /// )?;
+    /// let id: ObjectVersionId = "8849182c-82ad-4088-a07f-48ead4180515::example.org::1".parse()?;
+    /// let contribution = Contribution::from_version_ids(
+    ///     "0d6e2a2c-5a54-4d6b-9a0e-6c1f4b8d9e01".parse::<HierObjectId>()?,
+    ///     vec![id.clone()],
+    ///     audit,
+    /// )?;
+    /// let saved = &contribution.versions()[0];
+    /// assert_eq!((saved.namespace(), saved.type_name()), ("local", "VERSION"));
+    /// assert_eq!(saved.id(), &ObjectId::ObjectVersionId(id));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn from_version_ids(
+        uid: HierObjectId,
+        versions: Vec<ObjectVersionId>,
+        audit: AuditDetails,
+    ) -> Result<Self, ParseError> {
+        let versions = versions
+            .into_iter()
+            .map(|id| ObjectRef::new("local", "VERSION", ObjectId::ObjectVersionId(id)))
+            .collect::<Result<Vec<_>, _>>()?;
+        Self::new(uid, versions, audit)
+    }
+
+    /// References to the versions committed in this change.
     #[must_use]
-    pub fn versions(&self) -> &[ObjectVersionId] {
+    pub fn versions(&self) -> &[ObjectRef] {
         &self.versions
     }
 
@@ -2292,7 +2347,7 @@ mod tests {
         let related = serde_json::from_str::<PartyProxy>(r#"{"_type":"PARTY_RELATED","name":"A"}"#);
         assert!(related.unwrap_err().to_string().contains("relationship"));
         let uid = HierObjectId::from_uid_str("6BA7B810-9DAD-11D1-80B4-00C04FD430C8").unwrap();
-        let c = Contribution::new(
+        let c = Contribution::from_version_ids(
             uid.clone(),
             vec![id(1)],
             audit(terminology::audit_change_type::CREATION),
@@ -2583,7 +2638,7 @@ mod tests {
                 .unwrap(),
         ];
         assert!(
-            Contribution::new(
+            Contribution::from_version_ids(
                 uid.clone(),
                 vs.clone(),
                 audit(terminology::audit_change_type::CREATION)
@@ -2593,7 +2648,7 @@ mod tests {
         // `synthesis` is a valid AUDIT_DETAILS change type and not a valid
         // CONTRIBUTION one.
         assert!(
-            Contribution::new(
+            Contribution::from_version_ids(
                 uid.clone(),
                 vs,
                 audit(terminology::audit_change_type::SYNTHESIS)
@@ -2601,7 +2656,7 @@ mod tests {
             .is_err()
         );
         assert!(
-            Contribution::new(
+            Contribution::from_version_ids(
                 uid,
                 Vec::new(),
                 audit(terminology::audit_change_type::CREATION)
@@ -3154,13 +3209,25 @@ mod tests {
         // A CONTRIBUTION lists the versions it committed. Reporting none makes
         // a change set that changed nothing, which `Versions_valid` forbids at
         // construction — so an empty accessor contradicts the invariant.
-        let contribution = Contribution::new(
+        let contribution = Contribution::from_version_ids(
             HierObjectId::from_uid_str("6BA7B810-9DAD-11D1-80B4-00C04FD430C8").unwrap(),
             vec![id(1), id(2)],
             audit(terminology::audit_change_type::CREATION),
         )
         .unwrap();
-        assert_eq!(contribution.versions(), &[id(1), id(2)][..]);
+        // Each is a local reference to a VERSION, in the order given.
+        let held: Vec<(&str, &str, String)> = contribution
+            .versions()
+            .iter()
+            .map(|r| (r.namespace(), r.type_name(), r.id().value()))
+            .collect();
+        assert_eq!(
+            held,
+            [
+                ("local", "VERSION", id(1).to_string()),
+                ("local", "VERSION", id(2).to_string()),
+            ]
+        );
         assert_eq!(contribution.audit().system_id(), "ehr1.example.org");
         assert!(
             Contribution::new(

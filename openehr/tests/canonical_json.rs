@@ -518,7 +518,7 @@ fn a_versioned_composition_round_trips_with_its_audit_trail() {
     assert!(back.latest_version().unwrap().data().is_none());
 
     // A CONTRIBUTION over the same two versions.
-    let contribution = Contribution::new(
+    let contribution = Contribution::from_version_ids(
         HierObjectId::from_uid_str("22222222-3333-4444-5555-666666666666").unwrap(),
         vec![version_id(1), version_id(2)],
         commit(audit_change_type::CREATION, "2026-07-31T09:10:00Z"),
@@ -527,6 +527,53 @@ fn a_versioned_composition_round_trips_with_its_audit_trail() {
     let json = serde_json::to_string(&contribution).unwrap();
     let back: Contribution = serde_json::from_str(&json).unwrap();
     assert_eq!(back, contribution);
+}
+
+#[test]
+fn a_canonical_contribution_reads_and_keeps_its_references() {
+    // lib:A-103, lib:V8.16a. The RM types CONTRIBUTION.versions as
+    // List<OBJECT_REF>, and this is the form an openEHR server writes. It
+    // used to be refused, the field being a list of bare version ids; and a
+    // reader that kept only the id would write back a different document.
+    let json = r#"{
+      "uid": {"_type": "HIER_OBJECT_ID", "value": "22222222-3333-4444-5555-666666666666"},
+      "versions": [{
+        "_type": "OBJECT_REF",
+        "namespace": "local",
+        "type": "COMPOSITION",
+        "id": {"_type": "OBJECT_VERSION_ID",
+               "value": "87284370-2d4b-4e3d-a3f3-f303d2f4f34b::example.org::1"}
+      }],
+      "audit": {
+        "system_id": "example.org",
+        "time_committed": {"value": "2026-07-31T09:10:00Z"},
+        "change_type": {
+          "value": "creation",
+          "defining_code": {"terminology_id": {"value": "openehr"}, "code_string": "249"}
+        },
+        "committer": {"_type": "PARTY_IDENTIFIED", "name": "Dr A Nurse"}
+      }
+    }"#;
+    let contribution: Contribution = serde_json::from_str(json).unwrap();
+    assert!(contribution.validate().is_empty());
+    let saved = &contribution.versions()[0];
+    assert_eq!(
+        (saved.namespace(), saved.type_name()),
+        ("local", "COMPOSITION")
+    );
+    assert_eq!(
+        saved.id().value(),
+        "87284370-2d4b-4e3d-a3f3-f303d2f4f34b::example.org::1"
+    );
+    let back: serde_json::Value = serde_json::to_value(&contribution).unwrap();
+    assert_eq!(back["versions"][0]["type"], "COMPOSITION");
+    assert_eq!(back["versions"][0]["namespace"], "local");
+
+    // The bare-id form this crate wrote through 0.15.0 is not the RM's, and
+    // reading it as a reference would mean inventing a namespace and type.
+    let mut old: serde_json::Value = serde_json::from_str(json).unwrap();
+    old["versions"] = serde_json::json!(["87284370-2d4b-4e3d-a3f3-f303d2f4f34b::example.org::1"]);
+    assert!(serde_json::from_value::<Contribution>(old).is_err());
 }
 
 #[test]

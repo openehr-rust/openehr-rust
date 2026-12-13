@@ -15,11 +15,11 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**116 findings, 116 in the table below: 14 High, 60 Medium, 42 Low. 108 fixed or
-classified, 8 open.** These counts are checked against the table by CI
+**116 findings, 116 in the table below: 14 High, 60 Medium, 42 Low. 109 fixed or
+classified, 7 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
-verified), and the check should have failed. Every one of the 8 open findings
+verified), and the check should have failed. Every one of the 7 open findings
 is open by a stated reason rather than by omission — **A-40** is the largest,
 an entire specification section in force with no code behind it — **A-87**
 is a decode that names the record subject for an untyped party, open pending
@@ -190,7 +190,7 @@ in the documentation, which is the class this register most exists to catch.
 | A-100 | Medium | An object naming a member twice was accepted, keeping the last, by the three hand-written identifier readers, the access-control settings, the Archetype Model's maps, and `openehr-axa`'s `query_parameters`. Published through 0.14.0. Found 2026-12-08. | **fixed** 2026-12-08 (`J9.16`, `db:PR12.26`), not released |
 | A-101 | High | Attributes of the model were read and silently not written back: `magnitude_status` and `accuracy` of `DV_PROPORTION`, `accuracy` of the temporal types and `DV_DURATION`, and `FEEDER_AUDIT_DETAILS.other_details`. | **fixed** 2026-12-08 (`J9.17`, `D3.22a`), not released |
 | A-102 | Medium | `validate()` does not apply the `DV_AMOUNT` accuracy rules, so a document read from JSON may carry a 500% accuracy and pass. | **fixed** 2026-12-08 (`D3.21b`), not released |
-| A-103 | Medium | `CONTRIBUTION.versions` is read as version ids; RM types it `OBJECT_REF`, and a reference is refused. | open |
+| A-103 | Medium | `CONTRIBUTION.versions` is read as version ids; RM types it `OBJECT_REF`, and a reference is refused. | **fixed** 2026-12-13 (`V8.16a`): the field holds `OBJECT_REF`s, `Contribution::from_version_ids` builds local ones; **breaking**, not released |
 | A-104 | Low | `CITATION`, `VIEW_SECTION`, `ITEM_TAG` and the resource-use classes of RM 1.1.0 are not implemented, and §1 did not say so. | open |
 | A-105 | Medium | `validate()` gave `DV_DATE`, `DV_TIME`, `DV_DATE_TIME` and `DV_DURATION` none of the `DV_ORDERED` checks, so an invented `normal_status` on a date passed. Found 2026-12-08 while fixing `A-102`. | **fixed** 2026-12-08 (`D3.24a`, `D3.24b`), not released |
 | A-106 | Low | `validate()` does not check the accuracy of a date, time or duration held as a typed attribute, such as `EVENT.time`, rather than as a data value. | **fixed** 2026-12-10 (`D3.21c`): nine typed attributes, then both ends of `PARTICIPATION.time`, the feeder audits' times and `FEEDER_AUDIT.original_content`; not released |

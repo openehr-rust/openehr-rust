@@ -1632,8 +1632,10 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       *Done 2026-12-08;* it also found and fixed `lib:A-105`. `A-106` (typed
       attributes) was fixed 2026-12-10, not released (`lib:D3.21c`), including
       `FEEDER_AUDIT` and `PARTICIPATION.time`.
-- [ ] **Read `CONTRIBUTION.versions` as `OBJECT_REF`** (`lib:A-103`): changes a
-      public type, so settle the shape first. — **M**
+- [x] **Read `CONTRIBUTION.versions` as `OBJECT_REF`** (`lib:A-103`). — **M**
+      *Done 2026-12-13* (`lib:V8.16a`): `Contribution::new` takes
+      `Vec<ObjectRef>`, `from_version_ids` keeps the old argument; breaking,
+      not released.
 
 ### Release 0.13.0, 2026-12-05
 

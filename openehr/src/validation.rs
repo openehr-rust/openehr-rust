@@ -3947,7 +3947,7 @@ mod tests {
             .parse()
             .unwrap();
 
-        let contribution = Contribution::new(
+        let contribution = Contribution::from_version_ids(
             HierObjectId::from_uid_str("87284370-2D4B-4E3D-A3F3-F303D2F4F34B").unwrap(),
             vec![version.clone()],
             audit(),

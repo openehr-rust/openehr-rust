@@ -32,7 +32,7 @@ Doctests count as tests: they compile and run in CI (`T13.8`).
 ## Totals
 
 Counted mechanically from the tables below, with every requirement id in
-`spec/*.md` checked to appear exactly once — **362 ids, 362 covered, none
+`spec/*.md` checked to appear exactly once — **363 ids, 363 covered, none
 missing**. CI checks this sentence and the newest column of the status table
 against the rows (`A-117`).
 
@@ -80,18 +80,20 @@ were added afterwards — `D3.21b`, `D3.21c`, `D3.22a`, `M5.10a`, `J9.16`,
 added it: **362 ids, 288 •**. `A-26` gave CI the per-id check and `A-41`
 re-derived the tally by hand; neither made CI read the numbers this section
 *states*, so both drifted again. Now it does.
+`V8.16a` was added and satisfied together with `A-103`, 2026-12-13: 363
+ids, 289 **•**.
 
-| Status | 2026-12-12 | 2026-09-03 | 2026-08-30 | 2026-08-26 | 2026-07-31 |
-| --- | --- | --- | --- | --- | --- |
-| • verified | 288 | 271 | 268 | 258 | 175 |
-| doc | 33 | 33 | 33 | 33 | 30 |
-| **spec** — in force, unimplemented | 16 | 16 | 18 | 28 | — |
-| type | 13 | 13 | 13 | 13 | — |
-| — out of scope | 8 | 8 | 8 | 8 | 6 |
-| ? implemented, untested | 3 | 3 | 3 | 3 | 54 |
-| withdrawn | 1 | 1 | 1 | 1 | — |
-| open | 0 | 0 | 0 | 0 | 4 |
-| **total requirements** | **362** | **346** | **344** | **344** | 269 |
+| Status | 2026-12-13 | 2026-12-12 | 2026-09-03 | 2026-08-30 | 2026-08-26 | 2026-07-31 |
+| --- | --- | --- | --- | --- | --- | --- |
+| • verified | 289 | 288 | 271 | 268 | 258 | 175 |
+| doc | 33 | 33 | 33 | 33 | 33 | 30 |
+| **spec** — in force, unimplemented | 16 | 16 | 16 | 18 | 28 | — |
+| type | 13 | 13 | 13 | 13 | 13 | — |
+| — out of scope | 8 | 8 | 8 | 8 | 8 | 6 |
+| ? implemented, untested | 3 | 3 | 3 | 3 | 3 | 54 |
+| withdrawn | 1 | 1 | 1 | 1 | 1 | — |
+| open | 0 | 0 | 0 | 0 | 0 | 4 |
+| **total requirements** | **363** | **362** | **346** | **344** | **344** | 269 |
 
 The **spec** rows are §15 plus `S1.21`, added on 2026-08-26 when `S1.4` was
 withdrawn and the Archetype Model brought into scope. There were 32 of them that
@@ -358,6 +360,7 @@ Process requirements; they govern this specification rather than the code.
 | V8.11–V8.12 | • | `invariants::an_imported_version_keeps_the_identity_it_arrived_with` |
 | V8.13–V8.14 | • | doctest on `AuditDetails` |
 | V8.15–V8.16 | • | `common::tests::contribution_change_types_are_restricted` |
+| V8.16a | • | `canonical_json::a_canonical_contribution_reads_and_keeps_its_references`, doctest on `Contribution::from_version_ids` |
 | V8.17 | • | `invariants::an_attestation_carries_what_was_signed_and_whether_it_is_outstanding` |
 | V8.17a | • | `invariants::conditionally_coded_attributes_are_checked_only_when_openehr_coded` |
 | V8.18 | doc | `Attestation` documentation |

@@ -632,7 +632,7 @@ async fn a_composition_can_be_deleted_via_put_with_if_match_and_then_answers_410
         committer("clinician-4417"),
     )
     .expect("audit");
-    let contribution = openehr::rm::common::Contribution::new(
+    let contribution = openehr::rm::common::Contribution::from_version_ids(
         HierObjectId::from_uid_str(contribution_uid).expect("literal"),
         vec![delete_uid.parse().expect("version uid")],
         audit,
@@ -1199,7 +1199,7 @@ async fn a_contribution_can_be_declared_and_is_required_before_a_commit() {
 
 /// A contribution declaring `LIVE` version 2, committed by `party`.
 fn contribution_body(uid: &str, party: openehr::rm::common::PartyProxy) -> Vec<u8> {
-    let contribution = openehr::rm::common::Contribution::new(
+    let contribution = openehr::rm::common::Contribution::from_version_ids(
         HierObjectId::from_uid_str(uid).expect("literal"),
         vec![format!("{LIVE}::{SYSTEM}::2").parse().expect("literal")],
         AuditDetails::new(
