@@ -51,6 +51,21 @@ pub const DEFAULT_SYSTEM_ID: &str = "openehr-axa.local";
 ///
 /// When it is not Unicode, or cannot be both a `HIER_OBJECT_ID` (`EHR.system_id`)
 /// and the creating-system part of an `OBJECT_VERSION_ID`.
+///
+/// # Examples
+///
+/// ```
+/// use std::ffi::OsString;
+///
+/// use openehr_axa::controllers::ehr::{DEFAULT_SYSTEM_ID, SYSTEM_ID_VAR, system_id_from};
+///
+/// let set = |value: &'static str| move |name: &str| (name == SYSTEM_ID_VAR).then(|| OsString::from(value));
+/// assert_eq!(system_id_from(&set("ehr.example.org"))?.0, "ehr.example.org");
+/// assert_eq!(system_id_from(&|_: &str| None)?.0, DEFAULT_SYSTEM_ID);
+/// // `::` would split an OBJECT_VERSION_ID into the wrong parts.
+/// assert!(system_id_from(&set("ehr::example")).is_err());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn system_id_from(
     lookup: &impl Fn(&str) -> Option<std::ffi::OsString>,
 ) -> Result<SystemId, String> {
