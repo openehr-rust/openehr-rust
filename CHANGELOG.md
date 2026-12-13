@@ -7,6 +7,12 @@ together.
 
 ## Unreleased
 
+`validate()` reaches more of the instruction workflow (`lib:A-129`,
+`lib:L10.19`): each `ACTIVITY`'s own `LOCATABLE` rules, an `ISM_TRANSITION`'s
+`careflow_step` and `reason`, and `INSTRUCTION_DETAILS.wf_details`, which also
+gains an accessor and a builder (`InstructionDetails::wf_details`,
+`with_wf_details`); it was carried and unreachable.
+
 `validate()` on a party now reaches its parts (`lib:A-128`, `lib:L10.18`):
 identities, contacts and addresses, relationships and a role's capabilities,
 each checked as a `LOCATABLE` with its item structure validated. A party whose

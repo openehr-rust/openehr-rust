@@ -1086,6 +1086,31 @@ fn check_instruction_details(action: &crate::rm::ehr::Action, ctx: &mut Context)
             );
         });
     }
+    // `A-129`: the workflow details are a structure like any other.
+    if let Some(wf) = action.instruction_details().and_then(|d| d.wf_details()) {
+        ctx.nested("/instruction_details/wf_details".to_owned(), |c| {
+            wf.visit(c);
+        });
+    }
+}
+
+/// An `ISM_TRANSITION`'s careflow step and reasons (`lib:A-129`). Its
+/// `current_state` and `transition` were checked; these two were not, so a
+/// careflow step with an empty code and an empty reason passed.
+fn check_ism_details(ism: &crate::rm::ehr::IsmTransition, ctx: &mut Context) {
+    if let Some(step) = ism.careflow_step() {
+        ctx.nested("/ism_transition/careflow_step".to_owned(), |c| {
+            check_coded_text(step, c);
+        });
+    }
+    for (i, reason) in ism.reason().iter().enumerate() {
+        ctx.nested(format!("/ism_transition/reason[{i}]"), |c| {
+            check_text(reason.as_text(), c);
+            if reason.value().is_empty() {
+                c.violation("DV_TEXT", "Valid_value", "value is empty");
+            }
+        });
+    }
 }
 
 impl Validate for Entry {
@@ -1168,6 +1193,10 @@ impl Validate for Entry {
                             );
                         });
                     }
+                    // `A-129`: an activity is a `LOCATABLE` in its own right.
+                    ctx.nested(format!("/activities[{n}]"), |c| {
+                        check_locatable(activity, c);
+                    });
                     ctx.nested(format!("/activities[{n}]/description"), |c| {
                         activity.description().visit(c);
                     });
@@ -1176,6 +1205,7 @@ impl Validate for Entry {
             Self::Action(a) => {
                 check_typed_date_time(a.time(), "/time", ctx);
                 check_instruction_details(a, ctx);
+                check_ism_details(a.ism_transition(), ctx);
                 check_coded_text(a.ism_transition().current_state(), ctx);
                 if !crate::terminology::instruction_state::GROUP.contains(
                     a.ism_transition()
@@ -4406,6 +4436,95 @@ mod tests {
         assert!(
             paths.contains(&"Archetype_node_id_valid /contacts[0]/addresses[0]".to_owned()),
             "{paths:?}"
+        );
+    }
+
+    /// `A-129`, `L10.19`: an activity's own `LOCATABLE` rules, an
+    /// `ISM_TRANSITION`'s careflow step and reasons, and
+    /// `INSTRUCTION_DETAILS.wf_details` are checked.
+    #[test]
+    fn activities_transitions_and_workflow_details_are_checked() {
+        let entry = |json: serde_json::Value| -> Entry { serde_json::from_value(json).unwrap() };
+        let header = |kind: &str, id: &str| {
+            serde_json::json!({
+                "_type": kind, "name": {"value": "n"}, "archetype_node_id": id,
+                "archetype_details": {"archetype_id": {"value": id}, "rm_version": "1.1.0"},
+                "language": {"terminology_id": {"value": "ISO_639-1"}, "code_string": "en"},
+                "encoding": {"terminology_id": {"value": "IANA_character-sets"},
+                             "code_string": "UTF-8"},
+                "subject": {"_type": "PARTY_SELF"},
+            })
+        };
+        let tree = |items: serde_json::Value| {
+            serde_json::json!({"_type": "ITEM_TREE", "name": {"value": "t"},
+                               "archetype_node_id": "at0001", "items": items})
+        };
+        let found = |e: &Entry| -> Vec<(&'static str, String)> {
+            e.validate()
+                .violations()
+                .iter()
+                .map(|v| (v.invariant, v.path.clone()))
+                .collect()
+        };
+
+        let mut instruction = header("INSTRUCTION", "openEHR-EHR-INSTRUCTION.order.v1");
+        instruction["narrative"] = serde_json::json!({"value": "order"});
+        instruction["activities"] = serde_json::json!([{
+            "name": {"value": "dose"}, "archetype_node_id": "", "action_archetype_id": "/.*/",
+            "description": tree(serde_json::json!([])),
+        }]);
+        assert_eq!(
+            found(&entry(instruction)),
+            [("Archetype_node_id_valid", "/activities[0]".to_owned())]
+        );
+
+        let mut action = header("ACTION", "openEHR-EHR-ACTION.procedure.v1");
+        action["time"] = serde_json::json!({"value": "2026-08-01T09:00:00Z"});
+        action["description"] = tree(serde_json::json!([]));
+        action["ism_transition"] = serde_json::json!({
+            "current_state": {"value": "completed", "defining_code":
+                {"terminology_id": {"value": "openehr"}, "code_string": "532"}},
+            "careflow_step": {"value": "x", "defining_code":
+                {"terminology_id": {"value": "local"}, "code_string": ""}},
+            "reason": [{"value": ""}],
+        });
+        action["instruction_details"] = serde_json::json!({
+            "instruction_id": {"namespace": "local", "type": "INSTRUCTION",
+                "id": {"_type": "HIER_OBJECT_ID", "value": "6ba7b810-9dad-11d1-80b4-00c04fd430c8"}},
+            "activity_id": "activities[at0001]",
+            "wf_details": tree(serde_json::json!([
+                {"_type": "ELEMENT", "name": {"value": "x"}, "archetype_node_id": "at0003"}
+            ])),
+        });
+        let paths: Vec<String> = found(&entry(action)).into_iter().map(|(_, p)| p).collect();
+        for want in [
+            "/ism_transition/careflow_step",
+            "/ism_transition/reason[0]",
+            "/instruction_details/wf_details/items[0]",
+        ] {
+            assert!(
+                paths.iter().any(|p| p.starts_with(want)),
+                "nothing reported at {want}: {paths:?}"
+            );
+        }
+
+        // The accessor and its builder agree.
+        let details = crate::rm::ehr::InstructionDetails::new(
+            crate::base::LocatableRef::new(
+                "local",
+                "INSTRUCTION",
+                "6ba7b810-9dad-11d1-80b4-00c04fd430c8".parse().unwrap(),
+                None,
+            )
+            .unwrap(),
+            "activities[at0001]",
+        )
+        .unwrap();
+        assert!(details.wf_details().is_none());
+        let structure: ItemStructure = serde_json::from_value(tree(serde_json::json!([]))).unwrap();
+        assert_eq!(
+            details.with_wf_details(structure.clone()).wf_details(),
+            Some(&structure)
         );
     }
 

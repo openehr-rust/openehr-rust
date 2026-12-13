@@ -129,6 +129,11 @@ Requirement prefix: `L10`.
   checks to each, and MUST validate every `ITEM_STRUCTURE` among them: the
   party's and a relationship's `details`, an identity's and an address's
   `details`, and a capability's `credentials`.
+- **L10.19** *(added 2026-12-13, `A-129`)* `validate()` MUST apply the
+  `LOCATABLE` checks to each `ACTIVITY` of an `INSTRUCTION`, MUST check an
+  `ISM_TRANSITION`'s `careflow_step` as coded text and each `reason` as
+  text, and MUST validate `INSTRUCTION_DETAILS.wf_details`, which the crate
+  MUST also make readable.
 ### Unenforced openEHR checks
 
 Declared under `L10.11`. Ten of RM 1.1.0's 155 invariants, and none of them is
