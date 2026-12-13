@@ -2581,6 +2581,38 @@ mod tests {
         assert_eq!(c.uid(), &uid);
     }
 
+    /// `V8.20`: each `ITEM_TAG` builder accepts and refuses as documented,
+    /// naming openEHR's invariant where it has one.
+    #[test]
+    fn an_item_tag_builds_and_refuses_as_documented() {
+        let target: UidBasedId = "87284370-2d4b-4e3d-a3f3-f303d2f4f34b".parse().unwrap();
+        let owner = ObjectRef::new(
+            "local",
+            "EHR",
+            ObjectId::HierObjectId(
+                HierObjectId::from_uid_str("6ba7b810-9dad-11d1-80b4-00c04fd430c8").unwrap(),
+            ),
+        )
+        .unwrap();
+        let tag = || ItemTag::new("review", target.clone(), owner.clone()).unwrap();
+        let full = tag()
+            .with_value("pending")
+            .unwrap()
+            .with_target_path("/content")
+            .unwrap();
+        assert_eq!(
+            (full.key(), full.value(), full.target_path()),
+            ("review", Some("pending"), Some("/content"))
+        );
+        assert_eq!(full.target(), &target);
+        assert_eq!(full.owner_id(), &owner);
+
+        let error = |r: Result<ItemTag, ParseError>| r.unwrap_err().to_string();
+        assert!(error(ItemTag::new("", target.clone(), owner.clone())).contains("Inv_key_valid"));
+        assert!(error(tag().with_value("")).contains("Inv_value_valid"));
+        assert!(error(tag().with_target_path("")).contains("target_path"));
+    }
+
     fn audit(code: &str) -> AuditDetails {
         AuditDetails::new(
             "ehr1.example.org",
