@@ -7,6 +7,12 @@ together.
 
 ## Unreleased
 
+**Every `LOCATABLE`'s `uid` and `archetype_details` are navigable** (`lib:A-139`,
+`lib:Q12.7g`). `c/uid/value`, `…/archetype_node_id` and
+`c/archetype_details/template_id/value` resolve; they matched nothing before.
+`HierObjectId`, `ObjectVersionId`, `UidBasedId` and `ArchetypeId` gain `value()`,
+the whole identifier as written.
+
 **An element's `null_flavour` is a coded text** (`lib:A-138`, `lib:Q12.7f`).
 `…/null_flavour/defining_code/code_string` resolves, and `null_reason` is
 navigable. A path ending at `…/null_flavour` yields `Node::CodedText` rather

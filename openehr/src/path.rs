@@ -39,8 +39,9 @@
 //! records the choice.
 
 use crate::base::TerminologyId;
+use crate::base::{ArchetypeId, TemplateId, UidBasedId};
 use crate::error::PathError;
-use crate::rm::common::{Archetyped, Locatable as _, PartyProxy};
+use crate::rm::common::{Archetyped, Locatable as _, LocatableAttrs, PartyProxy};
 use crate::rm::data_structures::{Cluster, Element, Event, History, Item, ItemStructure};
 use crate::rm::data_types::DvDateTime;
 use crate::rm::data_types::{
@@ -418,6 +419,14 @@ pub enum Node<'a> {
     /// A `PARTY_PROXY`: a composition's `composer`, an entry's `subject` or
     /// `provider` (`lib:A-137`).
     PartyProxy(&'a PartyProxy),
+    /// A `LOCATABLE`'s `uid` (`lib:A-139`).
+    Uid(&'a UidBasedId),
+    /// A `LOCATABLE`'s `archetype_details` (`lib:A-139`).
+    Archetyped(&'a Archetyped),
+    /// An `ARCHETYPED`'s `archetype_id` (`lib:A-139`).
+    ArchetypeId(&'a ArchetypeId),
+    /// An `ARCHETYPED`'s `template_id` (`lib:A-139`).
+    TemplateId(&'a TemplateId),
     /// A primitive reached inside a data value, such as `value/magnitude`.
     Scalar(Scalar<'a>),
 }
@@ -480,7 +489,27 @@ impl<'a> Node<'a> {
                 PartyProxy::Identified(_) => "PARTY_IDENTIFIED",
                 PartyProxy::Related(_) => "PARTY_RELATED",
             },
+            Self::Uid(u) => u.type_name(),
+            Self::Archetyped(_) => "ARCHETYPED",
+            Self::ArchetypeId(_) => "ARCHETYPE_ID",
+            Self::TemplateId(_) => "TEMPLATE_ID",
             Self::Scalar(_) => "primitive",
+        }
+    }
+
+    /// The `LOCATABLE` attributes of a node that is one.
+    fn locatable(&self) -> Option<&'a LocatableAttrs> {
+        match self {
+            Self::Composition(c) => Some(c.locatable()),
+            Self::Section(s) => Some(s.locatable()),
+            Self::Entry(e) => Some(e.locatable()),
+            Self::ItemStructure(s) => Some(s.locatable()),
+            Self::Cluster(c) => Some(c.locatable()),
+            Self::Element(e) => Some(e.locatable()),
+            Self::History(h) => Some(h.locatable()),
+            Self::Event(e) => Some(e.locatable()),
+            Self::Activity(a) => Some(a.locatable()),
+            _ => None,
         }
     }
 
@@ -510,6 +539,10 @@ impl<'a> Node<'a> {
             | Self::DateTime(_)
             | Self::EventContext(_)
             | Self::PartyProxy(_)
+            | Self::Uid(_)
+            | Self::Archetyped(_)
+            | Self::ArchetypeId(_)
+            | Self::TemplateId(_)
             | Self::Scalar(_) => return None,
         })
     }
@@ -554,6 +587,10 @@ impl<'a> Node<'a> {
             | Self::DateTime(_)
             | Self::EventContext(_)
             | Self::PartyProxy(_)
+            | Self::Uid(_)
+            | Self::Archetyped(_)
+            | Self::ArchetypeId(_)
+            | Self::TemplateId(_)
             | Self::Scalar(_) => None,
         }
     }
@@ -584,6 +621,10 @@ impl<'a> Node<'a> {
             | Self::DateTime(_)
             | Self::EventContext(_)
             | Self::PartyProxy(_)
+            | Self::Uid(_)
+            | Self::Archetyped(_)
+            | Self::ArchetypeId(_)
+            | Self::TemplateId(_)
             | Self::Scalar(_) => return None,
         })
     }
@@ -597,6 +638,25 @@ impl<'a> Node<'a> {
     #[must_use]
     #[allow(clippy::too_many_lines)]
     pub fn children(&self, attribute: &str) -> Vec<Node<'a>> {
+        // `lib:A-139`: the attributes every LOCATABLE carries, answered once
+        // here rather than in each arm below. `c/uid/value` and
+        // `…/archetype_details/template_id/value` matched nothing before.
+        if let Some(locatable) = self.locatable() {
+            match attribute {
+                "uid" => return locatable.uid().map(Node::Uid).into_iter().collect(),
+                "archetype_node_id" => {
+                    return vec![Node::Scalar(Scalar::Str(locatable.archetype_node_id()))];
+                }
+                "archetype_details" => {
+                    return self
+                        .archetype_details()
+                        .map(Node::Archetyped)
+                        .into_iter()
+                        .collect();
+                }
+                _ => {}
+            }
+        }
         match self {
             Self::Composition(c) => match attribute {
                 "content" => c.content().iter().map(content_item_node).collect(),
@@ -699,6 +759,24 @@ impl<'a> Node<'a> {
             },
             Self::TerminologyId(t) => match attribute {
                 "value" => vec![Node::Scalar(Scalar::Str(t.value()))],
+                _ => Vec::new(),
+            },
+            Self::Uid(u) => match attribute {
+                "value" => vec![Node::Scalar(Scalar::Str(u.value()))],
+                _ => Vec::new(),
+            },
+            Self::Archetyped(a) => match attribute {
+                "archetype_id" => vec![Node::ArchetypeId(a.archetype_id())],
+                "template_id" => a.template_id().map(Node::TemplateId).into_iter().collect(),
+                "rm_version" => vec![Node::Scalar(Scalar::Str(a.rm_version()))],
+                _ => Vec::new(),
+            },
+            Self::ArchetypeId(id) => match attribute {
+                "value" => vec![Node::Scalar(Scalar::Str(id.value()))],
+                _ => Vec::new(),
+            },
+            Self::TemplateId(id) => match attribute {
+                "value" => vec![Node::Scalar(Scalar::Str(id.as_str()))],
                 _ => Vec::new(),
             },
             Self::DateTime(t) => match attribute {
@@ -1762,6 +1840,24 @@ mod tests {
         let termed = crate::rm::data_types::CodePhrase::new("SNOMED-CT", "271649006")
             .unwrap()
             .with_preferred_term("Systolic blood pressure");
+        // A section that carries every LOCATABLE attribute (`A-139`).
+        let located = Section::new(
+            attrs("Findings", "openEHR-EHR-SECTION.findings.v1")
+                .with_uid(
+                    "8849182c-82ad-4088-a07f-48ead4180515::example.org::1"
+                        .parse::<crate::base::ObjectVersionId>()
+                        .unwrap()
+                        .into(),
+                )
+                .with_archetype_details(
+                    Archetyped::new("openEHR-EHR-SECTION.findings.v1", "1.1.0")
+                        .unwrap()
+                        .with_template("findings.en.v1")
+                        .unwrap(),
+                ),
+            vec![],
+        );
+        let untemplated = Archetyped::new("openEHR-EHR-SECTION.findings.v1", "1.1.0").unwrap();
         let context_end = DvDateTime::new("2026-07-31T10:00:00Z").unwrap();
         let bare_context = crate::rm::ehr::EventContext::new(
             DvDateTime::new("2026-07-31T09:00:00Z").unwrap(),
@@ -2122,6 +2218,55 @@ mod tests {
                 "2026-07-31T10:00:00Z",
             ),
             (Node::DateTime(&context_end), "nonesuch", ""),
+            // `lib:A-139`: the LOCATABLE attributes, and the ids under them.
+            (Node::Section(&located), "uid", "OBJECT_VERSION_ID"),
+            (Node::Section(&section), "uid", ""),
+            (
+                Node::Section(&located),
+                "archetype_node_id",
+                "openEHR-EHR-SECTION.findings.v1",
+            ),
+            (Node::Section(&located), "archetype_details", "ARCHETYPED"),
+            (Node::Section(&section), "archetype_details", ""),
+            (
+                Node::Uid(located.uid().unwrap()),
+                "value",
+                "8849182c-82ad-4088-a07f-48ead4180515::example.org::1",
+            ),
+            (Node::Uid(located.uid().unwrap()), "nonesuch", ""),
+            (
+                Node::Archetyped(&untemplated),
+                "archetype_id",
+                "ARCHETYPE_ID",
+            ),
+            (Node::Archetyped(&untemplated), "template_id", ""),
+            (Node::Archetyped(&untemplated), "rm_version", "1.1.0"),
+            (Node::Archetyped(&untemplated), "nonesuch", ""),
+            (
+                Node::Archetyped(located.archetype_details().unwrap()),
+                "template_id",
+                "TEMPLATE_ID",
+            ),
+            (
+                Node::ArchetypeId(untemplated.archetype_id()),
+                "value",
+                "openEHR-EHR-SECTION.findings.v1",
+            ),
+            (
+                Node::ArchetypeId(untemplated.archetype_id()),
+                "nonesuch",
+                "",
+            ),
+            (
+                Node::TemplateId(located.archetype_details().unwrap().template_id().unwrap()),
+                "value",
+                "findings.en.v1",
+            ),
+            (
+                Node::TemplateId(located.archetype_details().unwrap().template_id().unwrap()),
+                "nonesuch",
+                "",
+            ),
             // `lib:A-137`: the composition's own attributes, its context, its
             // composer, and an entry's subject, provider and code phrases.
             (Node::Composition(&composition), "context", ""),

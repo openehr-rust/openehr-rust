@@ -44,6 +44,9 @@ use core::str::FromStr;
 pub struct HierObjectId {
     root: Uid,
     extension: Option<String>,
+    /// The lexical form, rendered once at construction so that paths can lend
+    /// it as `…/value` (`lib:A-139`); never set from anywhere else.
+    text: String,
 }
 
 impl HierObjectId {
@@ -84,7 +87,12 @@ impl HierObjectId {
                 ));
             }
         }
-        Ok(Self { root, extension })
+        Ok(Self {
+            root,
+            extension,
+            text: String::new(),
+        }
+        .rendered())
     }
 
     /// Convenience constructor for the common case of a bare UUID.
@@ -110,7 +118,9 @@ impl HierObjectId {
         Ok(Self {
             root: uid.parse()?,
             extension: None,
-        })
+            text: String::new(),
+        }
+        .rendered())
     }
 
     /// The identifying part.
@@ -123,6 +133,25 @@ impl HierObjectId {
     #[must_use]
     pub fn extension(&self) -> Option<&str> {
         self.extension.as_deref()
+    }
+
+    /// The whole identifier, as it is written: `root` or `root::extension`.
+    ///
+    /// ```
+    /// use openehr::base::HierObjectId;
+    ///
+    /// let id: HierObjectId = "2.16.840.1.113883.2.1.4.3::M123456".parse()?;
+    /// assert_eq!(id.value(), "2.16.840.1.113883.2.1.4.3::M123456");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn value(&self) -> &str {
+        &self.text
+    }
+
+    fn rendered(mut self) -> Self {
+        self.text = self.to_string();
+        self
     }
 }
 
@@ -189,17 +218,39 @@ pub struct ObjectVersionId {
     object_id: Uid,
     creating_system_id: Uid,
     version_tree_id: VersionTreeId,
+    /// The lexical form, rendered once at construction so that paths can lend
+    /// it as `…/value` (`lib:A-139`); never set from anywhere else.
+    text: String,
 }
 
 impl ObjectVersionId {
     /// Builds a version identifier from its three parts.
     #[must_use]
     pub fn new(object_id: Uid, creating_system_id: Uid, version_tree_id: VersionTreeId) -> Self {
-        Self {
+        let mut id = Self {
             object_id,
             creating_system_id,
             version_tree_id,
-        }
+            text: String::new(),
+        };
+        id.text = id.to_string();
+        id
+    }
+
+    /// The whole identifier, as it is written:
+    /// `object_id::creating_system_id::version_tree_id`.
+    ///
+    /// ```
+    /// use openehr::base::ObjectVersionId;
+    ///
+    /// let text = "87284370-2d4b-4e3d-a3f3-f303d2f4f34b::example.org::1";
+    /// let id: ObjectVersionId = text.parse()?;
+    /// assert_eq!(id.value(), text);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn value(&self) -> &str {
+        &self.text
     }
 
     /// The identifier of the versioned object this version belongs to.
@@ -275,11 +326,11 @@ impl FromStr for ObjectVersionId {
                 s,
             ));
         };
-        Ok(Self {
-            object_id: object_id.parse()?,
-            creating_system_id: creating_system_id.parse()?,
-            version_tree_id: version_tree_id.parse()?,
-        })
+        Ok(Self::new(
+            object_id.parse()?,
+            creating_system_id.parse()?,
+            version_tree_id.parse()?,
+        ))
     }
 }
 
@@ -547,24 +598,43 @@ crate::impl_string_serde!(VersionTreeId, "VERSION_TREE_ID");
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ArchetypeId {
-    rm_originator: String,
-    rm_name: String,
-    rm_entity: String,
-    domain_concept: String,
-    version_id: String,
+    /// The whole identifier, `originator-name-entity.concept.version`, which
+    /// paths lend as `…/value` (`lib:A-139`). The parts are slices of it at
+    /// the offsets below rather than five strings of their own: five copies
+    /// and this text made `RepositoryError`, which carries an id, too large to
+    /// return by value.
+    text: String,
+    /// Where `rm_originator`, `rm_name`, `rm_entity` and `domain_concept`
+    /// end; each next part starts one separator later. Set only by
+    /// `from_str`, from the text it validated.
+    ends: [usize; 4],
 }
 
 impl ArchetypeId {
+    /// The whole identifier, as it is written.
+    ///
+    /// ```
+    /// use openehr::base::ArchetypeId;
+    ///
+    /// let id: ArchetypeId = "openEHR-EHR-OBSERVATION.blood_pressure.v2".parse()?;
+    /// assert_eq!(id.value(), "openEHR-EHR-OBSERVATION.blood_pressure.v2");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn value(&self) -> &str {
+        &self.text
+    }
+
     /// The organisation that issued the reference model, usually `openEHR`.
     #[must_use]
     pub fn rm_originator(&self) -> &str {
-        &self.rm_originator
+        &self.text[..self.ends[0]]
     }
 
     /// The reference model name, such as `EHR` or `DEMOGRAPHIC`.
     #[must_use]
     pub fn rm_name(&self) -> &str {
-        &self.rm_name
+        &self.text[self.ends[0] + 1..self.ends[1]]
     }
 
     /// The RM class the archetype constrains, such as `OBSERVATION`.
@@ -575,27 +645,26 @@ impl ArchetypeId {
     /// [`crate::validation`] reports it.
     #[must_use]
     pub fn rm_entity(&self) -> &str {
-        &self.rm_entity
+        &self.text[self.ends[1] + 1..self.ends[2]]
     }
 
     /// The domain concept including any specialisations, such as
     /// `progress_note-naturopathy`.
     #[must_use]
     pub fn domain_concept(&self) -> &str {
-        &self.domain_concept
+        &self.text[self.ends[2] + 1..self.ends[3]]
     }
 
     /// The concept name without its specialisations.
     #[must_use]
     pub fn concept_name(&self) -> &str {
-        self.domain_concept
-            .split_once('-')
-            .map_or(self.domain_concept.as_str(), |(head, _)| head)
+        let concept = self.domain_concept();
+        concept.split_once('-').map_or(concept, |(head, _)| head)
     }
 
     /// The specialisation segments, outermost first.
     pub fn specialisations(&self) -> impl Iterator<Item = &str> {
-        let mut parts = self.domain_concept.split('-');
+        let mut parts = self.domain_concept().split('-');
         parts.next();
         parts
     }
@@ -603,7 +672,7 @@ impl ArchetypeId {
     /// The version part including its leading `v`, such as `v2` or `v2.1.0`.
     #[must_use]
     pub fn version_id(&self) -> &str {
-        &self.version_id
+        &self.text[self.ends[3] + 1..]
     }
 
     /// The major version number.
@@ -617,7 +686,7 @@ impl ArchetypeId {
     /// Never: the parser guarantees the major component is numeric.
     #[must_use]
     pub fn major_version(&self) -> u32 {
-        self.version_id[1..]
+        self.version_id()[1..]
             .split('.')
             .next()
             .and_then(|n| n.parse().ok())
@@ -635,17 +704,13 @@ impl ArchetypeId {
     /// ```
     #[must_use]
     pub fn constrains(&self, rm_class: &str) -> bool {
-        self.rm_entity == rm_class
+        self.rm_entity() == rm_class
     }
 }
 
 impl fmt::Display for ArchetypeId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "{}-{}-{}.{}.{}",
-            self.rm_originator, self.rm_name, self.rm_entity, self.domain_concept, self.version_id
-        )
+        f.write_str(&self.text)
     }
 }
 
@@ -737,12 +802,15 @@ impl FromStr for ArchetypeId {
             }
         }
 
+        // Every separator was checked above, so the text is exactly
+        // `o-n-e.c.v` and the parts sit at these offsets in it.
+        let originator_end = rm_originator.len();
+        let name_end = originator_end + 1 + rm_name.len();
+        let entity_end = name_end + 1 + rm_entity.len();
+        let concept_end = entity_end + 1 + domain_concept.len();
         Ok(Self {
-            rm_originator: (*rm_originator).to_owned(),
-            rm_name: (*rm_name).to_owned(),
-            rm_entity: (*rm_entity).to_owned(),
-            domain_concept: domain_concept.to_owned(),
-            version_id: version_id.to_owned(),
+            text: s.to_owned(),
+            ends: [originator_end, name_end, entity_end, concept_end],
         })
     }
 }
@@ -1146,6 +1214,17 @@ impl UidBasedId {
         match self {
             Self::HierObjectId(_) => "HIER_OBJECT_ID",
             Self::ObjectVersionId(_) => "OBJECT_VERSION_ID",
+        }
+    }
+}
+
+impl UidBasedId {
+    /// The whole identifier, as it is written (`lib:A-139`).
+    #[must_use]
+    pub fn value(&self) -> &str {
+        match self {
+            Self::HierObjectId(v) => v.value(),
+            Self::ObjectVersionId(v) => v.value(),
         }
     }
 }
@@ -1590,6 +1669,23 @@ mod tests {
     /// id is what an AQL query filters on (`db:P6.12`) and what an
     /// authorisation check reads (`Q12.13`), so an accessor answering the wrong
     /// string is a permission decision about the wrong archetype.
+    /// `lib:A-139`: both kinds of `UID_BASED_ID` lend their whole text.
+    #[test]
+    fn a_uid_based_id_lends_its_whole_text() {
+        for text in [
+            "2.16.840.1.113883.2.1.4.3::M123456",
+            "87284370-2d4b-4e3d-a3f3-f303d2f4f34b",
+        ] {
+            let id = UidBasedId::HierObjectId(text.parse().unwrap());
+            assert_eq!(id.value(), text);
+        }
+        let text = "87284370-2d4b-4e3d-a3f3-f303d2f4f34b::example.org::2";
+        let id = UidBasedId::ObjectVersionId(text.parse().unwrap());
+        assert_eq!(id.value(), text);
+        let built = HierObjectId::from_uid_str("87284370-2d4b-4e3d-a3f3-f303d2f4f34b").unwrap();
+        assert_eq!(built.value(), "87284370-2d4b-4e3d-a3f3-f303d2f4f34b");
+    }
+
     #[test]
     fn an_archetype_id_is_read_in_full_and_refuses_each_malformation() {
         let id: ArchetypeId = "openEHR-EHR-OBSERVATION.blood_pressure.v2".parse().unwrap();
@@ -1599,6 +1695,22 @@ mod tests {
         assert_eq!(id.domain_concept(), "blood_pressure");
         assert_eq!(id.concept_name(), "blood_pressure");
         assert_eq!(id.to_string(), "openEHR-EHR-OBSERVATION.blood_pressure.v2");
+        assert_eq!(id.version_id(), "v2");
+        assert_eq!(id.value(), "openEHR-EHR-OBSERVATION.blood_pressure.v2");
+        // The parts are slices at stored offsets (`A-139`): parts of unequal
+        // lengths catch an offset that is off by one or counts the wrong part.
+        let uneven: ArchetypeId = "o-EHRX-CLUSTER.a_b-c.v10.2".parse().unwrap();
+        assert_eq!(
+            [
+                uneven.rm_originator(),
+                uneven.rm_name(),
+                uneven.rm_entity(),
+                uneven.domain_concept(),
+                uneven.version_id()
+            ],
+            ["o", "EHRX", "CLUSTER", "a_b-c", "v10.2"]
+        );
+        assert_eq!(uneven.major_version(), 10);
 
         // A specialised concept: `domain_concept` keeps the specialisation and
         // `concept_name` drops it. Returning a constant makes these agree when
