@@ -15,7 +15,7 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**118 findings, 118 in the table below: 14 High, 61 Medium, 43 Low. 111 fixed or
+**119 findings, 119 in the table below: 14 High, 61 Medium, 44 Low. 112 fixed or
 classified, 7 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
@@ -207,6 +207,7 @@ in the documentation, which is the class this register most exists to catch.
 | A-117 | Low | `conformance-matrix.md`'s Totals said **347 ids, 347 covered**, written 2026-12-07, when the specification already defined 352; by 2026-12-12 it defined 362, and the status table's newest column said 271 **•** against 288. The third drift of these numbers after `A-26` and `A-41`: CI re-derived each id's coverage on every push and never read the totals the paragraph states. Found 2026-12-12 while adding `L10.1c`. | **fixed** 2026-12-12: totals re-derived (362 ids, 288 **•**, a 2026-12-12 column); the CI matrix step now fails when the bold total or the status table's newest column disagrees with the rows, and was run against the stale text first to see it fail |
 | A-118 | Medium | A reference read from a document was held to none of its constructor's rules: an `OBJECT_REF` in namespace `not a namespace!` with an empty `type`, a `PARTY_REF` naming `COMPOSITION`, a `LOCATABLE_REF` with an empty path and an `ACCESS_GROUP_REF` of type `PERSON` all read, and `validate()` reported nothing, since no visit reached any of the thirty-odd attributes holding one. `A-23`'s kind. Found 2026-12-13 by reading a `CONTRIBUTION` while fixing `A-103`. | **fixed** 2026-12-13 (`I2.21a`): each reference type is read through its constructor; a document breaking one of the rules is refused at the reader; not released |
 | A-119 | Low | A `GENERIC_ID` deserialized on its own accepted an empty value and an empty scheme, both of which `GenericId::new` refuses; read inside an `OBJECT_ID` it went through the constructor. No attribute holds a bare `GenericId`, so only a caller reading one directly was exposed. Found 2026-12-13 by listing the `base` types whose derived `Deserialize` bypasses a fallible constructor. | **fixed** 2026-12-13 (`I2.21a`): read through `GenericId::new`; not released |
+| A-120 | Low | CI's `Doc` step ran `cargo doc` with no `RUSTDOCFLAGS` and without `--document-private-items`, so rustdoc's own lints were warnings and a private item's docs were never read. `openehr-axa` carried two defects that passed: a link to `crate::app::App::prepare`, which does not exist (the function is `crate::app::prepare`), and a public doc linking the private `configured_path`. Found 2026-12-13 by running `RUSTDOCFLAGS="-D warnings" cargo doc --document-private-items` in every crate. | **fixed** 2026-12-13: both links corrected; the `Doc` step now sets `RUSTDOCFLAGS: -D warnings` and documents private items, which all ten crates in its matrix pass |
 
 
 ---

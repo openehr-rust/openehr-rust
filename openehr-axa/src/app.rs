@@ -120,7 +120,7 @@ pub type SharedOpenehrStore = Arc<Mutex<SqliteStore>>;
 /// use it: they open read-only through [`open_store_read_only`], because an
 /// inspector that creates and installs turns a mistyped backup path into a new
 /// empty store (`db:O10.20`, `db:D-27`). Both read the same path setting
-/// ([`configured_path`]), so the default database cannot drift between the
+/// (`configured_path`, private), so the default database cannot drift between the
 /// server and the tools that inspect what it wrote. A task does not get
 /// `prepare` — `app::run` builds the context and runs it directly — so it
 /// opens its own store either way.

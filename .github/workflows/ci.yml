@@ -118,9 +118,17 @@ jobs:
       # Doctests are claims that compile and run. A crate whose examples stop
       # working has documentation that is wrong, which is the defect class this
       # repository's audit register is mostly about.
+      #
+      # `RUSTFLAGS` does not reach rustdoc's own lints, and without
+      # `--document-private-items` a private item's docs are never read, so a
+      # broken intra-doc link was a warning nobody saw: `openehr-axa` carried
+      # a link to `crate::app::App::prepare`, an item that does not exist, and
+      # a public doc linking a private function, both green here (`lib:A-120`).
       - name: Doc
         working-directory: ${{ matrix.crate }}
-        run: cargo doc --no-deps --all-features
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --no-deps --all-features --document-private-items
 
   # `spec/rust-msrv-n-minus-2/index.md`: the MSRV is N-2, a formula rather than a
   # number, and this job is the reason the formula is worth more than a number.
