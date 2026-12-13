@@ -40,6 +40,7 @@ fn modelled() -> Vec<(&'static str, RoundTrip)> {
         "CONTRIBUTION" => Contribution,
         "FEEDER_AUDIT" => FeederAudit,
         "FEEDER_AUDIT_DETAILS" => FeederAuditDetails,
+        "ITEM_TAG" => ItemTag,
         "LINK" => Link,
         "PARTICIPATION" => Participation,
         "PARTY_IDENTIFIED" => PartyIdentified,
@@ -157,7 +158,7 @@ const NOT_MODELLED: &[(&str, &str)] = &[
         "enumerations, written as the value of an attribute and never as an object",
     ),
     (
-        "CITATION CONSUMABLE_USE ITEM_TAG RESOURCE_USAGE SERVICE_USE VIEW_SECTION",
+        "CITATION CONSUMABLE_USE RESOURCE_USAGE SERVICE_USE VIEW_SECTION",
         "not implemented (`lib:A-104`, open)",
     ),
 ];

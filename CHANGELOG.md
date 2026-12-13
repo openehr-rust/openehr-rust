@@ -7,6 +7,12 @@ together.
 
 ## Unreleased
 
+`ItemTag` implements RM 1.1.0's `ITEM_TAG` (`lib:V8.20`, `lib:A-104`): a key, an
+optional value, the tagged object, an optional path into it, and its owner,
+with `Validate`. The other RM 1.1.0 classes this crate does not carry —
+`CITATION`, `VIEW_SECTION` and the resource-use classes — are now declared in
+scope §1 (`lib:S1.22`).
+
 `validate()` on a version checks its attestations, and the durations a history
 and an interval event hold are checked as `DV_DURATION`s (`lib:A-132`,
 `lib:L10.22`). A new test fails the build when a public accessor returning a

@@ -32,7 +32,7 @@ Doctests count as tests: they compile and run in CI (`T13.8`).
 ## Totals
 
 Counted mechanically from the tables below, with every requirement id in
-`spec/*.md` checked to appear exactly once — **373 ids, 373 covered, none
+`spec/*.md` checked to appear exactly once — **375 ids, 375 covered, none
 missing**. CI checks this sentence and the newest column of the status table
 against the rows (`A-117`).
 
@@ -86,19 +86,20 @@ with `A-121`: 365 ids, 291 **•**; then `L10.16`, with `A-122`: 366 ids,
 292 **•**; then `T13.8a`, with `A-124`: 367 ids, 293 **•**; then `L10.17`, with `A-127`:
 368 ids, 294 **•**; then `L10.18`, with `A-128`: 369 ids, 295 **•**; then `L10.19`,
 with `A-129`: 370 ids, 296 **•**; then `L10.20`, with `A-130`: 371 ids, 297 **•**; then `L10.21`, with `A-131`:
-372 ids, 298 **•**; then `L10.22`, with `A-132`: 373 ids, 299 **•**.
+372 ids, 298 **•**; then `L10.22`, with `A-132`: 373 ids, 299 **•**; then `V8.20` (**•**) and `S1.22`
+(out of scope), with `A-104`: 375 ids, 300 **•**.
 
 | Status | 2026-12-13 | 2026-12-12 | 2026-09-03 | 2026-08-30 | 2026-08-26 | 2026-07-31 |
 | --- | --- | --- | --- | --- | --- | --- |
-| • verified | 299 | 288 | 271 | 268 | 258 | 175 |
+| • verified | 300 | 288 | 271 | 268 | 258 | 175 |
 | doc | 33 | 33 | 33 | 33 | 33 | 30 |
 | **spec** — in force, unimplemented | 16 | 16 | 16 | 18 | 28 | — |
 | type | 13 | 13 | 13 | 13 | 13 | — |
-| — out of scope | 8 | 8 | 8 | 8 | 8 | 6 |
+| — out of scope | 9 | 8 | 8 | 8 | 8 | 6 |
 | ? implemented, untested | 3 | 3 | 3 | 3 | 3 | 54 |
 | withdrawn | 1 | 1 | 1 | 1 | 1 | — |
 | open | 0 | 0 | 0 | 0 | 0 | 4 |
-| **total requirements** | **373** | **362** | **346** | **344** | **344** | 269 |
+| **total requirements** | **375** | **362** | **346** | **344** | **344** | 269 |
 
 The **spec** rows are §15 plus `S1.21`, added on 2026-08-26 when `S1.4` was
 withdrawn and the Archetype Model brought into scope. There were 32 of them that
@@ -176,6 +177,7 @@ Process requirements; they govern this specification rather than the code.
 | S1.16–S1.17 | • | `terminology::tests::the_codes_that_disagree_between_terminology_repositories_are_the_current_ones` |
 | S1.18 | — | declared departure: ISO 3166 and ISO 639 are not carried, so `COMPOSITION.Territory_valid` and `Language_valid` are not checked. Its closing requirement — that a caller can do the check instead — **is** verified: `guarantees::a_caller_can_read_every_code_the_crate_declines_to_check` (`A-19`) |
 | S1.19 | — | declared exclusion: no demographic repository, so the four `PARTY` graph invariants cannot be checked from a value in hand |
+| S1.22 | — | declared exclusion: `CITATION`, `VIEW_SECTION` and the resource-use classes of RM 1.1.0 are not implemented; `ITEM_TAG` is (`V8.20`); **A-104** |
 | S1.20 | — | declared departure: an `EHR_ACCESS` may record no policy, so `Scheme_valid` is not checked. `X11.24`'s fail-closed default is why that is safe |
 
 ## §2 Identifiers — `I2`
@@ -367,6 +369,7 @@ Process requirements; they govern this specification rather than the code.
 | V8.13–V8.14 | • | doctest on `AuditDetails` |
 | V8.15–V8.16 | • | `common::tests::contribution_change_types_are_restricted` |
 | V8.16a | • | `canonical_json::a_canonical_contribution_reads_and_keeps_its_references`, doctest on `Contribution::from_version_ids` |
+| V8.20 | • | `validation::tests::an_item_tag_read_from_a_document_is_checked`, doctest on `ItemTag`; **A-104** |
 | V8.17 | • | `invariants::an_attestation_carries_what_was_signed_and_whether_it_is_outstanding` |
 | V8.17a | • | `invariants::conditionally_coded_attributes_are_checked_only_when_openehr_coded` |
 | V8.18 | doc | `Attestation` documentation |
