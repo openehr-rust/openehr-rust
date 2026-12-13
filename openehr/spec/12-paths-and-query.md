@@ -51,6 +51,13 @@ Requirement prefix: `Q12`.
   `…/defining_code/code_string` resolves as openEHR writes it. `Q12.7`'s
   "`defining_code`" leaf reads, at the end of a path, as the code string, for
   the store's executor and archetype validation alike.
+- **Q12.7e** *(added 2026-12-13, `A-137`)* A composition's `context`, `composer`,
+  `language` and `territory`, and an entry's `subject`, `provider`, `language` and
+  `encoding`, MUST be navigable: an `EVENT_CONTEXT` to `start_time`, `end_time`,
+  `setting`, `location` and `other_context`; a `PARTY_PROXY` to `name` (and a
+  `PARTY_RELATED` to `relationship`). A `DV_DATE_TIME` held as a typed attribute
+  (`time`, `origin`, `start_time`, `expiry_time`) MUST be a node with `value`;
+  at the end of a path it reads as its text, as `Q12.7d` reads a code phrase.
 - **Q12.7b** The `*_unbounded` flags MUST be navigable even though they are
   derived rather than stored (`base::interval`). Whether the answer is looked up
   or computed is not something a path should have to know.

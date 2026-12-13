@@ -665,6 +665,11 @@ fn resolve_scalar(
             openehr::path::Node::CodePhrase(code) => {
                 scalar_to_cell(openehr::path::Scalar::Str(code.code_string()), version_uid)
             }
+            // Likewise a typed date-time (`…/time`) reads as its text, as it
+            // did before `lib:A-137`; `…/time/value` reaches the same scalar.
+            openehr::path::Node::DateTime(time) => {
+                scalar_to_cell(openehr::path::Scalar::Str(time.as_str()), version_uid)
+            }
             _ => Err(unsupported(format!(
                 "path `{}` on version {version_uid} names a whole structure, \
                  not a scalar — this executor compares and projects scalar leaves only",
@@ -1626,6 +1631,40 @@ mod tests {
             crate::StoreError::from(parse_error),
             crate::StoreError::AqlUnsupported(_)
         ));
+    }
+
+    /// `lib:A-137`: a composition's own attributes are reachable, and a typed
+    /// date-time at the end of a path reads as its text, as it did before.
+    #[test]
+    fn a_compositions_context_composer_and_code_phrases_are_reachable() {
+        let composition = conformance::sample_composition("Encounter");
+        let started = composition
+            .clone()
+            .with_context(
+                openehr::rm::ehr::EventContext::new(
+                    openehr::rm::data_types::DvDateTime::new("2026-07-31T09:00:00Z").expect("time"),
+                    openehr::terminology::setting::PRIMARY_MEDICAL_CARE,
+                )
+                .expect("context"),
+            )
+            .expect("event composition");
+        for (path, want) in [
+            ("composer/name", "Dr A Nurse"),
+            ("language/code_string", "en"),
+            ("territory/terminology_id/value", "ISO_3166-1"),
+            ("context/start_time/value", "2026-07-31T09:00:00Z"),
+            ("context/start_time", "2026-07-31T09:00:00Z"),
+        ] {
+            let at = IdentifiedPath {
+                root: "c".to_owned(),
+                path: Some(path.to_owned()),
+            };
+            assert_eq!(
+                resolve_scalar(&started, &at, "uid").expect(path),
+                Cell::Str(want.to_owned()),
+                "{path}"
+            );
+        }
     }
 
     /// `lib:A-136`: a path ending at a `CODE_PHRASE` reads as its code string,

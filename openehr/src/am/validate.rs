@@ -1024,6 +1024,8 @@ fn walk_primitive(
     // this check has ever compared; its terminology is not checked.
     let node = match node {
         Node::CodePhrase(code) => Node::Scalar(crate::path::Scalar::Str(code.code_string())),
+        // A typed date-time likewise reads as its text (`lib:A-137`).
+        Node::DateTime(time) => Node::Scalar(crate::path::Scalar::Str(time.as_str())),
         other => other,
     };
     let Node::Scalar(scalar) = node else {
@@ -1258,6 +1260,47 @@ mod tests {
             .unwrap(),
         )
         .unwrap()
+    }
+
+    /// `lib:A-137`: a typed date-time reached as a node (an event's `time`, a
+    /// context's `start_time`) is checked as its text, as it was when paths
+    /// yielded the text itself.
+    #[test]
+    fn a_date_time_node_is_checked_as_its_text() {
+        let id: ArchetypeHrid = "openEHR-EHR-OBSERVATION.test.v1".parse().unwrap();
+        let terminology = ArchetypeTerminology::new("en", terms(&[("id1", "Test")])).unwrap();
+        let constraint = CPrimitive::DateTime {
+            range: vec![
+                Interval::closed(
+                    "2024-01-01T00:00:00Z".parse().unwrap(),
+                    "2024-01-02T00:00:00Z".parse().unwrap(),
+                )
+                .unwrap(),
+            ],
+            pattern: None,
+        };
+        for (time, conformant) in [
+            ("2024-01-01T12:00:00Z", true),
+            ("2024-01-03T00:00:00Z", false),
+        ] {
+            let time = DvDateTime::new(time).unwrap();
+            let mut ctx = Ctx {
+                repository: None,
+                options: RepositoryOptions::default(),
+                violations: Vec::new(),
+                unchecked: Vec::new(),
+                unverified_provenance: Vec::new(),
+            };
+            walk_primitive(
+                &id,
+                &terminology,
+                &constraint,
+                Node::DateTime(&time),
+                "/time",
+                &mut ctx,
+            );
+            assert_eq!(ctx.violations.is_empty(), conformant, "{time:?}");
+        }
     }
 
     /// An `ELEMENT[node_id]` alternative with no further constraint on its

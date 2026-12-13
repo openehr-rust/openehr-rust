@@ -40,14 +40,16 @@
 
 use crate::base::TerminologyId;
 use crate::error::PathError;
-use crate::rm::common::{Archetyped, Locatable as _};
+use crate::rm::common::{Archetyped, Locatable as _, PartyProxy};
 use crate::rm::data_structures::{Cluster, Element, Event, History, Item, ItemStructure};
+use crate::rm::data_types::DvDateTime;
 use crate::rm::data_types::{
     CodePhrase, DataValue, DvCodedText, DvInterval, DvOrdered as _, DvText, OrderedAttrs,
     ReferenceRange, Text,
 };
 use crate::rm::ehr::{
-    Activity, Composition, ContentItem, Entry, InstructionDetails, IsmTransition, Section,
+    Activity, Composition, ContentItem, Entry, EventContext, InstructionDetails, IsmTransition,
+    Section,
 };
 use core::fmt;
 
@@ -406,6 +408,16 @@ pub enum Node<'a> {
     CodePhrase(&'a CodePhrase),
     /// A `TERMINOLOGY_ID`, reached as a code phrase's `terminology_id`.
     TerminologyId(&'a TerminologyId),
+    /// A `DV_DATE_TIME` held as a typed attribute: an event's `time`, a
+    /// history's `origin`, a context's `start_time`. These yielded the text
+    /// itself until `lib:A-137`, so `…/time/value`, the spelling openEHR
+    /// writes, matched nothing.
+    DateTime(&'a DvDateTime),
+    /// A composition's `EVENT_CONTEXT` (`lib:A-137`).
+    EventContext(&'a EventContext),
+    /// A `PARTY_PROXY`: a composition's `composer`, an entry's `subject` or
+    /// `provider` (`lib:A-137`).
+    PartyProxy(&'a PartyProxy),
     /// A primitive reached inside a data value, such as `value/magnitude`.
     Scalar(Scalar<'a>),
 }
@@ -461,6 +473,13 @@ impl<'a> Node<'a> {
             Self::InstructionDetails(_) => "INSTRUCTION_DETAILS",
             Self::CodePhrase(_) => "CODE_PHRASE",
             Self::TerminologyId(_) => "TERMINOLOGY_ID",
+            Self::DateTime(_) => "DV_DATE_TIME",
+            Self::EventContext(_) => "EVENT_CONTEXT",
+            Self::PartyProxy(p) => match p {
+                PartyProxy::SelfParty(_) => "PARTY_SELF",
+                PartyProxy::Identified(_) => "PARTY_IDENTIFIED",
+                PartyProxy::Related(_) => "PARTY_RELATED",
+            },
             Self::Scalar(_) => "primitive",
         }
     }
@@ -488,6 +507,9 @@ impl<'a> Node<'a> {
             | Self::InstructionDetails(_)
             | Self::CodePhrase(_)
             | Self::TerminologyId(_)
+            | Self::DateTime(_)
+            | Self::EventContext(_)
+            | Self::PartyProxy(_)
             | Self::Scalar(_) => return None,
         })
     }
@@ -529,6 +551,9 @@ impl<'a> Node<'a> {
             | Self::InstructionDetails(_)
             | Self::CodePhrase(_)
             | Self::TerminologyId(_)
+            | Self::DateTime(_)
+            | Self::EventContext(_)
+            | Self::PartyProxy(_)
             | Self::Scalar(_) => None,
         }
     }
@@ -556,6 +581,9 @@ impl<'a> Node<'a> {
             | Self::InstructionDetails(_)
             | Self::CodePhrase(_)
             | Self::TerminologyId(_)
+            | Self::DateTime(_)
+            | Self::EventContext(_)
+            | Self::PartyProxy(_)
             | Self::Scalar(_) => return None,
         })
     }
@@ -574,6 +602,12 @@ impl<'a> Node<'a> {
                 "content" => c.content().iter().map(content_item_node).collect(),
                 "name" => vec![Node::Text(c.name())],
                 "category" => vec![Node::CodedText(c.category())],
+                // `lib:A-137`: `c/context/start_time/value` and `c/composer/name`
+                // are among the commonest AQL paths, and matched nothing.
+                "context" => c.context().map(Node::EventContext).into_iter().collect(),
+                "composer" => vec![Node::PartyProxy(c.composer())],
+                "language" => vec![Node::CodePhrase(c.language())],
+                "territory" => vec![Node::CodePhrase(c.territory())],
                 _ => Vec::new(),
             },
             Self::Section(s) => match attribute {
@@ -601,14 +635,14 @@ impl<'a> Node<'a> {
             Self::History(h) => match attribute {
                 "events" => h.events().iter().map(Node::Event).collect(),
                 "summary" => h.summary().map(Node::ItemStructure).into_iter().collect(),
-                "origin" => vec![Node::Scalar(Scalar::Str(h.origin().as_str()))],
+                "origin" => vec![Node::DateTime(h.origin())],
                 "name" => vec![Node::Text(h.name())],
                 _ => Vec::new(),
             },
             Self::Event(e) => match attribute {
                 "data" => vec![Node::ItemStructure(e.data())],
                 "state" => e.state().map(Node::ItemStructure).into_iter().collect(),
-                "time" => vec![Node::Scalar(Scalar::Str(e.time().as_str()))],
+                "time" => vec![Node::DateTime(e.time())],
                 "name" => vec![Node::Text(e.locatable().name())],
                 _ => Vec::new(),
             },
@@ -667,6 +701,35 @@ impl<'a> Node<'a> {
                 "value" => vec![Node::Scalar(Scalar::Str(t.value()))],
                 _ => Vec::new(),
             },
+            Self::DateTime(t) => match attribute {
+                "value" => vec![Node::Scalar(Scalar::Str(t.as_str()))],
+                _ => Vec::new(),
+            },
+            Self::EventContext(c) => match attribute {
+                "start_time" => vec![Node::DateTime(c.start_time())],
+                "end_time" => c.end_time().map(Node::DateTime).into_iter().collect(),
+                "setting" => vec![Node::CodedText(c.setting())],
+                "location" => c
+                    .location()
+                    .map(|l| Node::Scalar(Scalar::Str(l)))
+                    .into_iter()
+                    .collect(),
+                "other_context" => c
+                    .other_context()
+                    .map(Node::ItemStructure)
+                    .into_iter()
+                    .collect(),
+                _ => Vec::new(),
+            },
+            Self::PartyProxy(p) => match (p, attribute) {
+                (_, "name") => p
+                    .name()
+                    .map(|n| Node::Scalar(Scalar::Str(n)))
+                    .into_iter()
+                    .collect(),
+                (PartyProxy::Related(r), "relationship") => vec![Node::CodedText(r.relationship())],
+                _ => Vec::new(),
+            },
             Self::ReferenceRange(r) => match attribute {
                 "meaning" => vec![Node::PlainText(r.meaning())],
                 "range" => vec![Node::Interval(r.range())],
@@ -708,13 +771,22 @@ fn entry_children<'a>(entry: &'a Entry, attribute: &str) -> Vec<Node<'a>> {
         (Entry::Instruction(i), "activities") => {
             i.activities().iter().map(Node::Activity).collect()
         }
-        (Entry::Instruction(i), "expiry_time") => i
-            .expiry_time()
-            .map(|t| Node::Scalar(Scalar::Str(t.as_str())))
+        (Entry::Instruction(i), "expiry_time") => {
+            i.expiry_time().map(Node::DateTime).into_iter().collect()
+        }
+        (Entry::Action(a), "description") => vec![Node::ItemStructure(a.description())],
+        (Entry::Action(a), "time") => vec![Node::DateTime(a.time())],
+        // `lib:A-137`: whom the entry is about and who provided it, and the
+        // two code phrases every entry carries.
+        (_, "subject") => vec![Node::PartyProxy(entry.subject())],
+        (_, "provider") => entry
+            .entry_attrs()
+            .provider()
+            .map(Node::PartyProxy)
             .into_iter()
             .collect(),
-        (Entry::Action(a), "description") => vec![Node::ItemStructure(a.description())],
-        (Entry::Action(a), "time") => vec![Node::Scalar(Scalar::Str(a.time().as_str()))],
+        (_, "language") => vec![Node::CodePhrase(entry.entry_attrs().language())],
+        (_, "encoding") => vec![Node::CodePhrase(entry.entry_attrs().encoding())],
         (Entry::Action(a), "ism_transition") => vec![Node::IsmTransition(a.ism_transition())],
         (Entry::Action(a), "instruction_details") => a
             .instruction_details()
@@ -1690,6 +1762,29 @@ mod tests {
         let termed = crate::rm::data_types::CodePhrase::new("SNOMED-CT", "271649006")
             .unwrap()
             .with_preferred_term("Systolic blood pressure");
+        let context_end = DvDateTime::new("2026-07-31T10:00:00Z").unwrap();
+        let bare_context = crate::rm::ehr::EventContext::new(
+            DvDateTime::new("2026-07-31T09:00:00Z").unwrap(),
+            terminology::setting::PRIMARY_MEDICAL_CARE,
+        )
+        .unwrap();
+        let context = bare_context
+            .clone()
+            .with_end_time(context_end.clone())
+            .unwrap()
+            .with_location("Ward 4")
+            .unwrap()
+            .with_other_context(single("other context").into());
+        let with_context = composition.clone().with_context(context.clone()).unwrap();
+        let self_party =
+            crate::rm::common::PartyProxy::from(crate::rm::common::PartySelf::anonymous());
+        let related = crate::rm::common::PartyProxy::from(
+            crate::rm::common::PartyRelated::new(
+                crate::rm::common::PartyIdentified::named("A Mother").unwrap(),
+                terminology::subject_relationship::MOTHER,
+            )
+            .unwrap(),
+        );
         let coded_name = Text::Coded(
             DvCodedText::new("Systolic", CodePhrase::new("local", "at0004").unwrap()).unwrap(),
         );
@@ -1860,6 +1955,15 @@ mod tests {
         )
         .with_state(single("event state").into());
 
+        let provided_entry = Entry::AdminEntry(AdminEntry::new(
+            attrs("Admission", "openEHR-EHR-ADMIN_ENTRY.admission.v0"),
+            entry_attrs().with_provider(
+                crate::rm::common::PartyIdentified::named("Dr B Clerk")
+                    .unwrap()
+                    .into(),
+            ),
+            single("admin data").into(),
+        ));
         let observation_entry = Entry::Observation(observation);
         let evaluation_entry = Entry::Evaluation(evaluation);
         let admin_entry = Entry::AdminEntry(admin);
@@ -1958,7 +2062,7 @@ mod tests {
             (
                 Node::Entry(&instruction_entry),
                 "expiry_time",
-                "2026-08-31T10:00:00Z",
+                "DV_DATE_TIME",
             ),
             (Node::Activity(activity), "description", "ITEM_SINGLE"),
             (
@@ -2007,7 +2111,47 @@ mod tests {
             (Node::InstructionDetails(details), "nonesuch", ""),
             (Node::Entry(&instruction_entry), "name", "DV_TEXT"),
             (Node::Entry(&action_entry), "description", "ITEM_SINGLE"),
-            (Node::Entry(&action_entry), "time", "2026-07-31T10:00:00Z"),
+            (Node::Entry(&action_entry), "time", "DV_DATE_TIME"),
+            (
+                Node::DateTime(&context_end),
+                "value",
+                "2026-07-31T10:00:00Z",
+            ),
+            (Node::DateTime(&context_end), "nonesuch", ""),
+            // `lib:A-137`: the composition's own attributes, its context, its
+            // composer, and an entry's subject, provider and code phrases.
+            (Node::Composition(&composition), "context", ""),
+            (Node::Composition(&with_context), "context", "EVENT_CONTEXT"),
+            (
+                Node::Composition(&composition),
+                "composer",
+                "PARTY_IDENTIFIED",
+            ),
+            (Node::Composition(&composition), "language", "CODE_PHRASE"),
+            (Node::Composition(&composition), "territory", "CODE_PHRASE"),
+            (Node::EventContext(&context), "start_time", "DV_DATE_TIME"),
+            (Node::EventContext(&context), "end_time", "DV_DATE_TIME"),
+            (Node::EventContext(&context), "setting", "DV_CODED_TEXT"),
+            (Node::EventContext(&context), "location", "Ward 4"),
+            (Node::EventContext(&context), "other_context", "ITEM_SINGLE"),
+            (Node::EventContext(&context), "nonesuch", ""),
+            (Node::EventContext(&bare_context), "end_time", ""),
+            (Node::EventContext(&bare_context), "location", ""),
+            (Node::EventContext(&bare_context), "other_context", ""),
+            (
+                Node::PartyProxy(composition.composer()),
+                "name",
+                "Dr A Nurse",
+            ),
+            (Node::PartyProxy(composition.composer()), "relationship", ""),
+            (Node::PartyProxy(&self_party), "name", ""),
+            (Node::PartyProxy(&related), "relationship", "DV_CODED_TEXT"),
+            (Node::PartyProxy(&related), "name", "A Mother"),
+            (Node::Entry(&observation_entry), "subject", "PARTY_SELF"),
+            (Node::Entry(&observation_entry), "provider", ""),
+            (Node::Entry(&provided_entry), "provider", "PARTY_IDENTIFIED"),
+            (Node::Entry(&observation_entry), "language", "CODE_PHRASE"),
+            (Node::Entry(&observation_entry), "encoding", "CODE_PHRASE"),
             (Node::Entry(&action_entry), "name", "DV_TEXT"),
             // An OBSERVATION has no `narrative`; an INSTRUCTION has no `data`.
             // Both must be no-match, not a wrong node.
@@ -2037,10 +2181,10 @@ mod tests {
             (Node::Element(&absent), "null_flavour", "253"),
             (Node::History(&history), "events", "POINT_EVENT"),
             (Node::History(&history), "summary", "ITEM_SINGLE"),
-            (Node::History(&history), "origin", "2026-07-31T08:00:00Z"),
+            (Node::History(&history), "origin", "DV_DATE_TIME"),
             (Node::History(&history), "name", "DV_TEXT"),
             (Node::Event(&event), "data", "ITEM_SINGLE"),
-            (Node::Event(&event), "time", "2026-07-31T08:30:00Z"),
+            (Node::Event(&event), "time", "DV_DATE_TIME"),
             (Node::Event(&event), "name", "DV_TEXT"),
             (Node::Event(&event), "state", ""),
             (Node::Event(&event_state), "state", "ITEM_SINGLE"),
