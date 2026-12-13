@@ -116,6 +116,10 @@ Requirement prefix: `L10`.
   `DV_INTERVAL`'s bounds MUST be validated as the data values they are, and
   a `DV_STATE`'s value as the coded text it is. Bounds with no order break
   `Limits_consistent`, as they do at construction.
+- **L10.16** *(added 2026-12-13, `A-122`)* `validate()` MUST report
+  `FEEDER_AUDIT_DETAILS.System_id_valid` for an empty `system_id` in a feeder
+  audit's `originating_system_audit` and `feeder_system_audit`, which
+  `FeederAuditDetails::new` refuses.
 ### Unenforced openEHR checks
 
 Declared under `L10.11`. Ten of RM 1.1.0's 155 invariants, and none of them is

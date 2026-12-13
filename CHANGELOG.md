@@ -7,6 +7,12 @@ together.
 
 ## Unreleased
 
+`validate()` reports an empty `system_id` in a feeder audit's details
+(`lib:A-122`, `lib:L10.16`), and `DvProportion::new` now names the rule it
+refuses a fractional kind under as `Fraction_validity`, the name
+`validate()` and openEHR use; it said `Is_integral_validity` (`lib:A-123`). A
+caller matching on that error's text will see the new name.
+
 **`validate()` checks intervals** (`lib:A-121`, `lib:L10.15`). An interval read
 from a document is now held to `Limits_consistent` — its lower bound at or
 below its upper, the two comparable — and an unbounded end may not be marked

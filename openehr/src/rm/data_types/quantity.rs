@@ -1248,13 +1248,15 @@ impl DvProportion {
             ProportionKind::Percent if denominator != 100.0 => {
                 return Err(ParseError::invariant("DV_PROPORTION", "Percent_validity"));
             }
+            // `Fraction_validity`, openEHR's name for this rule and the one
+            // `validate()` reports. This cited `Is_integral_validity`, an
+            // invariant about the derived `is_integral` itself, so one rule
+            // went by two names depending on how the value arrived
+            // (`lib:A-123`, `L10.4`).
             k if k.requires_integral()
                 && (numerator.fract() != 0.0 || denominator.fract() != 0.0) =>
             {
-                return Err(ParseError::invariant(
-                    "DV_PROPORTION",
-                    "Is_integral_validity",
-                ));
+                return Err(ParseError::invariant("DV_PROPORTION", "Fraction_validity"));
             }
             _ => {}
         }
