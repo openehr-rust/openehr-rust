@@ -1685,6 +1685,11 @@ mod tests {
 
         // --- COMPOSITION, SECTION -------------------------------------------
         let composition = blood_pressure();
+        // A code phrase that carries a preferred term; the category's has none, so
+        // without this the `preferred_term` arm answers nothing either way.
+        let termed = crate::rm::data_types::CodePhrase::new("SNOMED-CT", "271649006")
+            .unwrap()
+            .with_preferred_term("Systolic blood pressure");
         let coded_name = Text::Coded(
             DvCodedText::new("Systolic", CodePhrase::new("local", "at0004").unwrap()).unwrap(),
         );
@@ -1910,6 +1915,11 @@ mod tests {
                 Node::CodePhrase(composition.category().defining_code()),
                 "preferred_term",
                 "",
+            ),
+            (
+                Node::CodePhrase(&termed),
+                "preferred_term",
+                "Systolic blood pressure",
             ),
             (
                 Node::CodePhrase(composition.category().defining_code()),
