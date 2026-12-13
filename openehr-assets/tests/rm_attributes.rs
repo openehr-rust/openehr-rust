@@ -205,6 +205,10 @@ fn spelled(class: &str, property: &str) -> Option<Value> {
         ("TERMINOLOGY_ID", "value") => json!("local"),
         ("DV_PROPORTION", "type") => json!(0),
         ("TERM_MAPPING", "match") => json!("="),
+        // A party reference names a demographic class, refused otherwise
+        // by its reader as by its constructor (`lib:I2.21a`, `lib:I2.23`).
+        ("PARTY_REF", "type") => json!("PERSON"),
+        ("ACCESS_GROUP_REF", "type") => json!("ACCESS_GROUP"),
         (_, "magnitude_status") => json!(">"),
         // The crate's access-control schemes are named by `scheme` (`X11`).
         // `DV_INTERVAL<DV_DATE>`; the model records the interval and not its
