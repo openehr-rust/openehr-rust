@@ -146,6 +146,13 @@ def facts() -> dict[str, int]:
         "tutorials": len(list((ROOT / "openehr/examples").glob("[0-9]*.rs"))),
         "bench_crates": len([c for c in crates if (ROOT / c / "benches").is_dir()]),
         **schema_shape(),
+        # `lib:A-126`: openehr-axa's README said 54 tests here when the file
+        # held 98; the number had not moved since the crate was renamed.
+        "axa_http_tests": len(re.findall(
+            r"^\s*#\[(?:tokio::)?test\b",
+            (ROOT / "openehr-axa/tests/http.rs").read_text(),
+            re.M,
+        )),
     }
 
 
@@ -192,6 +199,7 @@ PATTERNS: list[tuple[str, str, str]] = [
     ("lib_open", rf"({NUMBER}) are open in the library register", "the library register's open-finding count"),
     ("schema_tables", rf"({NUMBER}) tables and {NUMBER} indexes", "the installed table count"),
     ("schema_indexes", rf"{NUMBER} tables and ({NUMBER}) indexes", "the installed index count"),
+    ("axa_http_tests", rf"`tests/http.rs` holds ({NUMBER}) tests", "the openehr-axa HTTP test count"),
 ]
 
 
