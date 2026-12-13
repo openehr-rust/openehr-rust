@@ -285,6 +285,19 @@ impl ValidationReport {
     /// # Errors
     ///
     /// Returns the report itself if any invariant failed.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::RevisionHistory;
+    /// use openehr::validation::Validate;
+    ///
+    /// // Read from JSON, so no constructor has checked it.
+    /// let empty: RevisionHistory = serde_json::from_str(r#"{"items":[]}"#)?;
+    /// let report = empty.validate().into_result().unwrap_err();
+    /// assert_eq!(report.violations()[0].invariant, "Items_valid");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn into_result(self) -> Result<(), Self> {
         if self.is_empty() { Ok(()) } else { Err(self) }
     }

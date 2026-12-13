@@ -325,6 +325,21 @@ impl CAttribute {
     /// Returns [`ParseError`] if the path is empty or ends in `/`: a
     /// differential path names a parent object, and `/data/events/` names
     /// none. `/` alone is accepted — it names the root object.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::{CAttribute, MultiplicityInterval};
+    ///
+    /// let attribute = || CAttribute::single("value", MultiplicityInterval::new(1, Some(1))?, vec![]);
+    /// let at = attribute()?.with_differential_path("/data[id2]/events[id3]")?;
+    /// assert_eq!(at.differential_path(), Some("/data[id2]/events[id3]"));
+    /// assert!(attribute()?.with_differential_path("/").is_ok());
+    /// // Neither names a parent object.
+    /// assert!(attribute()?.with_differential_path("").is_err());
+    /// assert!(attribute()?.with_differential_path("/data[id2]/").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_differential_path(mut self, path: impl Into<String>) -> Result<Self, ParseError> {
         let path = path.into();
         if path.is_empty() || (path != "/" && path.ends_with('/')) {
@@ -678,6 +693,21 @@ impl CPrimitiveTuple {
     /// mandatory case is translated the same way `ArchetypeTerminology::new`
     /// already translates one: an empty vector is refused rather than
     /// silently standing in for "unset".
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::{CPrimitive, CPrimitiveObject, CPrimitiveTuple};
+    ///
+    /// let yes = CPrimitiveObject::new(
+    ///     "BOOLEAN",
+    ///     None,
+    ///     CPrimitive::Boolean { allow_true: true, allow_false: false },
+    /// );
+    /// assert_eq!(CPrimitiveTuple::new(vec![yes])?.members().len(), 1);
+    /// assert!(CPrimitiveTuple::new(vec![]).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(members: Vec<CPrimitiveObject>) -> Result<Self, ParseError> {
         if members.is_empty() {
             return Err(ParseError::invariant("C_PRIMITIVE_TUPLE", "empty members"));
@@ -725,6 +755,26 @@ impl CAttributeTuple {
     /// documentation for the AOM2 text this positional correspondence comes
     /// from — a row naming three values for a two-attribute tuple has a value
     /// with nothing to correspond to.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::{
+    ///     CAttribute, CAttributeTuple, CPrimitive, CPrimitiveObject, CPrimitiveTuple,
+    ///     MultiplicityInterval,
+    /// };
+    ///
+    /// let one = || MultiplicityInterval::new(1, Some(1));
+    /// let members = || -> Result<_, Box<dyn std::error::Error>> {
+    ///     Ok(vec![CAttribute::single("magnitude", one()?, vec![])?, CAttribute::single("units", one()?, vec![])?])
+    /// };
+    /// let any = || CPrimitiveObject::new("BOOLEAN", None, CPrimitive::Boolean { allow_true: true, allow_false: true });
+    /// // One value per co-varying attribute.
+    /// assert!(CAttributeTuple::new(members()?, vec![CPrimitiveTuple::new(vec![any(), any()])?]).is_ok());
+    /// // A row with a value that corresponds to no attribute.
+    /// assert!(CAttributeTuple::new(members()?, vec![CPrimitiveTuple::new(vec![any(), any(), any()])?]).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(members: Vec<CAttribute>, tuples: Vec<CPrimitiveTuple>) -> Result<Self, ParseError> {
         if tuples
             .iter()
@@ -849,6 +899,19 @@ impl CPrimitiveObject {
     /// ac-code nor the [`Self::PRIMITIVE_NODE_ID`] sentinel — a bare
     /// [`NodeIdSyntax::of`] check would reject the sentinel, since it is not
     /// coded-identifier syntax at all.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::{CPrimitive, CPrimitiveObject};
+    ///
+    /// let flag = || CPrimitiveObject::new("BOOLEAN", None, CPrimitive::Boolean { allow_true: true, allow_false: true });
+    /// assert_eq!(flag().with_node_id("id4")?.node_id(), Some("id4"));
+    /// // AOM2's sentinel for the inline form is accepted, though it is not a code.
+    /// assert!(flag().with_node_id(CPrimitiveObject::PRIMITIVE_NODE_ID).is_ok());
+    /// assert!(flag().with_node_id("four").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_node_id(mut self, node_id: impl Into<String>) -> Result<Self, ParseError> {
         let node_id = node_id.into();
         if node_id != Self::PRIMITIVE_NODE_ID && NodeIdSyntax::of(&node_id).is_none() {
@@ -1193,6 +1256,18 @@ impl ArchetypeSlot {
     /// Returns [`ParseError`] if the node identifier is malformed. A slot
     /// without a usable identifier cannot be filled by a template, because the
     /// filler names the slot it fills.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::{ArchetypeSlot, MultiplicityInterval};
+    ///
+    /// let slot = ArchetypeSlot::new("CLUSTER", "id5", Some(MultiplicityInterval::new(0, None)?))?;
+    /// assert_eq!(slot.node_id(), "id5");
+    /// // A filler names the slot it fills, so a slot must have a usable id.
+    /// assert!(ArchetypeSlot::new("CLUSTER", "device", None).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         rm_type_name: impl Into<String>,
         node_id: impl Into<String>,
@@ -1306,6 +1381,18 @@ impl CArchetypeRoot {
     /// checked against a repository: nothing here can reach one, and a
     /// reference that cannot be resolved must be reported at validation time as
     /// unresolved rather than assumed absent (`K15.27`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::CArchetypeRoot;
+    ///
+    /// let device = CArchetypeRoot::new("CLUSTER", "openEHR-EHR-CLUSTER.device.v1", None)?;
+    /// assert_eq!(device.archetype_ref(), "openEHR-EHR-CLUSTER.device.v1");
+    /// // Not checked against any repository, only for being present.
+    /// assert!(CArchetypeRoot::new("CLUSTER", "", None).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         rm_type_name: impl Into<String>,
         archetype_ref: impl Into<String>,
@@ -1339,6 +1426,19 @@ impl CArchetypeRoot {
     ///
     /// Returns [`ParseError`] if the identifier is not an id-, at- or
     /// ac-code.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::CArchetypeRoot;
+    ///
+    /// let filled = CArchetypeRoot::new("CLUSTER", "openEHR-EHR-CLUSTER.device.v1", None)?
+    ///     .with_node_id("id5")?;
+    /// assert_eq!(filled.node_id(), Some("id5"));
+    /// let unnamed = CArchetypeRoot::new("CLUSTER", "openEHR-EHR-CLUSTER.device.v1", None)?;
+    /// assert!(unnamed.with_node_id("device").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_node_id(mut self, node_id: impl Into<String>) -> Result<Self, ParseError> {
         let node_id = node_id.into();
         if NodeIdSyntax::of(&node_id).is_none() {
@@ -1421,6 +1521,20 @@ impl CComplexObjectProxy {
     /// empty, or if the node identifier is present and malformed. A proxy
     /// naming no target is not a reference to anything, and openEHR's own
     /// path grammar never produces an empty path.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::CComplexObjectProxy;
+    ///
+    /// let reuse = CComplexObjectProxy::new("ELEMENT", Some("id7".into()), None, "/data[id2]/items[id3]")?;
+    /// assert_eq!(reuse.target_path(), "/data[id2]/items[id3]");
+    /// // A proxy naming no target refers to nothing.
+    /// assert!(CComplexObjectProxy::new("ELEMENT", None, None, "").is_err());
+    /// assert!(CComplexObjectProxy::new("", None, None, "/data[id2]").is_err());
+    /// assert!(CComplexObjectProxy::new("ELEMENT", Some("seven".into()), None, "/data[id2]").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         rm_type_name: impl Into<String>,
         node_id: Option<String>,

@@ -971,6 +971,19 @@ impl GenericId {
     /// # Errors
     ///
     /// Returns [`ParseError`] if either part is empty.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::GenericId;
+    ///
+    /// let nhs = GenericId::new("9434765919", "uk.nhs.nhs_number")?;
+    /// assert_eq!((nhs.value(), nhs.scheme()), ("9434765919", "uk.nhs.nhs_number"));
+    /// // An identifier that does not say which scheme it belongs to.
+    /// assert!(GenericId::new("9434765919", "").is_err());
+    /// assert!(GenericId::new("", "uk.nhs.nhs_number").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(value: impl Into<String>, scheme: impl Into<String>) -> Result<Self, ParseError> {
         let value = value.into();
         let scheme = scheme.into();

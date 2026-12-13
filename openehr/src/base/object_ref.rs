@@ -106,6 +106,20 @@ impl ObjectRef {
     ///
     /// Returns [`ParseError`] if the namespace is malformed or the type name is
     /// empty.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::{HierObjectId, ObjectId, ObjectRef};
+    ///
+    /// let id = || -> Result<ObjectId, Box<dyn std::error::Error>> {
+    ///     Ok(ObjectId::HierObjectId("0d6e2a2c-5a54-4d6b-9a0e-6c1f4b8d9e01".parse::<HierObjectId>()?))
+    /// };
+    /// assert!(ObjectRef::new("local", "EHR_STATUS", id()?)?.is_local());
+    /// assert!(ObjectRef::new("my ehr", "EHR_STATUS", id()?).is_err()); // no spaces
+    /// assert!(ObjectRef::new("local", "", id()?).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         namespace: impl Into<String>,
         type_name: impl Into<String>,
@@ -412,6 +426,19 @@ impl AccessGroupRef {
     /// # Errors
     ///
     /// Returns [`ParseError`] if the namespace is malformed.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::{AccessGroupRef, HierObjectId, ObjectId};
+    ///
+    /// let id = || -> Result<ObjectId, Box<dyn std::error::Error>> {
+    ///     Ok(ObjectId::HierObjectId("0d6e2a2c-5a54-4d6b-9a0e-6c1f4b8d9e01".parse::<HierObjectId>()?))
+    /// };
+    /// assert_eq!(AccessGroupRef::new("local", id()?)?.type_name(), "ACCESS_GROUP");
+    /// assert!(AccessGroupRef::new("1st", id()?).is_err()); // must start with a letter
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(namespace: impl Into<String>, id: ObjectId) -> Result<Self, ParseError> {
         let namespace = namespace.into();
         validate_namespace(&namespace)?;
