@@ -24,6 +24,21 @@ use std::ffi::OsString;
 ///
 /// A message naming `name`, never quoting the value, when the value is not
 /// Unicode.
+///
+/// # Examples
+///
+/// ```
+/// use std::ffi::OsString;
+///
+/// use openehr_axa::settings::claim;
+///
+/// let only = |value: &'static str| move |_: &str| Some(OsString::from(value));
+/// assert_eq!(claim("OPENEHR_TOKEN_AUDIENCE", &only("records"))?, Some("records".to_owned()));
+/// // Empty is unset, as a Compose `${VAR:-}` default produces.
+/// assert_eq!(claim("OPENEHR_TOKEN_AUDIENCE", &only(" "))?, None);
+/// assert_eq!(claim("OPENEHR_TOKEN_AUDIENCE", &|_: &str| None)?, None);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn claim(
     name: &str,
     lookup: &impl Fn(&str) -> Option<OsString>,
@@ -47,6 +62,22 @@ fn decode_claim(name: &str, raw: OsString) -> Result<Option<String>, String> {
 /// # Errors
 ///
 /// A message naming `name` when it is set to the empty string.
+///
+/// # Examples
+///
+/// ```
+/// use std::ffi::OsString;
+/// use std::path::PathBuf;
+///
+/// use openehr_axa::settings::path;
+///
+/// let only = |value: &'static str| move |_: &str| Some(OsString::from(value));
+/// assert_eq!(path("OPENEHR_ACCESS_LOG", &only("/var/log/reads.log"))?, Some(PathBuf::from("/var/log/reads.log")));
+/// assert_eq!(path("OPENEHR_ACCESS_LOG", &|_: &str| None)?, None);
+/// // Set but empty is a mistake, not "off".
+/// assert!(path("OPENEHR_ACCESS_LOG", &only("")).is_err());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn path(
     name: &str,
     lookup: &impl Fn(&str) -> Option<OsString>,

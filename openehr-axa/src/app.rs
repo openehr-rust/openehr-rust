@@ -79,6 +79,24 @@ impl RateLimit {
     /// # Errors
     ///
     /// As [`RateLimit::from_env`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::ffi::OsString;
+    ///
+    /// use openehr_axa::app::{RATE_LIMIT_BURST_VAR, RateLimit};
+    ///
+    /// let set = |value: &'static str| {
+    ///     move |name: &str| (name == RATE_LIMIT_BURST_VAR).then(|| OsString::from(value))
+    /// };
+    /// assert_eq!(RateLimit::from_lookup(&set("100"))?.burst.get(), 100);
+    /// // Unset is the default; zero and junk refuse startup rather than guess.
+    /// assert_eq!(RateLimit::from_lookup(&|_: &str| None)?, RateLimit::default());
+    /// assert!(RateLimit::from_lookup(&set("0")).is_err());
+    /// assert!(RateLimit::from_lookup(&set("lots")).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn from_lookup(
         lookup: &impl Fn(&str) -> Option<std::ffi::OsString>,
     ) -> std::result::Result<Self, String> {

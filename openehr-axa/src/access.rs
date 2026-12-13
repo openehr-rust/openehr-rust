@@ -134,6 +134,21 @@ impl AccessLog {
     /// # Errors
     ///
     /// As [`AccessLog::from_env`], and for an empty value.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::ffi::OsString;
+    ///
+    /// use openehr_axa::access::{AccessLog, LOG_VAR};
+    ///
+    /// // Unset turns read auditing off, and says so.
+    /// assert!(!AccessLog::from_lookup(&|_: &str| None)?.is_recording());
+    /// // Empty is refused: a deployment that set the variable meant to audit.
+    /// let empty = |name: &str| (name == LOG_VAR).then(OsString::new);
+    /// assert!(AccessLog::from_lookup(&empty).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn from_lookup(
         lookup: &impl Fn(&str) -> Option<std::ffi::OsString>,
     ) -> Result<Self, String> {
