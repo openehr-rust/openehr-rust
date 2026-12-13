@@ -2199,6 +2199,9 @@ mod tests {
                 node.type_name()
             );
         }
+        // No row reaches a PARTY_RELATED as a child, so its name is asked
+        // directly (`A-137`).
+        assert_eq!(Node::PartyProxy(&related).type_name(), "PARTY_RELATED");
     }
 
     #[test]
