@@ -99,6 +99,37 @@ fn an_instruction_workflow_is_navigable_by_the_paths_queries_write() {
         at("/content[openEHR-EHR-ACTION.medication.v1]/instruction_details/activity_id"),
         Node::Scalar(Scalar::Str("activities[at0001]"))
     );
+    // The new nodes describe themselves: an ACTIVITY is a LOCATABLE with a
+    // name and node id; a transition and an action's details are neither.
+    let activity = at("/content[openEHR-EHR-INSTRUCTION.medication_order.v3]/activities[at0001]");
+    assert_eq!(
+        (
+            activity.type_name(),
+            activity.name(),
+            activity.archetype_node_id()
+        ),
+        ("ACTIVITY", Some("Order"), Some("at0001"))
+    );
+    assert!(
+        activity.archetype_details().is_none(),
+        "not an archetype root"
+    );
+    for (path, kind) in [
+        ("ism_transition", "ISM_TRANSITION"),
+        ("instruction_details", "INSTRUCTION_DETAILS"),
+    ] {
+        let node = at(&format!(
+            "/content[openEHR-EHR-ACTION.medication.v1]/{path}"
+        ));
+        assert_eq!(node.type_name(), kind);
+        assert_eq!(
+            (node.name(), node.archetype_node_id()),
+            (None, None),
+            "{kind}"
+        );
+        assert!(node.archetype_details().is_none(), "{kind}");
+    }
+
     // A protocol on a care entry other than an OBSERVATION.
     assert_eq!(
         at("/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1]/protocol[at0032]/name/value"),
