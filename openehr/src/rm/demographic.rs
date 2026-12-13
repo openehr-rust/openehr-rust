@@ -701,6 +701,10 @@ mod tests {
     /// built from, and the plain accessors report what they hold
     /// (`lib:A-09`: an accessor that returned a constant would pass every
     /// test that never asked it twice).
+    // Five parties exceed clippy's 16 KiB stack-array limit since
+    // `TerminologyId` keeps its whole text (`lib:A-136`); a test's one array of
+    // them is not the frame-size concern the lint is for.
+    #[allow(clippy::large_stack_arrays)]
     #[test]
     fn every_party_kind_and_plain_accessor_reports_what_it_holds() {
         let kinds = [

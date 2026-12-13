@@ -38,11 +38,13 @@
 //! errors that read as correct code. `spec/12-paths-and-query.md` `Q12.4`
 //! records the choice.
 
+use crate::base::TerminologyId;
 use crate::error::PathError;
 use crate::rm::common::{Archetyped, Locatable as _};
 use crate::rm::data_structures::{Cluster, Element, Event, History, Item, ItemStructure};
 use crate::rm::data_types::{
-    DataValue, DvCodedText, DvInterval, DvOrdered as _, DvText, OrderedAttrs, ReferenceRange, Text,
+    CodePhrase, DataValue, DvCodedText, DvInterval, DvOrdered as _, DvText, OrderedAttrs,
+    ReferenceRange, Text,
 };
 use crate::rm::ehr::{
     Activity, Composition, ContentItem, Entry, InstructionDetails, IsmTransition, Section,
@@ -397,6 +399,13 @@ pub enum Node<'a> {
     IsmTransition(&'a IsmTransition),
     /// An `ACTION`'s `INSTRUCTION_DETAILS` (`lib:A-133`).
     InstructionDetails(&'a InstructionDetails),
+    /// A `CODE_PHRASE`: a coded text's `defining_code`, a value's
+    /// `normal_status`. Until `lib:A-136` these yielded the code string
+    /// itself, so the path openEHR's own examples write,
+    /// `defining_code/code_string`, matched nothing.
+    CodePhrase(&'a CodePhrase),
+    /// A `TERMINOLOGY_ID`, reached as a code phrase's `terminology_id`.
+    TerminologyId(&'a TerminologyId),
     /// A primitive reached inside a data value, such as `value/magnitude`.
     Scalar(Scalar<'a>),
 }
@@ -450,6 +459,8 @@ impl<'a> Node<'a> {
             Self::Activity(_) => "ACTIVITY",
             Self::IsmTransition(_) => "ISM_TRANSITION",
             Self::InstructionDetails(_) => "INSTRUCTION_DETAILS",
+            Self::CodePhrase(_) => "CODE_PHRASE",
+            Self::TerminologyId(_) => "TERMINOLOGY_ID",
             Self::Scalar(_) => "primitive",
         }
     }
@@ -475,6 +486,8 @@ impl<'a> Node<'a> {
             | Self::ReferenceRange(_)
             | Self::IsmTransition(_)
             | Self::InstructionDetails(_)
+            | Self::CodePhrase(_)
+            | Self::TerminologyId(_)
             | Self::Scalar(_) => return None,
         })
     }
@@ -514,6 +527,8 @@ impl<'a> Node<'a> {
             | Self::ReferenceRange(_)
             | Self::IsmTransition(_)
             | Self::InstructionDetails(_)
+            | Self::CodePhrase(_)
+            | Self::TerminologyId(_)
             | Self::Scalar(_) => None,
         }
     }
@@ -539,6 +554,8 @@ impl<'a> Node<'a> {
             | Self::ReferenceRange(_)
             | Self::IsmTransition(_)
             | Self::InstructionDetails(_)
+            | Self::CodePhrase(_)
+            | Self::TerminologyId(_)
             | Self::Scalar(_) => return None,
         })
     }
@@ -600,16 +617,14 @@ impl<'a> Node<'a> {
                 "value" => vec![Node::Scalar(Scalar::Str(t.value()))],
                 "defining_code" => t
                     .defining_code()
-                    .map(|c| Node::Scalar(Scalar::Str(c.code_string())))
+                    .map(Node::CodePhrase)
                     .into_iter()
                     .collect(),
                 _ => Vec::new(),
             },
             Self::CodedText(t) => match attribute {
                 "value" => vec![Node::Scalar(Scalar::Str(t.value()))],
-                "defining_code" => {
-                    vec![Node::Scalar(Scalar::Str(t.defining_code().code_string()))]
-                }
+                "defining_code" => vec![Node::CodePhrase(t.defining_code())],
                 _ => Vec::new(),
             },
             Self::PlainText(t) => match attribute {
@@ -636,6 +651,20 @@ impl<'a> Node<'a> {
                     .map(Node::ItemStructure)
                     .into_iter()
                     .collect(),
+                _ => Vec::new(),
+            },
+            Self::CodePhrase(c) => match attribute {
+                "code_string" => vec![Node::Scalar(Scalar::Str(c.code_string()))],
+                "terminology_id" => vec![Node::TerminologyId(c.terminology_id())],
+                "preferred_term" => c
+                    .preferred_term()
+                    .map(|t| Node::Scalar(Scalar::Str(t)))
+                    .into_iter()
+                    .collect(),
+                _ => Vec::new(),
+            },
+            Self::TerminologyId(t) => match attribute {
+                "value" => vec![Node::Scalar(Scalar::Str(t.value()))],
                 _ => Vec::new(),
             },
             Self::ReferenceRange(r) => match attribute {
@@ -754,7 +783,7 @@ fn ordered_children<'a>(attrs: &'a OrderedAttrs, attribute: &str) -> Vec<Node<'a
             .collect(),
         "normal_status" => attrs
             .normal_status()
-            .map(|c| Node::Scalar(Scalar::Str(c.code_string())))
+            .map(Node::CodePhrase)
             .into_iter()
             .collect(),
         _ => Vec::new(),
@@ -790,7 +819,9 @@ fn data_value_children<'a>(value: &'a DataValue, attribute: &str) -> Vec<Node<'a
         (DataValue::Boolean(b), "value") => Scalar::Boolean(b.value()),
         (DataValue::Text(t), "value") => Scalar::Str(t.value()),
         (DataValue::CodedText(t), "value") => Scalar::Str(t.value()),
-        (DataValue::CodedText(t), "defining_code") => Scalar::Str(t.defining_code().code_string()),
+        (DataValue::CodedText(t), "defining_code") => {
+            return vec![Node::CodePhrase(t.defining_code())];
+        }
         (DataValue::Date(d), "value") => Scalar::Str(d.as_str()),
         (DataValue::Time(t), "value") => Scalar::Str(t.as_str()),
         (DataValue::DateTime(t), "value") => Scalar::Str(t.as_str()),
@@ -1309,10 +1340,19 @@ mod tests {
                 .unwrap(),
             Node::Scalar(Scalar::Number(5.0))
         );
-        // And the abnormal flag.
+        // And the abnormal flag: a CODE_PHRASE, reached through its own
+        // attributes as openEHR writes them (`A-136`).
         assert_eq!(
-            element.item_at_path("/item/value/normal_status").unwrap(),
+            element
+                .item_at_path("/item/value/normal_status/code_string")
+                .unwrap(),
             Node::Scalar(Scalar::Str("HHH"))
+        );
+        assert_eq!(
+            element
+                .item_at_path("/item/value/normal_status/terminology_id/value")
+                .unwrap(),
+            Node::Scalar(Scalar::Str("openehr"))
         );
     }
 
@@ -1500,7 +1540,7 @@ mod tests {
             (QUANTITY, "units", "mm[Hg]"),
             (QUANTITY, "precision", "1"),
             (QUANTITY, "normal_range", "DV_INTERVAL"),
-            (QUANTITY, "normal_status", "H"),
+            (QUANTITY, "normal_status", "CODE_PHRASE"),
             (QUANTITY, "other_reference_ranges", "REFERENCE_RANGE"),
             (QUANTITY, "nonesuch", ""),
             // The other four classes that carry the `DV_ORDERED` attributes.
@@ -1508,17 +1548,17 @@ mod tests {
             // deleted arm silently removes a class's reference ranges — the
             // thing that tells a clinician whether a value is normal
             // (`Q12.7a`). Testing only DV_QUANTITY left four unguarded.
-            (ranged_ordinal, "normal_status", "L"),
-            (ranged_scale, "normal_status", "L"),
-            (ranged_count, "normal_status", "L"),
-            (ranged_proportion, "normal_status", "L"),
+            (ranged_ordinal, "normal_status", "CODE_PHRASE"),
+            (ranged_scale, "normal_status", "CODE_PHRASE"),
+            (ranged_count, "normal_status", "CODE_PHRASE"),
+            (ranged_proportion, "normal_status", "CODE_PHRASE"),
             // The four temporal types. They are `DV_ORDERED` too, and until
             // `lib:A-29` a normal range on one of them was unreachable
             // although the model carried it.
-            (ranged_date, "normal_status", "L"),
-            (ranged_time, "normal_status", "L"),
-            (ranged_date_time, "normal_status", "L"),
-            (ranged_duration, "normal_status", "L"),
+            (ranged_date, "normal_status", "CODE_PHRASE"),
+            (ranged_time, "normal_status", "CODE_PHRASE"),
+            (ranged_date_time, "normal_status", "CODE_PHRASE"),
+            (ranged_duration, "normal_status", "CODE_PHRASE"),
             // DV_COUNT, DV_ORDINAL, DV_SCALE, DV_PROPORTION.
             (r#"{"_type":"DV_COUNT","magnitude":7}"#, "magnitude", "7"),
             (ORDINAL, "value", "2"),
@@ -1543,7 +1583,7 @@ mod tests {
                 "free text",
             ),
             (CODED, "value", "female"),
-            (CODED, "defining_code", "at0022"),
+            (CODED, "defining_code", "CODE_PHRASE"),
             (
                 r#"{"_type":"DV_DATE","value":"2026-08-03"}"#,
                 "value",
@@ -1645,6 +1685,11 @@ mod tests {
 
         // --- COMPOSITION, SECTION -------------------------------------------
         let composition = blood_pressure();
+        // A code phrase that carries a preferred term; the category's has none, so
+        // without this the `preferred_term` arm answers nothing either way.
+        let termed = crate::rm::data_types::CodePhrase::new("SNOMED-CT", "271649006")
+            .unwrap()
+            .with_preferred_term("Systolic blood pressure");
         let coded_name = Text::Coded(
             DvCodedText::new("Systolic", CodePhrase::new("local", "at0004").unwrap()).unwrap(),
         );
@@ -1848,12 +1893,48 @@ mod tests {
             // arm of `Node::Text` is reached at all — the plain case above
             // yields nothing whether the arm is there or not.
             (Node::Text(&coded_name), "value", "Systolic"),
-            (Node::Text(&coded_name), "defining_code", "at0004"),
+            (Node::Text(&coded_name), "defining_code", "CODE_PHRASE"),
             (Node::CodedText(composition.category()), "value", "event"),
             (
                 Node::CodedText(composition.category()),
                 "defining_code",
+                "CODE_PHRASE",
+            ),
+            // A CODE_PHRASE and its TERMINOLOGY_ID, one step at a time (`A-136`).
+            (
+                Node::CodePhrase(composition.category().defining_code()),
+                "code_string",
                 "433",
+            ),
+            (
+                Node::CodePhrase(composition.category().defining_code()),
+                "terminology_id",
+                "TERMINOLOGY_ID",
+            ),
+            (
+                Node::CodePhrase(composition.category().defining_code()),
+                "preferred_term",
+                "",
+            ),
+            (
+                Node::CodePhrase(&termed),
+                "preferred_term",
+                "Systolic blood pressure",
+            ),
+            (
+                Node::CodePhrase(composition.category().defining_code()),
+                "nonesuch",
+                "",
+            ),
+            (
+                Node::TerminologyId(composition.category().defining_code().terminology_id()),
+                "value",
+                "openehr",
+            ),
+            (
+                Node::TerminologyId(composition.category().defining_code().terminology_id()),
+                "nonesuch",
+                "",
             ),
             (Node::Section(&section), "items", "SECTION"),
             (Node::Section(&section), "name", "DV_TEXT"),

@@ -7,6 +7,15 @@ together.
 
 ## Unreleased
 
+**`…/defining_code/code_string` resolves** (`lib:A-136`, `lib:Q12.7d`). A coded
+text's `defining_code` and a value's `normal_status` are now `CODE_PHRASE` nodes
+with `code_string`, `terminology_id/value` and `preferred_term`; they resolved to
+the bare code before, so openEHR's own spelling matched nothing and a query
+filtering on it returned no rows. A path ending at `defining_code` still reads
+as the code in the store's AQL executor and in archetype validation. Code that
+matched `Node::Scalar` at `…/defining_code` now gets `Node::CodePhrase`.
+`TerminologyId::value` returns the whole identifier.
+
 `FeederAuditDetails` gains `location`, `subject` and `provider` with their
 builders, and `EntryAttrs` gains `workflow_id` and `with_workflow_id`: all four
 were carried and unreachable. `validate()` checks a feeder audit's three

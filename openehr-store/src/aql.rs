@@ -658,6 +658,13 @@ fn resolve_scalar(
         0 => Ok(Cell::Null),
         1 => match matches[0] {
             openehr::path::Node::Scalar(s) => scalar_to_cell(s, version_uid),
+            // A path ending at a `CODE_PHRASE` (`…/defining_code`) reads as its
+            // code string, as it did when paths yielded the code itself
+            // (before `lib:A-136`). openEHR's own spelling,
+            // `…/defining_code/code_string`, reaches the same scalar.
+            openehr::path::Node::CodePhrase(code) => {
+                scalar_to_cell(openehr::path::Scalar::Str(code.code_string()), version_uid)
+            }
             _ => Err(unsupported(format!(
                 "path `{}` on version {version_uid} names a whole structure, \
                  not a scalar — this executor compares and projects scalar leaves only",
@@ -1619,6 +1626,27 @@ mod tests {
             crate::StoreError::from(parse_error),
             crate::StoreError::AqlUnsupported(_)
         ));
+    }
+
+    /// `lib:A-136`: a path ending at a `CODE_PHRASE` reads as its code string,
+    /// and openEHR's own `…/code_string` reaches the same value.
+    #[test]
+    fn a_code_phrase_at_the_end_of_a_path_reads_as_its_code() {
+        let composition = conformance::sample_composition("Encounter");
+        for path in [
+            "category/defining_code",
+            "category/defining_code/code_string",
+        ] {
+            let at = IdentifiedPath {
+                root: "c".to_owned(),
+                path: Some(path.to_owned()),
+            };
+            assert_eq!(
+                resolve_scalar(&composition, &at, "uid").expect(path),
+                Cell::Str("433".to_owned()),
+                "{path}"
+            );
+        }
     }
 
     #[test]

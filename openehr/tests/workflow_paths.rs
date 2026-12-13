@@ -83,7 +83,9 @@ fn an_instruction_workflow_is_navigable_by_the_paths_queries_write() {
 
     // The state an ACTION moved the order to: the most common workflow filter.
     assert_eq!(
-        at("/content[openEHR-EHR-ACTION.medication.v1]/ism_transition/current_state/defining_code"),
+        at(
+            "/content[openEHR-EHR-ACTION.medication.v1]/ism_transition/current_state/defining_code/code_string"
+        ),
         Node::Scalar(Scalar::Str("245"))
     );
     // An activity by its node id, then its description, as templates write it.
