@@ -477,6 +477,64 @@ def check_shared_blocks(fix: bool = False) -> int:
 
 
 # --------------------------------------------------------------------------
+# README fragments: each one compiled somewhere, and the same text
+# --------------------------------------------------------------------------
+
+README_FRAGMENT = re.compile(r"^```rust\n(?P<body>.*?)^```", re.M | re.S)
+
+# Crates whose README carries Rust and whose tests compile it. The repository
+# root README is not here: its fragments draw on four crates and two of them
+# cannot compile as written (`return Err(/* … */)`), so it is an open residual
+# of `lib:A-124` rather than a silently unchecked file.
+README_CRATES = (
+    "openehr",
+    "openehr-store",
+    "openehr-sqlite",
+    "openehr-postgresql",
+    "openehr-mysql",
+    "openehr-mariadb",
+    "openehr-mssql",
+    "openehr-oracle",
+)
+
+
+def squeeze(text: str) -> str:
+    """The text with every whitespace character removed, so rustfmt's
+    re-indentation and line breaking do not count as a difference."""
+    return re.sub(r"\s+", "", text)
+
+
+def check_readme_fragments() -> int:
+    """`lib:A-124`: every Rust fragment in a crate README appears, whitespace
+    aside, in that crate's tests, where it is compiled and run.
+
+    `openehr/tests/readme.rs` said "a change to either that is not made to
+    both fails here" while nothing compared the two, and the other seven
+    crates' fragments were compiled nowhere."""
+    bad = 0
+    checked = 0
+    for crate in README_CRATES:
+        readme = (ROOT / crate / "README.md").read_text()
+        tests = "".join(
+            p.read_text() for p in sorted((ROOT / crate / "tests").glob("*.rs"))
+        ) if (ROOT / crate / "tests").is_dir() else ""
+        haystack = squeeze(tests)
+        for m in README_FRAGMENT.finditer(readme):
+            checked += 1
+            if squeeze(m.group("body")) not in haystack:
+                line = readme[: m.start()].count("\n") + 1
+                print(
+                    f"::error file={crate}/README.md,line={line}::this Rust fragment "
+                    f"appears in none of {crate}/tests/*.rs, so nothing compiles it "
+                    f"(lib:A-124); copy it there, whitespace aside, with its context"
+                )
+                bad = 1
+    if not bad:
+        print(f"{checked} README Rust fragments are compiled by their crate's tests")
+    return bad
+
+
+# --------------------------------------------------------------------------
 # Conformance levels: one owner, every restatement checked
 # --------------------------------------------------------------------------
 
@@ -944,6 +1002,7 @@ def main() -> int:
         | check_unverified_claims()
         | check_exclusive_level_claims()
         | check_changelog_is_current()
+        | check_readme_fragments()
     )
     checked = 0
     seen: dict[str, int] = {pattern: 0 for _, pattern, _ in PATTERNS}

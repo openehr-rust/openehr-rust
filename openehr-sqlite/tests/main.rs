@@ -12,6 +12,7 @@ mod cross_engine;
 mod dialects;
 mod faults;
 mod read_only;
+mod readme;
 mod restore_drill;
 mod schema_probe;
 mod tamper;

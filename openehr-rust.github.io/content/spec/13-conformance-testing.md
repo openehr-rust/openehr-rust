@@ -34,6 +34,11 @@ Requirement prefix: `T13`.
   function MUST carry a doctest, and the doctests MUST run in CI. A documented
   example that does not compile is worse than none, because it costs the reader
   the time to find out.
+- **T13.8a** *(added 2026-12-13, `A-124`)* Every Rust fragment in a published
+  crate's `README.md` MUST appear, whitespace aside, in that crate's tests,
+  where it is compiled (and run, where the crate can supply what it needs), and
+  `scripts/check-docs.py` MUST fail when one does not. The repository root
+  `README.md` is not yet held to this; see `A-124`.
 
 ## Recording what was not verified
 

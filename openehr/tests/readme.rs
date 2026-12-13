@@ -3,7 +3,10 @@
 //! A README is the first thing a reader tries and the last thing anyone
 //! re-checks, so its examples rot silently. These tests are the fragments with
 //! their surrounding context filled in — the bodies are otherwise identical,
-//! and a change to either that is not made to both fails here.
+//! and a change to either that is not made to both fails
+//! `scripts/check-docs.py`, which compares them whitespace aside. Until
+//! `lib:A-124` this sentence said it failed "here", and nothing compared them:
+//! a comment in the first fragment had already been rewrapped differently.
 //!
 //! `T13.8` states the rule this file enforces: a documented example that does
 //! not compile is worse than none, because it costs the reader the time to find
@@ -17,10 +20,8 @@
 //! `archetype_details` the same statement.
 
 use openehr::base::iso8601::Date;
-use openehr::path::Pathable;
 use openehr::rm::data_structures::Element;
 use openehr::rm::data_types::{DvOrdered as _, DvQuantity};
-use openehr::rm::ehr::Composition;
 use openehr::validation::Validate;
 
 /// The composition the first fragment reads, as an openEHR canonical JSON
@@ -79,16 +80,22 @@ const JSON: &str = r#"{
 }"#;
 
 /// README § *What it does*.
+// The fragment's `use` lines follow the `let` that supplies its `json`, so
+// the fragment stays one contiguous run of text for `check-docs.py`.
+#[allow(clippy::items_after_statements)]
 #[test]
 fn what_it_does() -> Result<(), Box<dyn std::error::Error>> {
     let json = JSON;
+
+    use openehr::path::Pathable;
+    use openehr::rm::ehr::Composition;
+    use openehr::validation::Validate;
 
     // Read a composition another openEHR implementation wrote.
     let composition: Composition = serde_json::from_str(json)?;
 
     // Check the Reference Model invariants. Deserialization never calls a
-    // constructor, so this is the only gate on data that arrived from
-    // elsewhere.
+    // constructor, so this is the only gate on data that arrived from elsewhere.
     composition.validate_ok()?;
 
     // Address a node by openEHR path.

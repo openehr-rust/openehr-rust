@@ -32,7 +32,7 @@ Doctests count as tests: they compile and run in CI (`T13.8`).
 ## Totals
 
 Counted mechanically from the tables below, with every requirement id in
-`spec/*.md` checked to appear exactly once — **366 ids, 366 covered, none
+`spec/*.md` checked to appear exactly once — **367 ids, 367 covered, none
 missing**. CI checks this sentence and the newest column of the status table
 against the rows (`A-117`).
 
@@ -83,11 +83,11 @@ re-derived the tally by hand; neither made CI read the numbers this section
 `V8.16a` was added and satisfied together with `A-103`, 2026-12-13: 363
 ids, 289 **•**; then `I2.21a`, with `A-118`, the same day: 364 ids, 290 **•**; then `L10.15`,
 with `A-121`: 365 ids, 291 **•**; then `L10.16`, with `A-122`: 366 ids,
-292 **•**.
+292 **•**; then `T13.8a`, with `A-124`: 367 ids, 293 **•**.
 
 | Status | 2026-12-13 | 2026-12-12 | 2026-09-03 | 2026-08-30 | 2026-08-26 | 2026-07-31 |
 | --- | --- | --- | --- | --- | --- | --- |
-| • verified | 292 | 288 | 271 | 268 | 258 | 175 |
+| • verified | 293 | 288 | 271 | 268 | 258 | 175 |
 | doc | 33 | 33 | 33 | 33 | 33 | 30 |
 | **spec** — in force, unimplemented | 16 | 16 | 16 | 18 | 28 | — |
 | type | 13 | 13 | 13 | 13 | 13 | — |
@@ -95,7 +95,7 @@ with `A-121`: 365 ids, 291 **•**; then `L10.16`, with `A-122`: 366 ids,
 | ? implemented, untested | 3 | 3 | 3 | 3 | 3 | 54 |
 | withdrawn | 1 | 1 | 1 | 1 | 1 | — |
 | open | 0 | 0 | 0 | 0 | 0 | 4 |
-| **total requirements** | **366** | **362** | **346** | **344** | **344** | 269 |
+| **total requirements** | **367** | **362** | **346** | **344** | **344** | 269 |
 
 The **spec** rows are §15 plus `S1.21`, added on 2026-08-26 when `S1.4` was
 withdrawn and the Archetype Model brought into scope. There were 32 of them that
@@ -480,7 +480,8 @@ Process requirements; they govern this specification rather than the code.
 | T13.4 | • | `canonical_json` |
 | T13.5–T13.6 | • | `tests/guarantees.rs` |
 | T13.7 | • | `canonical_json::a_payload_written_by_another_implementation_reads` |
-| T13.8 | • | 79 doctests run in `cargo test` |
+| T13.8 | • | every doctest runs in `cargo test` in CI; a count stated here (it said 79, when `openehr` alone had 207) drifted, so none is |
+| T13.8a | • | `scripts/check-docs.py` `check_readme_fragments`; `openehr/tests/readme.rs`, `openehr-sqlite/tests/readme.rs`, `openehr-store/tests/readme.rs`, each dialect crate's `the_readme_fragment_prints_the_ddl`; **A-124** |
 | T13.9 | — | no test in this crate self-skips |
 | T13.10 | • | this file |
 | T13.11 | • | `reading_a_composition_stays_within_a_small_stack` names its toolchain, method, and figures |
