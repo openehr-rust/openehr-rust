@@ -100,6 +100,16 @@ impl MultiplicityInterval {
     ///
     /// Never; the signature matches [`MultiplicityInterval::new`] so the two
     /// compose in the same `?` chain.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::MultiplicityInterval;
+    ///
+    /// let one_or_more = MultiplicityInterval::at_least(1)?;
+    /// assert_eq!((one_or_more.lower(), one_or_more.upper()), (1, None));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn at_least(lower: u32) -> Result<Self, ParseError> {
         Self::new(lower, None)
     }
