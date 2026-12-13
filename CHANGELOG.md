@@ -7,6 +7,11 @@ together.
 
 ## Unreleased
 
+`validate()` on a version checks its attestations, and the durations a history
+and an interval event hold are checked as `DV_DURATION`s (`lib:A-132`,
+`lib:L10.22`). A new test fails the build when a public accessor returning a
+checkable value is read by nothing in `validate()`.
+
 `validate()` checks values held outside an element (`lib:A-131`,
 `lib:L10.21`): an activity's `timing`, an instruction's `wf_definition` (now
 readable through `Instruction::wf_definition` and settable through
