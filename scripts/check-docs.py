@@ -145,6 +145,23 @@ def facts() -> dict[str, int]:
         "fuzz_targets": sum(len(list((ROOT / c / "fuzz_targets").glob("*.rs"))) for c in fuzz_crates),
         "tutorials": len(list((ROOT / "openehr/examples").glob("[0-9]*.rs"))),
         "bench_crates": len([c for c in crates if (ROOT / c / "benches").is_dir()]),
+        **schema_shape(),
+    }
+
+
+def schema_shape() -> dict[str, int]:
+    """The tables and indexes `install()` creates: the members of
+    `openehr_store::TABLES` and every `Index` literal outside the tests.
+    Four documents said five tables after the schema-version table made six;
+    nothing derived the number (`lib:A-125`)."""
+    source = (ROOT / "openehr-store/src/schema.rs").read_text().split("#[cfg(test)]")[0]
+    body = re.search(r"pub const TABLES: &\[Table\] = &\[(.*?)\];", source, re.S)
+    if body is None:
+        sys.exit("::error::openehr-store/src/schema.rs has no TABLES array to count")
+    members = re.findall(r"^\s*([A-Z][A-Z_]+),", body.group(1), re.M)
+    return {
+        "schema_tables": len(members),
+        "schema_indexes": len(re.findall(r"(?<!struct )\bIndex \{", source)),
     }
 
 
@@ -173,6 +190,8 @@ PATTERNS: list[tuple[str, str, str]] = [
     ("am_unbuilt", rf"({NUMBER}) of the \d+ archetype requirements", "the unbuilt archetype requirement count"),
     ("am_total", rf"of the ({NUMBER}) archetype requirements", "the archetype requirement count"),
     ("lib_open", rf"({NUMBER}) are open in the library register", "the library register's open-finding count"),
+    ("schema_tables", rf"({NUMBER}) tables and {NUMBER} indexes", "the installed table count"),
+    ("schema_indexes", rf"{NUMBER} tables and ({NUMBER}) indexes", "the installed index count"),
 ]
 
 
@@ -487,6 +506,7 @@ README_FRAGMENT = re.compile(r"^```rust\n(?P<body>.*?)^```", re.M | re.S)
 # tests are the ones that can see all of them (`tests/root_readme.rs`).
 README_OWNERS = (
     ("README.md", "openehr-sqlite"),
+    ("INSTALL.md", "openehr-sqlite"),
     ("openehr/README.md", "openehr"),
     ("openehr-store/README.md", "openehr-store"),
     ("openehr-sqlite/README.md", "openehr-sqlite"),
