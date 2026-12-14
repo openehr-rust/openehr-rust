@@ -2229,6 +2229,11 @@ mod tests {
                 "false",
             ),
             (QUANTITY, "accuracy_is_percent", ""),
+            (
+                r#"{"_type":"DV_BOOLEAN","value":true}"#,
+                "accuracy_is_percent",
+                "",
+            ),
             (MULTIMEDIA, "alternate_text", "chest X-ray"),
             (MULTIMEDIA, "size", "42"),
             (BARE_MULTIMEDIA, "alternate_text", ""),
