@@ -974,7 +974,15 @@ def check_closed_findings_called_open() -> int:
         if m:
             status = line.strip().strip("|").split("|")[-1]
             if "**fixed**" in status or "**classified**" in status:
-                closed.add(m.group(1))
+                closed.add("lib:" + m.group(1))
+    # The database register states status in each heading: "### D-02 — ... —
+    # **Medium, fixed**". "partially fixed" is not closed. The workspace
+    # register's bare `W-NN` is not read: those ids name a lesson as often as
+    # a defect ("reads as still open (**W-17**)").
+    for line in (ROOT / "spec/databases/audit.md").read_text().splitlines():
+        m = re.match(r"^#{2,3} (D-\d+) .*\*\*\w+, ([^*]+)\*\*", line)
+        if m and m.group(2).strip().lower().startswith(("fixed", "classified", "closed")):
+            closed.add("db:" + m.group(1))
     bad = 0
     cited = 0
     for rel, text in documents():
@@ -982,16 +990,17 @@ def check_closed_findings_called_open() -> int:
             continue
         for line_no, line in enumerate(text.splitlines(), 1):
             for sentence in re.split(r"\.\s", line):
-                ids = [i for i in re.findall(r"lib:(A-\d+)\b", sentence) if i in closed]
+                ids = [i for i in re.findall(r"\b(?:lib:A|db:D)-\d+\b", sentence) if i in closed]
                 cited += len(ids)
-                if ids and re.search(r"\bopen\b", sentence, re.I):
+                # "open-source" is not a status.
+                if ids and re.search(r"\bopen\b(?![- ]source)", sentence, re.I):
                     print(
                         f"::error file={rel},line={line_no}::{', '.join(ids)} is closed in "
-                        f"openehr/spec/audit.md and this sentence calls it open: {sentence.strip()!r}"
+                        f"its register and this sentence calls it open: {sentence.strip()!r}"
                     )
                     bad = 1
     if not bad:
-        print(f"{cited} citations of closed library findings, none called open")
+        print(f"{cited} citations of closed library and database findings, none called open")
     return bad
 
 
