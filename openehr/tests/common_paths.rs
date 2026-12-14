@@ -170,3 +170,108 @@ fn the_paths_queries_write_resolve_on_a_record_read_from_json() {
         assert_eq!(got.as_ref().ok(), Some(&want), "{path}: {got:?}");
     }
 }
+
+const ORDER: &str = r#"{
+  "_type": "COMPOSITION",
+  "name": {"value": "Medication order"},
+  "archetype_node_id": "openEHR-EHR-COMPOSITION.encounter.v1",
+  "language": {"terminology_id": {"value": "ISO_639-1"}, "code_string": "en"},
+  "territory": {"terminology_id": {"value": "ISO_3166-1"}, "code_string": "GB"},
+  "category": {"value": "event",
+               "defining_code": {"terminology_id": {"value": "openehr"}, "code_string": "433"}},
+  "composer": {"_type": "PARTY_IDENTIFIED", "name": "Dr A Nurse"},
+  "context": {
+    "start_time": {"value": "2026-08-01T09:00:00Z"},
+    "setting": {"value": "other care",
+                "defining_code": {"terminology_id": {"value": "openehr"}, "code_string": "238"}},
+    "participations": [{
+      "function": {"value": "prescriber"},
+      "mode": {"value": "face-to-face communication",
+               "defining_code": {"terminology_id": {"value": "openehr"}, "code_string": "216"}},
+      "performer": {
+        "_type": "PARTY_IDENTIFIED",
+        "name": "Dr B Prescriber",
+        "external_ref": {"namespace": "staff", "type": "PERSON",
+                         "id": {"_type": "GENERIC_ID", "value": "4417", "scheme": "staff-number"}},
+        "identifiers": [{"id": "C123", "issuer": "GMC", "assigner": "GMC", "type": "registration"}]
+      }
+    }]
+  },
+  "content": [{
+    "_type": "INSTRUCTION",
+    "name": {"value": "Medication order"},
+    "archetype_node_id": "openEHR-EHR-INSTRUCTION.medication_order.v3",
+    "language": {"terminology_id": {"value": "ISO_639-1"}, "code_string": "en"},
+    "encoding": {"terminology_id": {"value": "IANA_character-sets"}, "code_string": "UTF-8"},
+    "subject": {"_type": "PARTY_SELF"},
+    "workflow_id": {"namespace": "local", "type": "WORKFLOW",
+                    "id": {"_type": "HIER_OBJECT_ID", "value": "87284370-2d4b-4e3d-a3f3-f303d2f4f34b"}},
+    "guideline_id": {"namespace": "guidelines", "type": "GUIDELINE",
+                     "id": {"_type": "GENERIC_ID", "value": "NG136", "scheme": "NICE"}},
+    "other_participations": [{
+      "function": {"value": "verifier"},
+      "performer": {"_type": "PARTY_IDENTIFIED", "name": "Pharmacist C"}
+    }],
+    "narrative": {"value": "Amoxicillin 500 mg three times a day"},
+    "wf_definition": {"value": "order -> dispense", "formalism": "text/plain"},
+    "activities": [{
+      "name": {"value": "Order"},
+      "archetype_node_id": "at0001",
+      "action_archetype_id": "/openEHR-EHR-ACTION\\.medication\\.v1/",
+      "timing": {"value": "R3/2026-08-01T08:00:00Z/PT8H", "formalism": "ISO8601"},
+      "description": {"_type": "ITEM_TREE", "name": {"value": "Order details"},
+                      "archetype_node_id": "at0002", "items": []}
+    }]
+  }]
+}"#;
+
+/// References and participations: who took part and in what role, and the
+/// workflow and guideline an entry belongs to (`lib:A-144`). Each of these
+/// matched nothing until then.
+#[test]
+fn references_and_participations_resolve_on_a_record_read_from_json() {
+    let composition: Composition = serde_json::from_str(ORDER).unwrap();
+    let order = "/content[openEHR-EHR-INSTRUCTION.medication_order.v3]";
+    let performer = "/context/participations/performer";
+    let text = |s: &'static str| Node::Scalar(Scalar::Str(s));
+    let cases: Vec<(String, Node<'_>)> = vec![
+        (
+            "/context/participations/function/value".into(),
+            text("prescriber"),
+        ),
+        (
+            "/context/participations/mode/defining_code/code_string".into(),
+            text("216"),
+        ),
+        (format!("{performer}/name"), text("Dr B Prescriber")),
+        (format!("{performer}/external_ref/namespace"), text("staff")),
+        (format!("{performer}/external_ref/type"), text("PERSON")),
+        (format!("{performer}/external_ref/id/value"), text("4417")),
+        (format!("{performer}/identifiers/id"), text("C123")),
+        (
+            format!("{order}/workflow_id/id/value"),
+            text("87284370-2d4b-4e3d-a3f3-f303d2f4f34b"),
+        ),
+        (format!("{order}/guideline_id/id/value"), text("NG136")),
+        (
+            format!("{order}/other_participations/performer/name"),
+            text("Pharmacist C"),
+        ),
+        (
+            format!("{order}/wf_definition/formalism"),
+            text("text/plain"),
+        ),
+        (
+            format!("{order}/wf_definition/value"),
+            text("order -> dispense"),
+        ),
+        (
+            format!("{order}/activities[at0001]/timing/value"),
+            text("R3/2026-08-01T08:00:00Z/PT8H"),
+        ),
+    ];
+    for (path, want) in cases {
+        let got = composition.item_at_path(&path);
+        assert_eq!(got.as_ref().ok(), Some(&want), "{path}: {got:?}");
+    }
+}

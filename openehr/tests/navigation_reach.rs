@@ -67,6 +67,11 @@ const NAVIGABLE: &[&str] = &[
     "DvEhrUri",
     // `DvInterval` is `Interval<DataValue>`; its accessors are `Interval`'s.
     "Interval",
+    "Participation",
+    "ObjectRef",
+    "PartyRef",
+    "LocatableRef",
+    "ObjectId",
     "ReferenceRange",
     "PartyIdentified",
     "PartyRelated",
@@ -125,6 +130,9 @@ const NOT_NAVIGATED: &[(&str, &str)] = &[
     ("care_entry", DERIVED),
     ("encapsulated", DERIVED),
     ("link_type", RESPELLED),
+    // A reference's `type`; on an `OBJECT_ID` it is the id's own class name.
+    ("type_name", RESPELLED),
+    ("is_local", DERIVED),
     ("kind", RESPELLED),
     ("id_type", RESPELLED),
     ("value_real", RESPELLED),
@@ -144,15 +152,6 @@ const NOT_NAVIGATED: &[(&str, &str)] = &[
     ("domain_concept", PARTS),
     ("scheme", PARTS),
     ("rest", PARTS),
-    ("participations", RESIDUAL),
-    ("other_participations", RESIDUAL),
-    ("workflow_id", RESIDUAL),
-    ("guideline_id", RESIDUAL),
-    ("timing", RESIDUAL),
-    ("wf_definition", RESIDUAL),
-    ("instruction_id", RESIDUAL),
-    ("external_ref", RESIDUAL),
-    ("identifiers", RESIDUAL),
     ("thumbnail", RESIDUAL),
     ("compression_algorithm", RESIDUAL),
     ("integrity_check_algorithm", RESIDUAL),
@@ -250,7 +249,10 @@ fn accessors(dir: &Path, out: &mut Vec<(String, String)>) {
 #[test]
 fn every_accessor_of_a_navigable_class_is_reached_by_a_path() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let navigation = std::fs::read_to_string(src.join("path.rs")).expect("path.rs");
+    // Production code only: a test fixture's JSON quoting `"scheme"` is not
+    // an arm that answers it.
+    let path_rs = std::fs::read_to_string(src.join("path.rs")).expect("path.rs");
+    let navigation = path_rs.split("#[cfg(test)]").next().unwrap_or_default();
     let mut found = Vec::new();
     accessors(&src, &mut found);
     assert!(

@@ -7,6 +7,12 @@ together.
 
 ## Unreleased
 
+**Participations and references are navigable** (`lib:A-144`, `lib:Q12.7l`):
+who took part and in what role (`context/participations/performer/name`), an
+entry's `workflow_id` and `guideline_id`, instruction details' `instruction_id`,
+a party's `external_ref` and `identifiers`, an activity's `timing` and an
+instruction's `wf_definition`.
+
 **No accessor of a navigable class is silently unreachable** (`lib:A-143`,
 `lib:Q12.7k`). `tests/navigation_reach.rs` fails when an RM class a path can
 stand on has an accessor no path answers and no listing explains. It found, and

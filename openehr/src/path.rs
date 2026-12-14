@@ -39,18 +39,20 @@
 //! records the choice.
 
 use crate::base::TerminologyId;
+use crate::base::object_id::ObjectId;
+use crate::base::object_ref::{LocatableRef, ObjectRef, PartyRef};
 use crate::base::{ArchetypeId, TemplateId, UidBasedId};
 use crate::error::PathError;
 use crate::rm::common::{
     Archetyped, FeederAudit, FeederAuditDetails, Link, Locatable as _, LocatableAttrs,
-    PartyIdentified, PartyProxy,
+    Participation, PartyIdentified, PartyProxy,
 };
 use crate::rm::data_structures::{Cluster, Element, Event, History, Item, ItemStructure};
 use crate::rm::data_types::{
     CodePhrase, DataValue, DvCodedText, DvInterval, DvOrdered as _, DvText, OrderedAttrs,
     ReferenceRange, Text,
 };
-use crate::rm::data_types::{DvDateTime, DvDuration, DvEhrUri, DvIdentifier};
+use crate::rm::data_types::{DvDateTime, DvDuration, DvEhrUri, DvIdentifier, DvParsable, DvUri};
 use crate::rm::ehr::{
     Activity, Composition, ContentItem, Entry, EventContext, InstructionDetails, IsmTransition,
     Section,
@@ -430,6 +432,8 @@ pub enum Node<'a> {
     Link(&'a Link),
     /// A link's `target` (`lib:A-141`).
     EhrUri(&'a DvEhrUri),
+    /// A `DV_URI` held as one: a multimedia value's `uri` (`lib:A-144`).
+    Uri(&'a DvUri),
     /// A `LOCATABLE`'s `feeder_audit` (`lib:A-141`).
     FeederAudit(&'a FeederAudit),
     /// A feeder audit's `originating_system_audit` or `feeder_system_audit`
@@ -440,6 +444,21 @@ pub enum Node<'a> {
     PartyIdentified(&'a PartyIdentified),
     /// A `DV_IDENTIFIER` held as one: a feeder audit's item ids (`lib:A-141`).
     Identifier(&'a DvIdentifier),
+    /// A `PARTICIPATION`: a context's `participations`, an entry's
+    /// `other_participations` (`lib:A-144`).
+    Participation(&'a Participation),
+    /// An `OBJECT_REF`: an entry's `workflow_id`, a care entry's
+    /// `guideline_id` (`lib:A-144`).
+    ObjectRef(&'a ObjectRef),
+    /// A `PARTY_REF`: a party's `external_ref` (`lib:A-144`).
+    PartyRef(&'a PartyRef),
+    /// A `LOCATABLE_REF`: instruction details' `instruction_id` (`lib:A-144`).
+    LocatableRef(&'a LocatableRef),
+    /// An `OBJECT_ID` held by a reference (`lib:A-144`).
+    ObjectId(&'a ObjectId),
+    /// A `DV_PARSABLE` held as one: an activity's `timing`, an instruction's
+    /// `wf_definition` (`lib:A-144`).
+    Parsable(&'a DvParsable),
     /// A `LOCATABLE`'s `uid` (`lib:A-139`).
     Uid(&'a UidBasedId),
     /// A `LOCATABLE`'s `archetype_details` (`lib:A-139`).
@@ -511,8 +530,15 @@ impl<'a> Node<'a> {
                 PartyProxy::Identified(_) => "PARTY_IDENTIFIED",
                 PartyProxy::Related(_) => "PARTY_RELATED",
             },
+            Self::Participation(_) => "PARTICIPATION",
+            Self::ObjectRef(_) => "OBJECT_REF",
+            Self::PartyRef(_) => "PARTY_REF",
+            Self::LocatableRef(_) => "LOCATABLE_REF",
+            Self::ObjectId(id) => id.type_name(),
+            Self::Parsable(_) => "DV_PARSABLE",
             Self::Link(_) => "LINK",
             Self::EhrUri(_) => "DV_EHR_URI",
+            Self::Uri(_) => "DV_URI",
             Self::FeederAudit(_) => "FEEDER_AUDIT",
             Self::FeederAuditDetails(_) => "FEEDER_AUDIT_DETAILS",
             Self::PartyIdentified(_) => "PARTY_IDENTIFIED",
@@ -568,8 +594,15 @@ impl<'a> Node<'a> {
             | Self::Duration(_)
             | Self::EventContext(_)
             | Self::PartyProxy(_)
+            | Self::Participation(_)
+            | Self::ObjectRef(_)
+            | Self::PartyRef(_)
+            | Self::LocatableRef(_)
+            | Self::ObjectId(_)
+            | Self::Parsable(_)
             | Self::Link(_)
             | Self::EhrUri(_)
+            | Self::Uri(_)
             | Self::FeederAudit(_)
             | Self::FeederAuditDetails(_)
             | Self::PartyIdentified(_)
@@ -623,8 +656,15 @@ impl<'a> Node<'a> {
             | Self::Duration(_)
             | Self::EventContext(_)
             | Self::PartyProxy(_)
+            | Self::Participation(_)
+            | Self::ObjectRef(_)
+            | Self::PartyRef(_)
+            | Self::LocatableRef(_)
+            | Self::ObjectId(_)
+            | Self::Parsable(_)
             | Self::Link(_)
             | Self::EhrUri(_)
+            | Self::Uri(_)
             | Self::FeederAudit(_)
             | Self::FeederAuditDetails(_)
             | Self::PartyIdentified(_)
@@ -664,8 +704,15 @@ impl<'a> Node<'a> {
             | Self::Duration(_)
             | Self::EventContext(_)
             | Self::PartyProxy(_)
+            | Self::Participation(_)
+            | Self::ObjectRef(_)
+            | Self::PartyRef(_)
+            | Self::LocatableRef(_)
+            | Self::ObjectId(_)
+            | Self::Parsable(_)
             | Self::Link(_)
             | Self::EhrUri(_)
+            | Self::Uri(_)
             | Self::FeederAudit(_)
             | Self::FeederAuditDetails(_)
             | Self::PartyIdentified(_)
@@ -800,6 +847,7 @@ impl<'a> Node<'a> {
             Self::Activity(a) => match attribute {
                 "description" => vec![Node::ItemStructure(a.description())],
                 "action_archetype_id" => vec![Node::Scalar(Scalar::Str(a.action_archetype_id()))],
+                "timing" => a.timing().map(Node::Parsable).into_iter().collect(),
                 "name" => vec![Node::Text(a.name())],
                 _ => Vec::new(),
             },
@@ -813,6 +861,7 @@ impl<'a> Node<'a> {
             },
             Self::InstructionDetails(d) => match attribute {
                 "activity_id" => vec![Node::Scalar(Scalar::Str(d.activity_id()))],
+                "instruction_id" => vec![Node::LocatableRef(d.instruction_id())],
                 "wf_details" => d
                     .wf_details()
                     .map(Node::ItemStructure)
@@ -834,6 +883,41 @@ impl<'a> Node<'a> {
                 "value" => vec![Node::Scalar(Scalar::Str(t.value()))],
                 _ => Vec::new(),
             },
+            Self::Participation(p) => match attribute {
+                "function" => vec![Node::Text(p.function())],
+                "mode" => p.mode().map(Node::CodedText).into_iter().collect(),
+                "performer" => vec![Node::PartyProxy(p.performer())],
+                _ => Vec::new(),
+            },
+            Self::ObjectRef(r) => reference_children(r.namespace(), r.type_name(), attribute)
+                .unwrap_or_else(|| match attribute {
+                    "id" => vec![Node::ObjectId(r.id())],
+                    _ => Vec::new(),
+                }),
+            Self::PartyRef(r) => reference_children(r.namespace(), r.type_name(), attribute)
+                .unwrap_or_else(|| match attribute {
+                    "id" => vec![Node::ObjectId(r.id())],
+                    _ => Vec::new(),
+                }),
+            Self::LocatableRef(r) => reference_children(r.namespace(), r.type_name(), attribute)
+                .unwrap_or_else(|| match attribute {
+                    "id" => vec![Node::Uid(r.id())],
+                    "path" => r
+                        .path()
+                        .map(|p| Node::Scalar(Scalar::Str(p)))
+                        .into_iter()
+                        .collect(),
+                    _ => Vec::new(),
+                }),
+            Self::ObjectId(id) => match attribute {
+                "value" => vec![Node::Scalar(Scalar::Str(object_id_text(id)))],
+                _ => Vec::new(),
+            },
+            Self::Parsable(p) => match attribute {
+                "value" => vec![Node::Scalar(Scalar::Str(p.value()))],
+                "formalism" => vec![Node::Scalar(Scalar::Str(p.formalism()))],
+                _ => Vec::new(),
+            },
             Self::Link(l) => match attribute {
                 "meaning" => vec![Node::Text(l.meaning())],
                 "type" => vec![Node::Text(l.link_type())],
@@ -841,6 +925,10 @@ impl<'a> Node<'a> {
                 _ => Vec::new(),
             },
             Self::EhrUri(u) => match attribute {
+                "value" => vec![Node::Scalar(Scalar::Str(u.value()))],
+                _ => Vec::new(),
+            },
+            Self::Uri(u) => match attribute {
                 "value" => vec![Node::Scalar(Scalar::Str(u.value()))],
                 _ => Vec::new(),
             },
@@ -897,6 +985,8 @@ impl<'a> Node<'a> {
                 _ => Vec::new(),
             },
             Self::PartyIdentified(p) => match attribute {
+                "external_ref" => p.external_ref().map(Node::PartyRef).into_iter().collect(),
+                "identifiers" => p.identifiers().iter().map(Node::Identifier).collect(),
                 "name" => p
                     .name()
                     .map(|n| Node::Scalar(Scalar::Str(n)))
@@ -935,6 +1025,7 @@ impl<'a> Node<'a> {
                 "start_time" => vec![Node::DateTime(c.start_time())],
                 "end_time" => c.end_time().map(Node::DateTime).into_iter().collect(),
                 "setting" => vec![Node::CodedText(c.setting())],
+                "participations" => c.participations().iter().map(Node::Participation).collect(),
                 "location" => c
                     .location()
                     .map(|l| Node::Scalar(Scalar::Str(l)))
@@ -948,6 +1039,8 @@ impl<'a> Node<'a> {
                 _ => Vec::new(),
             },
             Self::PartyProxy(p) => match (p, attribute) {
+                (_, "external_ref") => p.external_ref().map(Node::PartyRef).into_iter().collect(),
+                (_, "identifiers") => p.identifiers().iter().map(Node::Identifier).collect(),
                 (_, "name") => p
                     .name()
                     .map(|n| Node::Scalar(Scalar::Str(n)))
@@ -1011,6 +1104,27 @@ fn entry_children<'a>(entry: &'a Entry, attribute: &str) -> Vec<Node<'a>> {
             .map(Node::PartyProxy)
             .into_iter()
             .collect(),
+        (_, "other_participations") => entry
+            .entry_attrs()
+            .other_participations()
+            .iter()
+            .map(Node::Participation)
+            .collect(),
+        (_, "workflow_id") => entry
+            .entry_attrs()
+            .workflow_id()
+            .map(Node::ObjectRef)
+            .into_iter()
+            .collect(),
+        (_, "guideline_id") => entry
+            .care_entry()
+            .and_then(|c| c.guideline_id())
+            .map(Node::ObjectRef)
+            .into_iter()
+            .collect(),
+        (Entry::Instruction(i), "wf_definition") => {
+            i.wf_definition().map(Node::Parsable).into_iter().collect()
+        }
         (_, "language") => vec![Node::CodePhrase(entry.entry_attrs().language())],
         (_, "encoding") => vec![Node::CodePhrase(entry.entry_attrs().encoding())],
         (Entry::Action(a), "ism_transition") => vec![Node::IsmTransition(a.ism_transition())],
@@ -1100,23 +1214,8 @@ fn data_value_children<'a>(value: &'a DataValue, attribute: &str) -> Vec<Node<'a
     if let DataValue::Interval(i) = value {
         return interval_children(i, attribute);
     }
-    if attribute == "magnitude_status" {
-        // `lib:A-143`: whether a quantified value is exact, a bound, or an
-        // approximation, on every class that carries it.
-        let status = match value {
-            DataValue::Quantity(q) => q.magnitude_status(),
-            DataValue::Count(c) => c.magnitude_status(),
-            DataValue::Proportion(p) => p.magnitude_status(),
-            DataValue::Date(d) => d.magnitude_status(),
-            DataValue::Time(t) => t.magnitude_status(),
-            DataValue::DateTime(t) => t.magnitude_status(),
-            DataValue::Duration(d) => d.magnitude_status(),
-            _ => None,
-        };
-        return status
-            .map(|s| Node::Scalar(Scalar::Str(s.as_str())))
-            .into_iter()
-            .collect();
+    if let Some(found) = quantified_children(value, attribute) {
+        return found;
     }
     let scalar = match (value, attribute) {
         (DataValue::Quantity(q), "magnitude") => Scalar::Number(q.magnitude()),
@@ -1156,6 +1255,7 @@ fn data_value_children<'a>(value: &'a DataValue, attribute: &str) -> Vec<Node<'a
         (DataValue::Parsable(p), "value") => Scalar::Str(p.value()),
         (DataValue::Parsable(p), "formalism") => Scalar::Str(p.formalism()),
         (DataValue::Multimedia(m), "media_type") => return vec![Node::CodePhrase(m.media_type())],
+        (DataValue::Multimedia(m), "uri") => return m.uri().map(Node::Uri).into_iter().collect(),
         (DataValue::Multimedia(m), "alternate_text") => match m.alternate_text() {
             Some(t) => Scalar::Str(t),
             None => return Vec::new(),
@@ -1183,6 +1283,74 @@ fn data_value_children<'a>(value: &'a DataValue, attribute: &str) -> Vec<Node<'a
         _ => return Vec::new(),
     };
     vec![Node::Scalar(scalar)]
+}
+
+/// The `DV_QUANTIFIED` attributes read alike on every class that carries
+/// them, or `None` for any other attribute.
+fn quantified_children<'a>(value: &'a DataValue, attribute: &str) -> Option<Vec<Node<'a>>> {
+    if attribute == "accuracy_is_percent" {
+        // `lib:A-144`: whether an accuracy is a percentage of the magnitude.
+        let percent = match value {
+            DataValue::Quantity(q) => q.accuracy_is_percent(),
+            DataValue::Count(c) => c.accuracy_is_percent(),
+            DataValue::Proportion(p) => p.accuracy_is_percent(),
+            DataValue::Duration(d) => d.accuracy_is_percent(),
+            _ => None,
+        };
+        return Some(
+            percent
+                .map(|p| Node::Scalar(Scalar::Boolean(p)))
+                .into_iter()
+                .collect(),
+        );
+    }
+    if attribute == "magnitude_status" {
+        // `lib:A-143`: whether a quantified value is exact, a bound, or an
+        // approximation, on every class that carries it.
+        let status = match value {
+            DataValue::Quantity(q) => q.magnitude_status(),
+            DataValue::Count(c) => c.magnitude_status(),
+            DataValue::Proportion(p) => p.magnitude_status(),
+            DataValue::Date(d) => d.magnitude_status(),
+            DataValue::Time(t) => t.magnitude_status(),
+            DataValue::DateTime(t) => t.magnitude_status(),
+            DataValue::Duration(d) => d.magnitude_status(),
+            _ => None,
+        };
+        return Some(
+            status
+                .map(|s| Node::Scalar(Scalar::Str(s.as_str())))
+                .into_iter()
+                .collect(),
+        );
+    }
+    None
+}
+
+/// The two attributes every `OBJECT_REF` kind shares, or `None` for the
+/// caller's own.
+fn reference_children<'a>(
+    namespace: &'a str,
+    kind: &'a str,
+    attribute: &str,
+) -> Option<Vec<Node<'a>>> {
+    match attribute {
+        "namespace" => Some(vec![Node::Scalar(Scalar::Str(namespace))]),
+        "type" => Some(vec![Node::Scalar(Scalar::Str(kind))]),
+        _ => None,
+    }
+}
+
+/// An `OBJECT_ID`'s whole text, borrowed (`ObjectId::value` renders it).
+fn object_id_text(id: &ObjectId) -> &str {
+    match id {
+        ObjectId::HierObjectId(i) => i.value(),
+        ObjectId::ObjectVersionId(i) => i.value(),
+        ObjectId::ArchetypeId(i) => i.value(),
+        ObjectId::TemplateId(i) => i.as_str(),
+        ObjectId::TerminologyId(i) => i.value(),
+        ObjectId::GenericId(i) => i.value(),
+    }
 }
 
 /// A `DV_TEXT`'s attributes, whether it is a data value or a paragraph's
@@ -2039,6 +2207,33 @@ mod tests {
             (PARSABLE, "value", "OBX|1"),
             (PARSABLE, "formalism", "HL7v2"),
             (MULTIMEDIA, "media_type", "CODE_PHRASE"),
+            (MULTIMEDIA, "uri", "DV_URI"),
+            (
+                r#"{"_type":"DV_QUANTITY","magnitude":1.0,"units":"g","accuracy":5.0,"accuracy_is_percent":true}"#,
+                "accuracy_is_percent",
+                "true",
+            ),
+            (
+                r#"{"_type":"DV_COUNT","magnitude":7,"accuracy":1.0,"accuracy_is_percent":false}"#,
+                "accuracy_is_percent",
+                "false",
+            ),
+            (
+                r#"{"_type":"DV_PROPORTION","numerator":1.0,"denominator":4.0,"type":0,"accuracy":2.0,"accuracy_is_percent":true}"#,
+                "accuracy_is_percent",
+                "true",
+            ),
+            (
+                r#"{"_type":"DV_DURATION","value":"P1D","accuracy":2.0,"accuracy_is_percent":false}"#,
+                "accuracy_is_percent",
+                "false",
+            ),
+            (QUANTITY, "accuracy_is_percent", ""),
+            (
+                r#"{"_type":"DV_BOOLEAN","value":true}"#,
+                "accuracy_is_percent",
+                "",
+            ),
             (MULTIMEDIA, "alternate_text", "chest X-ray"),
             (MULTIMEDIA, "size", "42"),
             (BARE_MULTIMEDIA, "alternate_text", ""),
@@ -2593,6 +2788,11 @@ mod tests {
                 "DV_CODED_TEXT",
             ),
             (Node::IsmTransition(transition), "reason", "DV_TEXT"),
+            (
+                Node::InstructionDetails(details),
+                "instruction_id",
+                "LOCATABLE_REF",
+            ),
             (Node::IsmTransition(transition), "nonesuch", ""),
             (
                 Node::InstructionDetails(details),
@@ -2898,6 +3098,136 @@ mod tests {
         // No row reaches a PARTY_RELATED as a child, so its name is asked
         // directly (`A-137`).
         assert_eq!(Node::PartyProxy(&related).type_name(), "PARTY_RELATED");
+    }
+
+    /// Every kind of `OBJECT_ID` a reference can hold lends its whole text
+    /// (`lib:A-144`), and every reference kind answers `namespace`, `type`
+    /// and `id`.
+    /// A participation, a held parsable value and a held `PARTY_IDENTIFIED`,
+    /// asked directly (`lib:A-144`).
+    #[test]
+    fn participations_parsables_and_held_parties_are_navigable() {
+        // A participation and a held parsable value, asked directly, with an
+        // attribute neither has.
+        let participation = crate::rm::common::Participation::new(
+            Text::Plain(DvText::new("prescriber").unwrap()),
+            crate::rm::common::PartySelf::anonymous().into(),
+        );
+        let node = Node::Participation(&participation);
+        assert_eq!(node.type_name(), "PARTICIPATION");
+        assert!(node.children("mode").is_empty());
+        assert!(node.children("nonesuch").is_empty());
+        let timing = crate::rm::data_types::DvParsable::new("R3/PT8H", "ISO8601").unwrap();
+        let node = Node::Parsable(&timing);
+        assert_eq!(node.type_name(), "DV_PARSABLE");
+        assert!(node.children("nonesuch").is_empty());
+        let uri = crate::rm::data_types::DvUri::new("https://example.org/x.png").unwrap();
+        let node = Node::Uri(&uri);
+        assert_eq!(node.type_name(), "DV_URI");
+        assert_eq!(
+            node.children("value"),
+            vec![Node::Scalar(Scalar::Str("https://example.org/x.png"))]
+        );
+        assert!(node.children("nonesuch").is_empty());
+
+        // A PARTY_IDENTIFIED held as one (a feeder audit's location) answers
+        // its references and identifiers too, not only one behind a proxy.
+        let party: crate::rm::common::PartyIdentified = serde_json::from_str(
+            r#"{"name":"Ward 4",
+                "external_ref":{"namespace":"sites","type":"ORGANISATION",
+                                "id":{"_type":"GENERIC_ID","value":"W4","scheme":"site"}},
+                "identifiers":[{"id":"W4","issuer":"Trust"}]}"#,
+        )
+        .unwrap();
+        let node = Node::PartyIdentified(&party);
+        assert_eq!(rendered(&node.children("external_ref")), "PARTY_REF");
+        assert_eq!(rendered(&node.children("identifiers")), "DV_IDENTIFIER");
+    }
+
+    #[test]
+    fn every_reference_and_object_id_kind_is_navigable() {
+        use crate::base::object_id::{GenericId, ObjectId};
+        use crate::base::object_ref::{LocatableRef, ObjectRef, PartyRef};
+        let ids = [
+            (
+                ObjectId::HierObjectId("2.16.840.1::M1".parse().unwrap()),
+                "2.16.840.1::M1",
+            ),
+            (
+                ObjectId::ObjectVersionId(
+                    "87284370-2d4b-4e3d-a3f3-f303d2f4f34b::example.org::1"
+                        .parse()
+                        .unwrap(),
+                ),
+                "87284370-2d4b-4e3d-a3f3-f303d2f4f34b::example.org::1",
+            ),
+            (
+                ObjectId::ArchetypeId("openEHR-EHR-OBSERVATION.bp.v2".parse().unwrap()),
+                "openEHR-EHR-OBSERVATION.bp.v2",
+            ),
+            (
+                ObjectId::TemplateId("vital_signs.v1".parse().unwrap()),
+                "vital_signs.v1",
+            ),
+            (
+                ObjectId::TerminologyId("SNOMED-CT(2024)".parse().unwrap()),
+                "SNOMED-CT(2024)",
+            ),
+            (
+                ObjectId::GenericId(GenericId::new("4417", "staff").unwrap()),
+                "4417",
+            ),
+        ];
+        for (id, text) in &ids {
+            let node = Node::ObjectId(id);
+            assert_eq!(
+                node.children("value"),
+                vec![Node::Scalar(Scalar::Str(text))]
+            );
+            assert!(node.children("nonesuch").is_empty());
+            assert_eq!(node.type_name(), id.type_name());
+        }
+
+        let object = ObjectRef::new("local", "WORKFLOW", ids[0].0.clone()).unwrap();
+        let party = PartyRef::new("staff", "PERSON", ids[5].0.clone()).unwrap();
+        let located = LocatableRef::new(
+            "local",
+            "INSTRUCTION",
+            "87284370-2d4b-4e3d-a3f3-f303d2f4f34b::example.org::1"
+                .parse()
+                .unwrap(),
+            Some("/content[openEHR-EHR-INSTRUCTION.x.v1]".to_owned()),
+        )
+        .unwrap();
+        for (node, kind) in [
+            (Node::ObjectRef(&object), "OBJECT_REF"),
+            (Node::PartyRef(&party), "PARTY_REF"),
+            (Node::LocatableRef(&located), "LOCATABLE_REF"),
+        ] {
+            assert_eq!(node.type_name(), kind);
+            assert_eq!(node.children("namespace").len(), 1, "{kind}");
+            assert_eq!(node.children("type").len(), 1, "{kind}");
+            assert_eq!(node.children("id").len(), 1, "{kind}");
+            assert!(node.children("nonesuch").is_empty(), "{kind}");
+        }
+        assert_eq!(
+            Node::ObjectRef(&object).children("namespace"),
+            vec![Node::Scalar(Scalar::Str("local"))]
+        );
+        assert_eq!(
+            Node::PartyRef(&party).children("type"),
+            vec![Node::Scalar(Scalar::Str("PERSON"))]
+        );
+        assert_eq!(
+            Node::LocatableRef(&located).children("id")[0].type_name(),
+            "OBJECT_VERSION_ID"
+        );
+        assert_eq!(
+            Node::LocatableRef(&located).children("path"),
+            vec![Node::Scalar(Scalar::Str(
+                "/content[openEHR-EHR-INSTRUCTION.x.v1]"
+            ))]
+        );
     }
 
     #[test]
