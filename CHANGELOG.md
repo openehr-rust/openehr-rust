@@ -7,6 +7,12 @@ together.
 
 ## Unreleased
 
+**A store error no longer echoes stored clinical content** (`db:D-54`,
+`db:M3.38`). `StoreError::Json` displayed `serde_json`'s message, which quotes
+the value it could not read — reading back a damaged row could put a record's
+content into a log or an HTTP response. It now says only the kind of failure and
+its position, and the `serde_json::Error` is no longer its `source()`.
+
 **A text's mappings and hyperlink are navigable** (`lib:A-146`, `lib:Q12.7m`):
 `…/value/mappings/target/code_string` reaches a local code's mapped equivalent,
 and a coded text answers every `DV_TEXT` attribute (language, encoding,

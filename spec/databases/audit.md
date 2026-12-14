@@ -64,7 +64,7 @@ resolving.
 
 ## Open findings
 
-**53 findings: 27 High, 21 Medium, 5 Low. 48 fixed, 1 closed by decision, 4 open.** The
+**54 findings: 28 High, 21 Medium, 5 Low. 49 fixed, 1 closed by decision, 4 open.** The
 documentation check counts these from the headings below.
 
 ### D-14 — The shared conformance suite never exercises a keyed chain — **Low, open**
@@ -148,6 +148,29 @@ dialect annex to the form and names the three topic documents as the exceptions
 this finding covers.
 
 ## Closed
+
+### D-54 — A stored row that did not read back put its clinical content into the error — **High, fixed** (2026-12-14)
+
+**Required.** `M3.38`: a store error never echoes stored content.
+
+**Found** (2026-12-14, while turning `M3.38`'s matrix entry — "true by
+construction", `?` — into a test). `StoreError::Json` displayed
+`serde_json`'s own message, and `serde_json` quotes the value it could not
+read. The store raises it reading **stored** rows back: an `EHR_STATUS`, a
+composition under the AQL executor, a contribution's version list. A damaged
+row whose `is_queryable` held `"Mrs Smith, HIV positive"` produced
+`canonical JSON: invalid type: string "Mrs Smith, HIV positive", expected a
+boolean`, for whatever logs or HTTP response the error reached. The error was
+also the variant's `source()` (`#[from]`), so redacting `Display` alone would
+not have been enough.
+
+**Fixed.** The message is the failure's kind and position (`JSON that does not
+fit the model at line 1 column 26`), and the `serde_json::Error` is no longer
+`source()`: a manual `From` replaces `#[from]`. The value stays in the variant
+for a caller that matches on it deliberately. `error::tests::a_json_failure_never_echoes_the_stored_value`
+covers a data, a truncation and a syntax failure, the chain included.
+`StoreError::Engine`'s driver text was considered: the columns its constraint
+errors could name are identifiers, not content.
 
 ### D-34 — Under load, `openehr-axa`'s health check waits for the store — **Medium, fixed** (2026-11-27)
 
