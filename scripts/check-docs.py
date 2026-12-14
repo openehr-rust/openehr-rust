@@ -1007,6 +1007,58 @@ def check_driver_dependencies() -> int:
     return bad
 
 
+# The engine each crate's description must name (`db:W16.3`).
+ENGINE_NAMES = {
+    "openehr-sqlite": "SQLite",
+    "openehr-postgresql": "PostgreSQL",
+    "openehr-mysql": "MySQL",
+    "openehr-mariadb": "MariaDB",
+    "openehr-mssql": "SQL Server",
+    "openehr-oracle": "Oracle",
+}
+
+
+def check_crate_descriptions() -> int:
+    """`db:W16.3`: a description names its engine and does not overclaim.
+
+    The matrix marked it `?`, true by inspection. A crate's `description` is
+    what crates.io shows first, and `W-01` was a crate whose name and output
+    named different engines. Each engine crate's description must name the
+    engine this table gives it; a crate below Store (per the matrix) must say
+    "schema" and must not say "store"; a store crate must say "store".
+    """
+    bad = 0
+    levels = owned_levels()
+    if set(ENGINE_NAMES) != set(levels):
+        print(f"::error file=scripts/check-docs.py::ENGINE_NAMES covers {sorted(ENGINE_NAMES)}, "
+              f"the matrix levels {sorted(levels)}")
+        return 1
+    for crate, level in sorted(levels.items()):
+        m = re.search(r'^description\s*=\s*"([^"]*)"', (ROOT / crate / "Cargo.toml").read_text(), re.M)
+        if not m:
+            print(f"::error file={crate}/Cargo.toml::no description")
+            bad = 1
+            continue
+        claim = m.group(1).split(". ", 1)[0]
+        problems = []
+        if ENGINE_NAMES[crate] not in claim:
+            problems.append(f"does not name {ENGINE_NAMES[crate]}")
+        says_store = re.search(r"\bstore\b", claim, re.I)
+        if level in ("Dialect", "Schema"):
+            if says_store:
+                problems.append(f"says 'store' at {level}")
+            if not re.search(r"\bschema\b", claim, re.I):
+                problems.append("does not say 'schema'")
+        elif not says_store:
+            problems.append(f"does not say 'store' at {level}")
+        for p in problems:
+            print(f"::error file={crate}/Cargo.toml::description {p} (db:W16.3): {claim!r}")
+            bad = 1
+    if not bad:
+        print(f"{len(levels)} engine crate descriptions name their engine and claim no more than their level")
+    return bad
+
+
 def check_closed_findings_called_open() -> int:
     """A finding the library register closed must not be called open.
 
@@ -1136,6 +1188,7 @@ def main() -> int:
         | check_unverified_claims()
         | check_closed_findings_called_open()
         | check_driver_dependencies()
+        | check_crate_descriptions()
         | check_exclusive_level_claims()
         | check_changelog_is_current()
         | check_readme_fragments()
