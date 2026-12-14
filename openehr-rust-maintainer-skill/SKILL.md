@@ -31,7 +31,7 @@ cd openehr && RUSTFLAGS="-D warnings" cargo clippy --all-targets   # CI's flag
 cargo fmt --check                          # CI checks all eighteen workspaces
 bin/check-crates                           # every buildable crate (ten), names failures
 (cd openehr-assets && cargo run -- check)  # committed DDL/schema assets fresh? (`-- write` regenerates)
-python3 scripts/check-docs.py [--fix]      # counts, versions, levels, shared blocks
+python3 scripts/check-docs.py [--fix]      # counts, versions, levels, shared blocks, id form and qualification, closed findings called open, driver and route tables
 python3 scripts/check-trademarks.py
 (cd openehr && cargo bench -- --test)      # one-iteration benches (also openehr-store)
 sh openehr-store/scripts/verify-schema.sh postgresql|mysql|mariadb|mssql|oracle   # needs podman
@@ -59,7 +59,7 @@ A published version is immutable and a conformance claim becomes permanent on pu
 - Eight fuzz crates once had no `[lints]` table; keep all eighteen uniform.
 - Other sessions leave uncommitted work and feature branches here; branch before editing, never stash or reset blindly.
 - `spec/databases/` was rewritten 2026-08-01: withdrawn requirements keep their numbers, marked, at the foot of each section, so a citation still resolves. Do not renumber.
-- A path that resolves to nothing is silently indistinguishable from "no data here" unless you test that the attribute exists.
+- A path that resolves to nothing is silently indistinguishable from "no data here" unless you test that the attribute exists. A new accessor on a navigable RM class needs an arm in `Node::children` or a reasoned entry in `openehr/tests/navigation_reach.rs`, which fails otherwise (`lib:Q12.7k`). Paths follow openEHR's spelling: a code is at `…/defining_code/code_string`, a time at `…/value`.
 - Read the last CI run before believing a claim about CI (`gh run list`); a red job on the default branch has been missed here before.
 - The mutation job re-checks only the lines a push carried (`event.before..HEAD`): a survivor in earlier code is never seen again. Run `cargo mutants --in-diff` over the exact range and `--re '<function>'` over any function you touched; a `TIMEOUT` is a hang and counts as a survivor.
 - Anything arriving as JSON must go through `validate()`: a derived `Deserialize` writes fields straight in, so no accessor may rely on a constructor's guarantee.
