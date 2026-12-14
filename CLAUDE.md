@@ -204,11 +204,20 @@ warnings — keep it there.**
   query returns no rows, which reads as "no such record". Fifty such arms had no
   test (`lib:A-28`). Add an attribute to `path.rs`, add a row to
   `every_navigable_attribute_of_a_*_node_reaches_its_value`.
-- **AQL here cannot parse a negative number.** `WHERE o/value/magnitude > -2.5`
-  is refused at the lexer, because `-` also separates the parts of an archetype
-  id. Declared as `Q12.9b`, open as `lib:A-27`. Do not "fix" it by adding a sign
-  to the number scanner without deciding what `[openEHR-EHR-…]` means after an
-  operator.
+
+  **An attribute with no arm at all fails the build.** `tests/navigation_reach.rs`
+  lists every public accessor of a class a path can stand on and fails when one
+  is answered by no arm of `Node::children` and not listed there with a reason
+  (`lib:Q12.7k`). Twelve findings (`lib:A-136`–`lib:A-147`) were such an
+  attribute — `c/context/start_time/value`, `…/defining_code/code_string`,
+  `c/uid/value` all matched nothing. It matches by name and reads only the code
+  before `#[cfg(test)]`, so a name answered for one class hides it on another
+  (a participation's `time` was found by hand, `lib:A-145`).
+- **A negative AQL number is signed by the parser, never the scanner.**
+  `WHERE o/value/magnitude > -2.5` parses (`Q12.9b`; `lib:A-27` is fixed): the
+  sign is resolved at operand position. Do not move it into the number scanner —
+  `-` also separates the parts of an archetype id, and a scanner that read
+  `-EHR` as a sign would break `[openEHR-EHR-…]`.
 - **The documentation's counts and versions are checked** (`W0.39`).
   `python3 scripts/check-docs.py` derives the crate count, the published
   version, the fuzz-target count, the tutorial count, the CI job list, and every
