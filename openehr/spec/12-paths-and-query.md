@@ -91,6 +91,13 @@ Requirement prefix: `Q12`.
   quantified value's `magnitude_status`, a quantity's `units_system`,
   `units_display_name` and `accuracy`, a history's `period` and `duration`, and
   an ISM transition's `reason` are navigable.
+- **Q12.7l** *(added 2026-12-14, `A-144`)* Participations and references MUST be
+  navigable: a context's `participations` and an entry's `other_participations`
+  (each to `function`, `mode` and `performer`); an entry's `workflow_id`, a care
+  entry's `guideline_id`, instruction details' `instruction_id`, and a party's
+  `external_ref` (each to `namespace`, `type` and `id/value`, and a
+  `LOCATABLE_REF` to `path`); a party's `identifiers`; an activity's `timing` and
+  an instruction's `wf_definition` (each to `value` and `formalism`).
 - **Q12.7b** The `*_unbounded` flags MUST be navigable even though they are
   derived rather than stored (`base::interval`). Whether the answer is looked up
   or computed is not something a path should have to know.

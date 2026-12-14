@@ -39,18 +39,20 @@
 //! records the choice.
 
 use crate::base::TerminologyId;
+use crate::base::object_id::ObjectId;
+use crate::base::object_ref::{LocatableRef, ObjectRef, PartyRef};
 use crate::base::{ArchetypeId, TemplateId, UidBasedId};
 use crate::error::PathError;
 use crate::rm::common::{
     Archetyped, FeederAudit, FeederAuditDetails, Link, Locatable as _, LocatableAttrs,
-    PartyIdentified, PartyProxy,
+    Participation, PartyIdentified, PartyProxy,
 };
 use crate::rm::data_structures::{Cluster, Element, Event, History, Item, ItemStructure};
 use crate::rm::data_types::{
     CodePhrase, DataValue, DvCodedText, DvInterval, DvOrdered as _, DvText, OrderedAttrs,
     ReferenceRange, Text,
 };
-use crate::rm::data_types::{DvDateTime, DvDuration, DvEhrUri, DvIdentifier};
+use crate::rm::data_types::{DvDateTime, DvDuration, DvEhrUri, DvIdentifier, DvParsable};
 use crate::rm::ehr::{
     Activity, Composition, ContentItem, Entry, EventContext, InstructionDetails, IsmTransition,
     Section,
@@ -440,6 +442,21 @@ pub enum Node<'a> {
     PartyIdentified(&'a PartyIdentified),
     /// A `DV_IDENTIFIER` held as one: a feeder audit's item ids (`lib:A-141`).
     Identifier(&'a DvIdentifier),
+    /// A `PARTICIPATION`: a context's `participations`, an entry's
+    /// `other_participations` (`lib:A-144`).
+    Participation(&'a Participation),
+    /// An `OBJECT_REF`: an entry's `workflow_id`, a care entry's
+    /// `guideline_id` (`lib:A-144`).
+    ObjectRef(&'a ObjectRef),
+    /// A `PARTY_REF`: a party's `external_ref` (`lib:A-144`).
+    PartyRef(&'a PartyRef),
+    /// A `LOCATABLE_REF`: instruction details' `instruction_id` (`lib:A-144`).
+    LocatableRef(&'a LocatableRef),
+    /// An `OBJECT_ID` held by a reference (`lib:A-144`).
+    ObjectId(&'a ObjectId),
+    /// A `DV_PARSABLE` held as one: an activity's `timing`, an instruction's
+    /// `wf_definition` (`lib:A-144`).
+    Parsable(&'a DvParsable),
     /// A `LOCATABLE`'s `uid` (`lib:A-139`).
     Uid(&'a UidBasedId),
     /// A `LOCATABLE`'s `archetype_details` (`lib:A-139`).
@@ -511,6 +528,12 @@ impl<'a> Node<'a> {
                 PartyProxy::Identified(_) => "PARTY_IDENTIFIED",
                 PartyProxy::Related(_) => "PARTY_RELATED",
             },
+            Self::Participation(_) => "PARTICIPATION",
+            Self::ObjectRef(_) => "OBJECT_REF",
+            Self::PartyRef(_) => "PARTY_REF",
+            Self::LocatableRef(_) => "LOCATABLE_REF",
+            Self::ObjectId(id) => id.type_name(),
+            Self::Parsable(_) => "DV_PARSABLE",
             Self::Link(_) => "LINK",
             Self::EhrUri(_) => "DV_EHR_URI",
             Self::FeederAudit(_) => "FEEDER_AUDIT",
@@ -568,6 +591,12 @@ impl<'a> Node<'a> {
             | Self::Duration(_)
             | Self::EventContext(_)
             | Self::PartyProxy(_)
+            | Self::Participation(_)
+            | Self::ObjectRef(_)
+            | Self::PartyRef(_)
+            | Self::LocatableRef(_)
+            | Self::ObjectId(_)
+            | Self::Parsable(_)
             | Self::Link(_)
             | Self::EhrUri(_)
             | Self::FeederAudit(_)
@@ -623,6 +652,12 @@ impl<'a> Node<'a> {
             | Self::Duration(_)
             | Self::EventContext(_)
             | Self::PartyProxy(_)
+            | Self::Participation(_)
+            | Self::ObjectRef(_)
+            | Self::PartyRef(_)
+            | Self::LocatableRef(_)
+            | Self::ObjectId(_)
+            | Self::Parsable(_)
             | Self::Link(_)
             | Self::EhrUri(_)
             | Self::FeederAudit(_)
@@ -664,6 +699,12 @@ impl<'a> Node<'a> {
             | Self::Duration(_)
             | Self::EventContext(_)
             | Self::PartyProxy(_)
+            | Self::Participation(_)
+            | Self::ObjectRef(_)
+            | Self::PartyRef(_)
+            | Self::LocatableRef(_)
+            | Self::ObjectId(_)
+            | Self::Parsable(_)
             | Self::Link(_)
             | Self::EhrUri(_)
             | Self::FeederAudit(_)
@@ -800,6 +841,7 @@ impl<'a> Node<'a> {
             Self::Activity(a) => match attribute {
                 "description" => vec![Node::ItemStructure(a.description())],
                 "action_archetype_id" => vec![Node::Scalar(Scalar::Str(a.action_archetype_id()))],
+                "timing" => a.timing().map(Node::Parsable).into_iter().collect(),
                 "name" => vec![Node::Text(a.name())],
                 _ => Vec::new(),
             },
@@ -813,6 +855,7 @@ impl<'a> Node<'a> {
             },
             Self::InstructionDetails(d) => match attribute {
                 "activity_id" => vec![Node::Scalar(Scalar::Str(d.activity_id()))],
+                "instruction_id" => vec![Node::LocatableRef(d.instruction_id())],
                 "wf_details" => d
                     .wf_details()
                     .map(Node::ItemStructure)
@@ -832,6 +875,41 @@ impl<'a> Node<'a> {
             },
             Self::TerminologyId(t) => match attribute {
                 "value" => vec![Node::Scalar(Scalar::Str(t.value()))],
+                _ => Vec::new(),
+            },
+            Self::Participation(p) => match attribute {
+                "function" => vec![Node::Text(p.function())],
+                "mode" => p.mode().map(Node::CodedText).into_iter().collect(),
+                "performer" => vec![Node::PartyProxy(p.performer())],
+                _ => Vec::new(),
+            },
+            Self::ObjectRef(r) => reference_children(r.namespace(), r.type_name(), attribute)
+                .unwrap_or_else(|| match attribute {
+                    "id" => vec![Node::ObjectId(r.id())],
+                    _ => Vec::new(),
+                }),
+            Self::PartyRef(r) => reference_children(r.namespace(), r.type_name(), attribute)
+                .unwrap_or_else(|| match attribute {
+                    "id" => vec![Node::ObjectId(r.id())],
+                    _ => Vec::new(),
+                }),
+            Self::LocatableRef(r) => reference_children(r.namespace(), r.type_name(), attribute)
+                .unwrap_or_else(|| match attribute {
+                    "id" => vec![Node::Uid(r.id())],
+                    "path" => r
+                        .path()
+                        .map(|p| Node::Scalar(Scalar::Str(p)))
+                        .into_iter()
+                        .collect(),
+                    _ => Vec::new(),
+                }),
+            Self::ObjectId(id) => match attribute {
+                "value" => vec![Node::Scalar(Scalar::Str(object_id_text(id)))],
+                _ => Vec::new(),
+            },
+            Self::Parsable(p) => match attribute {
+                "value" => vec![Node::Scalar(Scalar::Str(p.value()))],
+                "formalism" => vec![Node::Scalar(Scalar::Str(p.formalism()))],
                 _ => Vec::new(),
             },
             Self::Link(l) => match attribute {
@@ -897,6 +975,8 @@ impl<'a> Node<'a> {
                 _ => Vec::new(),
             },
             Self::PartyIdentified(p) => match attribute {
+                "external_ref" => p.external_ref().map(Node::PartyRef).into_iter().collect(),
+                "identifiers" => p.identifiers().iter().map(Node::Identifier).collect(),
                 "name" => p
                     .name()
                     .map(|n| Node::Scalar(Scalar::Str(n)))
@@ -935,6 +1015,7 @@ impl<'a> Node<'a> {
                 "start_time" => vec![Node::DateTime(c.start_time())],
                 "end_time" => c.end_time().map(Node::DateTime).into_iter().collect(),
                 "setting" => vec![Node::CodedText(c.setting())],
+                "participations" => c.participations().iter().map(Node::Participation).collect(),
                 "location" => c
                     .location()
                     .map(|l| Node::Scalar(Scalar::Str(l)))
@@ -948,6 +1029,8 @@ impl<'a> Node<'a> {
                 _ => Vec::new(),
             },
             Self::PartyProxy(p) => match (p, attribute) {
+                (_, "external_ref") => p.external_ref().map(Node::PartyRef).into_iter().collect(),
+                (_, "identifiers") => p.identifiers().iter().map(Node::Identifier).collect(),
                 (_, "name") => p
                     .name()
                     .map(|n| Node::Scalar(Scalar::Str(n)))
@@ -1011,6 +1094,27 @@ fn entry_children<'a>(entry: &'a Entry, attribute: &str) -> Vec<Node<'a>> {
             .map(Node::PartyProxy)
             .into_iter()
             .collect(),
+        (_, "other_participations") => entry
+            .entry_attrs()
+            .other_participations()
+            .iter()
+            .map(Node::Participation)
+            .collect(),
+        (_, "workflow_id") => entry
+            .entry_attrs()
+            .workflow_id()
+            .map(Node::ObjectRef)
+            .into_iter()
+            .collect(),
+        (_, "guideline_id") => entry
+            .care_entry()
+            .and_then(|c| c.guideline_id())
+            .map(Node::ObjectRef)
+            .into_iter()
+            .collect(),
+        (Entry::Instruction(i), "wf_definition") => {
+            i.wf_definition().map(Node::Parsable).into_iter().collect()
+        }
         (_, "language") => vec![Node::CodePhrase(entry.entry_attrs().language())],
         (_, "encoding") => vec![Node::CodePhrase(entry.entry_attrs().encoding())],
         (Entry::Action(a), "ism_transition") => vec![Node::IsmTransition(a.ism_transition())],
@@ -1183,6 +1287,32 @@ fn data_value_children<'a>(value: &'a DataValue, attribute: &str) -> Vec<Node<'a
         _ => return Vec::new(),
     };
     vec![Node::Scalar(scalar)]
+}
+
+/// The two attributes every `OBJECT_REF` kind shares, or `None` for the
+/// caller's own.
+fn reference_children<'a>(
+    namespace: &'a str,
+    kind: &'a str,
+    attribute: &str,
+) -> Option<Vec<Node<'a>>> {
+    match attribute {
+        "namespace" => Some(vec![Node::Scalar(Scalar::Str(namespace))]),
+        "type" => Some(vec![Node::Scalar(Scalar::Str(kind))]),
+        _ => None,
+    }
+}
+
+/// An `OBJECT_ID`'s whole text, borrowed (`ObjectId::value` renders it).
+fn object_id_text(id: &ObjectId) -> &str {
+    match id {
+        ObjectId::HierObjectId(i) => i.value(),
+        ObjectId::ObjectVersionId(i) => i.value(),
+        ObjectId::ArchetypeId(i) => i.value(),
+        ObjectId::TemplateId(i) => i.as_str(),
+        ObjectId::TerminologyId(i) => i.value(),
+        ObjectId::GenericId(i) => i.value(),
+    }
 }
 
 /// A `DV_TEXT`'s attributes, whether it is a data value or a paragraph's
@@ -2898,6 +3028,95 @@ mod tests {
         // No row reaches a PARTY_RELATED as a child, so its name is asked
         // directly (`A-137`).
         assert_eq!(Node::PartyProxy(&related).type_name(), "PARTY_RELATED");
+    }
+
+    /// Every kind of `OBJECT_ID` a reference can hold lends its whole text
+    /// (`lib:A-144`), and every reference kind answers `namespace`, `type`
+    /// and `id`.
+    #[test]
+    fn every_reference_and_object_id_kind_is_navigable() {
+        use crate::base::object_id::{GenericId, ObjectId};
+        use crate::base::object_ref::{LocatableRef, ObjectRef, PartyRef};
+        let ids = [
+            (
+                ObjectId::HierObjectId("2.16.840.1::M1".parse().unwrap()),
+                "2.16.840.1::M1",
+            ),
+            (
+                ObjectId::ObjectVersionId(
+                    "87284370-2d4b-4e3d-a3f3-f303d2f4f34b::example.org::1"
+                        .parse()
+                        .unwrap(),
+                ),
+                "87284370-2d4b-4e3d-a3f3-f303d2f4f34b::example.org::1",
+            ),
+            (
+                ObjectId::ArchetypeId("openEHR-EHR-OBSERVATION.bp.v2".parse().unwrap()),
+                "openEHR-EHR-OBSERVATION.bp.v2",
+            ),
+            (
+                ObjectId::TemplateId("vital_signs.v1".parse().unwrap()),
+                "vital_signs.v1",
+            ),
+            (
+                ObjectId::TerminologyId("SNOMED-CT(2024)".parse().unwrap()),
+                "SNOMED-CT(2024)",
+            ),
+            (
+                ObjectId::GenericId(GenericId::new("4417", "staff").unwrap()),
+                "4417",
+            ),
+        ];
+        for (id, text) in &ids {
+            let node = Node::ObjectId(id);
+            assert_eq!(
+                node.children("value"),
+                vec![Node::Scalar(Scalar::Str(text))]
+            );
+            assert!(node.children("nonesuch").is_empty());
+            assert_eq!(node.type_name(), id.type_name());
+        }
+
+        let object = ObjectRef::new("local", "WORKFLOW", ids[0].0.clone()).unwrap();
+        let party = PartyRef::new("staff", "PERSON", ids[5].0.clone()).unwrap();
+        let located = LocatableRef::new(
+            "local",
+            "INSTRUCTION",
+            "87284370-2d4b-4e3d-a3f3-f303d2f4f34b::example.org::1"
+                .parse()
+                .unwrap(),
+            Some("/content[openEHR-EHR-INSTRUCTION.x.v1]".to_owned()),
+        )
+        .unwrap();
+        for (node, kind) in [
+            (Node::ObjectRef(&object), "OBJECT_REF"),
+            (Node::PartyRef(&party), "PARTY_REF"),
+            (Node::LocatableRef(&located), "LOCATABLE_REF"),
+        ] {
+            assert_eq!(node.type_name(), kind);
+            assert_eq!(node.children("namespace").len(), 1, "{kind}");
+            assert_eq!(node.children("type").len(), 1, "{kind}");
+            assert_eq!(node.children("id").len(), 1, "{kind}");
+            assert!(node.children("nonesuch").is_empty(), "{kind}");
+        }
+        assert_eq!(
+            Node::ObjectRef(&object).children("namespace"),
+            vec![Node::Scalar(Scalar::Str("local"))]
+        );
+        assert_eq!(
+            Node::PartyRef(&party).children("type"),
+            vec![Node::Scalar(Scalar::Str("PERSON"))]
+        );
+        assert_eq!(
+            Node::LocatableRef(&located).children("id")[0].type_name(),
+            "OBJECT_VERSION_ID"
+        );
+        assert_eq!(
+            Node::LocatableRef(&located).children("path"),
+            vec![Node::Scalar(Scalar::Str(
+                "/content[openEHR-EHR-INSTRUCTION.x.v1]"
+            ))]
+        );
     }
 
     #[test]
