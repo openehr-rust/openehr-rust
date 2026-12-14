@@ -7,6 +7,28 @@ together.
 
 ## Unreleased
 
+**Breaking changes, in one place.** Each is described in full in its entry below.
+
+- **Paths:** `…/defining_code` and `…/normal_status` yield `Node::CodePhrase` (`lib:A-136`);
+  `…/time`, `…/origin`, `…/start_time` and `…/expiry_time` yield `Node::DateTime`
+  (`lib:A-137`); `…/null_flavour` yields `Node::CodedText` (`lib:A-138`). Code that
+  matched `Node::Scalar` there gets the structure; read one step further
+  (`code_string`, `value`). The store's AQL executor still reads the shorter
+  paths as before, except `null_flavour`, which it now refuses as a structure.
+- **AQL text:** `AqlQuery`'s `Display` drops redundant parentheses (`lib:A-05`);
+  code comparing rendered queries as text sees new output.
+- **`CONTRIBUTION.versions`** holds `ObjectRef`s (`lib:A-103`); `Contribution::new`
+  takes `Vec<ObjectRef>`, and a contribution serialized by 0.15.0 no longer reads.
+- **`RevisionHistory::most_recent_version`** and `most_recent_version_time_committed`
+  return `Option` (`lib:A-116`).
+- **Violation names:** an empty party is `PARTY_IDENTIFIED.Basic_validity`
+  (`lib:A-113`), and the integral check is named as openEHR names it (`lib:A-123`).
+- **Documents now refused:** references that break their constructor's rules
+  (`lib:A-118`), and the stricter `validate()` checks below; a document that read
+  or validated under 0.15.0 may not.
+- **`StoreError::Json`'s text** names the failure's kind and position, and its
+  `source()` is gone (`db:D-54`).
+
 **A store error no longer echoes stored clinical content** (`db:D-54`,
 `db:M3.38`). `StoreError::Json` displayed `serde_json`'s message, which quotes
 the value it could not read — reading back a damaged row could put a record's
