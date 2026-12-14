@@ -113,7 +113,7 @@ the store's bounded AQL subset and adds nothing else in this table; see its own
 README.
 
 **Archetypes and templates are a different case: not a permanent exclusion,
-an open one.** `S1.4` — the decision to exclude the Archetype Model
+an open one.** `lib:S1.4` — the decision to exclude the Archetype Model
 outright — was withdrawn 2026-08-26, and `openehr::am` now implements the
 object model, validating an instance against an archetype already in
 memory or resolved through a repository you supply, and (`openehr::am::cadl`)

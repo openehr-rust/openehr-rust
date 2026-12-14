@@ -5,7 +5,7 @@ specifications are.
 
 ## The one rule
 
-**A test that cannot fail proves nothing** (`C0.10`). Before you call a test
+**A test that cannot fail proves nothing** (`lib:C0.10`). Before you call a test
 evidence, break the behaviour it checks and watch it go red. Break it in a way
 that changes the value: upper-casing an identifier made of digits changes
 nothing, and the test passes for the wrong reason.

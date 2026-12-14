@@ -75,7 +75,7 @@ found **W-13** and **W-14** the same way, where two more guards listed nine
 crates of seventeen. **Any list of names inside a guard is a finding waiting to
 happen**; the fix is always to derive the list from the tree and assert its size.
 
-**A skipped job is not a passed job.** `C0.13` says a skip is
+**A skipped job is not a passed job.** `db:C0.13` says a skip is
 indistinguishable from a pass, and this repository wrote that rule for database
 jobs and then let a `mutants` job report `skipped` on nine consecutive commits
 to `main` — every one of them changing code the job exists to check (**W-18**).

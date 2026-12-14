@@ -47,7 +47,7 @@ They are the repository's own, and CI enforces most of them:
    evidence.
 3. **A gap not written down reads as a pass** (`W0.4`). If you find something
    wrong and cannot fix it now, it goes in the audit register with evidence.
-4. **A test that cannot fail proves nothing** (`C0.10`). Show that it fails when
+4. **A test that cannot fail proves nothing** (`lib:C0.10`). Show that it fails when
    the behaviour is removed or inverted — that is what `cargo mutants` checks on
    every pull request, and it has already stopped a release.
 5. **The tree is at zero warnings.** Keep it there.
