@@ -3291,6 +3291,7 @@ mod tests {
             vec![Node::Scalar(Scalar::Str("small"))]
         );
         assert!(node.children("thumbnail").is_empty());
+        assert!(node.children("nonesuch").is_empty());
         let uri = crate::rm::data_types::DvUri::new("https://example.org/x.png").unwrap();
         let node = Node::Uri(&uri);
         assert_eq!(node.type_name(), "DV_URI");
