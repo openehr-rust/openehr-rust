@@ -14,6 +14,7 @@ mod fuzz_seeds;
 mod guarantees;
 mod invariants;
 mod json_corpus;
+mod navigation_reach;
 mod properties;
 mod range_position;
 mod readme;
