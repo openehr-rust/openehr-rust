@@ -84,6 +84,13 @@ Requirement prefix: `Q12`.
   and `formalism`; a `DV_MULTIMEDIA`'s `media_type`, `alternate_text` and `size`;
   a `DV_PARAGRAPH`'s `items`; and a `DV_TEXT`'s `language`, `encoding` and
   `formatting`.
+- **Q12.7k** *(added 2026-12-14, `A-143`)* Every public accessor of a class a path
+  can stand on MUST be answered by `Node::children` under its openEHR name, or be
+  listed, with its reason, in `tests/navigation_reach.rs`, which fails on an
+  accessor that is neither and on a listing that has outlived its reason. A
+  quantified value's `magnitude_status`, a quantity's `units_system`,
+  `units_display_name` and `accuracy`, a history's `period` and `duration`, and
+  an ISM transition's `reason` are navigable.
 - **Q12.7b** The `*_unbounded` flags MUST be navigable even though they are
   derived rather than stored (`base::interval`). Whether the answer is looked up
   or computed is not something a path should have to know.

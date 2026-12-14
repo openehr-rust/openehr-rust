@@ -7,6 +7,13 @@ together.
 
 ## Unreleased
 
+**No accessor of a navigable class is silently unreachable** (`lib:A-143`,
+`lib:Q12.7k`). `tests/navigation_reach.rs` fails when an RM class a path can
+stand on has an accessor no path answers and no listing explains. It found, and
+this makes navigable, `magnitude_status` on every quantified class, a quantity's
+`units_system`, `units_display_name` and `accuracy`, a history's `period` and
+`duration`, and an ISM transition's `reason`.
+
 **Six value classes' own attributes are navigable** (`lib:A-142`,
 `lib:Q12.7j`): a proportion's `type` and `precision`, a `DV_STATE`, a
 `DV_PARSABLE`, a multimedia value's `media_type`, `alternate_text` and `size`, a

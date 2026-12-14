@@ -753,6 +753,9 @@ impl<'a> Node<'a> {
                 "events" => h.events().iter().map(Node::Event).collect(),
                 "summary" => h.summary().map(Node::ItemStructure).into_iter().collect(),
                 "origin" => vec![Node::DateTime(h.origin())],
+                // `lib:A-143`: a periodic series' period and its span.
+                "period" => h.period().map(Node::Duration).into_iter().collect(),
+                "duration" => h.duration().map(Node::Duration).into_iter().collect(),
                 "name" => vec![Node::Text(h.name())],
                 _ => Vec::new(),
             },
@@ -804,6 +807,8 @@ impl<'a> Node<'a> {
                 "current_state" => vec![Node::CodedText(t.current_state())],
                 "transition" => t.transition().map(Node::CodedText).into_iter().collect(),
                 "careflow_step" => t.careflow_step().map(Node::CodedText).into_iter().collect(),
+                // `lib:A-143`: why the transition happened.
+                "reason" => t.reason().iter().map(Node::Text).collect(),
                 _ => Vec::new(),
             },
             Self::InstructionDetails(d) => match attribute {
@@ -1095,8 +1100,39 @@ fn data_value_children<'a>(value: &'a DataValue, attribute: &str) -> Vec<Node<'a
     if let DataValue::Interval(i) = value {
         return interval_children(i, attribute);
     }
+    if attribute == "magnitude_status" {
+        // `lib:A-143`: whether a quantified value is exact, a bound, or an
+        // approximation, on every class that carries it.
+        let status = match value {
+            DataValue::Quantity(q) => q.magnitude_status(),
+            DataValue::Count(c) => c.magnitude_status(),
+            DataValue::Proportion(p) => p.magnitude_status(),
+            DataValue::Date(d) => d.magnitude_status(),
+            DataValue::Time(t) => t.magnitude_status(),
+            DataValue::DateTime(t) => t.magnitude_status(),
+            DataValue::Duration(d) => d.magnitude_status(),
+            _ => None,
+        };
+        return status
+            .map(|s| Node::Scalar(Scalar::Str(s.as_str())))
+            .into_iter()
+            .collect();
+    }
     let scalar = match (value, attribute) {
         (DataValue::Quantity(q), "magnitude") => Scalar::Number(q.magnitude()),
+        // `lib:A-143`.
+        (DataValue::Quantity(q), "units_system") => match q.units_system() {
+            Some(s) => Scalar::Str(s),
+            None => return Vec::new(),
+        },
+        (DataValue::Quantity(q), "units_display_name") => match q.units_display_name() {
+            Some(s) => Scalar::Str(s),
+            None => return Vec::new(),
+        },
+        (DataValue::Quantity(q), "accuracy") => match q.accuracy() {
+            Some(a) => Scalar::Number(a),
+            None => return Vec::new(),
+        },
         (DataValue::Quantity(q), "units") => Scalar::Str(q.units()),
         (DataValue::Quantity(q), "precision") => match q.precision() {
             Some(p) => Scalar::Integer(i64::from(p)),
@@ -1844,6 +1880,9 @@ mod tests {
             "symbol":{"value":"often","defining_code":{"terminology_id":{"value":"local"},"code_string":"at0004"}}}"#;
         const CODED: &str = r#"{"_type":"DV_CODED_TEXT","value":"female",
             "defining_code":{"terminology_id":{"value":"local"},"code_string":"at0022"}}"#;
+        const QUANTIFIED_QUANTITY: &str = r#"{"_type":"DV_QUANTITY","magnitude":140.0,"units":"mm[Hg]",
+            "units_system":"UCUM","units_display_name":"millimetres of mercury",
+            "accuracy":0.5,"accuracy_is_percent":false,"magnitude_status":"~"}"#;
         const PROPORTION: &str =
             r#"{"_type":"DV_PROPORTION","numerator":1.0,"denominator":4.0,"type":3,"precision":2}"#;
         const STATE: &str = r#"{"_type":"DV_STATE","is_terminal":true,
@@ -1939,6 +1978,55 @@ mod tests {
                 "4",
             ),
             // `lib:A-142`: what was unreachable on six value classes.
+            // `lib:A-143`: a quantity's unit system and display name and its
+            // accuracy, and the magnitude status of every class that has one.
+            (QUANTIFIED_QUANTITY, "units_system", "UCUM"),
+            (
+                QUANTIFIED_QUANTITY,
+                "units_display_name",
+                "millimetres of mercury",
+            ),
+            (QUANTIFIED_QUANTITY, "accuracy", "0.5"),
+            (QUANTIFIED_QUANTITY, "magnitude_status", "~"),
+            (QUANTITY, "units_system", ""),
+            (QUANTITY, "units_display_name", ""),
+            (QUANTITY, "accuracy", ""),
+            (QUANTITY, "magnitude_status", ""),
+            (
+                r#"{"_type":"DV_COUNT","magnitude":7,"magnitude_status":"<"}"#,
+                "magnitude_status",
+                "<",
+            ),
+            (
+                r#"{"_type":"DV_PROPORTION","numerator":1.0,"denominator":4.0,"type":0,"magnitude_status":">"}"#,
+                "magnitude_status",
+                ">",
+            ),
+            (
+                r#"{"_type":"DV_DATE","value":"2019","magnitude_status":"~"}"#,
+                "magnitude_status",
+                "~",
+            ),
+            (
+                r#"{"_type":"DV_TIME","value":"09:30:00","magnitude_status":"<="}"#,
+                "magnitude_status",
+                "<=",
+            ),
+            (
+                r#"{"_type":"DV_DATE_TIME","value":"2026-08-03T09:30:00Z","magnitude_status":">="}"#,
+                "magnitude_status",
+                ">=",
+            ),
+            (
+                r#"{"_type":"DV_DURATION","value":"P1D","magnitude_status":"="}"#,
+                "magnitude_status",
+                "=",
+            ),
+            (
+                r#"{"_type":"DV_BOOLEAN","value":true}"#,
+                "magnitude_status",
+                "",
+            ),
             (PROPORTION, "type", "3"),
             (PROPORTION, "precision", "2"),
             (
@@ -2265,7 +2353,8 @@ mod tests {
                 .unwrap()
                 .with_transition("166")
                 .unwrap()
-                .with_careflow_step(careflow_step),
+                .with_careflow_step(careflow_step)
+                .with_reason(Text::Plain(DvText::new("patient request").unwrap())),
         )
         .with_instruction_details(
             crate::rm::ehr::InstructionDetails::new(reference, "activities[at0400]")
@@ -2321,6 +2410,12 @@ mod tests {
             Some(single("summary").into()),
         )
         .unwrap();
+        // A periodic series (`A-143`): its period and the span it covers.
+        let periodic = history
+            .clone()
+            .with_period(crate::rm::data_types::DvDuration::new("PT15M").unwrap())
+            .unwrap()
+            .with_duration(crate::rm::data_types::DvDuration::new("PT1H").unwrap());
         let event: Event = PointEvent::new(
             attrs("point", "at1100"),
             DvDateTime::new("2026-07-31T08:30:00Z").unwrap(),
@@ -2497,6 +2592,7 @@ mod tests {
                 "careflow_step",
                 "DV_CODED_TEXT",
             ),
+            (Node::IsmTransition(transition), "reason", "DV_TEXT"),
             (Node::IsmTransition(transition), "nonesuch", ""),
             (
                 Node::InstructionDetails(details),
@@ -2747,6 +2843,10 @@ mod tests {
             (Node::History(&history), "events", "POINT_EVENT"),
             (Node::History(&history), "summary", "ITEM_SINGLE"),
             (Node::History(&history), "origin", "DV_DATE_TIME"),
+            (Node::History(&history), "period", ""),
+            (Node::History(&history), "duration", ""),
+            (Node::History(&periodic), "period", "DV_DURATION"),
+            (Node::History(&periodic), "duration", "DV_DURATION"),
             (Node::History(&history), "name", "DV_TEXT"),
             (Node::Event(&event), "data", "ITEM_SINGLE"),
             (Node::Event(&event), "time", "DV_DATE_TIME"),
