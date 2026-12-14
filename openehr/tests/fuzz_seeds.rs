@@ -163,3 +163,66 @@ fn the_uri_seeds_still_span_accepted_and_rejected() {
          got {accepted} accepted and {rejected} rejected"
     );
 }
+
+/// The `path` target's subject, read from the target itself so the two cannot
+/// drift apart: a seed is only meaningful against the record it is run on.
+fn path_subject() -> Option<Composition> {
+    let source = std::fs::read_to_string(fuzz_crate()?.join("fuzz_targets/path.rs"))
+        .expect("the path fuzz target is readable");
+    let start = source
+        .find("r#\"")
+        .expect("the target holds its subject as a raw string")
+        + 3;
+    let end = start + source[start..].find("\"#;").expect("the raw string ends");
+    Some(serde_json::from_str(&source[start..end]).expect("the path target's subject parses"))
+}
+
+/// Seeds of the `path` corpus that parse and are meant to match nothing.
+///
+/// A path matching nothing is `Ok` with no nodes, not an error (`lib:Q12.6`),
+/// so it is the one outcome a seed can drift into silently: delete a
+/// navigation arm, or edit the subject, and the seed that reached it still
+/// parses, still runs, and stops exercising anything past the parser. Each
+/// name here is a deliberate miss; any other seed that matches nothing fails.
+const PATH_SEEDS_MEANT_TO_MISS: &[&str] = &[
+    // A node id the subject's content does not carry.
+    "seed-6",
+];
+
+/// Every `path` seed still reaches what it was committed to reach.
+///
+/// Since 2026-12-14 the target navigates a full record so that the arms
+/// `lib:A-136`–`lib:A-147` added can be reached, and `seed-7` onward are
+/// paths into exactly those arms. A seed resolving to nothing would leave the
+/// fuzzer starting from the parser again, which is the state that change
+/// fixed. The corpus must also keep all three answers: one node, no node, and
+/// a malformed path.
+#[test]
+fn every_path_seed_resolves_against_the_fuzz_subject() {
+    use openehr::path::Pathable;
+    let Some(subject) = path_subject() else {
+        return;
+    };
+    let (mut matched, mut missed, mut malformed) = (0, 0, 0);
+    for (name, bytes) in seeds("path") {
+        let text = std::str::from_utf8(&bytes)
+            .unwrap_or_else(|e| panic!("corpus/path/{name} is not UTF-8: {e}"));
+        match subject.items_at_path(text) {
+            Err(_) => malformed += 1,
+            Ok(nodes) if nodes.is_empty() => {
+                assert!(
+                    PATH_SEEDS_MEANT_TO_MISS.contains(&name.as_str()),
+                    "corpus/path/{name} ({text}) no longer matches anything in the \
+                     target's subject, so it reaches no navigation arm"
+                );
+                missed += 1;
+            }
+            Ok(_) => matched += 1,
+        }
+    }
+    assert!(
+        matched > 0 && missed > 0 && malformed > 0,
+        "the path corpus must span a match, a miss and a malformed path; got \
+         {matched}, {missed} and {malformed}"
+    );
+}
