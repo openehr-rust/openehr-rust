@@ -432,6 +432,8 @@ pub enum Node<'a> {
     Link(&'a Link),
     /// A link's `target` (`lib:A-141`).
     EhrUri(&'a DvEhrUri),
+    /// A participation's `time`: an interval of date-times (`lib:A-145`).
+    TimeInterval(&'a crate::base::Interval<DvDateTime>),
     /// A `DV_URI` held as one: a multimedia value's `uri` (`lib:A-144`).
     Uri(&'a DvUri),
     /// A `LOCATABLE`'s `feeder_audit` (`lib:A-141`).
@@ -515,7 +517,7 @@ impl<'a> Node<'a> {
             Self::Text(t) => t.type_name(),
             Self::CodedText(_) => "DV_CODED_TEXT",
             Self::PlainText(_) => "DV_TEXT",
-            Self::Interval(_) => "DV_INTERVAL",
+            Self::Interval(_) | Self::TimeInterval(_) => "DV_INTERVAL",
             Self::ReferenceRange(_) => "REFERENCE_RANGE",
             Self::Activity(_) => "ACTIVITY",
             Self::IsmTransition(_) => "ISM_TRANSITION",
@@ -603,6 +605,7 @@ impl<'a> Node<'a> {
             | Self::Link(_)
             | Self::EhrUri(_)
             | Self::Uri(_)
+            | Self::TimeInterval(_)
             | Self::FeederAudit(_)
             | Self::FeederAuditDetails(_)
             | Self::PartyIdentified(_)
@@ -665,6 +668,7 @@ impl<'a> Node<'a> {
             | Self::Link(_)
             | Self::EhrUri(_)
             | Self::Uri(_)
+            | Self::TimeInterval(_)
             | Self::FeederAudit(_)
             | Self::FeederAuditDetails(_)
             | Self::PartyIdentified(_)
@@ -713,6 +717,7 @@ impl<'a> Node<'a> {
             | Self::Link(_)
             | Self::EhrUri(_)
             | Self::Uri(_)
+            | Self::TimeInterval(_)
             | Self::FeederAudit(_)
             | Self::FeederAuditDetails(_)
             | Self::PartyIdentified(_)
@@ -843,7 +848,7 @@ impl<'a> Node<'a> {
                 _ => Vec::new(),
             },
             Self::PlainText(t) => plain_text_children(t, attribute),
-            Self::Interval(i) => interval_children(i, attribute),
+            Self::Interval(i) => interval_children(i, attribute, Node::DataValue),
             Self::Activity(a) => match attribute {
                 "description" => vec![Node::ItemStructure(a.description())],
                 "action_archetype_id" => vec![Node::Scalar(Scalar::Str(a.action_archetype_id()))],
@@ -887,6 +892,7 @@ impl<'a> Node<'a> {
                 "function" => vec![Node::Text(p.function())],
                 "mode" => p.mode().map(Node::CodedText).into_iter().collect(),
                 "performer" => vec![Node::PartyProxy(p.performer())],
+                "time" => p.time().map(Node::TimeInterval).into_iter().collect(),
                 _ => Vec::new(),
             },
             Self::ObjectRef(r) => reference_children(r.namespace(), r.type_name(), attribute)
@@ -928,6 +934,7 @@ impl<'a> Node<'a> {
                 "value" => vec![Node::Scalar(Scalar::Str(u.value()))],
                 _ => Vec::new(),
             },
+            Self::TimeInterval(i) => interval_children(i, attribute, Node::DateTime),
             Self::Uri(u) => match attribute {
                 "value" => vec![Node::Scalar(Scalar::Str(u.value()))],
                 _ => Vec::new(),
@@ -1159,10 +1166,18 @@ fn item_structure_children<'a>(structure: &'a ItemStructure, attribute: &str) ->
 /// legitimately ask whether a range is open at one end, and the fact that the
 /// answer is computed rather than looked up is not something a path should have
 /// to know.
-fn interval_children<'a>(interval: &'a DvInterval, attribute: &str) -> Vec<Node<'a>> {
+///
+/// Generic over the bound so that an interval of data values and a
+/// participation's interval of date-times (`lib:A-145`) answer alike; `bound`
+/// makes a bound a node.
+fn interval_children<'a, T: crate::base::SemanticOrd>(
+    interval: &'a crate::base::Interval<T>,
+    attribute: &str,
+    bound: fn(&'a T) -> Node<'a>,
+) -> Vec<Node<'a>> {
     match attribute {
-        "lower" => interval.lower().map(Node::DataValue).into_iter().collect(),
-        "upper" => interval.upper().map(Node::DataValue).into_iter().collect(),
+        "lower" => interval.lower().map(bound).into_iter().collect(),
+        "upper" => interval.upper().map(bound).into_iter().collect(),
         "lower_unbounded" => vec![Node::Scalar(Scalar::Boolean(interval.lower_unbounded()))],
         "upper_unbounded" => vec![Node::Scalar(Scalar::Boolean(interval.upper_unbounded()))],
         "lower_included" => interval
@@ -1212,7 +1227,7 @@ fn data_value_children<'a>(value: &'a DataValue, attribute: &str) -> Vec<Node<'a
         }
     }
     if let DataValue::Interval(i) = value {
-        return interval_children(i, attribute);
+        return interval_children(i, attribute, Node::DataValue);
     }
     if let Some(found) = quantified_children(value, attribute) {
         return found;
@@ -3116,6 +3131,17 @@ mod tests {
         let node = Node::Participation(&participation);
         assert_eq!(node.type_name(), "PARTICIPATION");
         assert!(node.children("mode").is_empty());
+        assert!(node.children("time").is_empty());
+        let span = crate::base::Interval::closed(
+            DvDateTime::new("2026-08-01T09:00:00Z").unwrap(),
+            DvDateTime::new("2026-08-01T09:20:00Z").unwrap(),
+        )
+        .unwrap();
+        let timed = participation.clone().with_time(span);
+        let time = Node::Participation(&timed).children("time");
+        assert_eq!(rendered(&time), "DV_INTERVAL");
+        assert_eq!(rendered(&time[0].children("lower")), "DV_DATE_TIME");
+        assert!(time[0].children("nonesuch").is_empty());
         assert!(node.children("nonesuch").is_empty());
         let timing = crate::rm::data_types::DvParsable::new("R3/PT8H", "ISO8601").unwrap();
         let node = Node::Parsable(&timing);
