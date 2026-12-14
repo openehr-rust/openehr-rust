@@ -31,6 +31,14 @@ Requirement prefix: `Q12`.
 - **Q12.7** Navigation MUST cover the composition tree from `COMPOSITION` down
   to primitive attributes of a `DATA_VALUE`, including `value/magnitude`,
   `value/units`, `value/value`, and `defining_code`.
+
+  *Note (2026-12-14).* `defining_code` is no longer a leaf: since `A-136` it is
+  a `CODE_PHRASE`, reached on to `code_string` and `terminology_id/value` as
+  openEHR writes it (`Q12.7d`); the store's executor still reads a path that
+  stops at it as the code. The lettered requirements below (`Q12.7a`–`Q12.7m`)
+  each extend this one to attributes a finding showed unreached, and `Q12.7k`
+  makes `tests/navigation_reach.rs` the guard that the next one is found by a
+  failing build rather than by reading.
 - **Q12.7a** Navigation MUST reach the `DV_ORDERED` attributes —
   `normal_range`, `other_reference_ranges`, `normal_status` — and MUST continue
   through a `DV_INTERVAL` to `lower`, `upper`, the two `*_unbounded` flags and
