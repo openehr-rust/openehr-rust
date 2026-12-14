@@ -1686,10 +1686,17 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       documents were not reread.
 - [ ] **Delete the merged branch** `production-readiness-2026-11-27` on the four
       remotes once nobody needs it. — **S**, owner
-- [ ] **`pnpm run sync:lily` is broken.** `bin/sync-lily.mjs` fails on a
+- [x] **`pnpm run sync:lily` is broken.** `bin/sync-lily.mjs` fails on a
       missing helper
       (`lily-design-system-svelte-theme-picker/ThemePicker.svelte`). Fix the
       source path. — **S**
+      *Done 2026-12-14:* Lily moved each helper to a top-level package
+      (`lily-design-system-svelte-theme-picker/`), out of
+      `lily-design-system-svelte-helpers/`. The script reads them there now, and
+      ran clean against a sparse checkout of Lily `7076ab4a6` (15 components, 2
+      helpers, 6 themes). The vendored files were **not** updated: that run would
+      change about 24,000 lines, most of them theme CSS, which is a decision about
+      the site's look rather than a fix — left for whoever re-vendors.
       *2026-12-06:* it now checks every source before removing anything, so a
       failed run leaves the vendored files alone (tried against a stand-in
       tree). The path is not fixed: no Lily checkout was on the machine.
