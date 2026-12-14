@@ -1263,6 +1263,56 @@ def check_ambiguous_ids_qualified() -> int:
     return bad
 
 
+def check_axa_route_table() -> int:
+    """`openehr-axa`'s README route table names every route the service
+    registers, and no route it does not.
+
+    `POST /openehr/v1/query/aql` was registered and missing from the table
+    until 2026-12-14, so the README never said the service runs queries. The
+    routes are read from the controllers (`.prefix(...)`, then `.add(path,
+    get(..).put(..))`); a table row's path may start with `…`, matched as a
+    suffix, and its query string is ignored.
+    """
+    registered: set[tuple[str, str]] = set()
+    for path in sorted((ROOT / "openehr-axa/src/controllers").glob("*.rs")):
+        text = path.read_text()
+        prefix = ""
+        for m in re.finditer(r'\.prefix\("([^"]+)"\)|\.add\("([^"]+)",\s*([^\n]+?)\)\s*$', text, re.M):
+            if m.group(1) is not None:
+                prefix = m.group(1)
+                continue
+            route = prefix + ("" if m.group(2) == "/" else m.group(2))
+            for method in re.findall(r"\b(get|post|put|delete|patch)\(", m.group(3)):
+                registered.add((method.upper(), route))
+    rows = re.findall(r"^\| `(GET|POST|PUT|DELETE|PATCH)` \| `([^`]+)` \|",
+                      (ROOT / "openehr-axa/README.md").read_text(), re.M)
+    documented = [(method, path.split("?", 1)[0]) for method, path in rows]
+
+    def matches(row: tuple[str, str], route: tuple[str, str]) -> bool:
+        method, path = row
+        if method != route[0]:
+            return False
+        return route[1].endswith(path[1:]) if path.startswith("…") else route[1] == path
+
+    bad = 0
+    for route in sorted(registered):
+        if not any(matches(row, route) for row in documented):
+            print(f"::error file=openehr-axa/README.md::{route[0]} {route[1]} is registered "
+                  f"and missing from the route table")
+            bad = 1
+    for row in documented:
+        if not any(matches(row, route) for route in registered):
+            print(f"::error file=openehr-axa/README.md::the route table lists {row[0]} {row[1]}, "
+                  f"which no controller registers")
+            bad = 1
+    if not registered:
+        print("::error file=scripts/check-docs.py::read no routes from openehr-axa's controllers")
+        bad = 1
+    if not bad:
+        print(f"{len(registered)} openehr-axa routes, each in the README's route table")
+    return bad
+
+
 def check_closed_findings_called_open() -> int:
     """A finding the library register closed must not be called open.
 
@@ -1398,6 +1448,7 @@ def main() -> int:
         | check_ignored_tests_are_tracked()
         | check_requirement_ids_unique()
         | check_ambiguous_ids_qualified()
+        | check_axa_route_table()
         | check_exclusive_level_claims()
         | check_changelog_is_current()
         | check_readme_fragments()
