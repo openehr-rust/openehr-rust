@@ -26,11 +26,11 @@ generated DDL of all six dialects compared byte for byte; the three engines that
 can be provisioned locally actually provisioned and the DDL run against them;
 crates.io queried for what is already published.
 
-Thirty-one findings: three High (**W-01**, **W-02**, **W-04**), fifteen Medium
+Thirty-two findings: three High (**W-01**, **W-02**, **W-04**), sixteen Medium
 (**W-03**, **W-05**, **W-06**, **W-09**, **W-11**, **W-12**, **W-13**,
-**W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**), thirteen Low (**W-07**, **W-08**, **W-10**,
+**W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**, **W-32**), thirteen Low (**W-07**, **W-08**, **W-10**,
 **W-15**, **W-17**, **W-19**, **W-21**, **W-22**, **W-26**, **W-27**,
-**W-28**, **W-30**, **W-31**). **Twenty-eight are fixed**; **W-03** is fixed going forward only, because the
+**W-28**, **W-30**, **W-31**). **Twenty-nine are fixed**; **W-03** is fixed going forward only, because the
 published `openehr` 0.1.0 is immutable and keeps its wrong `repository` field.
 
 **W-09 through W-18 were added on 2026-08-20 and -21**, outside the original audit date
@@ -155,6 +155,7 @@ exists. It runs, on every push and pull request:
 | --- | --- |
 | `test` | `clippy --all-targets`, `test`, and `doc` for each of the ten buildable crates separately, because each is its own workspace and a single `--workspace` invocation would silently cover one of them. For `openehr-axa` also its container test, which builds the image and drives it through `compose.yaml` (`db:PR12.18`) |
 | `msrv` | that the MSRV is N−2, declared identically everywhere, and **builds** — see [`rust-msrv-n-minus-2/index.md`](rust-msrv-n-minus-2/index.md) and **W-09** (fixed when the floor was N−3; the offset since raised to N−2, `RV1`) |
+| `minimal-versions` | that each published crate builds and passes its tests with every direct dependency at the lowest version its manifest admits (`RV9`, **W-32**) |
 | `examples` | the five runnable tutorials the README points at, plus `openehr-sqlite`'s persistence tutorial |
 | `bench` | every criterion benchmark runs once (`--test`); nothing is gated on wall-clock (`W0.35`, `W0.36`) |
 | `schema` | `verify-schema.sh` against real PostgreSQL 18, MySQL 8.4, MariaDB 11.4, SQL Server 2022, and Oracle Database Free 26ai containers — all five now pass |
@@ -1375,6 +1376,33 @@ site's deploy workflow and was seen to fail on a broken route. All 94
 repository links resolve. **The published site is not yet rebuilt:** it deploys
 from `openehr-rust/openehr-rust.github.io`, last pushed 2026-12-05, so the wrong
 links stay live until that repository is updated.
+
+## W-32 — Dependency bounds admitted versions that do not build, or store numbers differently — **Medium, fixed**
+
+**Found 2026-12-14**, by the first run of `cargo update -Z
+direct-minimal-versions` over the eight published crates. A bound is a claim to
+every downstream lock file, and four were false:
+
+| Crate | Declared | Lowest that works | What the gap did |
+| --- | --- | --- | --- |
+| `openehr` | `zeroize = "1"` | 1.5 | 1.0–1.4 have no `ZeroizeOnDrop`, which `security::audit_chain` derives: the crate did not compile |
+| all eight | `serde_json = "1"` | 1.0.149 | 1.0.0 has no `arbitrary_precision`, so the range did not resolve at its own floor; **up to 1.0.148 `Real` stored `1e5` as written, from 1.0.149 as `1e+5`** |
+| `openehr`, `openehr-store` | `serde = "1"` | 1.0.220 | below the floor `serde_json` 1.0.149 needs, so the declared range did not resolve |
+| `openehr-postgresql` | `rustls = "0.23"` | 0.23.22 | earlier 0.23 releases lack the `prefer-post-quantum` feature it enables |
+
+The `serde_json` row is the serious one. A downstream application locked to
+1.0.148 builds every crate cleanly, and `openehr` then stores one number as two
+different canonical texts — and two different digests — from the same release,
+depending on that lock. `openehr`'s tests fail on 1.0.148, but nothing ran
+them there: CI uses the committed locks, which hold the newest versions.
+
+**Fixed 2026-12-14**: the bounds are raised to the floors in the table, each
+found by bisecting (`serde_json`: 1.0.148 fails `openehr`'s tests, 1.0.149
+passes), and each of the eight crates passes `cargo test` with every direct
+dependency at its floor. `SJ3` states the `serde_json` floor and `RV9` the
+general rule; the `minimal-versions` CI job checks it on every push. The
+crates already published (0.15.0 and earlier) keep their `"1"` bounds, which
+cannot be changed after the fact.
 
 ## Publish-age waivers
 

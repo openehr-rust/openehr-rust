@@ -17,7 +17,8 @@ autotests = false
 [dependencies]
 openehr = { path = "../openehr", version = "0.15.0" }
 openehr-store = { path = "../openehr-store", version = "0.15.0" }
-serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
+# 1.0.149: see `SJ3` and `openehr`'s manifest.
+serde_json = { version = "1.0.149", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
 # `bundled` compiles a known SQLite rather than linking whatever the host
 # ships. The generated DDL and the JSON1 functions the store uses are
 # version-dependent, so the engine is pinned rather than discovered.
