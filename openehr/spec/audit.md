@@ -15,7 +15,7 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**140 findings, 140 in the table below: 18 High, 72 Medium, 50 Low. 135 fixed or
+**141 findings, 141 in the table below: 18 High, 73 Medium, 50 Low. 136 fixed or
 classified, 5 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
@@ -229,6 +229,7 @@ in the documentation, which is the class this register most exists to catch.
 | A-139 | High | No node answered the attributes every `LOCATABLE` carries: `uid`, `archetype_node_id`, `archetype_details`. So `c/uid/value` and `c/archetype_details/template_id/value`, which queries use to find a record by id or by template, matched nothing and returned no rows. The identifiers had no borrowed text to lend: `HierObjectId`, `ObjectVersionId` and `ArchetypeId` rendered theirs on demand. Found 2026-12-13 while extending navigation. | **fixed** 2026-12-13 (`Q12.7g`): `Node::Uid`, `Archetyped`, `ArchetypeId`, `TemplateId`; each identifier keeps its text (`value()`); `ArchetypeId` now slices its parts from that text rather than holding five copies, which kept `RepositoryError` under clippy's size limit. `links` and `feeder_audit` were left, fixed as `A-141` (and an interval event's attributes as `A-140`); not released |
 | A-140 | Medium | An `INTERVAL_EVENT`'s `width`, `math_function` and `sample_count` were not navigable, so a query could not tell a 24-hour mean from a point reading (`…/events/math_function/defining_code/code_string`), and an archetype's `C_DURATION` on `width` constrained a path that reached nothing. Found 2026-12-13 while extending navigation. | **fixed** 2026-12-13 (`Q12.7h`): `Node::Duration`; the store's executor and archetype validation read a duration ending a path as its text; not released |
 | A-141 | Medium | A `LOCATABLE`'s `links` and `feeder_audit` were not navigable, so a query could not follow a link's target or ask which system a converted record came from (`…/feeder_audit/originating_system_audit/system_id`). A `DV_IDENTIFIER` answered `id` alone; its `issuer`, `assigner` and `type` matched nothing. The residual `A-139` recorded. Found 2026-12-13. | **fixed** 2026-12-13 (`Q12.7i`): `Node::Link`, `EhrUri`, `FeederAudit`, `FeederAuditDetails`, `PartyIdentified`, `Identifier`; not released |
+| A-142 | Medium | Six value classes had attributes no path reached: a `DV_PROPORTION`'s `type` and `precision`, a `DV_STATE` entirely, a `DV_PARSABLE` entirely, a `DV_MULTIMEDIA`'s `media_type`, `alternate_text` and `size`, a `DV_PARAGRAPH`'s `items`, and a `DV_TEXT`'s `language`, `encoding` and `formatting`. A query could not ask whether a proportion was a percentage, what state a workflow value was in, or which images were PNGs. Found 2026-12-14 by listing `data_value_children`'s arms against the classes. | **fixed** 2026-12-14 (`Q12.7j`); not released |
 
 
 ---

@@ -7,6 +7,11 @@ together.
 
 ## Unreleased
 
+**Six value classes' own attributes are navigable** (`lib:A-142`,
+`lib:Q12.7j`): a proportion's `type` and `precision`, a `DV_STATE`, a
+`DV_PARSABLE`, a multimedia value's `media_type`, `alternate_text` and `size`, a
+paragraph's `items`, and a text's `language`, `encoding` and `formatting`.
+
 **An AQL query renders without redundant parentheses** (`lib:A-05`, now
 classified). `AqlQuery`'s `Display` parenthesises only where the grammar needs
 it: `EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o` rather than
