@@ -274,7 +274,7 @@ states evidence and takes no level. Nothing here is published.
 | `M3.24` an instant is stored as two columns | • | `every_instant_has_a_derived_partner_and_the_partner_is_nullable` (`openehr-store/src/schema.rs`), the same test `M3.27` cites |
 | `M3.25` the `_text` column is authoritative on read | • | `R4.2`'s round-trip returns the exact lexical form from `_text`; `_utc` is a different, non-lexical type, so there is no path by which a read could take the value from it instead |
 | `M3.26` `_utc` is nullable, `NULL` when unestablished | • | the same schema test as `M3.24`/`M3.27` |
-| `M3.38` a store error never echoes stored content | ? | every `StoreError` variant's fields are identifiers, engine names, or rule names (`src/error.rs`) — true by construction, but no test asserts a stored value can never reach one |
+| `M3.38` a store error never echoes stored content | • | `openehr-store` `error::tests::a_json_failure_never_echoes_the_stored_value`: a stored row that does not read back yields its failure's kind and position, never `serde_json`'s quoted value, and exposes no `source()` that would. *Corrected 2026-12-14:* this said true by construction; `StoreError::Json` echoed the stored value (`db:D-54`) |
 | `C0.1` RFC 2119 keywords, normative only when capitalized | — | a convention for reading this specification, not a claim about any crate's code |
 | `C0.2` unmarked prose is rationale, not an obligation | — | same — a reading convention |
 | `C0.3` examples/numbers in rationale are illustrative; the requirement governs on conflict | — | same |
