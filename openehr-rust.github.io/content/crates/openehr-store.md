@@ -136,8 +136,17 @@ fn run_it(store: &impl openehr_store::Store, ehr_id: &str) -> openehr_store::Res
 }
 ```
 
+A path in `SELECT`, `WHERE` or `ORDER BY` must end at a value, and is written as
+openEHR writes it: a code at `…/defining_code/code_string`, a time at
+`…/context/start_time/value`, a template at `…/archetype_details/template_id/value`.
+For compatibility, a path that stops one step short — at a code phrase, a
+date-time or a duration — reads as that code or text. A path that ends at any
+other structure (`c/composer`, `c/context`) is refused as naming a whole
+structure, not answered with nothing.
+
 `conformance::run_aql` is the shared test, run against every engine that has
-a `Store` — `SQLite` and `PostgreSQL` today, both passing.
+a `Store` — `SQLite` and `PostgreSQL` today, both passing. `conformance::run_aql_paths`
+runs the paths openEHR's own examples write through the same executor.
 
 ## The conformance suite
 
