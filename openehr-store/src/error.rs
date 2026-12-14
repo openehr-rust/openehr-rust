@@ -236,6 +236,9 @@ mod tests {
                 "malformed",
             ),
         ];
+        // And an I/O failure, which a reader over a stream could raise.
+        let io = StoreError::from(serde_json::Error::io(std::io::Error::other("disk")));
+        assert!(io.to_string().contains("an I/O error"), "{io}");
         for (inner, kind) in cases {
             assert!(inner.to_string().contains("Mrs Smith") || kind != "does not fit the model");
             let error = StoreError::from(inner);
