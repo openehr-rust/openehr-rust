@@ -2723,6 +2723,11 @@ mod tests {
                 "DV_CODED_TEXT",
             ),
             (Node::IsmTransition(transition), "reason", "DV_TEXT"),
+            (
+                Node::InstructionDetails(details),
+                "instruction_id",
+                "LOCATABLE_REF",
+            ),
             (Node::IsmTransition(transition), "nonesuch", ""),
             (
                 Node::InstructionDetails(details),
@@ -3033,6 +3038,39 @@ mod tests {
     /// Every kind of `OBJECT_ID` a reference can hold lends its whole text
     /// (`lib:A-144`), and every reference kind answers `namespace`, `type`
     /// and `id`.
+    /// A participation, a held parsable value and a held `PARTY_IDENTIFIED`,
+    /// asked directly (`lib:A-144`).
+    #[test]
+    fn participations_parsables_and_held_parties_are_navigable() {
+        // A participation and a held parsable value, asked directly, with an
+        // attribute neither has.
+        let participation = crate::rm::common::Participation::new(
+            Text::Plain(DvText::new("prescriber").unwrap()),
+            crate::rm::common::PartySelf::anonymous().into(),
+        );
+        let node = Node::Participation(&participation);
+        assert_eq!(node.type_name(), "PARTICIPATION");
+        assert!(node.children("mode").is_empty());
+        assert!(node.children("nonesuch").is_empty());
+        let timing = crate::rm::data_types::DvParsable::new("R3/PT8H", "ISO8601").unwrap();
+        let node = Node::Parsable(&timing);
+        assert_eq!(node.type_name(), "DV_PARSABLE");
+        assert!(node.children("nonesuch").is_empty());
+
+        // A PARTY_IDENTIFIED held as one (a feeder audit's location) answers
+        // its references and identifiers too, not only one behind a proxy.
+        let party: crate::rm::common::PartyIdentified = serde_json::from_str(
+            r#"{"name":"Ward 4",
+                "external_ref":{"namespace":"sites","type":"ORGANISATION",
+                                "id":{"_type":"GENERIC_ID","value":"W4","scheme":"site"}},
+                "identifiers":[{"id":"W4","issuer":"Trust"}]}"#,
+        )
+        .unwrap();
+        let node = Node::PartyIdentified(&party);
+        assert_eq!(rendered(&node.children("external_ref")), "PARTY_REF");
+        assert_eq!(rendered(&node.children("identifiers")), "DV_IDENTIFIER");
+    }
+
     #[test]
     fn every_reference_and_object_id_kind_is_navigable() {
         use crate::base::object_id::{GenericId, ObjectId};
