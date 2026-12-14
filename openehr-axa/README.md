@@ -86,6 +86,7 @@ found" stops looking (`S1.20`).
 | `GET` | `…/composition/{uid}/_history` | every version, oldest first |
 | `GET` | `…/composition/{uid}/version/{version_uid}` | vread |
 | `DELETE` | `…/composition/{uid}` | `501` — see below |
+| `POST` | `/openehr/v1/query/aql` | an AQL query over one record: a body `{"q": "…", "query_parameters": {…}}` naming the EHR as `ehr_id/value=$ehrUid`, run by `openehr_store::aql`'s bounded executor (`db:P6.20`–`P6.24`); a construct outside it is refused by name. Needs `read` on that EHR |
 
 The `contribution` of a submitted version must be a reference of type
 `CONTRIBUTION` to the one the query parameter names, or the commit is `409`
