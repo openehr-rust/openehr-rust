@@ -10,8 +10,8 @@ together.
 **A text's mappings and hyperlink are navigable** (`lib:A-146`, `lib:Q12.7m`):
 `…/value/mappings/target/code_string` reaches a local code's mapped equivalent,
 and a coded text answers every `DV_TEXT` attribute (language, encoding,
-formatting, hyperlink, mappings). A multimedia value's `compression_algorithm`
-and `integrity_check_algorithm` resolve.
+formatting, hyperlink, mappings). A multimedia value's `compression_algorithm`,
+`integrity_check_algorithm` and `thumbnail` resolve (`lib:A-147`).
 
 **Participations and references are navigable** (`lib:A-144`, `lib:A-145`,
 `lib:Q12.7l`): who took part, when, and in what role

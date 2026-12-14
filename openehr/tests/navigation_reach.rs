@@ -94,9 +94,9 @@ const RESPELLED: &str =
     "the Rust name or exact form of an attribute paths reach under its openEHR spelling";
 const PARTS: &str = "a part of an identifier, which paths reach whole as `value`";
 const BYTES: &str = "binary content, which a path cannot yield as a scalar";
-const RESIDUAL: &str = "an RM attribute paths cannot reach yet: the residual `lib:A-143` records";
-
-/// Accessors no path answers, each with the reason.
+/// Accessors no path answers, each with the reason. Since `lib:A-147` none is
+/// an RM attribute left unreached for later: a new one is either navigated or
+/// given a reason of its own here, never filed as "not yet".
 const NOT_NAVIGATED: &[(&str, &str)] = &[
     ("category_code", DERIVED),
     ("is_persistent", DERIVED),
@@ -154,7 +154,6 @@ const NOT_NAVIGATED: &[(&str, &str)] = &[
     ("domain_concept", PARTS),
     ("scheme", PARTS),
     ("rest", PARTS),
-    ("thumbnail", RESIDUAL),
     // A byte string, which no `Scalar` carries; its algorithm is navigable.
     ("integrity_check", BYTES),
     ("accuracy_unknown", DERIVED),

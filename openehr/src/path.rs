@@ -52,7 +52,9 @@ use crate::rm::data_types::{
     CodePhrase, DataValue, DvCodedText, DvInterval, DvOrdered as _, DvText, MappingMatch,
     OrderedAttrs, ReferenceRange, TermMapping, Text,
 };
-use crate::rm::data_types::{DvDateTime, DvDuration, DvEhrUri, DvIdentifier, DvParsable, DvUri};
+use crate::rm::data_types::{
+    DvDateTime, DvDuration, DvEhrUri, DvIdentifier, DvMultimedia, DvParsable, DvUri,
+};
 use crate::rm::ehr::{
     Activity, Composition, ContentItem, Entry, EventContext, InstructionDetails, IsmTransition,
     Section,
@@ -432,6 +434,9 @@ pub enum Node<'a> {
     Link(&'a Link),
     /// A link's `target` (`lib:A-141`).
     EhrUri(&'a DvEhrUri),
+    /// A `DV_MULTIMEDIA` held as one: a multimedia value's `thumbnail`
+    /// (`lib:A-147`).
+    Multimedia(&'a DvMultimedia),
     /// A `TERM_MAPPING`: a text's `mappings` (`lib:A-146`).
     TermMapping(&'a TermMapping),
     /// A participation's `time`: an interval of date-times (`lib:A-145`).
@@ -544,6 +549,7 @@ impl<'a> Node<'a> {
             Self::EhrUri(_) => "DV_EHR_URI",
             Self::Uri(_) => "DV_URI",
             Self::TermMapping(_) => "TERM_MAPPING",
+            Self::Multimedia(_) => "DV_MULTIMEDIA",
             Self::FeederAudit(_) => "FEEDER_AUDIT",
             Self::FeederAuditDetails(_) => "FEEDER_AUDIT_DETAILS",
             Self::PartyIdentified(_) => "PARTY_IDENTIFIED",
@@ -609,6 +615,7 @@ impl<'a> Node<'a> {
             | Self::EhrUri(_)
             | Self::Uri(_)
             | Self::TermMapping(_)
+            | Self::Multimedia(_)
             | Self::TimeInterval(_)
             | Self::FeederAudit(_)
             | Self::FeederAuditDetails(_)
@@ -673,6 +680,7 @@ impl<'a> Node<'a> {
             | Self::EhrUri(_)
             | Self::Uri(_)
             | Self::TermMapping(_)
+            | Self::Multimedia(_)
             | Self::TimeInterval(_)
             | Self::FeederAudit(_)
             | Self::FeederAuditDetails(_)
@@ -723,6 +731,7 @@ impl<'a> Node<'a> {
             | Self::EhrUri(_)
             | Self::Uri(_)
             | Self::TermMapping(_)
+            | Self::Multimedia(_)
             | Self::TimeInterval(_)
             | Self::FeederAudit(_)
             | Self::FeederAuditDetails(_)
@@ -940,6 +949,7 @@ impl<'a> Node<'a> {
                 _ => Vec::new(),
             },
             Self::TimeInterval(i) => interval_children(i, attribute, Node::DateTime),
+            Self::Multimedia(m) => multimedia_children(m, attribute),
             Self::TermMapping(m) => match attribute {
                 "target" => vec![Node::CodePhrase(m.target())],
                 "match" => vec![Node::Scalar(Scalar::Str(match m.match_kind() {
@@ -1285,30 +1295,7 @@ fn data_value_children<'a>(value: &'a DataValue, attribute: &str) -> Vec<Node<'a
         (DataValue::State(s), "is_terminal") => Scalar::Boolean(s.is_terminal()),
         (DataValue::Parsable(p), "value") => Scalar::Str(p.value()),
         (DataValue::Parsable(p), "formalism") => Scalar::Str(p.formalism()),
-        (DataValue::Multimedia(m), "media_type") => return vec![Node::CodePhrase(m.media_type())],
-        (DataValue::Multimedia(m), "uri") => return m.uri().map(Node::Uri).into_iter().collect(),
-        (DataValue::Multimedia(m), "compression_algorithm") => {
-            return m
-                .compression_algorithm()
-                .map(Node::CodePhrase)
-                .into_iter()
-                .collect();
-        }
-        (DataValue::Multimedia(m), "integrity_check_algorithm") => {
-            return m
-                .integrity_check_algorithm()
-                .map(Node::CodePhrase)
-                .into_iter()
-                .collect();
-        }
-        (DataValue::Multimedia(m), "alternate_text") => match m.alternate_text() {
-            Some(t) => Scalar::Str(t),
-            None => return Vec::new(),
-        },
-        (DataValue::Multimedia(m), "size") => match m.size() {
-            Some(n) => Scalar::Integer(n),
-            None => return Vec::new(),
-        },
+        (DataValue::Multimedia(m), _) => return multimedia_children(m, attribute),
         (DataValue::Paragraph(p), "items") => {
             return p.items().iter().map(Node::PlainText).collect();
         }
@@ -1328,6 +1315,38 @@ fn data_value_children<'a>(value: &'a DataValue, attribute: &str) -> Vec<Node<'a
         _ => return Vec::new(),
     };
     vec![Node::Scalar(scalar)]
+}
+
+/// A `DV_MULTIMEDIA`'s attributes, whether it is a data value or a thumbnail
+/// (`lib:A-147`). Its `data` and `integrity_check` are bytes, which a path
+/// cannot yield as a scalar.
+fn multimedia_children<'a>(m: &'a DvMultimedia, attribute: &str) -> Vec<Node<'a>> {
+    match attribute {
+        "media_type" => vec![Node::CodePhrase(m.media_type())],
+        "uri" => m.uri().map(Node::Uri).into_iter().collect(),
+        "compression_algorithm" => m
+            .compression_algorithm()
+            .map(Node::CodePhrase)
+            .into_iter()
+            .collect(),
+        "integrity_check_algorithm" => m
+            .integrity_check_algorithm()
+            .map(Node::CodePhrase)
+            .into_iter()
+            .collect(),
+        "alternate_text" => m
+            .alternate_text()
+            .map(|t| Node::Scalar(Scalar::Str(t)))
+            .into_iter()
+            .collect(),
+        "size" => m
+            .size()
+            .map(|n| Node::Scalar(Scalar::Integer(n)))
+            .into_iter()
+            .collect(),
+        "thumbnail" => m.thumbnail().map(Node::Multimedia).into_iter().collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// The `DV_QUANTIFIED` attributes read alike on every class that carries
@@ -2106,6 +2125,9 @@ mod tests {
         const PARSABLE: &str = r#"{"_type":"DV_PARSABLE","value":"OBX|1","formalism":"HL7v2"}"#;
         const MULTIMEDIA: &str = r#"{"_type":"DV_MULTIMEDIA","alternate_text":"chest X-ray","size":42,
             "compression_algorithm":{"terminology_id":{"value":"openEHR_compression_algorithms"},"code_string":"gzip"},
+            "thumbnail":{"_type":"DV_MULTIMEDIA","alternate_text":"small",
+                         "uri":{"value":"https://example.org/x-small.png"},
+                         "media_type":{"terminology_id":{"value":"IANA_media-types"},"code_string":"image/png"}},
             "integrity_check_algorithm":{"terminology_id":{"value":"openEHR_integrity_check_algorithms"},"code_string":"SHA-256"},
             "uri":{"value":"https://example.org/x.png"},
             "media_type":{"terminology_id":{"value":"IANA_media-types"},"code_string":"image/png"}}"#;
@@ -2319,6 +2341,9 @@ mod tests {
             (MULTIMEDIA, "compression_algorithm", "CODE_PHRASE"),
             (MULTIMEDIA, "integrity_check_algorithm", "CODE_PHRASE"),
             (BARE_MULTIMEDIA, "compression_algorithm", ""),
+            // `lib:A-147`: a thumbnail is a multimedia value of its own.
+            (MULTIMEDIA, "thumbnail", "DV_MULTIMEDIA"),
+            (BARE_MULTIMEDIA, "thumbnail", ""),
             (BARE_MULTIMEDIA, "integrity_check_algorithm", ""),
             (r#"{"_type":"DV_TEXT","value":"x"}"#, "language", ""),
             (r#"{"_type":"DV_TEXT","value":"x"}"#, "encoding", ""),
@@ -3252,6 +3277,20 @@ mod tests {
         let node = Node::Parsable(&timing);
         assert_eq!(node.type_name(), "DV_PARSABLE");
         assert!(node.children("nonesuch").is_empty());
+        // A thumbnail answers as a multimedia value does (`lib:A-147`).
+        let image: crate::rm::data_types::DvMultimedia = serde_json::from_str(
+            r#"{"alternate_text":"small","uri":{"value":"https://example.org/x-small.png"},
+                "media_type":{"terminology_id":{"value":"IANA_media-types"},"code_string":"image/png"}}"#,
+        )
+        .unwrap();
+        let node = Node::Multimedia(&image);
+        assert_eq!(node.type_name(), "DV_MULTIMEDIA");
+        assert_eq!(rendered(&node.children("media_type")), "CODE_PHRASE");
+        assert_eq!(
+            node.children("alternate_text"),
+            vec![Node::Scalar(Scalar::Str("small"))]
+        );
+        assert!(node.children("thumbnail").is_empty());
         let uri = crate::rm::data_types::DvUri::new("https://example.org/x.png").unwrap();
         let node = Node::Uri(&uri);
         assert_eq!(node.type_name(), "DV_URI");
