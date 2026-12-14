@@ -99,8 +99,13 @@ Nearest neighbour is **SQLite**, which shares the `"…"` quoting and the
   model-constrained, the divergence is reachable only by a caller supplying an
   over-long `ARCHETYPE_ID`, which the `openehr` crate refuses first.
 
-- **`T11.2`** is satisfied; **`db:D-01`** (this annex not being ratified) and
-  **`db:D-02`** (no concurrency test) are open and not amended here.
+- **`T11.2`** is satisfied. **`db:D-01`** (no engine crate had a dialect annex)
+  and **`db:D-02`** (no concurrency test) are fixed; this annex is still
+  *proposed* (`X15.9`), which neither finding was about.
 
-No `Store` exists in this crate, so every `H5.x`, `R4.x`, and `P6.x` store-level
-requirement is **not applicable** rather than unmet.
+*Corrected 2026-12-14.* This section said no `Store` existed in this crate and
+that both findings were open. `PostgresqlStore` has implemented `Store` since
+2026-09-12, so the `H5.x`, `R4.x` and `P6.x` store-level requirements apply here.
+The crate's level and the evidence for it are owned by
+[`spec/databases/conformance-matrix.md`](../../spec/databases/conformance-matrix.md)
+(`W0.40`), not by this annex.
