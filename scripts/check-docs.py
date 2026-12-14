@@ -1185,6 +1185,44 @@ def check_ignored_tests_are_tracked() -> int:
     return bad
 
 
+def check_requirement_ids_unique() -> int:
+    """`db:C0.5`: an identifier is never reused.
+
+    The checkable half: every requirement id the database spec defines (a
+    bold bullet in `spec/databases/`) is defined once, and so is every
+    dialect departure `M14.x`, which the six annexes allocate from one
+    sequence. A dialect annex citing a core id in a bold bullet (`- **T11.2**
+    is satisfied`) cites it; it does not define it. That an id is never
+    renumbered needs history, and is not checked here.
+    """
+    seen: dict[str, str] = {}
+    bad = 0
+    # The id ends the bold run or starts a longer one: "- **M14.1 amends M3.29.**".
+    pattern = re.compile(r"^- \*\*`?([A-Z]+[0-9]+\.[0-9]+[a-z]?)`?(?:\*\*| )", re.M)
+    core = sorted((ROOT / "spec/databases").glob("*.md"))
+    annexes = sorted(ROOT.glob("openehr-*/spec/14-*.md"))
+    for path in core + annexes:
+        rel = path.relative_to(ROOT).as_posix()
+        if rel.endswith(("audit.md", "conformance-matrix.md", "index.md")):
+            continue
+        text = path.read_text()
+        for m in pattern.finditer(text):
+            ident = m.group(1)
+            if path in annexes and not ident.startswith("M14."):
+                continue
+            where = f"{rel}:{text[: m.start()].count(chr(10)) + 1}"
+            if ident in seen:
+                print(f"::error file={rel}::{ident} is defined here and at {seen[ident]}; "
+                      f"an id is never reused (db:C0.5)")
+                bad = 1
+            else:
+                seen[ident] = where
+    if not bad:
+        departures = sum(1 for i in seen if i.startswith("M14."))
+        print(f"{len(seen)} requirement ids defined once each, {departures} of them dialect departures")
+    return bad
+
+
 def check_closed_findings_called_open() -> int:
     """A finding the library register closed must not be called open.
 
@@ -1318,6 +1356,7 @@ def main() -> int:
         | check_core_has_no_service_dependencies()
         | check_requirement_id_form()
         | check_ignored_tests_are_tracked()
+        | check_requirement_ids_unique()
         | check_exclusive_level_claims()
         | check_changelog_is_current()
         | check_readme_fragments()
