@@ -20,7 +20,10 @@ const siteRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const lily = resolve(process.env.LILY ?? join(homedir(), 'git', 'lilydesignsystem', 'lily-design-system'));
 
 const headless = join(lily, 'lily-design-system-svelte-headless', 'components');
-const helpers = join(lily, 'lily-design-system-svelte-helpers');
+// Each helper is its own top-level package in Lily (`lily-design-system-svelte-
+// theme-picker/`, …). They sat under `lily-design-system-svelte-helpers/` until
+// Lily moved them, which is what broke this script (tasks.md).
+const helpers = lily;
 const themes = join(lily, 'themes');
 
 if (!existsSync(headless)) {
