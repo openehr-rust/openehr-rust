@@ -195,7 +195,7 @@ anything useful about it — CI's own x86_64 runners are what verify it now.
 | `mutants` | `cargo-mutants --in-diff` over the lines a **push or a pull request** changed, per crate touched. `openehr-postgresql` is mutated against live servers, its ignored tests included, one at a time. It was pull-request-only until 2026-08-21, so nine commits made straight to `main` bypassed it entirely while it reported `skipped` (**W-18**). A push is mutated against `event.before..HEAD` only, so a survivor in code an earlier push carried is never re-checked here; run it locally by function name before pushing — see [`agents/auditing.md`](agents/auditing.md). `openehr-sqlite` runs with `--in-place` rather than the isolated copy every other crate uses — its five sibling dev-dependencies (`W-01`'s own comparison) do not resolve inside that copy, which failed the build rather than the mutants for as long as no push happened to touch this crate's own mutable `src/` lines directly (**W-20**) |
 
 Two rules it follows, both from the specification rather than habit: the schema
-jobs **fail rather than skip** without a container runtime (`C0.13`), and they
+jobs **fail rather than skip** without a container runtime (`db:C0.13`), and they
 invoke the same script you run locally rather than a parallel implementation in
 YAML — two ways of doing one check drift, and the one that drifts is always the
 one nobody runs.
@@ -280,11 +280,11 @@ version:
 ## Documentation rules
 
 - State the crate's conformance level in the **first screenful** of its README
-  and its crate docs (`C0.9`). The level has **one owner**,
+  and its crate docs (`db:C0.9`). The level has **one owner**,
   [`spec/databases/conformance-matrix.md`](spec/databases/conformance-matrix.md)
   (`W0.40`); change it there first, and `scripts/check-docs.py` will name every
   restatement that has not caught up.
-- Never describe a capability at a level above the crate's (`C0.11`).
+- Never describe a capability at a level above the crate's (`db:C0.11`).
 - When you fix something that was wrong in public, say what was wrong. The
   `openehr-mariadb` README documents its own history because a corrected claim is
   only meaningful against the claim it corrects.
@@ -345,7 +345,7 @@ openehr/                  the Reference Model library
 openehr-store/            engine-agnostic persistence
   src/{schema,dialect,record,store,conformance}.rs
   benches/store.rs        projection and chain verification
-  spec/conformance.md     marked copy of the ladder; C0.8 owns it
+  spec/conformance.md     marked copy of the ladder; db:C0.8 owns it
   scripts/verify-schema.sh
 openehr-<engine>/         one Dialect each; sqlite and postgresql also have stores
   spec/14-<engine>-dialect.md  that dialect's annex and its M14.x departures
@@ -373,4 +373,4 @@ openehr-<engine>-fuzz/    fuzz harness per dialect; publish = false
   specification. Withdrawn requirements keep their numbers in a table at the foot
   of each section, so a citation to `M3.4` resolves to "withdrawn: shredding"
   rather than to nothing, and new requirements start after the highest previously
-  used ordinal (§3 begins at `M3.19`). Do not renumber (`C0.5`).
+  used ordinal (§3 begins at `M3.19`). Do not renumber (`db:C0.5`).

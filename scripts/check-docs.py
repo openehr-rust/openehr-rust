@@ -1223,6 +1223,46 @@ def check_requirement_ids_unique() -> int:
     return bad
 
 
+def check_ambiguous_ids_qualified() -> int:
+    """`db:C0.7`, `W0.5`: an id both spec trees allocate is cited qualified.
+
+    `openehr/spec/` and `spec/databases/` allocate the same prefixes with
+    different meanings -- `lib:S1.4` (no Archetype Model, withdrawn) and
+    `db:S1.4` (declare an engine floor) are unrelated. In a document shared
+    by both trees, a bare citation of an id the two both define could mean
+    either; 23 such citations were found and qualified on 2026-12-14. Inside
+    a spec tree, a bare id means that tree's, and is not read here.
+    """
+    pattern = re.compile(r"^- \*\*`?([A-Z]+[0-9]+\.[0-9]+[a-z]?)`?(?:\*\*| )", re.M)
+
+    def defined(tree: str) -> set[str]:
+        out: set[str] = set()
+        for path in (ROOT / tree).glob("*.md"):
+            if path.name not in ("audit.md", "conformance-matrix.md", "index.md"):
+                out |= set(pattern.findall(path.read_text()))
+        return out
+
+    both = defined("openehr/spec") & defined("spec/databases")
+    shared = [ROOT / name for name in ("CLAUDE.md", "AGENTS.md", "README.md", "RFC.md",
+                                       "INSTALL.md", "CONTRIBUTING.md")]
+    shared += sorted((ROOT / "agents").glob("*.md"))
+    bad = 0
+    for path in shared:
+        if not path.exists():
+            continue
+        rel = path.relative_to(ROOT).as_posix()
+        for line_no, line in enumerate(path.read_text().splitlines(), 1):
+            for m in re.finditer(r"(?<![:\w.])([A-Z]+[0-9]+\.[0-9]+[a-z]?)\b", line):
+                if m.group(1) in both:
+                    print(f"::error file={rel},line={line_no}::{m.group(1)} is defined in both "
+                          f"openehr/spec/ and spec/databases/; cite it as lib:{m.group(1)} or "
+                          f"db:{m.group(1)} (db:C0.7)")
+                    bad = 1
+    if not bad:
+        print(f"{len(both)} ids both spec trees define; every citation in the shared documents is qualified")
+    return bad
+
+
 def check_closed_findings_called_open() -> int:
     """A finding the library register closed must not be called open.
 
@@ -1357,6 +1397,7 @@ def main() -> int:
         | check_requirement_id_form()
         | check_ignored_tests_are_tracked()
         | check_requirement_ids_unique()
+        | check_ambiguous_ids_qualified()
         | check_exclusive_level_claims()
         | check_changelog_is_current()
         | check_readme_fragments()

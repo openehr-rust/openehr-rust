@@ -497,7 +497,7 @@ cannot be identified", and `If-Match` concurrency control. `tests/http.rs`
 serves real requests through the service's own router.
 
 It depends on the storage crates; nothing depends on it, and deleting it changes
-nothing else (`S1.7`). Its job is narrow by design — translate HTTP to store
+nothing else (`db:S1.7`). Its job is narrow by design — translate HTTP to store
 calls and get the status codes right — and it adds no clinical behaviour of its
 own. Details, and what it does not yet demonstrate, are in
 [its own README](openehr-axa/README.md).

@@ -150,7 +150,7 @@ warnings — keep it there.**
   crates. A target is a thin call. Do not inline an assertion into six crates.
 - **Each engine crate has a dialect annex** at `spec/14-<engine>-dialect.md`.
   A departure from a core requirement goes there as a numbered `M14.x`, not in a
-  code comment — `C0.16` calls an undeclared departure a defect.
+  code comment — `db:C0.16` calls an undeclared departure a defect.
 - **Rustdoc examples are compiled and run.** Do not add `no_run` or `ignore` to
   make one pass; that turns a checked claim into an unchecked one.
 - **Times are two columns.** `…_text` is authoritative and exact; `…_utc` is

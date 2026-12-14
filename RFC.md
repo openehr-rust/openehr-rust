@@ -200,7 +200,7 @@ decisions are supposed to rest on.
 - A feature request with no use case behind it. The scope exclusions in
   [`openehr/spec/01-scope.md`](openehr/spec/01-scope.md) are decisions with
   reasons; the way to move one is to show the reason is wrong, as happened to
-  `S1.4`.
+  `lib:S1.4`.
 - A benchmark on unspecified hardware, or a comparison against another
   implementation run by someone with an interest in the result. See
   [`BENCHMARKS.md`](BENCHMARKS.md) for what this project will and will not say
@@ -227,7 +227,7 @@ decisions are supposed to rest on.
 - A report that is wrong gets an answer saying why, with the citation.
 - A report that shows a *requirement* is wrong is the most valuable of the four,
   and the specification gets amended — in place, keeping its identifier, saying
-  it was amended and why (`C0.15`, `C0.16`). `S1.4` is the worked example: an
+  it was amended and why (`lib:C0.15`, `lib:C0.16`). `lib:S1.4` is the worked example: an
   exclusion that stood since the first release, withdrawn with its reasoning
   kept, because the reasoning is what the replacement had to answer.
 

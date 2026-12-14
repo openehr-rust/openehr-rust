@@ -169,7 +169,7 @@ Golden tests compare an emitter against its author's belief; only an engine
 compares it against the engine.
 
 Until this passes, the crate is at **Dialect** and its README and crate docs must
-say so (`C0.9`).
+say so (`db:C0.9`).
 
 ### 7. Write the dialect annex
 
