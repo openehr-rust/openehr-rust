@@ -1669,6 +1669,20 @@ mod tests {
                 "{path}"
             );
         }
+        // A path that stops at a structure other than a code phrase, a
+        // date-time or a duration is refused by name, not answered with
+        // nothing (the README says so).
+        for path in ["composer", "context"] {
+            let at = IdentifiedPath {
+                root: "c".to_owned(),
+                path: Some(path.to_owned()),
+            };
+            let refused = resolve_scalar(&started, &at, "uid").expect_err(path);
+            assert!(
+                refused.to_string().contains("whole structure"),
+                "{path}: {refused}"
+            );
+        }
     }
 
     /// `lib:A-140`: an interval event's `width` reads as its text at the end of
