@@ -484,9 +484,53 @@ impl fmt::Display for Expr {
                 write!(f, "}}")
             }
             Self::Exists(p) => write!(f, "EXISTS {p}"),
-            Self::And(a, b) => write!(f, "({a} AND {b})"),
-            Self::Or(a, b) => write!(f, "({a} OR {b})"),
-            Self::Not(a) => write!(f, "NOT ({a})"),
+            // Parentheses only where the parser needs them (`A-05`): `OR`
+            // binds loosest, then `AND`, then `NOT` and the comparisons, and
+            // `expr`/`expr_and` associate to the left. So a left operand is
+            // wrapped only when it binds looser than its operator, and a right
+            // operand when it binds no tighter: `a OR (b OR c)` keeps its
+            // parentheses, because without them it reparses as `(a OR b) OR c`,
+            // a different tree (`Q12.15` asks for an equal one).
+            Self::And(a, b) => {
+                a.operand(f, Self::AND)?;
+                write!(f, " AND ")?;
+                b.operand(f, Self::UNARY)
+            }
+            Self::Or(a, b) => {
+                a.operand(f, Self::OR)?;
+                write!(f, " OR ")?;
+                b.operand(f, Self::AND)
+            }
+            Self::Not(a) => {
+                write!(f, "NOT ")?;
+                a.operand(f, Self::UNARY)
+            }
+        }
+    }
+}
+
+impl Expr {
+    const OR: u8 = 0;
+    const AND: u8 = 1;
+    const UNARY: u8 = 2;
+
+    /// How tightly this expression binds, in the parser's terms.
+    fn precedence(&self) -> u8 {
+        match self {
+            Self::Or(..) => Self::OR,
+            Self::And(..) => Self::AND,
+            Self::Compare { .. } | Self::MatchesSet { .. } | Self::Exists(_) | Self::Not(_) => {
+                Self::UNARY
+            }
+        }
+    }
+
+    /// Renders an operand, parenthesised when it binds looser than `at_least`.
+    fn operand(&self, f: &mut fmt::Formatter<'_>, at_least: u8) -> fmt::Result {
+        if self.precedence() < at_least {
+            write!(f, "({self})")
+        } else {
+            write!(f, "{self}")
         }
     }
 }
@@ -588,6 +632,13 @@ impl From {
     ///
     /// A bare class is left unwrapped so the common query renders unchanged:
     /// `EHR e CONTAINS COMPOSITION c`, not `(EHR e) CONTAINS (COMPOSITION c)`.
+    ///
+    /// Only a **left** operand needs this. The right operand of every
+    /// operator is parsed by `containment` itself, which runs to the end of
+    /// the clause (or the enclosing parenthesis), so whatever the right side
+    /// renders as is read back whole. Wrapping it as well rendered
+    /// `EHR e CONTAINS (COMPOSITION c CONTAINS OBSERVATION o)` for the
+    /// everyday query (`A-05`).
     fn operand(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Class(c) => write!(f, "{c}"),
@@ -606,18 +657,15 @@ impl fmt::Display for From {
                 right,
             } => {
                 left.operand(f)?;
-                write!(f, " {}CONTAINS ", if *negated { "NOT " } else { "" })?;
-                right.operand(f)
+                write!(f, " {}CONTAINS {right}", if *negated { "NOT " } else { "" })
             }
             Self::And(a, b) => {
                 a.operand(f)?;
-                write!(f, " AND ")?;
-                b.operand(f)
+                write!(f, " AND {b}")
             }
             Self::Or(a, b) => {
                 a.operand(f)?;
-                write!(f, " OR ")?;
-                b.operand(f)
+                write!(f, " OR {b}")
             }
         }
     }
@@ -1604,6 +1652,89 @@ mod tests {
         q.check().unwrap();
     }
 
+    /// A rendering carries the parentheses the parser needs and no others
+    /// (`A-05`), and reparses to the same tree. Each case is written the way
+    /// its tree renders; the second column is what it was written as, where
+    /// that differs, so the redundant parentheses are seen to drop.
+    #[test]
+    fn a_rendering_parenthesises_only_where_the_grammar_needs_it() {
+        let cases = [
+            // WHERE: OR loosest, then AND, then NOT; both associate left.
+            (
+                "c/a = 1 OR c/b = 2 OR c/c = 3",
+                "(c/a = 1 OR c/b = 2) OR c/c = 3",
+            ),
+            ("c/a = 1 OR (c/b = 2 OR c/c = 3)", ""),
+            (
+                "c/a = 1 AND c/b = 2 OR c/c = 3",
+                "(c/a = 1 AND c/b = 2) OR c/c = 3",
+            ),
+            (
+                "c/a = 1 OR c/b = 2 AND c/c = 3",
+                "c/a = 1 OR (c/b = 2 AND c/c = 3)",
+            ),
+            ("c/a = 1 AND (c/b = 2 OR c/c = 3)", ""),
+            ("(c/a = 1 OR c/b = 2) AND c/c = 3", ""),
+            (
+                "c/a = 1 AND c/b = 2 AND c/c = 3",
+                "(c/a = 1 AND c/b = 2) AND c/c = 3",
+            ),
+            ("c/a = 1 AND (c/b = 2 AND c/c = 3)", ""),
+            ("NOT c/a = 1", "NOT (c/a = 1)"),
+            ("NOT (c/a = 1 AND c/b = 2)", ""),
+            ("NOT NOT EXISTS c/x", ""),
+            ("NOT c/a = 1 AND c/b = 2", "(NOT c/a = 1) AND c/b = 2"),
+        ];
+        for (rendered, written) in cases {
+            let text = if written.is_empty() {
+                rendered
+            } else {
+                written
+            };
+            let q: AqlQuery =
+                format!("SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c WHERE {text}")
+                    .parse()
+                    .unwrap_or_else(|e| panic!("{text}: {e}"));
+            let out = q.to_string();
+            assert!(
+                out.ends_with(&format!("WHERE {rendered}")),
+                "{text} rendered {out}"
+            );
+            assert_eq!(out.parse::<AqlQuery>().unwrap(), q, "{text}");
+        }
+
+        let from = [
+            ("EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o", ""),
+            (
+                "EHR e CONTAINS COMPOSITION c OR SECTION s",
+                "EHR e CONTAINS (COMPOSITION c OR SECTION s)",
+            ),
+            ("(EHR e CONTAINS COMPOSITION c) OR OBSERVATION o", ""),
+            ("(EHR e CONTAINS COMPOSITION c) AND OBSERVATION o", ""),
+            (
+                "EHR e NOT CONTAINS COMPOSITION c AND SECTION s",
+                "EHR e NOT CONTAINS (COMPOSITION c AND SECTION s)",
+            ),
+        ];
+        for (rendered, written) in from {
+            let text = if written.is_empty() {
+                rendered
+            } else {
+                written
+            };
+            let q: AqlQuery = format!("SELECT e/ehr_id/value FROM {text}")
+                .parse()
+                .unwrap_or_else(|e| panic!("{text}: {e}"));
+            let out = q.to_string();
+            assert_eq!(
+                out,
+                format!("SELECT e/ehr_id/value FROM {rendered}"),
+                "{text}"
+            );
+            assert_eq!(out.parse::<AqlQuery>().unwrap(), q, "{text}");
+        }
+    }
+
     #[test]
     fn a_parsed_query_reparses_from_its_own_rendering() {
         let q: AqlQuery = BLOOD_PRESSURE.parse().unwrap();
@@ -1612,8 +1743,8 @@ mod tests {
             panic!("re-parse failed: {e}\nrendered: {rendered}");
         });
         // Full structural equality, not a spot check: the rendering normalises
-        // whitespace and adds parentheses (see spec/audit.md A-05), and the
-        // point of the requirement is that none of that changes the query.
+        // whitespace (see spec/audit.md A-05), and the point of the
+        // requirement is that none of that changes the query.
         assert_eq!(again, q);
     }
 

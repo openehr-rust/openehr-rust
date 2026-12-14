@@ -15,18 +15,18 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**140 findings, 140 in the table below: 18 High, 72 Medium, 50 Low. 134 fixed or
-classified, 6 open.** These counts are checked against the table by CI
+**140 findings, 140 in the table below: 18 High, 72 Medium, 50 Low. 135 fixed or
+classified, 5 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
-verified), and the check should have failed. Every one of the 6 open findings
+verified), and the check should have failed. Every one of the 5 open findings
 is open by a stated reason rather than by omission — **A-40** is the largest,
 an entire specification section in force with no code behind it — **A-87**
 is a decode that names the record subject for an untyped party, open pending
 a decision on the library's inference rule — and the rest: **A-02** and **A-08**
 are declared departures the crate does not intend to close (**A-19** is the same
-kind of departure, and is *classified*, which the count above treats as closed); **A-05** and **A-10**
-are recorded limitations or residuals with the reasoning
+kind of departure, and is *classified*, which the count above treats as closed, as
+**A-05** now is); **A-10** is a recorded limitation with the reasoning
 for leaving them written beside them — **A-38** is a defect in `serde_json`
 that this repository could not repair — a conclusion that turned out to be
 wrong, and is the reason that entry is worth reading; **A-27** was closed by making the
@@ -93,7 +93,7 @@ in the documentation, which is the class this register most exists to catch.
 | A-02 | Low | ISO 8601 basic format refused | open, by decision |
 | A-03 | Medium | Reading a composition cost more stack than a test thread has | **fixed**, residual documented |
 | A-04 | Low | Reference ranges were not navigable by path | **fixed** |
-| A-05 | Low | AQL re-rendering differs cosmetically from its input | open |
+| A-05 | Low | AQL re-rendering differs cosmetically from its input | **classified** 2026-12-14: redundant parentheses no longer rendered; spacing around operators is a deliberate normalisation |
 | A-06 | Medium | 54 requirements implemented with no test | **fixed** |
 | A-07 | Low | `COMPOSITION` persistent/context invariant not implemented | **fixed** — the uncertainty was a misreading |
 | A-08 | Low | The `property` and `extract_*` terminology groups are not carried | open, by decision |
@@ -417,12 +417,25 @@ classes rather than per class — five chances to omit one, taken away.
 **Severity:** Low. **Requirement:** `Q12.15` is satisfied; this is about the
 text, not the meaning.
 
+**Status:** classified 2026-12-14.
+
 `AqlQuery`'s `Display` writes `[ehr_id/value = $ehrUid]` where the input had
-`[ehr_id/value=$ehrUid]`, and parenthesises boolean groups it did not have to.
+`[ehr_id/value=$ehrUid]`, and until 2026-12-14 it also parenthesised every
+boolean group and every right operand of `CONTAINS` — the everyday query
+rendered as `EHR e CONTAINS (COMPOSITION c CONTAINS OBSERVATION o)`.
 The rendered text re-parses to an equal query, which is what `Q12.15` requires,
 so this is a normalisation and not a defect — recorded because a caller
 round-tripping query text for storage will see it and should not have to guess
 whether it matters.
+
+The parentheses are now rendered only where the parser needs them: in
+`WHERE`, around an operand that binds looser than its operator (or, on the
+right, no tighter, since `AND` and `OR` associate left); in `FROM`, around a
+left operand that is not a bare class, since every right operand is read to
+the end of the clause. `aql::tests::a_rendering_parenthesises_only_where_the_grammar_needs_it`
+pins each case and its reparse. The spacing around operators stays: it is one
+canonical form, and a caller comparing query texts should compare parsed
+queries instead.
 
 **Evidence:** run `cargo run --example 03_paths_and_aql` and compare the
 `normalised:` line with `QUERY`.

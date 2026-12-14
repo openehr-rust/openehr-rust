@@ -7,6 +7,13 @@ together.
 
 ## Unreleased
 
+**An AQL query renders without redundant parentheses** (`lib:A-05`, now
+classified). `AqlQuery`'s `Display` parenthesises only where the grammar needs
+it: `EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o` rather than
+`… CONTAINS (COMPOSITION c CONTAINS OBSERVATION o)`, and `a AND b OR c` rather
+than `((a AND b) OR c)`. The rendering still reparses to an equal query
+(`Q12.15`); code that compared rendered text will see the change.
+
 **Links and feeder audits are navigable** (`lib:A-141`, `lib:Q12.7i`).
 `…/links/target/value` and `…/feeder_audit/originating_system_audit/system_id`
 resolve, as do a `DV_IDENTIFIER`'s `issuer`, `assigner` and `type`.
