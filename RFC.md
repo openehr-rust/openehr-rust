@@ -109,14 +109,13 @@ determine what gets built next as much as any feature request.
 
 ### 8. The open findings, if any of them affect you
 
-Six are open in the library register, and each is open by a stated reason rather
+Five are open in the library register, and each is open by a stated reason rather
 than by omission. If one of them is a real problem for you rather than a
 theoretical one, say so — that changes its priority:
 
 | Finding | What is open |
 | --- | --- |
 | `lib:A-02` | ISO 8601 basic format (`20240501`) is refused, by decision |
-| `lib:A-05` | AQL re-rendering differs cosmetically from its input |
 | `lib:A-08` | The `property` and `extract_*` terminology groups are not carried |
 | `lib:A-10` | `X11.24`'s fail-closed default has no provokable error path to test |
 | `lib:A-40` | The Archetype Model is specified and 15 of the 34 archetype requirements have no code |
