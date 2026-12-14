@@ -114,7 +114,7 @@ Columns: **pg** PostgreSQL, **lt** SQLite, **my** MySQL, **ma** MariaDB,
 | `G2.14` idempotence declares exactly `IfNotExists`, `Guard`, or `Inline` | • | • | • | • | • | • | the `Idempotence` enum's own shape |
 | `G2.17` `Inline` is MySQL's answer; MariaDB does not use it | • | • | • | • | • | • | `openehr-mysql`'s `index_idempotence` returns `Inline`; MariaDB is left at the default |
 | `G2.18` table and index names are identical on every engine | • | • | • | • | • | • | the same `X15.3` evidence |
-| `G2.19` every identifier fits the tightest engine's limit | ? | ? | ? | ? | ? | ? | true by inspection — the longest name today is 29 bytes, well under Oracle's 30-byte pre-12.2 floor — no test would catch a longer one being added |
+| `G2.19` every identifier fits the tightest engine's limit | • | • | • | • | • | • | `openehr-sqlite/tests/dialects.rs::every_created_identifier_fits_the_tightest_engine_limit` reads every name each of the six dialects' DDL creates, and the schema's table and column names, against **63 bytes** — PostgreSQL's, the tightest among the declared floors (Oracle's floor is 12.2, where the limit is 128). *Corrected 2026-12-14:* this said the longest name was 29 bytes, under Oracle's pre-12.2 limit of 30; the trigger names reach 36, which is why the Oracle annex sets its floor at 12.2 |
 | `X15.6` dialect annex exists | ~ | ~ | ~ | ~ | ~ | ~ | all six written; all six **proposed**, not ratified (`X15.9`) |
 | `M3.6` `ColTy` declared once, dialect maps it | • | • | • | • | • | • | `col_sql` implemented in all six; `X15.19`/`M3.31` test the mapped differences directly |
 | `M3.29` `Id`/`Text` carry a maximum length | • | • | • | • | • | • | bounded by construction — `ColTy::Id(n)`/`Text(n)` take the length as a parameter, not by convention |
@@ -319,7 +319,7 @@ states evidence and takes no level. Nothing here is published.
 | `T11.11` a regression pinned by the narrowest assertion that catches it | ? | followed throughout this session's own additions (exact values and named sets, not thresholds) — a style discipline, not machine-enforced |
 | `T11.12` coverage does not degrade silently; a skip that checks nothing fails | • | the `verify` task's own behaviour: "exits non-zero when the history is not intact, including when it verified nothing" (`openehr-axa/README.md`) |
 | `T11.13` a self-skipping test is not the sole evidence for a level | • | `C0.8`'s own ladder, above — Schema and above require a CI job that fails, not skips, without the engine |
-| `T11.14` an `#[ignore]`d test has a matrix entry | ? | vacuously true — no test in any database crate is currently `#[ignore]`d — demonstrated correctly in the sibling `openehr` crate's own corpus tests, not exercised here |
+| `T11.14` an `#[ignore]`d test has a matrix entry | ? | no longer vacuous (*corrected 2026-12-14*): `openehr-postgresql`'s live-server tests are `#[ignore]`d and run by `scripts/verify-store.sh` in CI; whether each has its own matrix entry has not been checked one by one |
 | `T11.15` every dialect has golden DDL tests | • | the same `tests/ddl.rs` evidence as `G2.9`, above |
 | `T11.16` every dialect is checked by `conformance::check_dialect` | • | the same mechanism `M3.36`'s own row cites |
 | `T11.17` every dialect compared against every other, coverage asserted | • | `X15.15`/`X15.16`, above — the same rows |

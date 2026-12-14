@@ -204,3 +204,80 @@ fn every_dialect_names_itself_and_no_two_share_a_name() {
         "two dialects share a name: {names:?}"
     );
 }
+
+/// `db:G2.19`: every identifier the six dialects create fits the tightest
+/// limit among the engines' declared floors.
+///
+/// The floors (`S1.4`, each dialect annex) put that limit at **63 bytes**:
+/// PostgreSQL's `NAMEDATALEN` less one. MySQL and MariaDB allow 64, SQL Server
+/// 128, Oracle 128 from 12.2 (its annex's floor, chosen because the trigger
+/// names exceed the 30 bytes Oracle allowed before), SQLite has no limit. The
+/// matrix said "the longest name today is 29 bytes"; the longest is a trigger
+/// name of 36, which is why the claim is now a test. A name past 63 would be
+/// truncated by PostgreSQL silently, and two truncated names can collide.
+#[test]
+fn every_created_identifier_fits_the_tightest_engine_limit() {
+    const TIGHTEST: usize = 63;
+    const KINDS: [&str; 7] = [
+        "TABLE",
+        "INDEX",
+        "TRIGGER",
+        "FUNCTION",
+        "PROCEDURE",
+        "SEQUENCE",
+        "VIEW",
+    ];
+    let mut names = std::collections::BTreeSet::new();
+    for dialect in all() {
+        let script = ddl_script(dialect);
+        let tokens: Vec<&str> = script
+            .split(|c: char| c.is_whitespace() || c == '(' || c == ';')
+            .filter(|t| !t.is_empty())
+            .collect();
+        for (i, token) in tokens.iter().enumerate() {
+            let creates_one = if token.eq_ignore_ascii_case("CONSTRAINT") {
+                true
+            } else {
+                KINDS.iter().any(|k| token.eq_ignore_ascii_case(k))
+                    && tokens[..i]
+                        .iter()
+                        .rev()
+                        .take(3)
+                        .any(|t| t.eq_ignore_ascii_case("CREATE"))
+            };
+            if !creates_one {
+                continue;
+            }
+            let rest = tokens[i + 1..].iter().find(|t| {
+                !["IF", "NOT", "EXISTS"]
+                    .iter()
+                    .any(|k| t.eq_ignore_ascii_case(k))
+            });
+            if let Some(name) = rest {
+                let bare = name
+                    .rsplit('.')
+                    .next()
+                    .unwrap_or(name)
+                    .trim_matches(|c| matches!(c, '"' | '`' | '[' | ']'));
+                names.insert((dialect.name(), bare.to_owned()));
+            }
+        }
+    }
+    for table in openehr_store::schema::TABLES {
+        names.insert(("schema", table.name.to_owned()));
+        for column in table.columns {
+            names.insert(("schema", column.name.to_owned()));
+        }
+    }
+    // Every dialect creates its six tables and seven indexes at least.
+    assert!(
+        names.len() > 6 * 13,
+        "the scan found only {} names",
+        names.len()
+    );
+    let too_long: Vec<_> = names.iter().filter(|(_, n)| n.len() > TIGHTEST).collect();
+    assert!(
+        too_long.is_empty(),
+        "identifiers over {TIGHTEST} bytes: {too_long:?}"
+    );
+}
