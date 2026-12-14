@@ -64,7 +64,7 @@ resolving.
 
 ## Open findings
 
-**52 findings: 27 High, 21 Medium, 4 Low. 48 fixed, 1 closed by decision, 3 open.** The
+**53 findings: 27 High, 21 Medium, 5 Low. 48 fixed, 1 closed by decision, 4 open.** The
 documentation check counts these from the headings below.
 
 ### D-14 — The shared conformance suite never exercises a keyed chain — **Low, open**
@@ -127,6 +127,25 @@ what changes (tokio in the dependency tree), or choose a driver without one. Tha
 is a decision about the requirement, not a correction, so it is recorded here
 rather than made. `check_core_has_no_service_dependencies` checks direct
 dependencies only, and says so.
+
+### D-53 — `search-adjuncts.md`'s normative ids do not have `C0.4`'s form — **Low, open**
+
+**Required.** `C0.4`: every normative statement carries an identifier of the
+form `<prefix><section>.<ordinal>[<suffix>]`.
+
+**Found** (2026-12-14, while turning `C0.4`'s by-hand matrix entry into a
+check). [`search-adjuncts.md`](search-adjuncts.md) calls itself normative and
+numbers its requirements `AD1`–`AD20`: a prefix and an ordinal, no section. The
+matrix said `C0.4` was "true of every id in this directory today". The two
+withdrawn topic documents (`L1`–`L16`, `U1`–`U10`) have the same shape and are
+not normative.
+
+**Open.** The ids cannot be renumbered (`C0.5`: they are cited and permanent).
+Either amend `C0.4` to admit a topic document's own declared scheme, or record
+the document as a stated exception to it. Both are decisions about the
+requirement. `check_requirement_id_form` holds every numbered section and
+dialect annex to the form and names the three topic documents as the exceptions
+this finding covers.
 
 ## Closed
 

@@ -1100,6 +1100,53 @@ def check_core_has_no_service_dependencies() -> int:
     return bad
 
 
+# Topic documents in spec/databases/ that number requirements their own way
+# (AD<n>, L<n>, U<n>). `db:D-53`, open: the first is normative and departs
+# from `C0.4`; the other two are withdrawn.
+OWN_ID_SCHEME = {
+    "spec/databases/search-adjuncts.md",
+    "spec/databases/locale-accent-folding.md",
+    "spec/databases/unbounded-string-search-must-have-bounded-adjunct-and-checksum-adjunct.md",
+}
+
+
+def check_requirement_id_form() -> int:
+    """`db:C0.4`: a requirement id is `<prefix><section>.<ordinal>[<suffix>]`.
+
+    The matrix marked it `?`: "a malformed one would not be flagged as
+    malformed -- it would simply not match the regex every other check uses",
+    and drop out of every count silently. Every bold bullet that opens like an
+    id (letters then a digit) in a numbered section or a dialect annex must
+    have the full form. The topic documents with their own scheme are named in
+    `OWN_ID_SCHEME`, and must still exist.
+    """
+    form = re.compile(r"^[A-Z]+[0-9]+\.[0-9]+[a-z]?$")
+    looks = re.compile(r"^[A-Z]{1,3}[0-9]")
+    paths = sorted((ROOT / "spec/databases").glob("*.md")) + sorted(ROOT.glob("openehr-*/spec/14-*.md"))
+    bad = 0
+    checked = 0
+    for path in paths:
+        rel = path.relative_to(ROOT).as_posix()
+        if rel in OWN_ID_SCHEME:
+            continue
+        for line_no, line in enumerate(path.read_text().splitlines(), 1):
+            m = re.match(r"^- \*\*`?([^*` ]+)", line)
+            if not m or not looks.match(m.group(1)):
+                continue
+            checked += 1
+            if not form.match(m.group(1)):
+                print(f"::error file={rel},line={line_no}::{m.group(1)!r} is not "
+                      f"<prefix><section>.<ordinal>[<suffix>] (db:C0.4)")
+                bad = 1
+    for rel in sorted(OWN_ID_SCHEME):
+        if not (ROOT / rel).exists():
+            print(f"::error file=scripts/check-docs.py::OWN_ID_SCHEME names {rel}, which is gone")
+            bad = 1
+    if not bad:
+        print(f"{checked} requirement ids have C0.4's form; {len(OWN_ID_SCHEME)} topic documents excepted (db:D-53)")
+    return bad
+
+
 def check_closed_findings_called_open() -> int:
     """A finding the library register closed must not be called open.
 
@@ -1231,6 +1278,7 @@ def main() -> int:
         | check_driver_dependencies()
         | check_crate_descriptions()
         | check_core_has_no_service_dependencies()
+        | check_requirement_id_form()
         | check_exclusive_level_claims()
         | check_changelog_is_current()
         | check_readme_fragments()
