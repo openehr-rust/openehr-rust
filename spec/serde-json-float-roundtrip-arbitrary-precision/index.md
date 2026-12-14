@@ -75,3 +75,16 @@ Requirement prefix: `SJ`.
   returns what the number denotes, because a reference range and a comparison
   need that. The text is reached by `magnitude_real()` and its siblings. A
   caller who does not care is unaffected.
+
+- **SJ3** *(added 2026-12-14)* Every published crate here MUST declare
+  `serde_json` at **1.0.149 or later**, not `"1"`.
+
+  Under `arbitrary_precision` a `Real` keeps the text `serde_json::Number`
+  hands it, and that text changed at 1.0.149: up to 1.0.148 an exponent is kept
+  as written (`1e5`, `1E5`), from 1.0.149 it is normalised to `1e+5`. With
+  `"1"` as the bound, two builds of the same release, each resolving inside its
+  declared range, stored one number as two different texts and hashed it to
+  two different digests — the disagreement `SJ2` exists to rule out, moved from
+  the wire into the lock file. `openehr`'s own tests pin the normalised form and
+  fail on 1.0.148 (`spec/audit.md` **W-32**); the `minimal-versions` job
+  checks the floor (`RV9`).

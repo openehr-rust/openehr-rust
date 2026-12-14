@@ -420,6 +420,48 @@ jobs:
   # The runnable tutorials the READMEs point at. A tutorial nobody runs is a
   # tutorial that rots -- and one in a README is read as a demonstration that
   # the thing works, which is a claim (`W0.3`).
+  # `RV9`: a dependency bound is a claim to every downstream lock file, and
+  # the `test` job never checks it -- it builds the committed locks, which hold
+  # the newest versions. `direct-minimal-versions` lowers only this
+  # repository's own bounds; `-Z minimal-versions` would also lower every
+  # transitive one and fail inside crates maintained elsewhere. The first run
+  # found four false bounds, one of which changed how `Real` stores a number
+  # (`spec/audit.md` W-32). The resolved lock is thrown away with the runner.
+  minimal-versions:
+    name: minimal-versions / ${{ matrix.crate }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        crate:
+          - openehr
+          - openehr-store
+          - openehr-sqlite
+          - openehr-postgresql
+          - openehr-mysql
+          - openehr-mariadb
+          - openehr-mssql
+          - openehr-oracle
+    steps:
+      - uses: actions/checkout@v7
+      # See the fuzz job: `rustup default` loses to `rust-toolchain.toml`.
+      - name: Install Rust
+        env:
+          RUSTUP_TOOLCHAIN: nightly
+        run: |
+          rustup toolchain install nightly --profile minimal
+          rustc -Vv
+      - name: Resolve every direct dependency to its declared floor
+        working-directory: ${{ matrix.crate }}
+        env:
+          RUSTUP_TOOLCHAIN: nightly
+        run: cargo update -Z direct-minimal-versions
+      - name: Test at the floor
+        working-directory: ${{ matrix.crate }}
+        env:
+          RUSTUP_TOOLCHAIN: nightly
+        run: cargo test
+
   examples:
     name: examples
     runs-on: ubuntu-latest

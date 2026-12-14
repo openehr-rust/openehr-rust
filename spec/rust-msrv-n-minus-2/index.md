@@ -131,6 +131,17 @@ narrower window for a consumer who upgrades their own toolchain infrequently.
   above. Should Rust ever ship an edition this repository wants before N−2
   supports it, the edition waits — `RV1` governs.
 
+- **RV9** *(added 2026-12-14)* Every published crate MUST build and pass its
+  tests with each of its **direct** dependencies at the lowest version its
+  manifest admits. A bound is a claim to every downstream lock file: `"1"`
+  says 1.0.0 works. CI checks it with `cargo update -Z
+  direct-minimal-versions` on nightly, then `cargo test` (the
+  `minimal-versions` job). Transitive dependencies are left to their own
+  authors' bounds; `-Z minimal-versions` over the whole graph fails inside
+  crates this repository does not maintain (`async-trait` 0.1.0 against an
+  early `quote`), which is not a defect here. The first run found four false
+  bounds (`spec/audit.md` **W-32**).
+
 ## What this does not cover
 
 Stated so that "not examined" and "examined and sound" stay distinguishable
@@ -151,6 +162,7 @@ Stated so that "not examined" and "examined and sound" stay distinguishable
 
 - **The MSRV is verified by compiling, not by the resolver.** `cargo test`
   under N−2 uses the committed `Cargo.lock`, so it proves this dependency graph
-  builds on N−2, not that a fresh `cargo update` would. `RV7` is the rule;
-  `-Z minimal-versions` and `cargo-msrv` are the tools that would check it, and
-  neither is run here.
+  builds on N−2, not that a fresh `cargo update` would. `RV7` is the rule and
+  `cargo-msrv` the tool that would check it; it is not run here. The
+  `minimal-versions` job (`RV9`) checks the opposite end — the lowest
+  versions the manifests admit, on nightly — and says nothing about N−2.
