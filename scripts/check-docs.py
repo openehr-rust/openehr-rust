@@ -955,6 +955,46 @@ def check_unverified_claims() -> int:
     return bad
 
 
+def check_closed_findings_called_open() -> int:
+    """A finding the library register closed must not be called open.
+
+    `CLAUDE.md` said "AQL here cannot parse a negative number ... open as
+    `lib:A-27`" months after `A-27` was fixed, and told every agent reading
+    it not to touch the code that fixed it. `check_unverified_claims` guards
+    a satisfied *requirement* that calls itself unverified; this guards a
+    closed *finding* cited, in the same sentence, beside the word "open" --
+    the same `W-17` underclaim, one level over. A sentence, not a line: "fixed
+    (`lib:A-100`). Left open: the unknown-key decision" is about something else.
+    The registers themselves and the changelogs, which record history, are not
+    read.
+    """
+    closed = set()
+    for line in (ROOT / "openehr/spec/audit.md").read_text().splitlines():
+        m = re.match(r"^\| (A-\d+) \| (High|Medium|Low) \|", line)
+        if m:
+            status = line.strip().strip("|").split("|")[-1]
+            if "**fixed**" in status or "**classified**" in status:
+                closed.add(m.group(1))
+    bad = 0
+    cited = 0
+    for rel, text in documents():
+        if rel.endswith("audit.md") or "changelog" in rel.lower():
+            continue
+        for line_no, line in enumerate(text.splitlines(), 1):
+            for sentence in re.split(r"\.\s", line):
+                ids = [i for i in re.findall(r"lib:(A-\d+)\b", sentence) if i in closed]
+                cited += len(ids)
+                if ids and re.search(r"\bopen\b", sentence, re.I):
+                    print(
+                        f"::error file={rel},line={line_no}::{', '.join(ids)} is closed in "
+                        f"openehr/spec/audit.md and this sentence calls it open: {sentence.strip()!r}"
+                    )
+                    bad = 1
+    if not bad:
+        print(f"{cited} citations of closed library findings, none called open")
+    return bad
+
+
 # --------------------------------------------------------------------------
 # Code changed since the last release means the changelog says so
 # --------------------------------------------------------------------------
@@ -1033,6 +1073,7 @@ def main() -> int:
         | check_database_audit_summary()
         | check_agent_file_sizes()
         | check_unverified_claims()
+        | check_closed_findings_called_open()
         | check_exclusive_level_claims()
         | check_changelog_is_current()
         | check_readme_fragments()
