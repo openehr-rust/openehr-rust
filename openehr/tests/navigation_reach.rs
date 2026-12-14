@@ -249,7 +249,10 @@ fn accessors(dir: &Path, out: &mut Vec<(String, String)>) {
 #[test]
 fn every_accessor_of_a_navigable_class_is_reached_by_a_path() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let navigation = std::fs::read_to_string(src.join("path.rs")).expect("path.rs");
+    // Production code only: a test fixture's JSON quoting `"scheme"` is not
+    // an arm that answers it.
+    let path_rs = std::fs::read_to_string(src.join("path.rs")).expect("path.rs");
+    let navigation = path_rs.split("#[cfg(test)]").next().unwrap_or_default();
     let mut found = Vec::new();
     accessors(&src, &mut found);
     assert!(

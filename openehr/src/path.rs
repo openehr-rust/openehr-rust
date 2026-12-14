@@ -52,7 +52,7 @@ use crate::rm::data_types::{
     CodePhrase, DataValue, DvCodedText, DvInterval, DvOrdered as _, DvText, OrderedAttrs,
     ReferenceRange, Text,
 };
-use crate::rm::data_types::{DvDateTime, DvDuration, DvEhrUri, DvIdentifier, DvParsable};
+use crate::rm::data_types::{DvDateTime, DvDuration, DvEhrUri, DvIdentifier, DvParsable, DvUri};
 use crate::rm::ehr::{
     Activity, Composition, ContentItem, Entry, EventContext, InstructionDetails, IsmTransition,
     Section,
@@ -432,6 +432,8 @@ pub enum Node<'a> {
     Link(&'a Link),
     /// A link's `target` (`lib:A-141`).
     EhrUri(&'a DvEhrUri),
+    /// A `DV_URI` held as one: a multimedia value's `uri` (`lib:A-144`).
+    Uri(&'a DvUri),
     /// A `LOCATABLE`'s `feeder_audit` (`lib:A-141`).
     FeederAudit(&'a FeederAudit),
     /// A feeder audit's `originating_system_audit` or `feeder_system_audit`
@@ -536,6 +538,7 @@ impl<'a> Node<'a> {
             Self::Parsable(_) => "DV_PARSABLE",
             Self::Link(_) => "LINK",
             Self::EhrUri(_) => "DV_EHR_URI",
+            Self::Uri(_) => "DV_URI",
             Self::FeederAudit(_) => "FEEDER_AUDIT",
             Self::FeederAuditDetails(_) => "FEEDER_AUDIT_DETAILS",
             Self::PartyIdentified(_) => "PARTY_IDENTIFIED",
@@ -599,6 +602,7 @@ impl<'a> Node<'a> {
             | Self::Parsable(_)
             | Self::Link(_)
             | Self::EhrUri(_)
+            | Self::Uri(_)
             | Self::FeederAudit(_)
             | Self::FeederAuditDetails(_)
             | Self::PartyIdentified(_)
@@ -660,6 +664,7 @@ impl<'a> Node<'a> {
             | Self::Parsable(_)
             | Self::Link(_)
             | Self::EhrUri(_)
+            | Self::Uri(_)
             | Self::FeederAudit(_)
             | Self::FeederAuditDetails(_)
             | Self::PartyIdentified(_)
@@ -707,6 +712,7 @@ impl<'a> Node<'a> {
             | Self::Parsable(_)
             | Self::Link(_)
             | Self::EhrUri(_)
+            | Self::Uri(_)
             | Self::FeederAudit(_)
             | Self::FeederAuditDetails(_)
             | Self::PartyIdentified(_)
@@ -919,6 +925,10 @@ impl<'a> Node<'a> {
                 _ => Vec::new(),
             },
             Self::EhrUri(u) => match attribute {
+                "value" => vec![Node::Scalar(Scalar::Str(u.value()))],
+                _ => Vec::new(),
+            },
+            Self::Uri(u) => match attribute {
                 "value" => vec![Node::Scalar(Scalar::Str(u.value()))],
                 _ => Vec::new(),
             },
@@ -1204,23 +1214,8 @@ fn data_value_children<'a>(value: &'a DataValue, attribute: &str) -> Vec<Node<'a
     if let DataValue::Interval(i) = value {
         return interval_children(i, attribute);
     }
-    if attribute == "magnitude_status" {
-        // `lib:A-143`: whether a quantified value is exact, a bound, or an
-        // approximation, on every class that carries it.
-        let status = match value {
-            DataValue::Quantity(q) => q.magnitude_status(),
-            DataValue::Count(c) => c.magnitude_status(),
-            DataValue::Proportion(p) => p.magnitude_status(),
-            DataValue::Date(d) => d.magnitude_status(),
-            DataValue::Time(t) => t.magnitude_status(),
-            DataValue::DateTime(t) => t.magnitude_status(),
-            DataValue::Duration(d) => d.magnitude_status(),
-            _ => None,
-        };
-        return status
-            .map(|s| Node::Scalar(Scalar::Str(s.as_str())))
-            .into_iter()
-            .collect();
+    if let Some(found) = quantified_children(value, attribute) {
+        return found;
     }
     let scalar = match (value, attribute) {
         (DataValue::Quantity(q), "magnitude") => Scalar::Number(q.magnitude()),
@@ -1260,6 +1255,7 @@ fn data_value_children<'a>(value: &'a DataValue, attribute: &str) -> Vec<Node<'a
         (DataValue::Parsable(p), "value") => Scalar::Str(p.value()),
         (DataValue::Parsable(p), "formalism") => Scalar::Str(p.formalism()),
         (DataValue::Multimedia(m), "media_type") => return vec![Node::CodePhrase(m.media_type())],
+        (DataValue::Multimedia(m), "uri") => return m.uri().map(Node::Uri).into_iter().collect(),
         (DataValue::Multimedia(m), "alternate_text") => match m.alternate_text() {
             Some(t) => Scalar::Str(t),
             None => return Vec::new(),
@@ -1287,6 +1283,48 @@ fn data_value_children<'a>(value: &'a DataValue, attribute: &str) -> Vec<Node<'a
         _ => return Vec::new(),
     };
     vec![Node::Scalar(scalar)]
+}
+
+/// The `DV_QUANTIFIED` attributes read alike on every class that carries
+/// them, or `None` for any other attribute.
+fn quantified_children<'a>(value: &'a DataValue, attribute: &str) -> Option<Vec<Node<'a>>> {
+    if attribute == "accuracy_is_percent" {
+        // `lib:A-144`: whether an accuracy is a percentage of the magnitude.
+        let percent = match value {
+            DataValue::Quantity(q) => q.accuracy_is_percent(),
+            DataValue::Count(c) => c.accuracy_is_percent(),
+            DataValue::Proportion(p) => p.accuracy_is_percent(),
+            DataValue::Duration(d) => d.accuracy_is_percent(),
+            _ => None,
+        };
+        return Some(
+            percent
+                .map(|p| Node::Scalar(Scalar::Boolean(p)))
+                .into_iter()
+                .collect(),
+        );
+    }
+    if attribute == "magnitude_status" {
+        // `lib:A-143`: whether a quantified value is exact, a bound, or an
+        // approximation, on every class that carries it.
+        let status = match value {
+            DataValue::Quantity(q) => q.magnitude_status(),
+            DataValue::Count(c) => c.magnitude_status(),
+            DataValue::Proportion(p) => p.magnitude_status(),
+            DataValue::Date(d) => d.magnitude_status(),
+            DataValue::Time(t) => t.magnitude_status(),
+            DataValue::DateTime(t) => t.magnitude_status(),
+            DataValue::Duration(d) => d.magnitude_status(),
+            _ => None,
+        };
+        return Some(
+            status
+                .map(|s| Node::Scalar(Scalar::Str(s.as_str())))
+                .into_iter()
+                .collect(),
+        );
+    }
+    None
 }
 
 /// The two attributes every `OBJECT_REF` kind shares, or `None` for the
@@ -2169,6 +2207,28 @@ mod tests {
             (PARSABLE, "value", "OBX|1"),
             (PARSABLE, "formalism", "HL7v2"),
             (MULTIMEDIA, "media_type", "CODE_PHRASE"),
+            (MULTIMEDIA, "uri", "DV_URI"),
+            (
+                r#"{"_type":"DV_QUANTITY","magnitude":1.0,"units":"g","accuracy":5.0,"accuracy_is_percent":true}"#,
+                "accuracy_is_percent",
+                "true",
+            ),
+            (
+                r#"{"_type":"DV_COUNT","magnitude":7,"accuracy":1.0,"accuracy_is_percent":false}"#,
+                "accuracy_is_percent",
+                "false",
+            ),
+            (
+                r#"{"_type":"DV_PROPORTION","numerator":1.0,"denominator":4.0,"type":0,"accuracy":2.0,"accuracy_is_percent":true}"#,
+                "accuracy_is_percent",
+                "true",
+            ),
+            (
+                r#"{"_type":"DV_DURATION","value":"P1D","accuracy":2.0,"accuracy_is_percent":false}"#,
+                "accuracy_is_percent",
+                "false",
+            ),
+            (QUANTITY, "accuracy_is_percent", ""),
             (MULTIMEDIA, "alternate_text", "chest X-ray"),
             (MULTIMEDIA, "size", "42"),
             (BARE_MULTIMEDIA, "alternate_text", ""),
@@ -3055,6 +3115,14 @@ mod tests {
         let timing = crate::rm::data_types::DvParsable::new("R3/PT8H", "ISO8601").unwrap();
         let node = Node::Parsable(&timing);
         assert_eq!(node.type_name(), "DV_PARSABLE");
+        assert!(node.children("nonesuch").is_empty());
+        let uri = crate::rm::data_types::DvUri::new("https://example.org/x.png").unwrap();
+        let node = Node::Uri(&uri);
+        assert_eq!(node.type_name(), "DV_URI");
+        assert_eq!(
+            node.children("value"),
+            vec![Node::Scalar(Scalar::Str("https://example.org/x.png"))]
+        );
         assert!(node.children("nonesuch").is_empty());
 
         // A PARTY_IDENTIFIED held as one (a feeder audit's location) answers
