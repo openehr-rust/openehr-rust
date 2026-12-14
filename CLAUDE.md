@@ -224,6 +224,17 @@ warnings — keep it there.**
   crate's conformance level from the tree, and fails when a document disagrees.
   Run it after anything that changes those. `--fix` rewrites the marked shared
   blocks from their owner.
+
+  It also fails, since 2026-12-14, on: a finding its register closed cited
+  beside the word "open" (`W-17`); an id both spec trees define cited bare in a
+  shared document (`db:C0.7` — write `lib:` or `db:`); a requirement id
+  without `db:C0.4`'s form, or defined twice (`db:C0.5`); an engine crate below
+  Store that declares a driver, implements `Store`, or says "store" in its
+  description, or a core crate with an HTTP or async-runtime dependency
+  (`db:W16.3`, `db:W16.4`, `db:S1.7`, `db:S1.12`); an `#[ignore]`d database test the
+  matrix does not name (`db:T11.14`); and an `openehr-axa` route missing from
+  its README table. Each error names the requirement; read it before
+  silencing the check.
 - **A duplicated passage is either marked or forbidden** (`W0.38`). The
   conformance ladder appears in four documents; one is the owner and three carry
   `<!-- shared: conformance-ladder (copy) -->`, checked byte for byte. Do not
