@@ -4014,3 +4014,36 @@ async fn an_entry_about_a_relative_is_read_from_the_patients_chart_and_no_other(
         assert!(!body.contains("Mother-Canary"), "{tail}: {body}");
     }
 }
+
+/// `db:M3.38`, `db:D-44`: a body that does not deserialize is refused without
+/// quoting it. `axum::Json`'s own rejection text is `serde_json`'s, which
+/// quotes the value it could not read; the three routes taking `Json<T>`
+/// answer with a fixed problem document instead. Checked by hand on
+/// 2026-12-14 and pinned here, because the behaviour belongs to the
+/// framework's error handling and a dependency update could change it.
+#[tokio::test]
+async fn a_body_that_does_not_deserialize_is_refused_without_quoting_it() {
+    let served = Served::new();
+    let secret = "Mrs Smith, HIV positive";
+    let (contribution, text, _) = served
+        .post_contribution(format!(r#"{{"uid":"{secret}"}}"#).into_bytes())
+        .await;
+    assert_eq!(contribution, StatusCode::UNPROCESSABLE_ENTITY, "{text}");
+    assert!(!text.contains("Mrs Smith"), "{text}");
+    let (query, text, _) = post_json(
+        &served,
+        "/openehr/v1/query/aql",
+        &serde_json::json!({"q": 42, "offset": secret}),
+    )
+    .await;
+    assert_eq!(query, StatusCode::UNPROCESSABLE_ENTITY, "{text}");
+    assert!(!text.contains("Mrs Smith"), "{text}");
+    let (composition, text, _) = post_json(
+        &served,
+        &format!("/openehr/v1/ehr/{}/composition", served.ehr_id()),
+        &serde_json::json!({"_type": "ORIGINAL_VERSION", "uid": {"value": secret}}),
+    )
+    .await;
+    assert!(composition.is_client_error(), "{composition} {text}");
+    assert!(!text.contains("Mrs Smith"), "{text}");
+}
