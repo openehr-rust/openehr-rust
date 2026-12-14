@@ -63,7 +63,10 @@ unmodified and both statements were refused.
 
 `Placeholder::Dollar` — `$1`, `$2`. What `postgres`/`tokio-postgres` expect.
 
-No driver is depended on: this crate has no `Store` (`W16.4`).
+`PostgresqlStore` runs on the blocking `postgres` client, the one driver this
+crate declares (`W16.4`); TLS is `rustls` with `aws-lc-rs`, chosen in
+`Cargo.toml` with the reasons beside it. *Corrected 2026-12-14:* this said no
+driver was depended on, which stopped being true when the crate became a store.
 
 ## 7. Identifier quoting
 
