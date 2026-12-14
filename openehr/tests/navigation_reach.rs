@@ -72,6 +72,7 @@ const NAVIGABLE: &[&str] = &[
     "PartyRef",
     "LocatableRef",
     "ObjectId",
+    "TermMapping",
     "ReferenceRange",
     "PartyIdentified",
     "PartyRelated",
@@ -92,6 +93,7 @@ const DERIVED: &str =
 const RESPELLED: &str =
     "the Rust name or exact form of an attribute paths reach under its openEHR spelling";
 const PARTS: &str = "a part of an identifier, which paths reach whole as `value`";
+const BYTES: &str = "binary content, which a path cannot yield as a scalar";
 const RESIDUAL: &str = "an RM attribute paths cannot reach yet: the residual `lib:A-143` records";
 
 /// Accessors no path answers, each with the reason.
@@ -153,12 +155,13 @@ const NOT_NAVIGATED: &[(&str, &str)] = &[
     ("scheme", PARTS),
     ("rest", PARTS),
     ("thumbnail", RESIDUAL),
-    ("compression_algorithm", RESIDUAL),
-    ("integrity_check_algorithm", RESIDUAL),
-    ("integrity_check", RESIDUAL),
-    ("hyperlink", RESIDUAL),
-    ("mappings", RESIDUAL),
-    ("accuracy_unknown", RESIDUAL),
+    // A byte string, which no `Scalar` carries; its algorithm is navigable.
+    ("integrity_check", BYTES),
+    ("accuracy_unknown", DERIVED),
+    ("match_kind", RESPELLED),
+    ("is_broader", DERIVED),
+    ("is_equivalent", DERIVED),
+    ("is_narrower", DERIVED),
 ];
 
 /// The classes a macro's `impl $ty` block is expanded for. A macro that

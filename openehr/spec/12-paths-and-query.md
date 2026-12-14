@@ -98,6 +98,11 @@ Requirement prefix: `Q12`.
   `external_ref` (each to `namespace`, `type` and `id/value`, and a
   `LOCATABLE_REF` to `path`); a party's `identifiers`; an activity's `timing` and
   an instruction's `wf_definition` (each to `value` and `formalism`).
+- **Q12.7m** *(added 2026-12-14, `A-146`)* A text's `mappings` (each `TERM_MAPPING`
+  to `target`, `match` and `purpose`) and `hyperlink` MUST be navigable on a plain
+  and a coded text alike, and a coded text MUST answer every `DV_TEXT`
+  attribute; a multimedia value's `compression_algorithm` and
+  `integrity_check_algorithm` MUST be navigable.
 - **Q12.7b** The `*_unbounded` flags MUST be navigable even though they are
   derived rather than stored (`base::interval`). Whether the answer is looked up
   or computed is not something a path should have to know.

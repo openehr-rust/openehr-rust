@@ -49,8 +49,8 @@ use crate::rm::common::{
 };
 use crate::rm::data_structures::{Cluster, Element, Event, History, Item, ItemStructure};
 use crate::rm::data_types::{
-    CodePhrase, DataValue, DvCodedText, DvInterval, DvOrdered as _, DvText, OrderedAttrs,
-    ReferenceRange, Text,
+    CodePhrase, DataValue, DvCodedText, DvInterval, DvOrdered as _, DvText, MappingMatch,
+    OrderedAttrs, ReferenceRange, TermMapping, Text,
 };
 use crate::rm::data_types::{DvDateTime, DvDuration, DvEhrUri, DvIdentifier, DvParsable, DvUri};
 use crate::rm::ehr::{
@@ -432,6 +432,8 @@ pub enum Node<'a> {
     Link(&'a Link),
     /// A link's `target` (`lib:A-141`).
     EhrUri(&'a DvEhrUri),
+    /// A `TERM_MAPPING`: a text's `mappings` (`lib:A-146`).
+    TermMapping(&'a TermMapping),
     /// A participation's `time`: an interval of date-times (`lib:A-145`).
     TimeInterval(&'a crate::base::Interval<DvDateTime>),
     /// A `DV_URI` held as one: a multimedia value's `uri` (`lib:A-144`).
@@ -541,6 +543,7 @@ impl<'a> Node<'a> {
             Self::Link(_) => "LINK",
             Self::EhrUri(_) => "DV_EHR_URI",
             Self::Uri(_) => "DV_URI",
+            Self::TermMapping(_) => "TERM_MAPPING",
             Self::FeederAudit(_) => "FEEDER_AUDIT",
             Self::FeederAuditDetails(_) => "FEEDER_AUDIT_DETAILS",
             Self::PartyIdentified(_) => "PARTY_IDENTIFIED",
@@ -605,6 +608,7 @@ impl<'a> Node<'a> {
             | Self::Link(_)
             | Self::EhrUri(_)
             | Self::Uri(_)
+            | Self::TermMapping(_)
             | Self::TimeInterval(_)
             | Self::FeederAudit(_)
             | Self::FeederAuditDetails(_)
@@ -668,6 +672,7 @@ impl<'a> Node<'a> {
             | Self::Link(_)
             | Self::EhrUri(_)
             | Self::Uri(_)
+            | Self::TermMapping(_)
             | Self::TimeInterval(_)
             | Self::FeederAudit(_)
             | Self::FeederAuditDetails(_)
@@ -717,6 +722,7 @@ impl<'a> Node<'a> {
             | Self::Link(_)
             | Self::EhrUri(_)
             | Self::Uri(_)
+            | Self::TermMapping(_)
             | Self::TimeInterval(_)
             | Self::FeederAudit(_)
             | Self::FeederAuditDetails(_)
@@ -834,18 +840,17 @@ impl<'a> Node<'a> {
             },
             Self::DataValue(v) => data_value_children(v, attribute),
             Self::Text(t) => match attribute {
-                "value" => vec![Node::Scalar(Scalar::Str(t.value()))],
                 "defining_code" => t
                     .defining_code()
                     .map(Node::CodePhrase)
                     .into_iter()
                     .collect(),
-                _ => Vec::new(),
+                // Every other attribute is the DV_TEXT's (`lib:A-146`).
+                _ => plain_text_children(t.as_text(), attribute),
             },
             Self::CodedText(t) => match attribute {
-                "value" => vec![Node::Scalar(Scalar::Str(t.value()))],
                 "defining_code" => vec![Node::CodePhrase(t.defining_code())],
-                _ => Vec::new(),
+                _ => plain_text_children(t.as_text(), attribute),
             },
             Self::PlainText(t) => plain_text_children(t, attribute),
             Self::Interval(i) => interval_children(i, attribute, Node::DataValue),
@@ -935,6 +940,17 @@ impl<'a> Node<'a> {
                 _ => Vec::new(),
             },
             Self::TimeInterval(i) => interval_children(i, attribute, Node::DateTime),
+            Self::TermMapping(m) => match attribute {
+                "target" => vec![Node::CodePhrase(m.target())],
+                "match" => vec![Node::Scalar(Scalar::Str(match m.match_kind() {
+                    MappingMatch::Broader => ">",
+                    MappingMatch::Equivalent => "=",
+                    MappingMatch::Narrower => "<",
+                    MappingMatch::Unknown => "?",
+                }))],
+                "purpose" => m.purpose().map(Node::CodedText).into_iter().collect(),
+                _ => Vec::new(),
+            },
             Self::Uri(u) => match attribute {
                 "value" => vec![Node::Scalar(Scalar::Str(u.value()))],
                 _ => Vec::new(),
@@ -1271,6 +1287,20 @@ fn data_value_children<'a>(value: &'a DataValue, attribute: &str) -> Vec<Node<'a
         (DataValue::Parsable(p), "formalism") => Scalar::Str(p.formalism()),
         (DataValue::Multimedia(m), "media_type") => return vec![Node::CodePhrase(m.media_type())],
         (DataValue::Multimedia(m), "uri") => return m.uri().map(Node::Uri).into_iter().collect(),
+        (DataValue::Multimedia(m), "compression_algorithm") => {
+            return m
+                .compression_algorithm()
+                .map(Node::CodePhrase)
+                .into_iter()
+                .collect();
+        }
+        (DataValue::Multimedia(m), "integrity_check_algorithm") => {
+            return m
+                .integrity_check_algorithm()
+                .map(Node::CodePhrase)
+                .into_iter()
+                .collect();
+        }
         (DataValue::Multimedia(m), "alternate_text") => match m.alternate_text() {
             Some(t) => Scalar::Str(t),
             None => return Vec::new(),
@@ -1284,10 +1314,10 @@ fn data_value_children<'a>(value: &'a DataValue, attribute: &str) -> Vec<Node<'a
         }
         (DataValue::Text(t), _) => return plain_text_children(t, attribute),
         (DataValue::Boolean(b), "value") => Scalar::Boolean(b.value()),
-        (DataValue::CodedText(t), "value") => Scalar::Str(t.value()),
         (DataValue::CodedText(t), "defining_code") => {
             return vec![Node::CodePhrase(t.defining_code())];
         }
+        (DataValue::CodedText(t), _) => return plain_text_children(t.as_text(), attribute),
         (DataValue::Date(d), "value") => Scalar::Str(d.as_str()),
         (DataValue::Time(t), "value") => Scalar::Str(t.as_str()),
         (DataValue::DateTime(t), "value") => Scalar::Str(t.as_str()),
@@ -1380,6 +1410,9 @@ fn plain_text_children<'a>(t: &'a DvText, attribute: &str) -> Vec<Node<'a>> {
             .map(|f| Node::Scalar(Scalar::Str(f)))
             .into_iter()
             .collect(),
+        // `lib:A-146`.
+        "hyperlink" => t.hyperlink().map(Node::Uri).into_iter().collect(),
+        "mappings" => t.mappings().iter().map(Node::TermMapping).collect(),
         _ => Vec::new(),
     }
 }
@@ -2072,11 +2105,25 @@ mod tests {
             "value":{"value":"completed","defining_code":{"terminology_id":{"value":"local"},"code_string":"at0009"}}}"#;
         const PARSABLE: &str = r#"{"_type":"DV_PARSABLE","value":"OBX|1","formalism":"HL7v2"}"#;
         const MULTIMEDIA: &str = r#"{"_type":"DV_MULTIMEDIA","alternate_text":"chest X-ray","size":42,
+            "compression_algorithm":{"terminology_id":{"value":"openEHR_compression_algorithms"},"code_string":"gzip"},
+            "integrity_check_algorithm":{"terminology_id":{"value":"openEHR_integrity_check_algorithms"},"code_string":"SHA-256"},
             "uri":{"value":"https://example.org/x.png"},
             "media_type":{"terminology_id":{"value":"IANA_media-types"},"code_string":"image/png"}}"#;
         const BARE_MULTIMEDIA: &str = r#"{"_type":"DV_MULTIMEDIA",
             "uri":{"value":"https://example.org/x.png"},
             "media_type":{"terminology_id":{"value":"IANA_media-types"},"code_string":"image/png"}}"#;
+        const MAPPED: &str = r#"{"_type":"DV_TEXT","value":"BP","hyperlink":{"value":"https://example.org/bp"},
+            "mappings":[
+              {"match":">","target":{"terminology_id":{"value":"SNOMED-CT"},"code_string":"75367002"}},
+              {"match":"=","target":{"terminology_id":{"value":"SNOMED-CT"},"code_string":"75367002"}},
+              {"match":"<","target":{"terminology_id":{"value":"SNOMED-CT"},"code_string":"75367002"}},
+              {"match":"?","target":{"terminology_id":{"value":"SNOMED-CT"},"code_string":"75367002"},
+               "purpose":{"value":"research study",
+                          "defining_code":{"terminology_id":{"value":"openehr"},"code_string":"671"}}}]}"#;
+        const MAPPED_CODED: &str = r#"{"_type":"DV_CODED_TEXT","value":"Blood pressure",
+            "defining_code":{"terminology_id":{"value":"local"},"code_string":"at0000"},
+            "language":{"terminology_id":{"value":"ISO_639-1"},"code_string":"en"},
+            "mappings":[{"match":"=","target":{"terminology_id":{"value":"SNOMED-CT"},"code_string":"75367002"}}]}"#;
         const PARAGRAPH: &str =
             r#"{"_type":"DV_PARAGRAPH","items":[{"value":"one"},{"value":"two"}]}"#;
         const TEXT: &str = r#"{"_type":"DV_TEXT","value":"x","formatting":"plain",
@@ -2257,6 +2304,22 @@ mod tests {
             (TEXT, "language", "CODE_PHRASE"),
             (TEXT, "encoding", "CODE_PHRASE"),
             (TEXT, "formatting", "plain"),
+            // `lib:A-146`: a text's hyperlink and mappings; a coded text
+            // answers them too, through its text.
+            (MAPPED, "hyperlink", "DV_URI"),
+            (
+                MAPPED,
+                "mappings",
+                "TERM_MAPPING, TERM_MAPPING, TERM_MAPPING, TERM_MAPPING",
+            ),
+            (MAPPED_CODED, "mappings", "TERM_MAPPING"),
+            (MAPPED_CODED, "language", "CODE_PHRASE"),
+            (MAPPED_CODED, "value", "Blood pressure"),
+            (r#"{"_type":"DV_TEXT","value":"x"}"#, "hyperlink", ""),
+            (MULTIMEDIA, "compression_algorithm", "CODE_PHRASE"),
+            (MULTIMEDIA, "integrity_check_algorithm", "CODE_PHRASE"),
+            (BARE_MULTIMEDIA, "compression_algorithm", ""),
+            (BARE_MULTIMEDIA, "integrity_check_algorithm", ""),
             (r#"{"_type":"DV_TEXT","value":"x"}"#, "language", ""),
             (r#"{"_type":"DV_TEXT","value":"x"}"#, "encoding", ""),
             (r#"{"_type":"DV_TEXT","value":"x"}"#, "formatting", ""),
@@ -3118,6 +3181,48 @@ mod tests {
     /// Every kind of `OBJECT_ID` a reference can hold lends its whole text
     /// (`lib:A-144`), and every reference kind answers `namespace`, `type`
     /// and `id`.
+    /// A `TERM_MAPPING` answers its target, its match in the specification's
+    /// one-character form, and its purpose (`lib:A-146`).
+    #[test]
+    fn a_term_mapping_answers_its_target_match_and_purpose() {
+        let text: DvText = serde_json::from_str(
+            r#"{"value":"BP","mappings":[
+              {"match":">","target":{"terminology_id":{"value":"SNOMED-CT"},"code_string":"1"}},
+              {"match":"=","target":{"terminology_id":{"value":"SNOMED-CT"},"code_string":"2"}},
+              {"match":"<","target":{"terminology_id":{"value":"SNOMED-CT"},"code_string":"3"}},
+              {"match":"?","target":{"terminology_id":{"value":"SNOMED-CT"},"code_string":"4"},
+               "purpose":{"value":"research study",
+                          "defining_code":{"terminology_id":{"value":"openehr"},"code_string":"671"}}}]}"#,
+        )
+        .unwrap();
+        for (mapping, (kind, code)) in
+            text.mappings()
+                .iter()
+                .zip([(">", "1"), ("=", "2"), ("<", "3"), ("?", "4")])
+        {
+            let node = Node::TermMapping(mapping);
+            assert_eq!(node.type_name(), "TERM_MAPPING");
+            assert_eq!(
+                node.children("match"),
+                vec![Node::Scalar(Scalar::Str(kind))]
+            );
+            assert_eq!(
+                node.children("target")[0].children("code_string"),
+                vec![Node::Scalar(Scalar::Str(code))]
+            );
+            assert!(node.children("nonesuch").is_empty());
+        }
+        assert!(
+            Node::TermMapping(&text.mappings()[0])
+                .children("purpose")
+                .is_empty()
+        );
+        assert_eq!(
+            rendered(&Node::TermMapping(&text.mappings()[3]).children("purpose")),
+            "DV_CODED_TEXT"
+        );
+    }
+
     /// A participation, a held parsable value and a held `PARTY_IDENTIFIED`,
     /// asked directly (`lib:A-144`).
     #[test]
