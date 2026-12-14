@@ -186,6 +186,9 @@ const ORDER: &str = r#"{
                 "defining_code": {"terminology_id": {"value": "openehr"}, "code_string": "238"}},
     "participations": [{
       "function": {"value": "prescriber"},
+      "time": {"lower": {"value": "2026-08-01T09:00:00Z"}, "upper": {"value": "2026-08-01T09:20:00Z"},
+               "lower_included": true, "upper_included": false,
+               "lower_unbounded": false, "upper_unbounded": false},
       "mode": {"value": "face-to-face communication",
                "defining_code": {"terminology_id": {"value": "openehr"}, "code_string": "216"}},
       "performer": {
@@ -238,6 +241,19 @@ fn references_and_participations_resolve_on_a_record_read_from_json() {
         (
             "/context/participations/function/value".into(),
             text("prescriber"),
+        ),
+        // `lib:A-145`: when they took part.
+        (
+            "/context/participations/time/lower/value".into(),
+            text("2026-08-01T09:00:00Z"),
+        ),
+        (
+            "/context/participations/time/upper/value".into(),
+            text("2026-08-01T09:20:00Z"),
+        ),
+        (
+            "/context/participations/time/upper_included".into(),
+            Node::Scalar(Scalar::Boolean(false)),
         ),
         (
             "/context/participations/mode/defining_code/code_string".into(),

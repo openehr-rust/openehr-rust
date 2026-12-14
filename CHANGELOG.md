@@ -7,8 +7,9 @@ together.
 
 ## Unreleased
 
-**Participations and references are navigable** (`lib:A-144`, `lib:Q12.7l`):
-who took part and in what role (`context/participations/performer/name`), an
+**Participations and references are navigable** (`lib:A-144`, `lib:A-145`,
+`lib:Q12.7l`): who took part, when, and in what role
+(`context/participations/performer/name`, `…/time/lower/value`), an
 entry's `workflow_id` and `guideline_id`, instruction details' `instruction_id`,
 a party's `external_ref` and `identifiers`, an activity's `timing` and an
 instruction's `wf_definition`.
