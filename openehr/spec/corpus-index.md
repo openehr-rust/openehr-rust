@@ -75,6 +75,10 @@ A reverse index from a requirement or finding id to where [`corpus.md`](corpus.m
 | `A-81` | `json_corpus.md` | Run 1 — 2026-09-05 | 4. **`Value_is_rubric`**: fixed — `A-81`; non-English is unchecked and the |
 | `A-82` | `corpus.md` | Run 7 — 2026-09-13, candidate 3 closed (`A-82`) | reparsed: `A-82`. |
 | `A-82` | `corpus.md` | Run 7 — 2026-09-13, candidate 3 closed (`A-82`) | 3. Refusal names that are correct but unhelpful: **closed, `A-82`**. |
+| `A-98` | `corpus.md` | Run 8 — 2026-12-14, regression check after three months of `am` work | (`A-98`, `A-99`), and `validate()` became stricter (`A-102`, `A-105`). |
+| `A-99` | `corpus.md` | Run 8 — 2026-12-14, regression check after three months of `am` work | (`A-98`, `A-99`), and `validate()` became stricter (`A-102`, `A-105`). |
+| `A-102` | `corpus.md` | Run 8 — 2026-12-14, regression check after three months of `am` work | (`A-98`, `A-99`), and `validate()` became stricter (`A-102`, `A-105`). |
+| `A-105` | `corpus.md` | Run 8 — 2026-12-14, regression check after three months of `am` work | (`A-98`, `A-99`), and `validate()` became stricter (`A-102`, `A-105`). |
 | `D3.7a` | `json_corpus.md` | Run 1 — 2026-09-05 | `Value_is_rubric` \| 1 \| `my_spanish_template_v0_COMPOSITION_EXAMPLE.json`, declared `language: es... |
 | `D3.13a` | `json_corpus.md` | Run 1 — 2026-09-05 | 3 \| `all_types_no_multimedia.json` and two siblings: `DV_DATE.value` is `"20190114"`, ISO 8601's ... |
 | `D3.13a` | `json_corpus.md` | Run 1 — 2026-09-05 | - **`A-02`** (classified, open): `D3.13a`'s own supporting claim was false; |
