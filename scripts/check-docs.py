@@ -1147,6 +1147,44 @@ def check_requirement_id_form() -> int:
     return bad
 
 
+def check_ignored_tests_are_tracked() -> int:
+    """`db:T11.14`: an `#[ignore]`d test has a conformance-matrix entry.
+
+    The matrix called it "vacuously true -- no test in any database crate is
+    currently `#[ignore]`d" while 44 were: `openehr-postgresql`'s live-server
+    tests, run by `scripts/verify-store.sh` in CI. Every file in an engine
+    crate or `openehr-store` holding an `#[ignore]` must be named in the
+    databases matrix, and every ignore must say why (`#[ignore = "..."]`), so
+    a new ignored test cannot arrive untracked.
+    """
+    matrix = (ROOT / "spec/databases/conformance-matrix.md").read_text()
+    bad = 0
+    files = 0
+    tests = 0
+    for crate in ["openehr-store", *sorted(owned_levels())]:
+        for path in sorted((ROOT / crate).rglob("*.rs")):
+            if "target" in path.relative_to(ROOT / crate).parts:
+                continue
+            text = path.read_text()
+            # Attribute lines only: comments here say "`#[ignore]`d" too.
+            ignores = re.findall(r"^\s*#\[ignore\b([^\]]*)\]", text, re.M)
+            if not ignores:
+                continue
+            rel = path.relative_to(ROOT).as_posix()
+            files += 1
+            tests += len(ignores)
+            if rel not in matrix:
+                print(f"::error file={rel}::{len(ignores)} #[ignore]d test(s) here and "
+                      f"spec/databases/conformance-matrix.md does not name this file (db:T11.14)")
+                bad = 1
+            if any(not re.match(r'\s*=\s*"[^"]+"', reason) for reason in ignores):
+                print(f"::error file={rel}::an #[ignore] without a reason (db:T11.14)")
+                bad = 1
+    if not bad:
+        print(f"{tests} ignored tests in {files} files, each file named in the databases matrix")
+    return bad
+
+
 def check_closed_findings_called_open() -> int:
     """A finding the library register closed must not be called open.
 
@@ -1279,6 +1317,7 @@ def main() -> int:
         | check_crate_descriptions()
         | check_core_has_no_service_dependencies()
         | check_requirement_id_form()
+        | check_ignored_tests_are_tracked()
         | check_exclusive_level_claims()
         | check_changelog_is_current()
         | check_readme_fragments()
