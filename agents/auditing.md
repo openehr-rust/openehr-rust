@@ -308,7 +308,8 @@ Two things to know before believing a number:
   could be replaced with `true` and nothing failed — because the lexer starts a
   number only at a digit and never emits a negative one, so the guard is
   unreachable. The finding was not a missing test; it was that **AQL cannot
-  express a negative literal at all** (`lib:A-27`). Before writing a test for a
+  express a negative literal at all** (`lib:A-27`, since fixed by signing at
+  operand position in the parser, `Q12.9b`). Before writing a test for a
   survivor, check whether the mutant is equivalent, and if it is, ask what the
   code was defending against and whether that thing can happen.
 - **A survivor in the safe direction is not always worth chasing.** `Debug for
