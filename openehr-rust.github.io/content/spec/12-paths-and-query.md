@@ -78,6 +78,12 @@ Requirement prefix: `Q12`.
   `version_id`, `location`, `provider`, `subject` and `other_details`; its item
   ids; and its `original_content`). A `DV_IDENTIFIER` MUST answer `issuer`,
   `assigner` and `type` as well as `id`.
+- **Q12.7j** *(added 2026-12-14, `A-142`)* A value's own attributes MUST be
+  navigable on every class that has them: a `DV_PROPORTION`'s `type` and
+  `precision`; a `DV_STATE`'s `value` and `is_terminal`; a `DV_PARSABLE`'s `value`
+  and `formalism`; a `DV_MULTIMEDIA`'s `media_type`, `alternate_text` and `size`;
+  a `DV_PARAGRAPH`'s `items`; and a `DV_TEXT`'s `language`, `encoding` and
+  `formatting`.
 - **Q12.7b** The `*_unbounded` flags MUST be navigable even though they are
   derived rather than stored (`base::interval`). Whether the answer is looked up
   or computed is not something a path should have to know.

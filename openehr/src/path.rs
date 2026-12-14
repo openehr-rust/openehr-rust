@@ -792,10 +792,7 @@ impl<'a> Node<'a> {
                 "defining_code" => vec![Node::CodePhrase(t.defining_code())],
                 _ => Vec::new(),
             },
-            Self::PlainText(t) => match attribute {
-                "value" => vec![Node::Scalar(Scalar::Str(t.value()))],
-                _ => Vec::new(),
-            },
+            Self::PlainText(t) => plain_text_children(t, attribute),
             Self::Interval(i) => interval_children(i, attribute),
             Self::Activity(a) => match attribute {
                 "description" => vec![Node::ItemStructure(a.description())],
@@ -1112,8 +1109,30 @@ fn data_value_children<'a>(value: &'a DataValue, attribute: &str) -> Vec<Node<'a
         (DataValue::Scale(s), "value") => Scalar::Number(s.value()),
         (DataValue::Proportion(p), "numerator") => Scalar::Number(p.numerator()),
         (DataValue::Proportion(p), "denominator") => Scalar::Number(p.denominator()),
+        // `lib:A-142`: which kind of proportion, and to how many places.
+        (DataValue::Proportion(p), "type") => Scalar::Integer(i64::from(p.kind().as_i32())),
+        (DataValue::Proportion(p), "precision") => match p.precision() {
+            Some(n) => Scalar::Integer(i64::from(n)),
+            None => return Vec::new(),
+        },
+        (DataValue::State(s), "value") => return vec![Node::CodedText(s.value())],
+        (DataValue::State(s), "is_terminal") => Scalar::Boolean(s.is_terminal()),
+        (DataValue::Parsable(p), "value") => Scalar::Str(p.value()),
+        (DataValue::Parsable(p), "formalism") => Scalar::Str(p.formalism()),
+        (DataValue::Multimedia(m), "media_type") => return vec![Node::CodePhrase(m.media_type())],
+        (DataValue::Multimedia(m), "alternate_text") => match m.alternate_text() {
+            Some(t) => Scalar::Str(t),
+            None => return Vec::new(),
+        },
+        (DataValue::Multimedia(m), "size") => match m.size() {
+            Some(n) => Scalar::Integer(n),
+            None => return Vec::new(),
+        },
+        (DataValue::Paragraph(p), "items") => {
+            return p.items().iter().map(Node::PlainText).collect();
+        }
+        (DataValue::Text(t), _) => return plain_text_children(t, attribute),
         (DataValue::Boolean(b), "value") => Scalar::Boolean(b.value()),
-        (DataValue::Text(t), "value") => Scalar::Str(t.value()),
         (DataValue::CodedText(t), "value") => Scalar::Str(t.value()),
         (DataValue::CodedText(t), "defining_code") => {
             return vec![Node::CodePhrase(t.defining_code())];
@@ -1128,6 +1147,22 @@ fn data_value_children<'a>(value: &'a DataValue, attribute: &str) -> Vec<Node<'a
         _ => return Vec::new(),
     };
     vec![Node::Scalar(scalar)]
+}
+
+/// A `DV_TEXT`'s attributes, whether it is a data value or a paragraph's
+/// item. Only `value` was navigable until `lib:A-142`.
+fn plain_text_children<'a>(t: &'a DvText, attribute: &str) -> Vec<Node<'a>> {
+    match attribute {
+        "value" => vec![Node::Scalar(Scalar::Str(t.value()))],
+        "language" => t.language().map(Node::CodePhrase).into_iter().collect(),
+        "encoding" => t.encoding().map(Node::CodePhrase).into_iter().collect(),
+        "formatting" => t
+            .formatting()
+            .map(|f| Node::Scalar(Scalar::Str(f)))
+            .into_iter()
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// A `DV_IDENTIFIER`'s attributes, whether it is a data value or held as one.
@@ -1809,6 +1844,22 @@ mod tests {
             "symbol":{"value":"often","defining_code":{"terminology_id":{"value":"local"},"code_string":"at0004"}}}"#;
         const CODED: &str = r#"{"_type":"DV_CODED_TEXT","value":"female",
             "defining_code":{"terminology_id":{"value":"local"},"code_string":"at0022"}}"#;
+        const PROPORTION: &str =
+            r#"{"_type":"DV_PROPORTION","numerator":1.0,"denominator":4.0,"type":3,"precision":2}"#;
+        const STATE: &str = r#"{"_type":"DV_STATE","is_terminal":true,
+            "value":{"value":"completed","defining_code":{"terminology_id":{"value":"local"},"code_string":"at0009"}}}"#;
+        const PARSABLE: &str = r#"{"_type":"DV_PARSABLE","value":"OBX|1","formalism":"HL7v2"}"#;
+        const MULTIMEDIA: &str = r#"{"_type":"DV_MULTIMEDIA","alternate_text":"chest X-ray","size":42,
+            "uri":{"value":"https://example.org/x.png"},
+            "media_type":{"terminology_id":{"value":"IANA_media-types"},"code_string":"image/png"}}"#;
+        const BARE_MULTIMEDIA: &str = r#"{"_type":"DV_MULTIMEDIA",
+            "uri":{"value":"https://example.org/x.png"},
+            "media_type":{"terminology_id":{"value":"IANA_media-types"},"code_string":"image/png"}}"#;
+        const PARAGRAPH: &str =
+            r#"{"_type":"DV_PARAGRAPH","items":[{"value":"one"},{"value":"two"}]}"#;
+        const TEXT: &str = r#"{"_type":"DV_TEXT","value":"x","formatting":"plain",
+            "language":{"terminology_id":{"value":"ISO_639-1"},"code_string":"en"},
+            "encoding":{"terminology_id":{"value":"IANA_character-sets"},"code_string":"UTF-8"}}"#;
         // Unbounded above, and `upper_included` therefore absent rather than
         // false — the two are different facts (`crate::base::interval`).
         const INTERVAL: &str = r#"{"_type":"DV_INTERVAL",
@@ -1887,6 +1938,31 @@ mod tests {
                 "denominator",
                 "4",
             ),
+            // `lib:A-142`: what was unreachable on six value classes.
+            (PROPORTION, "type", "3"),
+            (PROPORTION, "precision", "2"),
+            (
+                r#"{"_type":"DV_PROPORTION","numerator":1.0,"denominator":4.0,"type":0}"#,
+                "precision",
+                "",
+            ),
+            (STATE, "value", "DV_CODED_TEXT"),
+            (STATE, "is_terminal", "true"),
+            (PARSABLE, "value", "OBX|1"),
+            (PARSABLE, "formalism", "HL7v2"),
+            (MULTIMEDIA, "media_type", "CODE_PHRASE"),
+            (MULTIMEDIA, "alternate_text", "chest X-ray"),
+            (MULTIMEDIA, "size", "42"),
+            (BARE_MULTIMEDIA, "alternate_text", ""),
+            (BARE_MULTIMEDIA, "size", ""),
+            (PARAGRAPH, "items", "DV_TEXT, DV_TEXT"),
+            (TEXT, "language", "CODE_PHRASE"),
+            (TEXT, "encoding", "CODE_PHRASE"),
+            (TEXT, "formatting", "plain"),
+            (r#"{"_type":"DV_TEXT","value":"x"}"#, "language", ""),
+            (r#"{"_type":"DV_TEXT","value":"x"}"#, "encoding", ""),
+            (r#"{"_type":"DV_TEXT","value":"x"}"#, "formatting", ""),
+            (r#"{"_type":"DV_TEXT","value":"x"}"#, "nonesuch", ""),
             // The text and scalar values.
             (r#"{"_type":"DV_BOOLEAN","value":true}"#, "value", "true"),
             (
