@@ -30,6 +30,50 @@
 //! ambiguous path and [`Pathable::items_at_path`] returns all of them, so
 //! choosing is something a caller does deliberately.
 //!
+//! # A path ends at a value or at a structure
+//!
+//! Navigation follows the Reference Model's own attributes, as openEHR spells
+//! them, so a path stops where the model stops. A coded text's `defining_code`
+//! is a `CODE_PHRASE`, not a string: the code is one step further, at
+//! `defining_code/code_string`. A typed date-time is a `DV_DATE_TIME`, read at
+//! `…/value`; an identifier, at `…/value` again.
+//!
+//! ```
+//! use openehr::path::{Node, Pathable, Scalar};
+//! use openehr::rm::common::{LocatableAttrs, PartyIdentified};
+//! use openehr::rm::data_types::CodePhrase;
+//! use openehr::rm::ehr::Composition;
+//! use openehr::terminology::composition_category;
+//!
+//! let composition = Composition::new(
+//!     LocatableAttrs::named("Encounter", "openEHR-EHR-COMPOSITION.encounter.v1")?,
+//!     composition_category::EVENT,
+//!     PartyIdentified::named("Dr A Nurse")?.into(),
+//!     CodePhrase::new("ISO_639-1", "en")?,
+//!     CodePhrase::new("ISO_3166-1", "GB")?,
+//! )?;
+//! // A structure: the code phrase itself.
+//! assert_eq!(composition.item_at_path("/category/defining_code")?.type_name(), "CODE_PHRASE");
+//! // A value: its code, and its terminology.
+//! assert_eq!(
+//!     composition.item_at_path("/category/defining_code/code_string")?,
+//!     Node::Scalar(Scalar::Str("433")),
+//! );
+//! assert_eq!(
+//!     composition.item_at_path("/category/defining_code/terminology_id/value")?,
+//!     Node::Scalar(Scalar::Str("openehr")),
+//! );
+//! assert_eq!(composition.item_at_path("/composer/name")?, Node::Scalar(Scalar::Str("Dr A Nurse")));
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+//!
+//! `openehr-store`'s AQL executor reads a path that stops at a code phrase, a
+//! date-time or a duration as its code or text, so a query written the shorter
+//! way still runs; navigation here does not guess. An attribute no arm of
+//! [`Node::children`] answers resolves to nothing, deliberately (`Q12.6`), so
+//! `tests/navigation_reach.rs` fails when a navigable class gains an accessor
+//! no path reaches (`Q12.7k`).
+//!
 //! # Index predicates are zero-based here
 //!
 //! openEHR's own examples are inconsistent and AQL implementations differ. This
