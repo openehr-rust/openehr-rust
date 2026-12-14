@@ -955,6 +955,58 @@ def check_unverified_claims() -> int:
     return bad
 
 
+# Database client crates. A Dialect- or Schema-level crate declaring one
+# implies a capability it does not have (`db:W16.4`).
+DRIVERS = {
+    "sqlx", "postgres", "tokio-postgres", "postgres-types", "deadpool-postgres",
+    "bb8-postgres", "r2d2_postgres", "mysql", "mysql_async", "mysql_common",
+    "tiberius", "oracle", "sibyl", "rusqlite", "libsqlite3-sys", "sqlite",
+    "diesel", "sea-orm", "odbc-api", "duckdb",
+}
+
+
+def check_driver_dependencies() -> int:
+    """`db:W16.4`: a crate declares only the drivers it uses.
+
+    The matrix marked it `?` -- "true by inspection ... not asserted by a
+    dedicated check" -- and the PostgreSQL annex went on saying "no driver is
+    depended on" for three months after the crate took one on, which no check
+    would have noticed either way. A crate below Store (`Dialect`, `Schema`)
+    may declare no driver in `[dependencies]`; a store crate must name each
+    driver it declares somewhere in `src/`. Dev-dependencies are not read: a
+    test may drive a real engine without the crate claiming to.
+    """
+    bad = 0
+    checked = 0
+    for crate, level in sorted(owned_levels().items()):
+        manifest = (ROOT / crate / "Cargo.toml").read_text()
+        deps = manifest.split("\n[dependencies]\n", 1)
+        if len(deps) < 2:
+            continue
+        section = deps[1].split("\n[", 1)[0]
+        declared = {
+            m.group(1)
+            for m in re.finditer(r"^([A-Za-z0-9_-]+)\s*=", section, re.M)
+            if m.group(1) in DRIVERS
+        }
+        checked += 1
+        if level in ("Dialect", "Schema"):
+            for name in sorted(declared):
+                print(f"::error file={crate}/Cargo.toml::{crate} is at {level} and declares "
+                      f"the driver {name!r}; a crate with no Store depends on no driver (db:W16.4)")
+                bad = 1
+            continue
+        src = "\n".join(p.read_text() for p in sorted((ROOT / crate / "src").rglob("*.rs")))
+        for name in sorted(declared):
+            if f"{name.replace('-', '_')}::" not in src:
+                print(f"::error file={crate}/Cargo.toml::{crate} declares the driver "
+                      f"{name!r} and nothing in src/ uses it (db:W16.4)")
+                bad = 1
+    if not bad:
+        print(f"{checked} engine crates declare only the drivers they use")
+    return bad
+
+
 def check_closed_findings_called_open() -> int:
     """A finding the library register closed must not be called open.
 
@@ -1083,6 +1135,7 @@ def main() -> int:
         | check_agent_file_sizes()
         | check_unverified_claims()
         | check_closed_findings_called_open()
+        | check_driver_dependencies()
         | check_exclusive_level_claims()
         | check_changelog_is_current()
         | check_readme_fragments()
