@@ -607,6 +607,27 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
+    /// `db:M3.21`: five tables of openEHR data and one of schema metadata,
+    /// and no more without an amendment. The matrix marked it `?`: "nothing
+    /// would catch a seventh being added". This does, and the failure names
+    /// the requirement to amend first (`W0.19`).
+    #[test]
+    fn the_schema_has_exactly_the_tables_m3_21_names() {
+        let names: Vec<&str> = TABLES.iter().map(|t| t.name).collect();
+        assert_eq!(
+            names,
+            [
+                "openehr_schema_version",
+                "openehr_ehr",
+                "openehr_versioned_object",
+                "openehr_contribution",
+                "openehr_version",
+                "openehr_composition_index",
+            ],
+            "a table was added, removed or renamed: amend db:M3.21 first"
+        );
+    }
+
     #[test]
     fn every_table_is_internally_consistent() {
         let mut names = HashSet::new();

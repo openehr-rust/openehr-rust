@@ -1059,6 +1059,47 @@ def check_crate_descriptions() -> int:
     return bad
 
 
+# What `db:S1.7` keeps out of the core: a web framework, an HTTP client or
+# server, an async runtime.
+SERVICE_CRATES = {
+    "axum", "hyper", "tower", "tower-http", "actix-web", "warp", "rocket",
+    "poem", "salvo", "reqwest", "ureq", "http", "tokio", "async-std", "smol",
+}
+
+
+def check_core_has_no_service_dependencies() -> int:
+    """`db:S1.7`: the core declares no HTTP dependency and no async runtime;
+    `db:S1.12`: no engine crate below Store implements `Store`.
+
+    Both were `?` in the matrix, checked by hand. This reads **direct**
+    `[dependencies]` only: `openehr-postgresql`'s `postgres` client brings tokio
+    transitively, which is `db:D-52`, open, and not something a manifest line
+    shows.
+    """
+    bad = 0
+    core = ["openehr", "openehr-store", *sorted(owned_levels())]
+    for crate in core:
+        manifest = (ROOT / crate / "Cargo.toml").read_text()
+        deps = manifest.split("\n[dependencies]\n", 1)
+        section = deps[1].split("\n[", 1)[0] if len(deps) > 1 else ""
+        for m in re.finditer(r"^([A-Za-z0-9_-]+)\s*=", section, re.M):
+            if m.group(1) in SERVICE_CRATES:
+                print(f"::error file={crate}/Cargo.toml::the core crate {crate} declares "
+                      f"{m.group(1)!r}; the core has no HTTP dependency or async runtime (db:S1.7)")
+                bad = 1
+    for crate, level in sorted(owned_levels().items()):
+        if level not in ("Dialect", "Schema"):
+            continue
+        for path in sorted((ROOT / crate / "src").rglob("*.rs")):
+            if re.search(r"\bimpl\b[^{]*\bStore\s+for\b", path.read_text()):
+                print(f"::error file={path.relative_to(ROOT)}::{crate} is at {level} and "
+                      f"implements Store; below Store there is no store (db:S1.12)")
+                bad = 1
+    if not bad:
+        print(f"{len(core)} core crates declare no service dependency; no crate below Store implements Store")
+    return bad
+
+
 def check_closed_findings_called_open() -> int:
     """A finding the library register closed must not be called open.
 
@@ -1189,6 +1230,7 @@ def main() -> int:
         | check_closed_findings_called_open()
         | check_driver_dependencies()
         | check_crate_descriptions()
+        | check_core_has_no_service_dependencies()
         | check_exclusive_level_claims()
         | check_changelog_is_current()
         | check_readme_fragments()

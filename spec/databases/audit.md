@@ -64,7 +64,7 @@ resolving.
 
 ## Open findings
 
-**51 findings: 27 High, 20 Medium, 4 Low. 48 fixed, 1 closed by decision, 2 open.** The
+**52 findings: 27 High, 21 Medium, 4 Low. 48 fixed, 1 closed by decision, 3 open.** The
 documentation check counts these from the headings below.
 
 ### D-14 — The shared conformance suite never exercises a keyed chain — **Low, open**
@@ -104,6 +104,29 @@ expose the TLS session, and PostgreSQL 18's `pg_stat_ssl` names the cipher, not
 the group. A deployment whose server lacks `ssl_groups`, or whose proxy removes
 the hybrid, connects with a classical group and sees nothing. `O10.22` is
 verified against a test server only.
+
+### D-52 — `openehr-postgresql` carries an async runtime that `S1.7` forbids, undeclared — **Medium, open**
+
+**Required.** `S1.7`: the six engine crates MUST have no HTTP dependency, **no
+async runtime**, and no server. `C0.16`: a departure from a core requirement is
+declared in the crate's dialect annex, or it is a defect.
+
+**Found** (2026-12-14, while turning `S1.7`'s by-hand matrix entry into a
+check). `openehr-postgresql` declares no runtime itself, but the blocking
+`postgres` client it runs on is a wrapper over `tokio-postgres` that drives a
+private tokio runtime, and `tokio-postgres-rustls` is async as well: `cargo tree
+-e normal -i tokio` lists tokio under both. A program wanting PostgreSQL storage
+acquires tokio, which is what `S1.7` exists to prevent. The crate's README says
+the blocking driver means "no async runtime for a caller to bring", which is
+true from the caller's side and silent about the dependency. The annex declares
+no departure, and the matrix's `S1.7` row read only `Cargo.toml` lines.
+
+**Open.** Either declare it as an `M14.x` departure in the PostgreSQL annex, with
+what survives (no runtime the caller must own or start; no server; no HTTP) and
+what changes (tokio in the dependency tree), or choose a driver without one. That
+is a decision about the requirement, not a correction, so it is recorded here
+rather than made. `check_core_has_no_service_dependencies` checks direct
+dependencies only, and says so.
 
 ## Closed
 
