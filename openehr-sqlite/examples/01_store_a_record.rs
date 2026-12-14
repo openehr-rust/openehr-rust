@@ -114,6 +114,40 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         found.len()
     );
 
+    // ---- 5a. An AQL query, executed ------------------------------------
+    //
+    // `openehr_store::aql` runs a bounded subset of AQL against any `Store`:
+    // the index narrows the candidates, and each path is resolved on the
+    // record itself. The paths are openEHR's own spelling — the code under a
+    // coded text's `defining_code`, the composer's `name` — and the record
+    // answers with its current version only, not the one it amended.
+    let query: openehr::aql::AqlQuery = "
+        SELECT c/name/value AS title, c/composer/name AS composer
+        FROM EHR e[ehr_id/value=$ehrUid]
+            CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]
+        WHERE c/category/defining_code/code_string = '433'
+        LIMIT 10
+    "
+    .parse()?;
+    let parameters = std::collections::HashMap::from([(
+        "ehrUid".to_owned(),
+        openehr::aql::Literal::String(ehr_id.to_string()),
+    )]);
+    let result = openehr_store::aql::execute(&store, &query, &parameters)?;
+    assert_eq!(result.columns, ["title", "composer"]);
+    assert_eq!(
+        result.rows.len(),
+        1,
+        "one record, answered by its current version"
+    );
+    // The index holds a row for each committed version; the answer is the
+    // amendment, not the version it replaced.
+    assert_eq!(
+        result.rows[0][0],
+        openehr_store::aql::Cell::Str("Encounter 2".to_owned())
+    );
+    println!("AQL        {:?} -> {:?}", result.columns, result.rows[0]);
+
     // ---- 6. The commit rules refuse what they should ---------------------
     //
     // A version naming a predecessor that is not the head. Two clinicians
