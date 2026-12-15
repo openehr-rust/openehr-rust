@@ -6,10 +6,13 @@
   formula, not a number — N−2, where N is current stable — and it moves on the
   Rust release schedule rather than on this project's
   ([`spec/rust-msrv-n-minus-2/index.md`](spec/rust-msrv-n-minus-2/index.md)).
-- **Nothing else** for the library and the SQLite store. `openehr-sqlite`
-  bundles its own SQLite through `rusqlite`'s `bundled` feature rather than
-  linking whatever the host ships, because the emitted DDL and the JSON1
-  functions the store uses are version-dependent.
+- **Nothing else** for the library, `openehr`.
+- **A C compiler** for `openehr-sqlite` and `openehr-postgresql`.
+  `openehr-sqlite` bundles its own SQLite through `rusqlite`'s `bundled`
+  feature rather than linking whatever the host ships, because the emitted DDL
+  and the JSON1 functions the store uses are version-dependent; that SQLite is
+  compiled from C source at build time. `openehr-postgresql`'s TLS uses
+  aws-lc-rs, which is built the same way.
 - **A database server** only if you want a dialect other than SQLite, and
   **podman** only if you want to re-run the schema verification
   yourself.
@@ -65,7 +68,7 @@ digests. The runnable version of that whole loop is one file:
 (cd openehr-sqlite && cargo run --example 01_store_a_record)
 ```
 
-For the library itself, five numbered tutorials run in order and each prints
+For the library itself, six numbered tutorials run in order and each prints
 what it did:
 
 ```sh
@@ -106,8 +109,10 @@ cd openehr-rust/openehr
 cargo test
 ```
 
-To check the whole tree the way CI does — note `RUSTFLAGS`, without which a lint
-that only fires under `-D warnings` passes locally and fails in CI:
+To check the whole tree the way CI does. `bin/check-crates` sets
+`RUSTFLAGS="-D warnings"` itself, as CI does; without it a lint that only fires
+under `-D warnings` passes locally and fails in CI. `check-docs.py` needs
+Python 3.11 or later (`tomllib`):
 
 ```sh
 bin/check-crates   # exits nonzero, naming the crates, if any fails
@@ -124,7 +129,7 @@ with. Leave it in place.
 This is the step that separates a claim from a check, and you can run it:
 
 ```sh
-sh openehr-store/scripts/verify-schema.sh postgresql   # or mysql, mariadb
+sh openehr-store/scripts/verify-schema.sh postgresql   # or mysql, mariadb, mssql, oracle
 ```
 
 It starts the engine in a container, executes the DDL twice, confirms the

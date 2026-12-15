@@ -198,7 +198,9 @@ PATTERNS: list[tuple[str, str, str]] = [
     ("fuzz_targets", rf"({NUMBER}) targets in total", "the fuzz-target count"),
     ("fuzz_targets", rf"({NUMBER}) targets across", "the fuzz-target count"),
     ("fuzz_targets", rf"({NUMBER}) targets in all, committed seed corpora", "the fuzz-target count"),
-    ("tutorials", rf"the ({NUMBER}) runnable tutorials", "the tutorial count"),
+    # "numbered" too: INSTALL.md said "five numbered tutorials" beside a list
+    # of six, and only "the N runnable tutorials" was checked (2026-12-15).
+    ("tutorials", rf"({NUMBER}) (?:runnable|numbered) tutorials", "the tutorial count"),
     ("am_unbuilt", rf"({NUMBER}) of the \d+ archetype requirements", "the unbuilt archetype requirement count"),
     ("am_total", rf"of the ({NUMBER}) archetype requirements", "the archetype requirement count"),
     ("lib_open", rf"({NUMBER}) are open in the library register", "the library register's open-finding count"),
