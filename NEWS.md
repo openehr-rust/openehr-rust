@@ -3,20 +3,31 @@
 Release notes with their reasoning live in [`CHANGELOG.md`](CHANGELOG.md); this
 page is the short form, plus what is coming and how to reach a human.
 
-## Coming next, not yet published
+## 0.16.0, not yet published
 
-On `main`, for the next minor release. `validate()` is stricter again: it now
-repeats the rules that only constructors enforced, so a document read from JSON
-meets the same checks as a value built in Rust. That covers typed date-times,
-feeder audits, proportions, scales, identifiers, paragraphs, parties, contacts,
-contributions, revision histories and code phrases. Documents that validated
-before may not now. One violation is renamed: an empty party is reported as
-`PARTY_IDENTIFIED.Basic_validity`, at the attribute holding it, in place of five
-names openEHR does not declare. `RevisionHistory`'s `most_recent_version` and
-`most_recent_version_time_committed` return `Option`, because a history read
-from JSON can be empty, and they panicked on one. AQL now reads `c[at0001]` as
-`c[archetype_node_id = 'at0001']` instead of refusing it.
-[`CHANGELOG.md`](CHANGELOG.md) has the detail.
+All eight crates move to 0.16.0, a minor release with breaking changes.
+`validate()` is stricter again: it now repeats the rules that only constructors
+enforced, so a document read from JSON meets the same checks as a value built in
+Rust. That covers typed date-times, feeder audits, proportions, scales,
+identifiers, paragraphs, parties, contacts, contributions, revision histories,
+code phrases and intervals. Documents that validated before may not now.
+
+**Paths reach the whole record.** About a dozen kinds of path that openEHR's own
+queries use matched nothing, so an AQL query over them returned no rows:
+`…/defining_code/code_string`, `c/context/start_time/value`, `c/uid/value`,
+participations, links, feeder audits, interval events and code mappings among
+them. All now resolve. Where a path used to stop at a scalar it now yields the
+structure, so read one step further (`code_string`, `value`).
+
+**A store error no longer echoes stored clinical content** (`db:D-54`).
+`CONTRIBUTION.versions` holds references, and `RevisionHistory`'s
+`most_recent_version` and `most_recent_version_time_committed` return
+`Option`. An empty party is reported as `PARTY_IDENTIFIED.Basic_validity`. AQL
+reads `c[at0001]` as `c[archetype_node_id = 'at0001']`, and a printed query
+drops redundant parentheses. Every crate now requires `serde_json` 1.0.149 or
+later: older releases stored a number written `1e5` differently.
+[`CHANGELOG.md`](CHANGELOG.md) has the detail, and a list of every breaking
+change at its top.
 
 ## 0.15.0, 2026-12-10
 
