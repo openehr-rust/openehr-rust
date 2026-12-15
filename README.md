@@ -703,7 +703,7 @@ openehr-skill/             openEHR concepts and terminology, as a Claude Code Sk
 openehr-rust-maintainer-skill/  AGENTS.md/CLAUDE.md, condensed into a Claude Code Skill
 openehr/                   the Reference Model library
   spec/                    library specification, audit, conformance matrix
-  examples/                five runnable tutorials (the RM)
+  examples/                six runnable tutorials (the RM)
 openehr-store/             engine-agnostic persistence
   scripts/verify-schema.sh Dialect -> Schema verification
 openehr-<engine>/          one Dialect each; sqlite and postgresql also have a Store

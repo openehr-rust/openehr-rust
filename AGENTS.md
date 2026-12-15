@@ -340,7 +340,7 @@ scripts/check-docs.py     counts, versions, levels, shared blocks
 openehr/                  the Reference Model library
   spec/                   library specification (lib:) + audit + matrix
   src/{rm,base,security}/ the model, identifiers, change-control security
-  examples/               five runnable tutorials (the Reference Model)
+  examples/               six runnable tutorials (the Reference Model)
   benches/rm.rs           criterion; not a conformance claim (W0.34)
   tests/fuzz_seeds.rs     the committed seed corpora still parse (W0.30)
 openehr-store/            engine-agnostic persistence
