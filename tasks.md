@@ -1702,8 +1702,12 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       now an icon button and a listbox imported from
       `@lilydesignsystem/svelte-headless`; the script copies those modules and
       writes `src/lib/lily/headless.js`, which `vite.config.js` aliases. Built,
-      links checked, and the home and specification pages screenshotted; opening
-      a picker's menu was not tried in a browser.
+      links checked, and the home and specification pages screenshotted. Then
+      driven in headless Chrome over the DevTools protocol: both picker menus
+      open, choosing Dracula loads `/themes/dracula.css` and sets
+      `data-theme`, and all 36 pages fit a 375 px phone viewport (scroll width
+      equals client width). An earlier 390 px screenshot that seemed to overflow
+      was headless Chrome's 500 px minimum window, not the site.
       *2026-12-06:* it now checks every source before removing anything, so a
       failed run leaves the vendored files alone (tried against a stand-in
       tree). The path is not fixed: no Lily checkout was on the machine.
