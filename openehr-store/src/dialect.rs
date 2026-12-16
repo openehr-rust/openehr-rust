@@ -460,6 +460,52 @@ mod tests {
         }
     }
 
+    /// Indexes guarded separately: the one `create_index` branch neither
+    /// `Minimal` (`IfNotExists`) nor `Guarded` (`Inline`) takes.
+    struct IndexGuarded;
+
+    #[cfg_attr(coverage_nightly, coverage(off))]
+    impl Dialect for IndexGuarded {
+        fn name(&self) -> &'static str {
+            "index-guarded"
+        }
+        fn col_sql(&self, _ty: ColTy) -> String {
+            "TEXT".to_owned()
+        }
+        fn quote(&self, identifier: &str) -> String {
+            format!("[{identifier}]")
+        }
+        fn placeholder(&self) -> Placeholder {
+            Placeholder::Question
+        }
+        fn index_idempotence(&self) -> Idempotence {
+            Idempotence::Guard
+        }
+        fn guard(&self, _kind: ObjectKind, name: &str, statement: &str) -> String {
+            format!("IF NOT PRESENT [{name}] BEGIN {statement} END")
+        }
+    }
+
+    /// An index statement takes its own dialect's idempotence: inline
+    /// `IF NOT EXISTS`, or a guard and no such clause. Both `==` tests in
+    /// `create_index` survived mutation until this asked.
+    #[test]
+    fn an_index_statement_takes_its_dialects_idempotence() {
+        let table = TABLES
+            .iter()
+            .find(|t| !t.indexes.is_empty())
+            .expect("a table with an index");
+        let index = &table.indexes[0];
+
+        let plain = Minimal.create_index(table, index);
+        assert!(plain.contains("INDEX IF NOT EXISTS "), "{plain}");
+        assert!(!plain.starts_with("IF NOT PRESENT"), "{plain}");
+
+        let guarded = IndexGuarded.create_index(table, index);
+        assert!(guarded.starts_with("IF NOT PRESENT ["), "{guarded}");
+        assert!(!guarded.contains("IF NOT EXISTS"), "{guarded}");
+    }
+
     #[test]
     fn a_guarding_dialect_wraps_its_tables_and_inlines_its_indexes() {
         let statements = Guarded.ddl();
