@@ -1075,8 +1075,8 @@ def check_core_has_no_service_dependencies() -> int:
 
     Both were `?` in the matrix, checked by hand. This reads **direct**
     `[dependencies]` only: `openehr-postgresql`'s `postgres` client brings tokio
-    transitively, which is `db:D-52`, open, and not something a manifest line
-    shows.
+    transitively, declared as the annex's `M14.2` (`db:D-52`, fixed), and not
+    something a manifest line shows.
     """
     bad = 0
     core = ["openehr", "openehr-store", *sorted(owned_levels())]

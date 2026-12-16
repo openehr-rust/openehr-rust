@@ -116,7 +116,7 @@ owns only spellings cannot do that, and
 | `text`, **not** `jsonb`, for canonical JSON | `jsonb` reorders keys and rewrites numbers — measured on PostgreSQL 18, not assumed. The chain's content digest is SHA-256 over the exact bytes committed (`M3.16`), so those bytes must be reproducible from storage; `jsonb` produces an equivalent document, not the same one (`M3.43`, `D-08`). |
 | `timestamptz` for derived instants | The authoritative instant is stored as `text` alongside it — see below. `PostgresqlStore` converts through `time::OffsetDateTime` on both sides, since `postgres-types` has no `ToSql`/`FromSql` between a raw integer and `timestamptz`. |
 | An append-only trigger | The guarantee lives in the database, not in application code, where it would end the first time somebody opened `psql`. |
-| `postgres`, blocking, with Rustls | A synchronous driver matches `Store`'s own synchronous trait — no async runtime for a caller to bring. TLS is mandatory, the certificate chain and configured server name are verified, and failed negotiation does not fall back to plaintext. |
+| `postgres`, blocking, with Rustls | A synchronous driver matches `Store`'s own synchronous trait — no async runtime for a caller to bring. The driver does run a private tokio runtime of its own, so tokio is in the dependency tree; that departure from `db:S1.7` is declared as `M14.2` in the dialect annex. TLS is mandatory, the certificate chain and configured server name are verified, and failed negotiation does not fall back to plaintext. |
 
 ## Every instant is stored twice, and that is the point
 

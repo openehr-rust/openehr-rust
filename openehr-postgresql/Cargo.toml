@@ -19,10 +19,11 @@ openehr = { path = "../openehr", version = "0.16.0" }
 openehr-store = { path = "../openehr-store", version = "0.16.0" }
 # The driver `PostgresqlStore` runs on: blocking, matching `Store`'s own
 # synchronous trait, so nothing here needs its own async runtime -- the
-# `postgres` crate manages one internally. `with-time-0_3`: the one feature
-# this crate needs, converting a `timestamptz` column through `time`'s
-# `OffsetDateTime` rather than a raw integer, which `postgres-types` has no
-# `ToSql`/`FromSql` for directly.
+# `postgres` crate manages a private tokio one internally, which is why tokio
+# is in this crate's tree: declared as `M14.2` (amends `db:S1.7`, `db:D-52`).
+# `with-time-0_3`: the one feature this crate needs, converting a `timestamptz`
+# column through `time`'s `OffsetDateTime` rather than a raw integer, which
+# `postgres-types` has no `ToSql`/`FromSql` for directly.
 postgres = { version = "0.19.14", features = ["with-time-0_3"] }
 # TLS is mandatory for the network store (`db:O10.7`, `db:O10.18`). Rustls
 # gives the crate one cross-platform verifier with no OpenSSL runtime

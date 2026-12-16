@@ -5,6 +5,16 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
+## Unreleased
+
+- **SQLite race tests accept a lock timeout as a losing outcome** (`db:H5.4`,
+  amended 2026-12-16). A writer that waits past the five-second busy timeout
+  gets `SQLite: database is locked`; no commit rule ran for it. Any other engine
+  error from a loser still fails the tests. No library behaviour changed.
+- **`openehr-postgresql` declares that its driver runs tokio** (`M14.2`, amends
+  `db:S1.7`; `db:D-52` fixed). The `postgres` client has always run a private
+  runtime; the README and the annex now say so. No code changed.
+
 ## 0.16.0 — 2026-12-16
 
 All eight crates move to 0.16.0, published 2026-12-16. A minor release because

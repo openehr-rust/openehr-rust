@@ -2363,7 +2363,7 @@ What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
 - [x] **Release 0.16.0.** Published 2026-12-16 from `28a699a` (CI run
       49678934068). Left, owner: the signed tag `v0.16.0` (the signing key is not
       on the machine that published) and the SBOMs.
-- [ ] **A SQLite race test can fail on an overloaded runner.**
+- [x] **A SQLite race test can fail on an overloaded runner.**
       `concurrency::racing_non_colliding_successors_preserve_the_hash_chain`
       failed once, in run 49678934068 on `28a699a`: `round 3: loser must fail with
       Commit, got SQLite: database is locked`. That job's suite took 180 s; the
@@ -2373,6 +2373,13 @@ What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
       whether a busy timeout is an acceptable loser outcome (then widen the
       assertion and say so in `db:H5.4`) or whether the store should retry or
       map it to `Commit`. First failure in at least 60 CI runs. — **S**
+      *Done 2026-12-16:* the owner chose the lock error. `db:H5.4` says a loser
+      that outwaits the busy timeout may get it, and both SQLite race tests accept
+      exactly `SQLite: database is locked` beside `Commit`; any other engine
+      error still fails them.
+- [x] **Decide `db:D-52`** (tokio via the `postgres` driver). *Done
+      2026-12-16:* the owner permitted it; declared as `M14.2` in the PostgreSQL
+      annex, and `D-52` is fixed.
 - [x] **Republish the site** (`W-24`). Published 2026-12-16 with 0.16.0: the
       sibling repository is at `bc4b824` (from `3290034`), and the deploy run passed.
 - [ ] **Decide `lib:A-02`** — owner. BASE Release 1.2.0 *Foundation Types*

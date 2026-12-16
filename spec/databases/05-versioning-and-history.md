@@ -186,6 +186,21 @@ Requirement prefix: `H5`.
   states held; the way it was reported did not. That is the argument for writing
   the test rather than reasoning from the unique index.
 
+  *Amended 2026-12-16, by the owner's decision.* A loser that waits longer than
+  the store's lock timeout MAY be refused with the engine's lock error (SQLite:
+  `database is locked`, after `SqliteStore::open`'s five-second busy timeout)
+  instead of a commit refusal. Such a writer never took the write lock, so no
+  commit rule ran for it: it did not lose a rule, it ran out of time, and
+  reporting it as `Commit` would claim a decision nobody made. The guarantee is
+  unchanged — still one winner, still no second version at the position, still
+  an intact chain — and every **other** engine error from a loser is still the
+  `D-06` defect. Found when
+  `racing_non_colliding_successors_preserve_the_hash_chain` failed once on an
+  overloaded CI runner (run 49678934068: a suite that takes 1 s took 180 s); both
+  SQLite race tests now accept exactly that message and nothing else, and
+  `a_writer_that_outwaits_the_lock_gets_the_allowed_lock_error` shows that it
+  is the message SQLite really gives.
+
 ## Preconditions on a write
 
 Added 2026-08-02, when `openehr-axa` gained an update endpoint. These bind a
