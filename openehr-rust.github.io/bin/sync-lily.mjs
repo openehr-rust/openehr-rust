@@ -48,8 +48,31 @@ const components = [
 	'BreadcrumbListItem',
 	'PaginationNav',
 	'PaginationList',
-	'PaginationListItem'
+	'PaginationListItem',
+	// Not rendered by the site directly: the two pickers below are built on
+	// them and import them as `@lilydesignsystem/svelte-headless`, which
+	// vite.config.js points at the `headless.js` this script writes.
+	'IconButton',
+	'Listbox'
 ];
+
+// Plain modules the components import by relative path. Copied beside the
+// components so the import paths resolve unchanged: `../dev-warning` from a
+// component, `./listbox-machine` from Listbox, `./theme-choice.js` from
+// ThemePicker. Lily added all of these after the last vendoring.
+const componentModules = [
+	['dev-warning.ts', 'dev-warning.ts'],
+	['Listbox/listbox-machine.ts', 'components/listbox-machine.ts'],
+	['Listbox/search-text.ts', 'components/search-text.ts'],
+	['Listbox/typeahead.ts', 'components/typeahead.ts']
+];
+const helperModules = [
+	['lily-design-system-svelte-theme-picker', 'theme-choice.ts'],
+	['lily-design-system-svelte-theme-picker', 'theme-color.ts'],
+	['lily-design-system-svelte-theme-picker', 'view-transition.ts']
+];
+// What the pickers import from the headless package.
+const headlessExports = ['IconButton', 'Listbox'];
 
 // Helper packages: directory name -> component file.
 const helperComponents = [
@@ -71,7 +94,9 @@ const copies = [
 		join(headless, name, `${name}.svelte`),
 		join(lilyDir, 'components', `${name}.svelte`)
 	]),
+	...componentModules.map(([from, to]) => [join(headless, from), join(lilyDir, to)]),
 	...helperComponents.map(([pkg, file]) => [join(helpers, pkg, file), join(lilyDir, 'helpers', file)]),
+	...helperModules.map(([pkg, file]) => [join(helpers, pkg, file), join(lilyDir, 'helpers', file)]),
 	...themeFiles.map((file) => [join(themes, file), join(themeDir, file)])
 ];
 
@@ -90,6 +115,16 @@ for (const [from, to] of copies) {
 	await mkdir(dirname(to), { recursive: true });
 	await cp(from, to);
 }
+
+// The one file here that is not a copy: the stand-in for the npm package the
+// pickers import, so the vendored files stay verbatim.
+await writeFile(
+	join(lilyDir, 'headless.js'),
+	`// Written by bin/sync-lily.mjs: the vendored stand-in for
+// @lilydesignsystem/svelte-headless (aliased in vite.config.js).
+${headlessExports.map((name) => `export { default as ${name} } from './components/${name}.svelte';`).join('\n')}
+`
+);
 
 let commit = 'unknown';
 try {
