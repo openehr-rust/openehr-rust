@@ -2391,6 +2391,16 @@ What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
 - [x] **Decide `db:D-52`** (tokio via the `postgres` driver). *Done
       2026-12-16:* the owner permitted it; declared as `M14.2` in the PostgreSQL
       annex, and `D-52` is fixed.
+- [x] **A full local mutation pass over every crate** (2026-12-16, `cargo-mutants`
+      27.1; the CI job only mutates each push's diff). Survivors were fixed by
+      tests or removed as dead code, crate by crate: `openehr` (#182–#186, about
+      3,600 mutants), `openehr-store` (#187), `openehr-postgresql` against a
+      live server (#188, `db:D-55`). `openehr-sqlite`, the four Schema dialects
+      and `openehr-axa` had none. Left, each with its reason in a PR: equivalent
+      mutants (`parse_path`'s `i *= 1`, base64's `|`/`^`,
+      `PartySelf::anonymous`, `append_only_sql`'s default), the
+      `run_language_validation` harness that only engine crates run, and
+      `optional_digest_column` (`db:D-14`, open).
 - [x] **Republish the site** (`W-24`). Published 2026-12-16 with 0.16.0: the
       sibling repository is at `bc4b824` (from `3290034`), and the deploy run passed.
 - [ ] **Decide `lib:A-02`** — owner. BASE Release 1.2.0 *Foundation Types*
