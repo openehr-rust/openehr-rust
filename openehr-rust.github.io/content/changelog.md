@@ -5,7 +5,10 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
-## Unreleased
+## 0.16.0 — 2026-12-16
+
+All eight crates move to 0.16.0, published 2026-12-16. A minor release because
+public signatures changed and input that used to be accepted is now refused.
 
 **Breaking changes, in one place.** Each is described in full in its entry below.
 
@@ -28,6 +31,14 @@ together.
   or validated under 0.15.0 may not.
 - **`StoreError::Json`'s text** names the failure's kind and position, and its
   `source()` is gone (`db:D-54`).
+
+**Dependency floors are true** (`spec/audit.md` **W-32**, `RV9`, `SJ3`). Every
+published crate now declares `serde_json` 1.0.149 or later: up to 1.0.148, which
+`"1"` admitted, a `Real` written `1e5` was stored as written rather than as
+`1e+5`, so one release gave one number two canonical texts and two digests
+depending on a downstream lock file. `openehr` also needs `zeroize` 1.5 (earlier
+releases do not compile it) and `serde` 1.0.220; `openehr-postgresql` needs
+`rustls` 0.23.22. A new CI job builds and tests each crate at those floors.
 
 **A store error no longer echoes stored clinical content** (`db:D-54`,
 `db:M3.38`). `StoreError::Json` displayed `serde_json`'s message, which quotes
