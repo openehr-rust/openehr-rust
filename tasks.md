@@ -2222,7 +2222,8 @@ Do the two **S** corrections first, then the `ingress` job.
 - [x] **Watch the first CI run of the three new checks,** then close `W-25`.
   *Done 2026-12-05. The Linux coverage figures matched the floor.*
 - [ ] **Raise `openehr-postgresql` coverage** from that floor (`W0.41a`). — **M**
-      *2026-12-16:* 80 → 71 → 52 uncovered lines. `tests/event_context.rs`
+      *2026-12-16:* 80 → 71 → 52 → 41 uncovered lines; `tests/lost_connection.rs`
+      terminates the store's own backend and requires `Engine` from every method. `tests/event_context.rs`
       reads an `EVENT_CONTEXT` back (none had), `tls.rs` calls `connect`
       against platform roots, and `store.rs` tests a short digest and an
       unrepresentable instant. What remains is almost all `map_err(engine)`

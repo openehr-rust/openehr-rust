@@ -19,8 +19,10 @@ together.
   column from PostgreSQL, the one place this store converts a time rather than
   binding it. They pass: the offset is applied and the text kept. New tests also
   cover `connect`, which refuses a private CA against the platform roots, and a
-  stored digest of the wrong length. Uncovered lines fell from 71 to 52. No
-  library behaviour changed.
+  stored digest of the wrong length. A further test cuts the store's connection
+  and checks that every read and write then returns an engine error, never
+  "not found" or an empty list. Uncovered lines fell from 71 to 41. No library
+  behaviour changed.
 
 ## 0.16.0 — 2026-12-16
 
