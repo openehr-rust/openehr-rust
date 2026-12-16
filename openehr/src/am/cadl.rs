@@ -2184,6 +2184,18 @@ mod tests {
     use super::*;
     use crate::am::CObject;
 
+    /// A symbol the grammar names is that symbol, not any symbol: `(` where
+    /// `[` belongs is refused, and the message names both.
+    #[test]
+    fn a_wrong_bracket_is_refused_by_name() {
+        let error = parse_definition("CLUSTER(id1]").unwrap_err();
+        assert_eq!(error.offset, "CLUSTER".len());
+        assert!(
+            error.to_string().contains("expected `[`, found `(`"),
+            "{error}"
+        );
+    }
+
     /// Each of these is refused for the reason the message names.
     ///
     /// The older refusal tables only assert `is_err()`, and every
