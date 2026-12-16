@@ -231,11 +231,9 @@ impl core::str::FromStr for Path {
 fn parse_path(input: &str) -> Result<Path, PathError> {
     let without_trailing_space = input.trim_end();
     let trimmed = without_trailing_space.trim_start();
-    if trimmed.is_empty() || trimmed == "/" {
-        return Ok(Path {
-            segments: Vec::new(),
-        });
-    }
+    // No special case for `""` or `"/"`: both leave an empty body, the loop
+    // below never runs, and the result is the empty path. An early return for
+    // them was dead code, which a mutation run showed (`||` → `&&` survived).
     let body = trimmed.strip_prefix('/').unwrap_or(trimmed);
     let base = without_trailing_space.len() - body.len();
 
@@ -3499,6 +3497,18 @@ mod tests {
         assert_eq!(
             p.segments()[0].conditions,
             vec![Condition::Name("a]b".into())]
+        );
+        // The quote scan starts *after* the `[`. A quote in the attribute name
+        // is not inside a predicate and must not open one: started a byte early,
+        // the scan read this `'` as opening a string and reported an unclosed
+        // `[` (a mutation run, `i += 1` → `i -= 1`, survived until this case).
+        // The quote is the attribute's last byte, the one a scan starting a
+        // byte early would read first.
+        let p: Path = "/its'[at0001]".parse().unwrap();
+        assert_eq!(p.segments()[0].attribute, "its'");
+        assert_eq!(
+            p.segments()[0].conditions,
+            vec![Condition::NodeId("at0001".into())]
         );
 
         // Offsets. `base` is the length of the leading `/` the parser strips,
