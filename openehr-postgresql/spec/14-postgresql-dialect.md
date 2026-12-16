@@ -102,6 +102,24 @@ Nearest neighbour is **SQLite**, which shares the `"…"` quoting and the
   model-constrained, the divergence is reachable only by a caller supplying an
   over-long `ARCHETYPE_ID`, which the `openehr` crate refuses first.
 
+- **M14.2 amends `S1.7`.** The core requires the engine crates to have no async
+  runtime. This crate's driver, the blocking `postgres` client, is a wrapper
+  over `tokio-postgres` and drives a **private tokio runtime** of its own;
+  `tokio-postgres-rustls`, its TLS adapter, is async as well. `cargo tree -e
+  normal -i tokio` lists tokio under both. Declared 2026-12-16 by the owner's
+  decision (`db:D-52`).
+
+  What survives: the crate declares no runtime itself and exposes none. Every
+  call is synchronous, so a caller never owns, starts, or enters a runtime, and
+  there is still no HTTP dependency and no server. What changes: a program that
+  wants PostgreSQL storage compiles tokio, and each connection runs it on the
+  calling thread. A caller that already runs inside a tokio runtime must not
+  call this store from an async task, because the driver blocks; that is
+  `postgres`'s documented constraint, not this crate's. Replacing the driver
+  with one that has no runtime would remove the departure; none was chosen,
+  because `postgres` is the maintained, TLS-capable client this crate is
+  verified against.
+
 - **`T11.2`** is satisfied. **`db:D-01`** (no engine crate had a dialect annex)
   and **`db:D-02`** (no concurrency test) are fixed; this annex is still
   *proposed* (`X15.9`), which neither finding was about.
