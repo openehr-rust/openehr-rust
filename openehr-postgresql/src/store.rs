@@ -1345,3 +1345,99 @@ mod tls_tests {
         assert!(groups.contains(&NamedGroup::X25519));
     }
 }
+
+/// The two error classifiers, against errors a real server raises.
+///
+/// `commit_conflict` cannot be reached through `Store` today: a commit takes
+/// the container's lock before it checks the rules, so a racing loser is
+/// refused by the rules (`Commit`) and never reaches the unique index whose
+/// violation this maps. `tests/concurrency.rs` was written to close the gap
+/// and does not: a full mutation run on 2026-12-16 found every mutant of
+/// `commit_conflict` still `MISSED` with the ignored suite running. The
+/// mapping is the second line of `db:H5.4`/`db:H5.10`, so it is tested here
+/// directly: a temporary table carries a constraint of the same name, and the
+/// server's own error is classified.
+#[cfg(test)]
+mod classifier_tests {
+    use super::{PostgresqlStore, absent_if_undefined_table, commit_conflict, engine};
+    use openehr::rm::common::CommitError;
+    use openehr_store::StoreError;
+
+    fn connect() -> PostgresqlStore {
+        let params = std::env::var("OPENEHR_POSTGRESQL_URL")
+            .expect("set OPENEHR_POSTGRESQL_URL or run scripts/verify-store.sh");
+        let ca = std::fs::read(
+            std::env::var("OPENEHR_POSTGRESQL_CA")
+                .expect("set OPENEHR_POSTGRESQL_CA or run scripts/verify-store.sh"),
+        )
+        .expect("read test CA");
+        PostgresqlStore::connect_with_ca(&params, &ca).expect("verified TLS connect")
+    }
+
+    #[test]
+    #[ignore = "needs a real PostgreSQL server: run scripts/verify-store.sh"]
+    fn a_unique_violation_is_classified_by_the_constraint_it_names() {
+        let mut store = connect();
+        let client = store.client();
+        // Temporary tables live in `pg_temp`, so these names cannot collide
+        // with the installed schema's.
+        client
+            .batch_execute(
+                "CREATE TEMP TABLE cc_pkey (id int CONSTRAINT openehr_version_pkey PRIMARY KEY); \
+                 CREATE TEMP TABLE cc_trunk (id int); \
+                 CREATE UNIQUE INDEX ix_version_container_trunk ON cc_trunk (id); \
+                 CREATE TEMP TABLE cc_other (id int CONSTRAINT cc_other_key UNIQUE); \
+                 CREATE TEMP TABLE cc_check (id int CONSTRAINT openehr_version_pkey CHECK (id > 0)); \
+                 INSERT INTO cc_pkey VALUES (1); INSERT INTO cc_trunk VALUES (1); \
+                 INSERT INTO cc_other VALUES (1);",
+            )
+            .expect("fixtures");
+        let mut refused = |sql: &str| client.batch_execute(sql).expect_err(sql);
+
+        let duplicate = refused("INSERT INTO cc_pkey VALUES (1)");
+        assert!(matches!(
+            commit_conflict(&duplicate),
+            Some(StoreError::Commit(CommitError::DuplicateVersion))
+        ));
+        // `engine` is the path every driver error takes, so it must agree.
+        assert!(matches!(
+            engine(&duplicate),
+            StoreError::Commit(CommitError::DuplicateVersion)
+        ));
+
+        let position = refused("INSERT INTO cc_trunk VALUES (1)");
+        assert!(matches!(
+            commit_conflict(&position),
+            Some(StoreError::Commit(CommitError::NotLatest))
+        ));
+
+        // A unique violation on any other constraint is not a commit conflict.
+        let other = refused("INSERT INTO cc_other VALUES (1)");
+        assert!(commit_conflict(&other).is_none());
+        assert!(matches!(engine(&other), StoreError::Engine { .. }));
+
+        // Nor is a different error that happens to name the same constraint:
+        // the SQLSTATE is checked, not only the name.
+        let check = refused("INSERT INTO cc_check VALUES (-1)");
+        assert!(commit_conflict(&check).is_none());
+    }
+
+    #[test]
+    #[ignore = "needs a real PostgreSQL server: run scripts/verify-store.sh"]
+    fn only_a_missing_table_reads_as_absent() {
+        let mut store = connect();
+        let client = store.client();
+        let missing = client
+            .batch_execute("SELECT * FROM openehr_no_such_table")
+            .expect_err("no such table");
+        assert!(matches!(
+            absent_if_undefined_table::<()>(&missing),
+            Ok(None)
+        ));
+        // Any other failure is an error, never "absent" (RCA-IN-6).
+        let other = client
+            .batch_execute("SELECT 1 / 0")
+            .expect_err("division by zero");
+        assert!(absent_if_undefined_table::<()>(&other).is_err());
+    }
+}
