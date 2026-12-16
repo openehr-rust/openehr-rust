@@ -21,7 +21,8 @@ publish a crate with an open finding against its claims (`W0.21`).
 
 **Published 2026-12-16.** All eight publishable crates are live at **0.16.0**
 on crates.io, and local matches published. Verified against the registry API:
-`max_version` and archive checksum for all eight. All went out from `28a699a`
+`max_version` and archive checksum for all eight; docs.rs built all eight
+(`doc_status: true`, read 2026-12-16). All went out from `28a699a`
 (CI run 49678934068, 70 of 70 green on its second attempt: the first failed one
 SQLite concurrency test on an overloaded runner, see `tasks.md`) under a
 publish-age waiver ([`spec/audit.md`](../spec/audit.md), *Publish-age waivers*).
