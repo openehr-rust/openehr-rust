@@ -64,7 +64,7 @@ resolving.
 
 ## Open findings
 
-**54 findings: 28 High, 21 Medium, 5 Low. 50 fixed, 1 closed by decision, 3 open.** The
+**55 findings: 28 High, 21 Medium, 6 Low. 51 fixed, 1 closed by decision, 3 open.** The
 documentation check counts these from the headings below.
 
 ### D-14 — The shared conformance suite never exercises a keyed chain — **Low, open**
@@ -179,6 +179,31 @@ covers a data, a truncation and a syntax failure, the chain included.
 `StoreError::Engine`'s driver text was considered: the columns its constraint
 errors could name are identifiers, not content.
 
+
+### D-55 — The PostgreSQL race test claimed to cover the conflict mapping and did not — **Low, fixed** (2026-12-16)
+
+**Required.** `H5.4`, `H5.10`: a unique-index violation on a version's
+identity or tree position is a commit refusal, not an engine error (`D-06`).
+`W0.3`: a claim is no wider than its evidence.
+
+**Found** (2026-12-16, a full local `cargo mutants --in-place` over
+`openehr-postgresql` through `scripts/verify-store.sh`, ignored tests
+included). Every mutant of `commit_conflict` survived — returning `None`,
+deleting either constraint arm, inverting the SQLSTATE test — although
+`tests/concurrency.rs` says in its module doc that it exists to close exactly
+that. It cannot: a commit takes the container's lock before it checks the
+rules, so a racing loser is refused by the rules and never reaches the index.
+The outcome the test asserts held; the mapping it claimed to cover was never
+run. `absent_if_undefined_table` survived `-> Ok(None)` the same way.
+
+**Fixed.** `src/store.rs` `classifier_tests` (ignored; run by
+`verify-store.sh`) raises each error on a real server, through temporary tables
+carrying the same constraint names, and checks the classification: both
+conflicts, a unique violation on another constraint, and a non-unique error
+naming the same constraint; a missing table against another failure. All six
+viable mutants of the two functions are now caught. The race test's doc is
+corrected. `optional_digest_column -> Ok(None)` also survived; that is `D-14`
+(no store writes a keyed chain), still open.
 ### D-34 — Under load, `openehr-axa`'s health check waits for the store — **Medium, fixed** (2026-11-27)
 
 **Found 2026-11-27 by `openehr-axa/examples/contention.rs`** (triage item 7).

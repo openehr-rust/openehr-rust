@@ -9,7 +9,15 @@
 //! its mutants — including deleting the match arm that turns a unique-index
 //! violation into `CommitError::NotLatest` — as `MISSED`, because nothing in
 //! this crate's own single-threaded tests ever drives two commits into a
-//! real database-level race. This file is what closes that.
+//! real database-level race. This file was written to close that.
+//!
+//! *Corrected 2026-12-16:* it does not. A full mutation run with this file's
+//! ignored tests running still reported every `commit_conflict` mutant
+//! `MISSED`: a commit takes the container's lock before checking the rules,
+//! so a loser is refused by the rules and never reaches the unique index. What
+//! this file proves is the outcome (one winner, typed refusals, an intact
+//! chain); the index-violation mapping is tested directly, against a real
+//! server, by `src/store.rs`'s `classifier_tests`.
 //!
 //! `#[ignore]`d for the same reason `tests/store.rs` is — see that file's own
 //! module doc for how to provision a server.
