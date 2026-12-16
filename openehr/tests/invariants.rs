@@ -1438,6 +1438,15 @@ fn multimedia_invariants_fire_under_openehrs_own_names() {
         negative.contains(&"Size_valid".to_owned()),
         "a negative size must be reported: {negative:?}"
     );
+    // Zero is the boundary and is valid: openEHR's `Size_valid` is
+    // `size >= 0`, and an empty document has size 0.
+    let zero = element(serde_json::json!({
+        "_type": "DV_MULTIMEDIA", "media_type": media, "data": "cG5n", "size": 0,
+    }));
+    assert!(
+        !zero.contains(&"Size_valid".to_owned()),
+        "a size of zero must not be reported: {zero:?}"
+    );
 
     // An integrity check with no algorithm naming how it was made. This is
     // openEHR's `Integrity_check_validity`; the crate used that name for a

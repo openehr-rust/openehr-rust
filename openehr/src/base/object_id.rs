@@ -1483,6 +1483,36 @@ mod tests {
         assert!(serde_json::from_str::<UidBasedId>("\"\"").is_err());
         assert!(serde_json::from_str::<ObjectId>("1").is_err());
         assert!(serde_json::from_str::<UidBasedId>("1").is_err());
+        // The refusal of a wrong JSON type says what was expected, which is
+        // the only thing a caller sending `1` can act on.
+        let wrong = serde_json::from_str::<ObjectId>("1")
+            .unwrap_err()
+            .to_string();
+        assert!(
+            wrong.contains("an OBJECT_ID as a string or a typed object"),
+            "{wrong}"
+        );
+        let wrong = serde_json::from_str::<UidBasedId>("1")
+            .unwrap_err()
+            .to_string();
+        assert!(
+            wrong.contains("a UID_BASED_ID as a string or a typed object"),
+            "{wrong}"
+        );
+    }
+
+    /// A version component that is not a number is refused as that, not as a
+    /// number too large for `u32`: the reason names the defect.
+    #[test]
+    fn an_archetype_id_version_component_names_why_it_was_refused() {
+        let reason = |text: &str| text.parse::<ArchetypeId>().unwrap_err().reason;
+        let not_a_number = "version component is not a number";
+        assert_eq!(reason("openEHR-EHR-OBSERVATION.x.v1.x"), not_a_number);
+        assert_eq!(reason("openEHR-EHR-OBSERVATION.x.v1..2"), not_a_number);
+        assert_eq!(
+            reason("openEHR-EHR-OBSERVATION.x.v99999999999"),
+            "version component does not fit in u32"
+        );
     }
 
     #[test]
