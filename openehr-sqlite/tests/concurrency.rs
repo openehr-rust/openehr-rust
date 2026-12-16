@@ -369,7 +369,9 @@ fn a_writer_that_outwaits_the_lock_gets_the_allowed_lock_error() {
     let path = scratch("lock-timeout");
     seeded(&path);
     let holder = rusqlite::Connection::open(&path).expect("holder");
-    holder.execute_batch("BEGIN IMMEDIATE").expect("take the write lock");
+    holder
+        .execute_batch("BEGIN IMMEDIATE")
+        .expect("take the write lock");
 
     let waiter = rusqlite::Connection::open(&path).expect("waiter");
     waiter
