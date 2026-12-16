@@ -2740,6 +2740,67 @@ mod tests {
     }
 
     #[test]
+    fn an_attribute_with_no_cardinality_holds_at_most_one_child() {
+        // `items` declared as a single attribute: no cardinality. One data
+        // child is fine; two is a defect the archetype cannot have meant.
+        let items_attr = CAttribute::single(
+            "items",
+            MultiplicityInterval::MANDATORY,
+            vec![element_alt(
+                "at0004",
+                MultiplicityInterval::at_least(0).unwrap(),
+            )],
+        )
+        .unwrap();
+        let data_obj = CComplexObject::new(
+            "ITEM_LIST",
+            Some("id2".to_owned()),
+            Some(MultiplicityInterval::MANDATORY),
+            vec![items_attr],
+        )
+        .unwrap();
+        let root = CComplexObject::new(
+            "EVALUATION",
+            Some("id1".to_owned()),
+            Some(MultiplicityInterval::MANDATORY),
+            vec![
+                CAttribute::single(
+                    "data",
+                    MultiplicityInterval::MANDATORY,
+                    vec![CObject::Complex(data_obj)],
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let archetype = Archetype::new(
+            "openEHR-EHR-EVALUATION.single.v1".parse().unwrap(),
+            root,
+            ArchetypeTerminology::new(
+                "en",
+                terms(&[("id1", "Eval"), ("id2", "Data"), ("at0004", "Item")]),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let cardinality_reported = |count: usize| {
+            let items = (0..count)
+                .map(|_| Element::new(attrs("Item", "at0004"), placeholder_value()))
+                .collect();
+            let evaluation = build_evaluation(items);
+            validate_against_archetype(&archetype, evaluation.as_node())
+                .violations()
+                .iter()
+                .any(|v| v.constraint() == "Cardinality")
+        };
+        assert!(
+            !cardinality_reported(1),
+            "one child fits a single attribute"
+        );
+        assert!(cardinality_reported(2), "two children cannot");
+    }
+
+    #[test]
     #[allow(clippy::too_many_lines)]
     fn cardinality_rm_type_mismatch_malformed_filler_and_primitive_mismatch_are_reported() {
         // 1. Cardinality violation on container attribute `items` (requires 2..*, gets 1).

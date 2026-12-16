@@ -321,7 +321,33 @@ pub type Result<T, E = Error> = core::result::Result<T, E>;
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
-    use super::ValidationReport;
+    use super::{ValidationReport, Violation};
+
+    /// What a caller prints is the whole report: the count, then one line per
+    /// violation naming its path (`/` for the root), class, invariant, and
+    /// why.
+    #[test]
+    fn a_report_prints_every_violation_with_its_path() {
+        let mut report = ValidationReport::new();
+        report.push(Violation {
+            path: String::new(),
+            class: "DV_MULTIMEDIA",
+            invariant: "Size_valid",
+            detail: "size is negative",
+        });
+        report.push(Violation {
+            path: "/data/events[1]".to_owned(),
+            class: "DV_PROPORTION",
+            invariant: "Denominator_valid",
+            detail: "denominator is zero",
+        });
+        assert_eq!(
+            report.to_string(),
+            "2 invariant(s) violated\n  \
+             /: DV_MULTIMEDIA.Size_valid — size is negative\n  \
+             /data/events[1]: DV_PROPORTION.Denominator_valid — denominator is zero"
+        );
+    }
 
     #[test]
     fn a_new_validation_report_is_empty_and_composes_as_success() {
