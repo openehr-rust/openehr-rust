@@ -4401,6 +4401,78 @@ mod property_tests {
         }
     }
 
+    /// `Inline`'s spellings with one defect each. `check_dialect` and
+    /// `dialects_are_distinct` were only ever shown to *pass*: replacing either
+    /// body with `()` survived mutation, so nothing here showed they could
+    /// fail. These do, one requirement at a time.
+    struct Defective {
+        json: &'static str,
+        enforce_append_only: bool,
+    }
+    #[cfg_attr(coverage_nightly, coverage(off))]
+    impl Dialect for Defective {
+        fn name(&self) -> &'static str {
+            "defective-test"
+        }
+        fn col_sql(&self, ty: ColTy) -> String {
+            if ty == ColTy::Json {
+                self.json.to_owned()
+            } else {
+                Inline.col_sql(ty)
+            }
+        }
+        fn quote(&self, identifier: &str) -> String {
+            Inline.quote(identifier)
+        }
+        fn placeholder(&self) -> Placeholder {
+            Placeholder::Colon
+        }
+        fn index_idempotence(&self) -> Idempotence {
+            Idempotence::Inline
+        }
+        fn append_only_sql(&self, table: &Table) -> Vec<String> {
+            if self.enforce_append_only {
+                Inline.append_only_sql(table)
+            } else {
+                Vec::new()
+            }
+        }
+    }
+
+    #[test]
+    fn the_defective_dialect_is_sound_but_for_its_defects() {
+        // Without this, the refusals below could pass for an unrelated reason.
+        check_dialect(&Defective {
+            json: "TEXT",
+            enforce_append_only: true,
+        });
+    }
+
+    #[test]
+    #[should_panic(expected = "is append-only but the dialect enforces nothing")]
+    fn a_dialect_that_leaves_append_only_unenforced_is_refused() {
+        check_dialect(&Defective {
+            json: "TEXT",
+            enforce_append_only: false,
+        });
+    }
+
+    #[test]
+    #[should_panic(expected = "canonical JSON must round-trip")]
+    fn a_normalizing_json_column_is_refused() {
+        // `db:M3.43`, `db:D-08`: the spelling PostgreSQL and MySQL both offer.
+        check_dialect(&Defective {
+            json: "JSONB",
+            enforce_append_only: true,
+        });
+    }
+
+    #[test]
+    #[should_panic(expected = "emit identical DDL")]
+    fn two_dialects_with_the_same_ddl_are_refused() {
+        dialects_are_distinct(&[&Guarded, &Inline, &Guarded]);
+    }
+
     #[test]
     fn owner_crate_drives_the_complete_dialect_contract() {
         check_dialect(&Guarded);
