@@ -1697,6 +1697,13 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       helpers, 6 themes). The vendored files were **not** updated: that run would
       change about 24,000 lines, most of them theme CSS, which is a decision about
       the site's look rather than a fix — left for whoever re-vendors.
+      *Re-vendored 2026-12-16* at the owner's word, from Lily `48e7c320b`. The
+      new components import a shared `dev-warning` module, and the pickers are
+      now an icon button and a listbox imported from
+      `@lilydesignsystem/svelte-headless`; the script copies those modules and
+      writes `src/lib/lily/headless.js`, which `vite.config.js` aliases. Built,
+      links checked, and the home and specification pages screenshotted; opening
+      a picker's menu was not tried in a browser.
       *2026-12-06:* it now checks every source before removing anything, so a
       failed run leaves the vendored files alone (tried against a stand-in
       tree). The path is not fixed: no Lily checkout was on the machine.
