@@ -2373,8 +2373,8 @@ What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
       whether a busy timeout is an acceptable loser outcome (then widen the
       assertion and say so in `db:H5.4`) or whether the store should retry or
       map it to `Commit`. First failure in at least 60 CI runs. — **S**
-- [ ] **Republish the site** (`W-24`) — owner. The live site still shows
-      `openehr = "0.8"`; `main`'s source reads it from the README.
+- [x] **Republish the site** (`W-24`). Published 2026-12-16 with 0.16.0: the
+      sibling repository is at `bc4b824` (from `3290034`), and the deploy run passed.
 - [ ] **Decide `lib:A-02`** — owner. BASE Release 1.2.0 *Foundation Types*
       §6.2 says both ISO 8601 forms "should be supported"; `D3.13a` refuses the
       compact one. Recorded in `openehr/spec/ambiguities.md` (PR #49).
