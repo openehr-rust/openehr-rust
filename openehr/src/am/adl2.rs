@@ -256,6 +256,28 @@ mod tests {
         assert!(err.reason.contains("K15.5"), "{err}");
     }
 
+    /// A bad identifier is refused at its first byte, not past it.
+    #[test]
+    fn a_refused_identifier_is_pointed_at_from_its_start() {
+        for (source, token) in [
+            (
+                "archetype\n\topenEHR-EHR-OBSERVATION.bp\n",
+                "openEHR-EHR-OBSERVATION.bp",
+            ),
+            (
+                "archetype\n\topenEHR-EHR-OBSERVATION.bp.v2\nspecialize\n\tparent\n",
+                "parent",
+            ),
+        ] {
+            let err = parse_header(source).unwrap_err();
+            assert_eq!(
+                &source[err.offset..][..token.len()],
+                token,
+                "{source:?}: {err}"
+            );
+        }
+    }
+
     #[test]
     fn a_malformed_archetype_id_is_refused_naming_it() {
         let err = parse_header("archetype\n\tnot an archetype id\n").unwrap_err();

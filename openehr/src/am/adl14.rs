@@ -289,6 +289,41 @@ mod tests {
         assert_eq!(&full[err.offset..][..11], "description");
     }
 
+    /// Every refusal points at the token it refuses, and names what it
+    /// wanted: the start of a bad identifier or concept code (not past it),
+    /// and the exact keyword or symbol the grammar requires.
+    #[test]
+    fn refusals_point_at_the_refused_token_and_name_what_was_wanted() {
+        let refused_at = |source: &str, token: &str| {
+            let err = parse_header(source).unwrap_err();
+            assert_eq!(
+                &source[err.offset..][..token.len()],
+                token,
+                "{source:?}: {err}"
+            );
+            err
+        };
+        refused_at(
+            "archetype\n\topenEHR-EHR-OBSERVATION.bp\nconcept\n\t[at0000]\n",
+            "openEHR-EHR-OBSERVATION.bp",
+        );
+        refused_at(
+            "archetype\n\topenEHR-EHR-OBSERVATION.bp.v2\nspecialize\n\tparent\nconcept\n\t[at0000]\n",
+            "parent",
+        );
+        refused_at(
+            "archetype\n\topenEHR-EHR-OBSERVATION.bp.v1\nconcept\n\t[id1]\n",
+            "id1",
+        );
+        let err = refused_at("archetyp\n\topenEHR-EHR-OBSERVATION.bp.v1\n", "archetyp");
+        assert!(err.reason.contains("expected `archetype`"), "{err}");
+        // A missing symbol is reported where the previous token ended, so only
+        // what was wanted is checked here.
+        let err = parse_header("archetype\n\topenEHR-EHR-OBSERVATION.bp.v1\nconcept\n\t]at0000]\n")
+            .unwrap_err();
+        assert!(err.reason.contains("expected `[`, found `]`"), "{err}");
+    }
+
     #[test]
     fn reads_specialisation_when_present() {
         let source = "archetype\n\topenEHR-EHR-OBSERVATION.blood_pressure.v2\nspecialize\n\topenEHR-EHR-OBSERVATION.blood_pressure.v1\nconcept\n\t[at0000]\n";

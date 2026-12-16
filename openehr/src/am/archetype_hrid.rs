@@ -510,7 +510,62 @@ impl FromStr for ArchetypeHrid {
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
-    use super::{ArchetypeHrid, VersionStatus};
+    use super::{ArchetypeHrid, VersionStatus, is_identifier};
+
+    /// `IDENTIFIER: ALPHA_CHAR WORD_CHAR*`: an underscore is a word
+    /// character, a hyphen or a dot is not, and the first byte is a letter.
+    #[test]
+    fn an_identifier_is_a_letter_then_word_characters() {
+        assert!(is_identifier("is_in"));
+        assert!(is_identifier("a1_b2"));
+        assert!(!is_identifier("a-b"));
+        assert!(!is_identifier("a.b"));
+        assert!(!is_identifier("_a"));
+        assert!(!is_identifier("1a"));
+        assert!(!is_identifier(""));
+    }
+
+    #[test]
+    fn a_release_version_has_at_most_three_numbers() {
+        assert!(
+            "openEHR-EHR-OBSERVATION.bp.v1.2.3"
+                .parse::<ArchetypeHrid>()
+                .is_ok()
+        );
+        assert!(
+            "openEHR-EHR-OBSERVATION.bp.v1.2.3.4"
+                .parse::<ArchetypeHrid>()
+                .is_err()
+        );
+        // And each of them is a number: an empty part is not.
+        // The reason is the grammar's, not a later numeric overflow's.
+        for bad in ["v1..2", "v1.", "v.1"] {
+            let text = format!("openEHR-EHR-OBSERVATION.bp.{bad}");
+            let err = text.parse::<ArchetypeHrid>().unwrap_err();
+            assert_eq!(
+                err.reason, "release_version must be one to three dot-separated numbers",
+                "{text}"
+            );
+        }
+    }
+
+    /// Each dot-separated part of a namespace is a `LABEL`; one bad part
+    /// refuses the whole id, as an empty namespace does.
+    #[test]
+    fn a_namespace_with_a_bad_label_is_refused() {
+        assert!(
+            "org.openehr::openEHR-EHR-OBSERVATION.bp.v1"
+                .parse::<ArchetypeHrid>()
+                .is_ok()
+        );
+        for bad in [
+            "org.-x::openEHR-EHR-OBSERVATION.bp.v1",
+            "org..x::openEHR-EHR-OBSERVATION.bp.v1",
+            "::openEHR-EHR-OBSERVATION.bp.v1",
+        ] {
+            assert!(bad.parse::<ArchetypeHrid>().is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn a_version_component_that_does_not_fit_u32_is_refused() {
