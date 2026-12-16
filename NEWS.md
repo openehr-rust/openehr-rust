@@ -3,9 +3,9 @@
 Release notes with their reasoning live in [`CHANGELOG.md`](CHANGELOG.md); this
 page is the short form, plus what is coming and how to reach a human.
 
-## 0.16.0, not yet published
+## 0.16.0, 2026-12-16
 
-All eight crates move to 0.16.0, a minor release with breaking changes.
+All eight crates are published at 0.16.0, a minor release with breaking changes.
 `validate()` is stricter again: it now repeats the rules that only constructors
 enforced, so a document read from JSON meets the same checks as a value built in
 Rust. That covers typed date-times, feeder audits, proportions, scales,
@@ -316,7 +316,7 @@ that mentions this project; a written statement.
 Every claim below is backed by something in the repository that can be run or
 read. Nothing else about this project should be quoted as verified.
 
-- Eight crates on crates.io at 0.15.0, released 2026-12-10, implementing the
+- Eight crates on crates.io at 0.16.0, released 2026-12-16, implementing the
   openEHR Reference Model in Rust with SQL persistence for six engines.
 - **`openehr-sqlite` is at conformance level Verified** — a complete store,
   re-checked in continuous integration on every commit. Three dialects

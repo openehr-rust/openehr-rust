@@ -2360,12 +2360,19 @@ already at 18, so no upgrade was made.
 
 What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
 
-- [ ] **Release 0.16.0** — owner. `main` carries, unreleased: stricter
-      `validate()` (`lib:A-106`–`A-111`), the `PARTY_IDENTIFIED.Basic_validity`
-      rename (`lib:A-113`, visible to callers), `RevisionHistory`'s two
-      accessors returning `Option` (`lib:A-116`, breaking), the `FeederAudit` builders, and
-      AQL's node-id shorthand (`lib:A-30`, `Q12.9c`). `CHANGELOG.md` §Unreleased
-      and `NEWS.md` list them. Needs the owner's word and a publish-age waiver.
+- [x] **Release 0.16.0.** Published 2026-12-16 from `28a699a` (CI run
+      49678934068). Left, owner: the signed tag `v0.16.0` (the signing key is not
+      on the machine that published) and the SBOMs.
+- [ ] **A SQLite race test can fail on an overloaded runner.**
+      `concurrency::racing_non_colliding_successors_preserve_the_hash_chain`
+      failed once, in run 49678934068 on `28a699a`: `round 3: loser must fail with
+      Commit, got SQLite: database is locked`. That job's suite took 180 s; the
+      re-run took 1 s and passed. The loser waited longer than the store's 5 s
+      busy timeout (`SqliteStore::open`), so it got the engine's lock error, not a
+      conflict. The chain stayed intact; only the error's kind differed. Decide
+      whether a busy timeout is an acceptable loser outcome (then widen the
+      assertion and say so in `db:H5.4`) or whether the store should retry or
+      map it to `Commit`. First failure in at least 60 CI runs. — **S**
 - [ ] **Republish the site** (`W-24`) — owner. The live site still shows
       `openehr = "0.8"`; `main`'s source reads it from the README.
 - [ ] **Decide `lib:A-02`** — owner. BASE Release 1.2.0 *Foundation Types*

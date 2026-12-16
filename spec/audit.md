@@ -1409,6 +1409,11 @@ cannot be changed after the fact.
 The maintainer's cargo configuration refuses a version younger than 2 days.
 Each exception is recorded here.
 
+- **2026-12-16, release 0.16.0.** Approved by the maintainer ("publish, cargo
+  publish"). Run with `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow` for the
+  seven crates after `openehr`. Each packaged `Cargo.lock` was compared with the
+  committed one before upload: no name and version outside it, for all seven.
+  Each archive's checksum matches the registry's. No committed lockfile changed.
 - **2026-12-10, release 0.15.0.** Approved for this release. Run with
   `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow`. Each archive's checksum matches
   the registry's. The packaged `Cargo.lock`s were not compared with the committed
