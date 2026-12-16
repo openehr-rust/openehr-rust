@@ -2222,6 +2222,11 @@ Do the two **S** corrections first, then the `ingress` job.
 - [x] **Watch the first CI run of the three new checks,** then close `W-25`.
   *Done 2026-12-05. The Linux coverage figures matched the floor.*
 - [ ] **Raise `openehr-postgresql` coverage** from that floor (`W0.41a`). — **M**
+      *2026-12-16:* 80 → 71 → 52 uncovered lines. `tests/event_context.rs`
+      reads an `EVENT_CONTEXT` back (none had), `tls.rs` calls `connect`
+      against platform roots, and `store.rs` tests a short digest and an
+      unrepresentable instant. What remains is almost all `map_err(engine)`
+      on driver calls that need a failing connection to reach.
 - [x] **Check `db` register counts in CI** (`W-25`). *Done 2026-12-04, in
       `check-docs.py`; passed in CI 2026-12-05.* — **S**
 - [x] **Register the fixed findings that have no entry.** *Done 2026-12-05:
