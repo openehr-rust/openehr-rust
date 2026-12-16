@@ -416,7 +416,9 @@ impl<'a> Lexer<'a> {
                 // else to attribute, so this is as far as this layer goes;
                 // the parser's own "unexpected end of input" / generic
                 // refusal covers the rest.
-                Err(()) => Token::Word(self.source[start..self.offset().max(start + 1)].into()),
+                // The opening quote is already consumed, so the slice always
+                // holds at least it: no lower bound is needed here.
+                Err(()) => Token::Word(self.source[start..self.offset()].into()),
             });
         }
         if first.is_ascii_digit() {
@@ -444,7 +446,9 @@ impl<'a> Lexer<'a> {
                 && self.rest[i + 1..]
                     .starts_with(|next: char| next.is_alphanumeric() || next == '_')
             {
-                end = i + 1;
+                // No `end` update: the lookahead guarantees a word character
+                // follows, and consuming it moves `end` past this dot too. A
+                // dot can therefore never be a word's last character.
                 chars.next();
             } else {
                 break;
@@ -540,6 +544,16 @@ mod tests {
             out.push(t);
         }
         out
+    }
+
+    #[test]
+    fn a_dot_joins_a_word_only_when_a_word_character_follows() {
+        // An underscore counts as a word character after the dot as well.
+        assert_eq!(tokens("x._y"), vec![Token::Word("x._y".to_owned())]);
+        // Anything else ends the word before the dot.
+        let split = tokens("x. y");
+        assert_eq!(split.first(), Some(&Token::Word("x".to_owned())));
+        assert_eq!(split.last(), Some(&Token::Word("y".to_owned())));
     }
 
     #[test]
