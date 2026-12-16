@@ -509,6 +509,24 @@ supply (`tasks.md`'s "close the corpus's open candidates" item).
 - **Reference Model multiplicity** (runs 2–3, restated): still open,
   `plan.md`.
 
+## Run 8 — 2026-12-14, regression check after three months of `am` work
+
+- Corpus: unchanged, `093c77ea003742b9540e3dd377d615e2b26f2996` (still the
+  repository's head; its last commit is 2025-06-27).
+- Crate: `main` at the merge of pull request #170. Between run 7 and this
+  run, `am::cadl::parse_definition` gained the fixes for two crashes
+  (`A-98`, `A-99`), and `validate()` became stricter (`A-102`, `A-105`).
+
+| Extension | Files | Parsed | Refused | No `definition` | Not UTF-8 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `.adls` | 1,379 | 969 (run 7: 969) | 409 | 1 | 2 |
+| `.adl` | 593 | 33 (run 7: 33) | 560 | 0 | 2 |
+
+Totals and refusal categories match run 7, so no file that parsed has stopped
+parsing. This is the regression check `tasks.md` asks a job to do. It was run
+by hand, because the job needs a corpus this tree may not carry (§Licence).
+No new candidates.
+
 ## Trademarks
 
 openEHR® is the registered trademark of the openEHR Foundation and is used
