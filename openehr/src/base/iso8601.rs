@@ -508,8 +508,9 @@ fn split_offset(s: &str) -> Option<(&str, Option<Offset>)> {
     let (hh, mm) = match digits.split_once(':') {
         Some((hh, mm)) => (hh, mm),
         None if digits.len() == 4 => digits.split_at(2),
-        None if digits.len() == 2 => (digits, "00"),
-        None => return None,
+        // Hours alone. Any length but two is refused by the check below, so
+        // the arm needs no guard of its own (a guard here was unobservable).
+        None => (digits, "00"),
     };
     if hh.len() != 2 || mm.len() != 2 {
         return None;
@@ -1188,6 +1189,11 @@ mod tests {
             ),
             ("2024-12-31T20:00-04:00", "2025-01-01T00:00:00Z", None),
             ("2024-12-31T20:00:00", "2025-01-01T00:00:00Z", None),
+            // A date-only value and a timed one on the same day: the day says
+            // nothing about which comes first, so they are incomparable. On
+            // different days the date alone decides.
+            ("2024-12-31", "2024-12-31T10:00:00Z", None),
+            ("2024-12-30", "2024-12-31T10:00:00Z", Some(Less)),
             ("2016-12-31T23:59:60Z", "2017-01-01T00:00:00Z", Some(Less)),
         ] {
             assert_eq!(
