@@ -53,6 +53,22 @@ fn a_trusted_certificate_for_the_configured_name_connects() {
     store.client().simple_query("SELECT 1").expect("query");
 }
 
+/// `connect` trusts the platform's roots, and only those. The test server's
+/// certificate is issued by a private CA no platform trusts, so a `connect`
+/// that reached it would be one that verified nothing. Before this test, only
+/// a doctest (which coverage does not count, and which never opens a socket)
+/// called `connect` at all.
+#[test]
+#[ignore = "needs the TLS-enabled server provisioned by scripts/verify-store.sh"]
+fn the_platform_roots_do_not_trust_a_private_ca() {
+    let error = refused(
+        PostgresqlStore::connect(&params("OPENEHR_POSTGRESQL_URL")),
+        "a certificate from a private CA was accepted against the platform roots",
+    );
+    assert!(matches!(error, StoreError::Engine { .. }), "{error:?}");
+    assert!(!error.to_string().contains("openehr_Passw0rd"));
+}
+
 #[test]
 #[ignore = "needs the TLS-enabled server provisioned by scripts/verify-store.sh"]
 fn a_certificate_for_another_server_name_is_refused() {

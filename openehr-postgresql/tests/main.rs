@@ -7,6 +7,7 @@
 
 mod concurrency;
 mod ddl;
+mod event_context;
 mod restore_drill;
 mod store;
 mod tls;

@@ -1440,4 +1440,63 @@ mod classifier_tests {
             .expect_err("division by zero");
         assert!(absent_if_undefined_table::<()>(&other).is_err());
     }
+
+    /// A stored digest that is not 32 bytes did not come from SHA-256. Reading
+    /// one must fail, not pad or clip it into a value that compares cleanly
+    /// against nothing. The append-only triggers keep a real row from being
+    /// rewritten, so the row here is a literal.
+    #[test]
+    #[ignore = "needs a real PostgreSQL server: run scripts/verify-store.sh"]
+    fn a_digest_of_the_wrong_length_is_refused_on_read() {
+        let mut store = connect();
+        let row = store
+            .client()
+            .query_one(
+                "SELECT '\\x0102'::bytea AS chain_digest, \
+                 '\\x0102'::bytea AS chain_tag_mac, NULL::bytea AS absent",
+                &[],
+            )
+            .expect("literal row");
+        let short = PostgresqlStore::digest_column(&row, "chain_digest")
+            .expect_err("two bytes are not a digest");
+        assert!(
+            short.to_string().contains("chain_digest is not 32 bytes"),
+            "{short}"
+        );
+        let optional = PostgresqlStore::optional_digest_column(&row, "chain_tag_mac")
+            .expect_err("nor when the column is optional");
+        assert!(
+            optional
+                .to_string()
+                .contains("chain_tag_mac is not 32 bytes"),
+            "{optional}"
+        );
+        assert!(matches!(
+            PostgresqlStore::optional_digest_column(&row, "absent"),
+            Ok(None)
+        ));
+    }
+}
+
+#[cfg(test)]
+mod conversion_tests {
+    use super::PostgresqlStore;
+    use openehr_store::StoreError;
+
+    /// `timestamptz` cannot hold every `i64` second. One it cannot hold is an
+    /// engine error naming the value, never a clamped or wrapped instant.
+    #[test]
+    fn an_instant_beyond_timestamptz_is_refused_not_clamped() {
+        let error =
+            PostgresqlStore::utc_seconds_to_timestamptz(Some(i64::MAX)).expect_err("out of range");
+        assert!(matches!(error, StoreError::Engine { .. }), "{error:?}");
+        assert!(
+            error.to_string().contains("not a representable instant"),
+            "{error}"
+        );
+        assert!(matches!(
+            PostgresqlStore::utc_seconds_to_timestamptz(None),
+            Ok(None)
+        ));
+    }
 }

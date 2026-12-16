@@ -14,6 +14,13 @@ together.
 - **`openehr-postgresql` declares that its driver runs tokio** (`M14.2`, amends
   `db:S1.7`; `db:D-52` fixed). The `postgres` client has always run a private
   runtime; the README and the annex now say so. No code changed.
+- **`openehr-postgresql` tests reading back an event context** against a real
+  server. No earlier test had read a `context_start_*` or `context_end_*`
+  column from PostgreSQL, the one place this store converts a time rather than
+  binding it. They pass: the offset is applied and the text kept. New tests also
+  cover `connect`, which refuses a private CA against the platform roots, and a
+  stored digest of the wrong length. Uncovered lines fell from 71 to 52. No
+  library behaviour changed.
 
 ## 0.16.0 — 2026-12-16
 
