@@ -1261,6 +1261,13 @@ force-push the site's README describes. The corrected
 `scripts/publish-pages-subtree.py`, which that README tells a reader to run, is
 only on the unmerged branch `chore/publish-pages-via-subtree`.
 
+**2026-12-16.** Published again, with 0.16.0: the sibling repository is at
+`bc4b824`, a commit on top of its history whose tree is this repository's
+`openehr-rust.github.io/` at `3290034`, file for file. The deploy run
+(49686274226) succeeded, and the live home page reads `openehr = "0.16"`. Still
+open for the same reason as before: publishing is a hand-run copy, and the
+script that would make it repeatable is on the unmerged branch.
+
 ## W-25 — CI does not run some checks the tree provides — **Medium, fixed**
 
 Found 2026-12-04, the same way. In `.github/workflows/ci.yml`:
@@ -1373,9 +1380,9 @@ nothing checked the links the site builds around it.
 fails a build that links to a page or anchor it did not build, or, with the
 monorepo beside it, to a repository file that does not exist; it runs in the
 site's deploy workflow and was seen to fail on a broken route. All 94
-repository links resolve. **The published site is not yet rebuilt:** it deploys
-from `openehr-rust/openehr-rust.github.io`, last pushed 2026-12-05, so the wrong
-links stay live until that repository is updated.
+repository links resolve. **Published 2026-12-16:** that repository is at `bc4b824`, copied file for file
+from this tree at `3290034`, and its deploy run (49686274226) built, ran
+`check-links` and deployed.
 
 ## W-32 — Dependency bounds admitted versions that do not build, or store numbers differently — **Medium, fixed**
 
