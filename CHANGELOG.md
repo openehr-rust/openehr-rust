@@ -33,6 +33,10 @@ together.
   fasting-time archetypes use both. `am::parse_definition` now reads them into
   `CPrimitive::Duration`'s `pattern` and `range`. 12 more files of the
   public archetype corpus parse (969 → 981), and none that parsed is now refused.
+- **The archetype parser reads an unwrapped date, time or duration range**
+  (`lib:A-149`), such as `attr matches {|PT0S..PT1H|}`. Its kind comes from its
+  first bound, as an unwrapped single value's does. 7 more corpus files parse
+  (981 → 988).
 
 ## 0.16.0 — 2026-12-16
 
