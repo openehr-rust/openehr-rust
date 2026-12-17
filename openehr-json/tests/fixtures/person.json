@@ -1,0 +1,31 @@
+{
+  "_type": "PERSON",
+  "name": {"_type": "DV_TEXT", "value": "Person"},
+  "archetype_node_id": "openEHR-DEMOGRAPHIC-PERSON.person.v1",
+  "archetype_details": {
+    "_type": "ARCHETYPED",
+    "archetype_id": {"_type": "ARCHETYPE_ID", "value": "openEHR-DEMOGRAPHIC-PERSON.person.v1"},
+    "rm_version": "1.1.0"
+  },
+  "uid": {"_type": "HIER_OBJECT_ID", "value": "c8e2d6a4-2b7e-4f5e-9d3a-1f0e6b7c8d9a"},
+  "identities": [
+    {
+      "_type": "PARTY_IDENTITY",
+      "name": {"_type": "DV_TEXT", "value": "legal name"},
+      "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_IDENTITY.person_name.v1",
+      "details": {
+        "_type": "ITEM_TREE",
+        "name": {"_type": "DV_TEXT", "value": "details"},
+        "archetype_node_id": "at0001",
+        "items": [
+          {
+            "_type": "ELEMENT",
+            "name": {"_type": "DV_TEXT", "value": "family name"},
+            "archetype_node_id": "at0002",
+            "value": {"_type": "DV_TEXT", "value": "Example"}
+          }
+        ]
+      }
+    }
+  ]
+}

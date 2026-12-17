@@ -13,17 +13,21 @@ Requirement prefix: `W16`.
 
 ## Layout
 
-- **W16.1** *(amended 2026-08-20)* The repository holds **eighteen** crates:
+- **W16.1** *(amended 2026-08-20, 2026-12-17)* The repository holds **twenty-two** crates:
   `openehr` (the Reference Model), `openehr-store` (engine-agnostic
   persistence), six `openehr-<engine>` dialect crates, `openehr-axa` (the HTTP
-  service), `openehr-assets` (the generator for the committed assets), and
+  service), `openehr-assets` (the generator for the committed assets), four
+  focused crates (`openehr-aql`, `openehr-json`, `openehr-archetype`,
+  `openehr-server`; [`../focused-crates/index.md`](../focused-crates/index.md)), and
   **eight** fuzz harnesses — one per dialect, plus `openehr-fuzz` over the
   Reference Model parsers and `openehr-store-fuzz` over projection and the
   integrity check. Shared normative text lives at the root, in `spec/`; each
   engine crate carries only its own dialect annex (`X15.6`).
 
   The **eight** published crates are `openehr`, `openehr-store`, and the six
-  dialects. The other ten MUST declare `publish = false` (`W0.25`).
+  dialects. The other fourteen MUST declare `publish = false` (`W0.25`). The
+  focused crates are not published yet; publishing one is the owner's decision
+  (`FC8`), and moves it to the published list.
 
   This requirement said **fourteen** until 2026-08-20, having been amended once
   already when the layout changed and then not again when `openehr-axa`,

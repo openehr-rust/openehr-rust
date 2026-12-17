@@ -1,0 +1,65 @@
+# Whole-file ADL reading and checking, over `openehr::am`.
+#
+# One of the four focused crates (`spec/focused-crates/index.md`). It owns one
+# job a user would otherwise assemble by hand -- find the header, pick the
+# dialect, cut the `definition` section, parse it -- and adds no rule of its
+# own: every verdict comes from a function of `openehr` (FC1).
+[package]
+name = "openehr-archetype"
+version = "0.16.0"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0"
+description = "openEHR® ADL archetype files read whole and checked, with a command-line checker. openEHR® is the registered trademark of the openEHR Foundation and is used with the permission of openEHR International. Use of the trademark does not constitute endorsement of this product by openEHR International or openEHR Foundation. This project is an independent work."
+keywords = ["openehr", "ehr", "adl", "archetype", "healthcare"]
+categories = ["parser-implementations", "command-line-utilities"]
+repository = "https://github.com/openehr-rust/openehr-rust"
+readme = "README.md"
+# One integration binary, tests/main.rs; see its header.
+autotests = false
+# Not published yet. Publishing is what reserves the name on crates.io, and
+# that is the owner's decision, never made here (FC8, `agents/publishing.md`).
+publish = false
+
+[dependencies]
+openehr = { path = "../openehr", version = "0.16.0" }
+# For `--json` only (FC3). The same features `openehr` itself enables, so the
+# two crates never resolve `serde_json` to differently-behaving builds.
+serde_json = { version = "1.0.149", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
+
+[lints.rust]
+missing_docs = "deny"
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage_nightly)'] }
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+# `assert!(x.is_empty())` states the claim directly; the lint's `assert_eq!(x, [])` suggestion needs type annotations for no clarity gain.
+assert_is_empty = "allow"
+missing_errors_doc = "deny"
+missing_panics_doc = "deny"
+
+[workspace]
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+# RCA-ENF-4: a backstop. Any operator the lints miss panics, which is detectable,
+# instead of wrapping, which is not. RCA-P-1 still forbids the panic.
+[profile.release]
+overflow-checks = true
+
+[profile.dev]
+debug = "line-tables-only"
+split-debuginfo = "unpacked"
+
+[profile.dev.package."*"]
+debug = false
+
+# cargo-mutants builds every mutant once in a throwaway copy of the tree: no debug information and no
+# incremental state make each build quicker and smaller. `.cargo/mutants.toml` selects it.
+[profile.mutants]
+inherits = "test"
+debug = "none"
+incremental = false

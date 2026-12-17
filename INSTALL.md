@@ -100,7 +100,7 @@ returns the same text.
 
 ## Build from source
 
-**There is no root workspace.** Each of the eighteen crates is its own Cargo
+**There is no root workspace.** Each of the twenty-two crates is its own Cargo
 workspace, so run cargo from inside a crate directory:
 
 ```sh

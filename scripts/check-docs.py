@@ -530,6 +530,10 @@ README_OWNERS = (
     ("openehr-mariadb/README.md", "openehr-mariadb"),
     ("openehr-mssql/README.md", "openehr-mssql"),
     ("openehr-oracle/README.md", "openehr-oracle"),
+    ("openehr-aql/README.md", "openehr-aql"),
+    ("openehr-json/README.md", "openehr-json"),
+    ("openehr-archetype/README.md", "openehr-archetype"),
+    ("openehr-server/README.md", "openehr-server"),
 )
 
 

@@ -1,0 +1,17 @@
+{
+  "_type": "COMPOSITION",
+  "name": {"value": "Encounter"},
+  "archetype_node_id": "openEHR-EHR-COMPOSITION.encounter.v1",
+  "archetype_details": {
+    "archetype_id": "openEHR-EHR-COMPOSITION.encounter.v1",
+    "rm_version": "1.1.0"
+  },
+  "language": {"terminology_id": "ISO_639-1", "code_string": "en"},
+  "territory": {"terminology_id": "ISO_3166-1", "code_string": "GB"},
+  "category": {
+    "value": "event",
+    "defining_code": {"terminology_id": "openehr", "code_string": "433"}
+  },
+  "composer": {"name": "Dr A Nurse"},
+  "content": []
+}

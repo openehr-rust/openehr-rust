@@ -40,6 +40,6 @@ holding the full text in `index.md`:
 | [`LICENSES/cc-by-sa-4.0/index.md`](LICENSES/cc-by-sa-4.0/index.md) | Creative Commons Attribution Share Alike 4.0 International |
 
 Each crate directory carries its own copy of this file stating the grant; the
-full texts live once, here at the root, rather than eighteen times over.
+full texts live once, here at the root, rather than once per crate.
 
 Copyright (c) 2026 Joel Parker Henderson

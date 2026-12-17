@@ -163,7 +163,17 @@ fn configured_path() -> Result<std::path::PathBuf> {
     configured_path_from(&|name| std::env::var_os(name)).map_err(axa::Error::Message)
 }
 
-fn configured_path_from(
+/// The database path the service uses, reading through `lookup` rather than
+/// the process environment (`db:PR12.24`): what [`open_store`] and
+/// [`open_store_read_only`] read, exposed so that a preflight
+/// (`openehr-server check`) can report it without opening the store through
+/// the creating opener, and without a copy of these rules that could drift.
+///
+/// # Errors
+///
+/// A message naming `OPENEHR_SQLITE_PATH` when it is not Unicode, is empty,
+/// or is `:memory:`.
+pub fn configured_path_from(
     lookup: &impl Fn(&str) -> Option<std::ffi::OsString>,
 ) -> std::result::Result<std::path::PathBuf, String> {
     match lookup("OPENEHR_SQLITE_PATH") {

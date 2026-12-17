@@ -53,6 +53,10 @@ jobs:
           - openehr-mssql
           - openehr-oracle
           - openehr-axa
+          - openehr-aql
+          - openehr-json
+          - openehr-archetype
+          - openehr-server
           # `openehr-assets` carries nine unit tests and was in no matrix: the
           # `assets` job runs `cargo run -- check` and nothing ran `cargo test`
           # or clippy on it. Nine tests that never execute report the same green
@@ -148,7 +152,7 @@ jobs:
   #     toolchain has agreed to is a claim, and `W0.3` is about claims.
   #
   # Licences, banned/duplicate dependencies, and known-vulnerable or yanked
-  # crates -- for all eighteen, fuzz crates included, because a dependency
+  # crates -- for all twenty-two, fuzz crates included, because a dependency
   # graph checked in ten crates and silently skipped in eight is a guard only
   # as wide as its own list (`W-13`, `C0.5`'s own rule one level down).
   #
@@ -165,7 +169,7 @@ jobs:
   # `deny.toml` lives at the repository root, not per crate: there is no root
   # workspace here (each crate is its own, deliberately), so nothing discovers
   # it automatically, and every crate below points at it explicitly with
-  # `--config`. One file rather than eighteen, so a licence decision made once
+  # `--config`. One file rather than twenty-two, so a licence decision made once
   # cannot drift into disagreeing with itself the way `W-16`'s conformance
   # ladder did.
   supply-chain:
@@ -184,6 +188,10 @@ jobs:
           - crate: openehr-mssql
           - crate: openehr-oracle
           - crate: openehr-axa
+          - crate: openehr-aql
+          - crate: openehr-json
+          - crate: openehr-archetype
+          - crate: openehr-server
           - crate: openehr-assets
           - crate: openehr-fuzz
           - crate: openehr-postgresql-fuzz
@@ -293,8 +301,8 @@ jobs:
             grep -qxF "rust-version = \"$WANT\"" "$f" \
               || { echo "::error file=$f::does not declare rust-version = \"$WANT\""; bad=1; }
           done
-          [ "$n" -eq 18 ] || {
-            echo "::error::found $n crate manifests, expected 18;"
+          [ "$n" -eq 22 ] || {
+            echo "::error::found $n crate manifests, expected 22;"
             echo "::error::a crate this loop cannot see is a crate with no MSRV (W0.15)"
             bad=1
           }
@@ -373,7 +381,7 @@ jobs:
             echo "::error::then update Containerfile, .devcontainer/devcontainer.json, the READMEs, and spec/rust-msrv-n-minus-2/index.md to match"
             exit 1
           }
-          echo "18 manifests, container images, and every document declare $WANT"
+          echo "22 manifests, container images, and every document declare $WANT"
 
       - name: Install the floor
         run: |
@@ -401,16 +409,17 @@ jobs:
           bad=0
           for d in openehr openehr-store openehr-sqlite openehr-postgresql \
                    openehr-mysql openehr-mariadb openehr-mssql openehr-oracle \
-                   openehr-axa openehr-assets; do
+                   openehr-axa openehr-aql openehr-json openehr-archetype \
+                   openehr-server openehr-assets; do
             echo "::group::$d on ${{ steps.msrv.outputs.msrv }}"
             ( cd "$d" && cargo +${{ steps.msrv.outputs.msrv }} test --all-features ) \
               || { echo "::error::$d does not build or test on ${{ steps.msrv.outputs.msrv }}"; bad=1; }
             # Freed the moment this crate is done, not at the end of the loop.
             # The single `rust-cache` step above has no `workspaces:` and so
-            # never touches any of these ten `target/` dirs (`Swatinem/rust-
+            # never touches any of these fourteen `target/` dirs (`Swatinem/rust-
             # cache@v2` only caches directories it is told about), so nothing
             # here is undoing that step's work -- there is no per-crate cache
-            # to defeat. Left in place across all ten, on the runner freed of
+            # to defeat. Left in place across all fourteen, on the runner freed of
             # bloat above, this loop is the actual budget this job runs on.
             rm -rf "$d/target"
             echo "::endgroup::"
@@ -442,6 +451,10 @@ jobs:
           - openehr-mariadb
           - openehr-mssql
           - openehr-oracle
+          - openehr-aql
+          - openehr-json
+          - openehr-archetype
+          - openehr-server
     steps:
       - uses: actions/checkout@v7
       # See the fuzz job: `rustup default` loses to `rust-toolchain.toml`.
@@ -741,8 +754,8 @@ jobs:
           bad=0
           crates=$(ls -d */Cargo.toml | sed 's|/Cargo.toml$||')
           n=$(echo "$crates" | wc -l | tr -d ' ')
-          [ "$n" -eq 18 ] || {
-            echo "::error::derived $n crates, expected 18 — the guard is looking at the wrong tree"
+          [ "$n" -eq 22 ] || {
+            echo "::error::derived $n crates, expected 22 — the guard is looking at the wrong tree"
             exit 1
           }
           for crate in openehr openehr-store; do
@@ -1133,8 +1146,8 @@ jobs:
                 && { echo "::error::$d/$stray shadows LICENSE.md (W0.23)"; bad=1; }
             done
           done
-          [ "$n" -eq 18 ] || {
-            echo "::error::derived $n crates, expected 18"
+          [ "$n" -eq 22 ] || {
+            echo "::error::derived $n crates, expected 22"
             bad=1
           }
           [ "$bad" -eq 0 ] || exit 1
@@ -1168,7 +1181,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: [openehr, openehr-store, openehr-sqlite, openehr-postgresql, openehr-axa]
+        crate: [openehr, openehr-store, openehr-sqlite, openehr-postgresql, openehr-axa, openehr-aql, openehr-json, openehr-archetype, openehr-server]
     steps:
       - uses: actions/checkout@v7
       # `openehr-postgresql`'s store is exercised only against live servers,
@@ -1219,7 +1232,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: [openehr, openehr-store, openehr-sqlite, openehr-postgresql, openehr-axa]
+        crate: [openehr, openehr-store, openehr-sqlite, openehr-postgresql, openehr-axa, openehr-aql, openehr-json, openehr-archetype, openehr-server]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -1405,8 +1418,8 @@ jobs:
           set -eu
           crates=$(ls -d */Cargo.toml | sed 's|/Cargo.toml$||')
           n=$(echo "$crates" | wc -l | tr -d ' ')
-          [ "$n" -eq 18 ] || {
-            echo "::error::derived $n crates, expected 18 — the guard is looking at the wrong tree"
+          [ "$n" -eq 22 ] || {
+            echo "::error::derived $n crates, expected 22 — the guard is looking at the wrong tree"
             exit 1
           }
           failed=""

@@ -72,6 +72,7 @@ right to; the mistake was assuming one flat namespace.
   | --- | --- |
   | `W0` | this file |
   | `RV` | [`rust-msrv-n-minus-2/index.md`](rust-msrv-n-minus-2/index.md) — the Rust MSRV |
+  | `FC` | [`focused-crates/index.md`](focused-crates/index.md) — `openehr-aql`, `openehr-json`, `openehr-archetype`, `openehr-server` |
 
 ## Cryptography inventory
 
@@ -134,9 +135,9 @@ than either alone.
 
 ## What is in this repository
 
-**Eighteen crates**, each its own Cargo workspace: eight that are published,
-and ten that are not — `openehr-axa`, `openehr-assets`, and eight fuzz
-harnesses.
+**Twenty-two crates**, each its own Cargo workspace: eight that are published,
+and fourteen that are not — `openehr-axa`, `openehr-assets`, the four focused
+crates, and eight fuzz harnesses.
 
 ### The published crates
 
@@ -169,6 +170,20 @@ Not published, and not on the conformance ladder — see `W0.32` above.
 | --- | --- |
 | [`openehr-axa`](../openehr-axa) | HTTP API server over `openehr-sqlite`, on Axum and Axa |
 | [`openehr-assets`](../openehr-assets) | regenerates the committed schema/DDL assets; fails the build if one is stale |
+
+### The focused crates
+
+Not published yet, and not on the conformance ladder: each is a library and a
+command-line binary over one job that `openehr` or `openehr-axa` already does,
+and adds no rule of its own ([`focused-crates/index.md`](focused-crates/index.md),
+`FC1`). Publishing them is the owner's decision (`FC8`).
+
+| Crate | Role |
+| --- | --- |
+| [`openehr-aql`](../openehr-aql) | AQL inventory, canonical formatting, and parameter binding in the syntax tree |
+| [`openehr-json`](../openehr-json) | reads a canonical JSON document by its `_type`, validates it, and reports any member it would lose |
+| [`openehr-archetype`](../openehr-archetype) | reads a whole ADL file and gives every file in a tree a verdict |
+| [`openehr-server`](../openehr-server) | runs the `openehr-axa` service, and checks its configuration before it boots |
 
 ### The fuzz crates
 
@@ -484,7 +499,7 @@ is genuinely worse. The rules below keep the copies and make them mechanical.
   supported Rust version is a repository-wide requirement, not a per-crate one,
   and is specified in
   [`rust-msrv-n-minus-2/index.md`](rust-msrv-n-minus-2/index.md): **N−2**, two
-  stable releases behind current, declared identically by all eighteen crates
+  stable releases behind current, declared identically by all twenty-two crates
   and **compiled** by CI rather than asserted (`RV1`–`RV3`).
 
   It is a separate document because it is the one requirement here whose correct
