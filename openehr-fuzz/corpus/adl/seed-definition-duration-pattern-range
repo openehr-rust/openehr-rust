@@ -1,0 +1,1 @@
+WHOLE[id1] matches { a matches {PWD/|PT0S..P50W|} b matches {PTS/|>=PT0S|; PT10S} c matches {Duration[id2] matches {PD/PT1H}} }
