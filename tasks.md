@@ -1461,6 +1461,14 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       predecessor "went stale as capability was added underneath it" and
       that is `W0.4` read backwards. — **S**, recurring
 
+      **2026-12-17 pass**, after `A-148`–`A-150` (three `am::cadl` fixes
+      in one night). `openehr/spec/conformance-matrix.md` was stale in two
+      places: `K15.5`'s citation list stopped at `A-77`, and the `K15.6`–`K15.7`
+      row counted four refusals in a test that now has three. Both corrected.
+      `A-40`'s own paragraph, `src/am/mod.rs` and the `am::cadl` module doc
+      were already current. `openehr-rust.github.io/content` still carries the
+      old text until the site is next synchronised and published (owner).
+
       **2026-09-07 pass.** No P1 item landed since the last pass — this
       session's own work (Supply chain, the release pin table) is P2, not
       capability under `am::cadl` — but checked anyway rather than assumed
