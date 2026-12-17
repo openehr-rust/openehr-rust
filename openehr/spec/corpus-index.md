@@ -82,6 +82,7 @@ A reverse index from a requirement or finding id to where [`corpus.md`](corpus.m
 | `A-148` | `corpus.md` | Run 9 — 2026-12-17, the duration pattern with a range (`A-148`) | - Crate: `main` after pull request #193, plus `A-148`. |
 | `A-148` | `corpus.md` | Run 9 — 2026-12-17, the duration pattern with a range (`A-148`) | `\|>=PT0S\|`, which no temporal interval read either. Both are fixed (`A-148`): |
 | `A-149` | `corpus.md` | Run 10 — 2026-12-17, unwrapped temporal intervals (`A-149`) | - Crate: run 9's tree plus `A-149`. |
+| `A-150` | `corpus.md` | Run 11 — 2026-12-17, generic RM types (`A-150`) | - Crate: run 10's tree plus `A-150`. |
 | `D3.7a` | `json_corpus.md` | Run 1 — 2026-09-05 | `Value_is_rubric` \| 1 \| `my_spanish_template_v0_COMPOSITION_EXAMPLE.json`, declared `language: es... |
 | `D3.13a` | `json_corpus.md` | Run 1 — 2026-09-05 | 3 \| `all_types_no_multimedia.json` and two siblings: `DV_DATE.value` is `"20190114"`, ISO 8601's ... |
 | `D3.13a` | `json_corpus.md` | Run 1 — 2026-09-05 | - **`A-02`** (classified, open): `D3.13a`'s own supporting claim was false; |

@@ -564,6 +564,25 @@ is gone: all 7 now parse, among them
 `Reference/CKM_2013_12_09/cluster/openEHR-EHR-CLUSTER.waveform.v1.0.0.adls`.
 No other file changed verdict.
 
+## Run 11 — 2026-12-17, generic RM types (`A-150`)
+
+- Corpus: unchanged, `093c77ea003742b9540e3dd377d615e2b26f2996`.
+- Crate: run 10's tree plus `A-150`.
+
+| Extension | Files | Parsed | Refused | No `definition` | Not UTF-8 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `.adls` | 1,379 | 1,052 (run 10: 988) | 326 | 1 | 2 |
+| `.adl` | 593 | 33 (run 10: 33) | 560 | 0 | 2 |
+
+The refusal "generic RM type parameters … are not implemented" (73 `.adls`,
+35 `.adl`) is gone. 64 files now parse; 20 of them are CKM or NEHTA. 5 reach
+the ADL 1.5 `use_archetype` refusal (61 → 66) and 3 an id-less object
+(`expected [, found matches`). The other 36 were never generic: they are ADL
+1.4's embedded ODIN block, `C_DV_QUANTITY < property = <[openehr::125]> … >`,
+for example in `Reference/CKM_2013_12_09/…/openEHR-EHR-ELEMENT.lab-serum_sodium.v1.adls`.
+They are now refused under that name (34 `.adl`, 2 `.adls`). No file that parsed
+in run 10 is refused.
+
 ## Trademarks
 
 openEHR® is the registered trademark of the openEHR Foundation and is used

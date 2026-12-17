@@ -37,6 +37,11 @@ together.
   (`lib:A-149`), such as `attr matches {|PT0S..PT1H|}`. Its kind comes from its
   first bound, as an unwrapped single value's does. 7 more corpus files parse
   (981 → 988).
+- **The archetype parser reads generic RM types** (`lib:A-150`), such as
+  `DV_INTERVAL<DV_COUNT>[id5]`. The name is kept whole, as AOM2 keeps it.
+  `validate_against_archetype` matches the class and reports the parameters as
+  unchecked. 64 more corpus files parse (988 → 1,052). ADL 1.4's embedded ODIN
+  block (`C_DV_QUANTITY < property = … >`) is now refused under its own name.
 
 ## 0.16.0 — 2026-12-16
 

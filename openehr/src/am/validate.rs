@@ -729,9 +729,24 @@ fn walk_object(
         return;
     }
 
-    if node.type_name() != constraint.rm_type_name() {
+    // `A-150`: a generic constraint type (`DV_INTERVAL<DV_COUNT>`) names its
+    // class and then its parameters, and a node answers with its class
+    // alone. The class must match; the parameters are carried, not checked,
+    // and the report says so rather than passing them silently (`K15.18`).
+    let (class, parameters) = match constraint.rm_type_name().split_once('<') {
+        Some((class, _)) => (class, true),
+        None => (constraint.rm_type_name(), false),
+    };
+    if node.type_name() != class {
         ctx.violation(archetype_id, &path, "Rm_type_name_matches");
         return;
+    }
+    if parameters {
+        ctx.unchecked_detail(
+            &path,
+            "generic type parameters are carried but not checked against the data",
+            constraint.rm_type_name(),
+        );
     }
 
     match constraint {
@@ -2460,6 +2475,52 @@ mod tests {
              own AOM2 semantics"
         );
         assert!(report.unchecked().is_empty());
+    }
+
+    /// `A-150`: a generic constraint type is matched on its class, and its
+    /// parameters are reported unchecked, never passed silently. The class
+    /// itself is still checked: another class with the same parameters is a
+    /// violation.
+    #[test]
+    fn a_generic_constraint_type_matches_its_class_and_reports_its_parameters() {
+        let generic = |rm_type: &str| {
+            CObject::Complex(
+                CComplexObject::new(
+                    rm_type,
+                    Some("at0004".to_owned()),
+                    Some(MultiplicityInterval::MANDATORY),
+                    Vec::new(),
+                )
+                .unwrap(),
+            )
+        };
+        let entry = build_evaluation(vec![Element::new(
+            attrs("Systolic", "at0004"),
+            placeholder_value(),
+        )]);
+
+        let report = validate_against_archetype(
+            &evaluation_archetype(generic("ELEMENT<DV_COUNT>")),
+            entry.as_node(),
+        );
+        assert!(report.violations().is_empty(), "{report:?}");
+        assert_eq!(report.unchecked().len(), 1, "{report:?}");
+        assert!(
+            !report.is_conformant(),
+            "carried parameters are not a full pass"
+        );
+
+        let report = validate_against_archetype(
+            &evaluation_archetype(generic("CLUSTER<DV_COUNT>")),
+            entry.as_node(),
+        );
+        assert!(
+            report
+                .violations()
+                .iter()
+                .any(|v| v.constraint() == "Rm_type_name_matches"),
+            "{report:?}"
+        );
     }
 
     #[test]

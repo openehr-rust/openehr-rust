@@ -94,8 +94,6 @@
 //!   corpus file uses `+/-`; 134 use `|>=0.0|`. A duration pattern narrowed
 //!   by a range or a value (`PWD/|PT0S..P50W|`, `c_duration` alone) is read
 //!   too (`A-148`).
-//! - **Generic RM type parameters** (`LIST<DV_TEXT>`) — `rm_type_id` accepts
-//!   only a bare `ALPHA_UC_ID` here.
 //! - **ADL 1.4's `matches {*}` wildcard** ("any value of this RM type, no
 //!   further constraint") is refused by name, correctly: `cComplexObjectDef`
 //!   has a `'*'` alternative in ADL 1.4's own grammar (`Cadl14Parser.g4`) but
@@ -323,17 +321,48 @@ fn expect_word(lexer: &mut Lexer<'_>, what: &'static str) -> Result<String, Cadl
     }
 }
 
-/// `rm_type_id: ALPHA_UC_ID ( '<' rm_type_id (',' rm_type_id)* '>' )?` — the
-/// generic-parameter form is refused (module documentation).
+/// `rm_type_id: ALPHA_UC_ID ( '<' rm_type_id (',' rm_type_id)* '>' )?`.
+///
+/// `A-150`: the generic form (`DV_INTERVAL<DV_COUNT>`, `LIST<DV_TEXT>`) is
+/// read and kept whole, with no spaces, as AOM2's own `rm_type_name` keeps
+/// it. It was refused by name before, in 108 corpus files. The parameters are
+/// read in a loop, not by recursion, so no nesting depth can overflow the
+/// stack (`A-98`'s lesson); `open` counts the brackets still open, and a
+/// `<` is accepted only straight after a name, so `A<B><C>` is refused.
 fn expect_rm_type_id(lexer: &mut Lexer<'_>) -> Result<String, CadlError> {
-    let name = expect_word(lexer, "an RM type name")?;
-    if matches!(lexer.peek(), Some(Token::Symbol('<'))) {
-        return Err(CadlError::at(
-            lexer.offset(),
-            "generic RM type parameters (`LIST<DV_TEXT>`) are not implemented by this parser",
-        ));
+    let mut name = expect_word(lexer, "an RM type name")?;
+    let mut open = 0_usize;
+    let mut after_name = true;
+    loop {
+        if after_name && consume_symbol_if(lexer, '<') {
+            open += 1;
+            name.push('<');
+        } else if open == 0 {
+            return Ok(name);
+        } else if after_name && consume_symbol_if(lexer, ',') {
+            name.push(',');
+        } else {
+            expect_symbol(lexer, '>')?;
+            name.push('>');
+            open -= 1;
+            after_name = false;
+            continue;
+        }
+        name.push_str(&expect_word(lexer, "an RM type name")?);
+        after_name = true;
+        // `C_DV_QUANTITY < property = <…> list = <…> >` is ADL 1.4's
+        // embedded ODIN block for a domain type, not a type parameter: a
+        // `<` then a name then `=`. Before `A-150` it was refused under
+        // the generic-parameter message, a wrong name (`K15.6`); this names
+        // it (36 corpus files).
+        if matches!(lexer.peek(), Some(Token::Symbol('='))) {
+            return Err(CadlError::at(
+                lexer.offset(),
+                "ADL 1.4's embedded ODIN block for a domain type (`C_DV_QUANTITY < property = <…> >`) \
+                 is not implemented by this parser",
+            ));
+        }
     }
-    Ok(name)
 }
 
 fn expect_node_id(lexer: &mut Lexer<'_>) -> Result<String, CadlError> {
@@ -2355,8 +2384,13 @@ mod tests {
             "allow_archetype X[id1] matches { include archetype_id/value matches {/a",
             "allow_archetype X[id1] matches { include archetype_id/value",
             "allow_archetype X[id1] matches { include archetype_id/value matches {",
-            // generic parameters, trailing content, defaults
-            "LIST<DV_TEXT>[id1]",
+            // malformed generic parameters (`A-150`), trailing content, defaults
+            "LIST<DV_TEXT[id1]",
+            "LIST<>[id1]",
+            "LIST<DV_TEXT,>[id1]",
+            "A<B><C>[id1]",
+            "LIST<DV_TEXT",
+            "C_DV_QUANTITY < property = <[openehr::125]> >",
             "X[id1] trailing",
             "X[id1] matches { a matches {1} } }",
             "X[id1] matches { a existence matches {1..} matches {Y[id2]} }",
@@ -3438,6 +3472,31 @@ mod tests {
             panic!("expected a value, not a pattern: {:?}", value.constraint());
         };
         assert_eq!(range.len(), 1);
+    }
+
+    /// `A-150`: a generic `rm_type_id` is read whole, nested and with more
+    /// than one parameter, as 108 corpus files write it
+    /// (`DV_INTERVAL<DV_COUNT>[id5] matches {…}`).
+    #[test]
+    fn a_generic_rm_type_is_read_whole() {
+        let child = |body: &str| {
+            let root = parse_definition(&format!(
+                "CLUSTER[id1] matches {{ items matches {{ {body} }} }}"
+            ))
+            .unwrap_or_else(|e| panic!("{body}: {e}"));
+            root.attributes()[0].children()[0].rm_type_name().to_owned()
+        };
+        assert_eq!(
+            child("DV_INTERVAL<DV_COUNT>[id2] matches { lower matches { DV_COUNT[id3] } }"),
+            "DV_INTERVAL<DV_COUNT>"
+        );
+        assert_eq!(
+            child("HASH < STRING , LIST<DV_TEXT> > [id2]"),
+            "HASH<STRING,LIST<DV_TEXT>>"
+        );
+        // Nesting is a loop, not recursion: a deep name is read, not a crash.
+        let deep = format!("{}X{}[id2]", "L<".repeat(500), ">".repeat(500));
+        assert_eq!(child(&deep).len(), 500 * 3 + 1);
     }
 
     /// `A-148`: a duration pattern narrowed by a range or by one value, the
