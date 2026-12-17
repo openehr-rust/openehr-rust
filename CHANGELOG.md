@@ -24,7 +24,8 @@ together.
   "not found" or an empty list. Tests with triggers make the server refuse an
   insert, or the `COMMIT` itself, partway through a write. Each write reports
   an engine error and leaves nothing behind: no version without its index row,
-  and no record without its status. Uncovered lines fell from 71 to 34. No
+  and no record without its status. Installing on a read-only session is an
+  engine error and creates nothing. Uncovered lines fell from 71 to 30. No
   library behaviour changed.
 
 ## 0.16.0 — 2026-12-16
