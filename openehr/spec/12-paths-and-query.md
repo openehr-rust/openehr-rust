@@ -128,10 +128,23 @@ Requirement prefix: `Q12`.
   In an identified path, a bracket inside a quoted predicate string is part
   of the string. The lexer MUST preserve the path text and MUST report an
   unclosed predicate at its opening bracket.
-- **Q12.9a** Constructs the crate does not model — `SELECT *`, the `VERSION`
-  class extension, terminology-function subqueries — MUST be **refused with an
-  error naming this requirement**, never parsed-and-ignored. A
-  partially-understood query that looks fully understood is the failure mode.
+- **Q12.9a** *(amended 2026-12-17: the list now names every construct of
+  the AQL grammar the crate refuses, `lib:A-155`)* Constructs the crate does
+  not model — `SELECT *`, the `VERSION` class extension, `TOP … FORWARD`
+  and `TOP … BACKWARD`, the `TERMINOLOGY` function (a terminology-function
+  subquery) wherever it stands, `COUNT(*)`, `COUNT(DISTINCT …)`, and a
+  `URI` or `TERM_CODE` outside a string or a path predicate — MUST be
+  **refused with an error naming this requirement**, never parsed-and-ignored.
+  A partially-understood query that looks fully understood is the failure
+  mode. Until the amendment `TERMINOLOGY(…)` parsed as an ordinary function
+  call, and the other four were refused under reasons that named no
+  requirement.
+- **Q12.9f** *(added 2026-12-17, `lib:A-154`)* A comment MUST be read as
+  whitespace. AQL's lexer (`AqlLexer.g4`, `COMMENT`) defines one as two
+  dashes followed by a space and the rest of the line, or by a line break
+  or the end of the query; nothing else is a comment, so `--5` remains two
+  signs and a number (`Q12.9b`), and `--` inside a string, a path
+  predicate, or an archetype id is text. A rendering carries no comment.
 - **Q12.9b** *(amended 2026-08-21 — was a limitation, now a rule)* A numeric
   literal MAY carry a leading `-`, and the crate MUST parse one. `-1` and `-2.5`
   are values. An integer operand MUST represent every signed 64-bit integer
