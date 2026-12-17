@@ -109,7 +109,7 @@ determine what gets built next as much as any feature request.
 
 ### 8. The open findings, if any of them affect you
 
-Five are open in the library register, and each is open by a stated reason rather
+Six are open in the library register, and each is open by a stated reason rather
 than by omission. If one of them is a real problem for you rather than a
 theoretical one, say so — that changes its priority:
 
@@ -120,6 +120,7 @@ theoretical one, say so — that changes its priority:
 | `lib:A-10` | `X11.24`'s fail-closed default has no provokable error path to test |
 | `lib:A-40` | The Archetype Model is specified and 15 of the 34 archetype requirements have no code |
 | `lib:A-87` | A party with no `_type` and no other member is read as the record's subject (`PARTY_SELF`) |
+| `lib:A-151` | A zero `HISTORY.period` is reported under openEHR's `Periodic_validity`, which it does not break |
 
 ### 9. Naming: this project uses the openEHR mark, and is not openEHR
 

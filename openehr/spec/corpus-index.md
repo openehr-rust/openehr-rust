@@ -77,12 +77,17 @@ A reverse index from a requirement or finding id to where [`corpus.md`](corpus.m
 | `A-82` | `corpus.md` | Run 7 — 2026-09-13, candidate 3 closed (`A-82`) | 3. Refusal names that are correct but unhelpful: **closed, `A-82`**. |
 | `A-98` | `corpus.md` | Run 8 — 2026-12-14, regression check after three months of `am` work | (`A-98`, `A-99`), and `validate()` became stricter (`A-102`, `A-105`). |
 | `A-99` | `corpus.md` | Run 8 — 2026-12-14, regression check after three months of `am` work | (`A-98`, `A-99`), and `validate()` became stricter (`A-102`, `A-105`). |
+| `A-101` | `json_corpus.md` | Run 2 — 2026-12-17, regression check after three months | stricter (`A-101`–`A-147`). |
 | `A-102` | `corpus.md` | Run 8 — 2026-12-14, regression check after three months of `am` work | (`A-98`, `A-99`), and `validate()` became stricter (`A-102`, `A-105`). |
 | `A-105` | `corpus.md` | Run 8 — 2026-12-14, regression check after three months of `am` work | (`A-98`, `A-99`), and `validate()` became stricter (`A-102`, `A-105`). |
+| `A-121` | `json_corpus.md` | Run 2 — 2026-12-17, regression check after three months | `Limits_consistent` \| 1 \| `datetime_tests.json`: a `DV_INTERVAL` from `2019-01-28T21:22:49,426+07... |
+| `A-147` | `json_corpus.md` | Run 2 — 2026-12-17, regression check after three months | stricter (`A-101`–`A-147`). |
 | `A-148` | `corpus.md` | Run 9 — 2026-12-17, the duration pattern with a range (`A-148`) | - Crate: `main` after pull request #193, plus `A-148`. |
 | `A-148` | `corpus.md` | Run 9 — 2026-12-17, the duration pattern with a range (`A-148`) | `\|>=PT0S\|`, which no temporal interval read either. Both are fixed (`A-148`): |
 | `A-149` | `corpus.md` | Run 10 — 2026-12-17, unwrapped temporal intervals (`A-149`) | - Crate: run 9's tree plus `A-149`. |
 | `A-150` | `corpus.md` | Run 11 — 2026-12-17, generic RM types (`A-150`) | - Crate: run 10's tree plus `A-150`. |
+| `A-151` | `json_corpus.md` | Run 1 — 2026-09-05 | 5. **`Periodic_validity`**: examined in run 2, `A-151` (2 files). |
+| `A-151` | `json_corpus.md` | Run 2 — 2026-12-17, regression check after three months | `Periodic_validity` \| 2 \| `interval_partial_date.json` and `my_spanish_template_v0_COMPOSITION_EX... |
 | `D3.7a` | `json_corpus.md` | Run 1 — 2026-09-05 | `Value_is_rubric` \| 1 \| `my_spanish_template_v0_COMPOSITION_EXAMPLE.json`, declared `language: es... |
 | `D3.13a` | `json_corpus.md` | Run 1 — 2026-09-05 | 3 \| `all_types_no_multimedia.json` and two siblings: `DV_DATE.value` is `"20190114"`, ISO 8601's ... |
 | `D3.13a` | `json_corpus.md` | Run 1 — 2026-09-05 | - **`A-02`** (classified, open): `D3.13a`'s own supporting claim was false; |
@@ -93,5 +98,6 @@ A reverse index from a requirement or finding id to where [`corpus.md`](corpus.m
 | `K15.8` | `corpus.md` | Run 2 — 2026-09-03, after `A-71` | 25 \| expected `}`, found `\\|` \| ADL 1.4 `C_DV_ORDINAL` (`0\\|[local::at0003]`). Correctly refused ... |
 | `K15.32` | `corpus.md` | Run 2 — 2026-09-03, after `A-71` | - Crate: run 1's tree plus `A-71` (`K15.32`): an omitted `occurrences` is |
 | `K15.32` | `corpus.md` | Run 2 — 2026-09-03, after `A-71` | unstated `occurrences`; `K15.32` written first, then |
+| `R4.12` | `json_corpus.md` | Run 2 — 2026-12-17, regression check after three months | `Periodic_validity` \| 2 \| `interval_partial_date.json` and `my_spanish_template_v0_COMPOSITION_EX... |
 | `W0.3` | `corpus.md` | Run 1 — 2026-09-03 | number (`W0.19`, specification first; `W0.3`, nothing claimed unverified). |
 | `W0.19` | `corpus.md` | Run 1 — 2026-09-03 | number (`W0.19`, specification first; `W0.3`, nothing claimed unverified). |
