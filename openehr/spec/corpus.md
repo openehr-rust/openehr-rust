@@ -549,6 +549,21 @@ name. The other two refusals "expected `}`, found `|`" are ADL 1.5's
 `0|[local::at0.10]` ordinal spelling, which ADL 2 has no production for;
 correctly refused. No file that parsed in run 8 is refused.
 
+## Run 10 — 2026-12-17, unwrapped temporal intervals (`A-149`)
+
+- Corpus: unchanged, `093c77ea003742b9540e3dd377d615e2b26f2996`.
+- Crate: run 9's tree plus `A-149`.
+
+| Extension | Files | Parsed | Refused | No `definition` | Not UTF-8 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `.adls` | 1,379 | 988 (run 9: 981) | 390 | 1 | 2 |
+| `.adl` | 593 | 33 (run 9: 33) | 560 | 0 | 2 |
+
+The named refusal "an unwrapped temporal interval … is not implemented" (7 files)
+is gone: all 7 now parse, among them
+`Reference/CKM_2013_12_09/cluster/openEHR-EHR-CLUSTER.waveform.v1.0.0.adls`.
+No other file changed verdict.
+
 ## Trademarks
 
 openEHR® is the registered trademark of the openEHR Foundation and is used

@@ -131,8 +131,8 @@ before the code does.
   (`openEHR/adl-antlr`, `cadl2.g4`) — the constraint tree itself, refusing
   what it does not implement by name (`K15.6`, `K15.7`). As of 2026-09-04
   (`A-62`–`A-67`, `A-72`–`A-77`) that is every node kind but
-  `SIBLING_ORDER`, and every primitive form but an unwrapped *temporal*
-  interval, the `+/-` interval spelling, `default_value`, and more than
+  `SIBLING_ORDER`, and every primitive form but the `+/-` interval spelling
+  (an unwrapped *temporal* interval is read since `A-149`), `default_value`, and more than
   one disjoint numeric or temporal range (see the module's own
   documentation for the exact boundary and why each one is drawn where it
   is). A temporal `*_CONSTRAINT_PATTERN` (`yyyy-mm-??`, `??:??:??`) is now

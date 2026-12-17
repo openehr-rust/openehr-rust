@@ -82,11 +82,11 @@
 //!   decides it by token — `integer_interval_value` is built from `INTEGER`
 //!   bounds, `real_interval_value` from `REAL` — so this parser reads the
 //!   first bound's token ([`super::cadl_lexer::Lexer::peek_interval_bound`])
-//!   and dispatches. Two refusals remain, both by name: a bound mixing the
-//!   kinds (`|0..100.0|`, which the grammar refuses too), and an **unwrapped
-//!   temporal interval** (`|2024-01-01..2024-12-31|`, `|PT0S..PT1H|`), whose
-//!   bound begins like an ISO 8601 literal and whose kind — date, time,
-//!   date-time, or duration — this parser does not decide unwrapped.
+//!   and dispatches. A bound mixing the kinds (`|0..100.0|`) is refused by
+//!   name, as the grammar refuses it. An **unwrapped temporal interval**
+//!   (`|2024-01-01..2024-12-31|`, `|PT0S..PT1H|`) takes its kind (date,
+//!   time, date-time, or duration) from its first bound's shape, as an
+//!   unwrapped temporal value does (`A-149`; refused by name before).
 //! - **The `+/-` interval spelling** (`|5 +/- 1|`) is refused by name; the
 //!   range (`|lower..upper|`, either end optionally open with `>`/`<`) and
 //!   the relop form (`|>=0.0|`, `|<10|`, `|5|`; `A-74`) are both read, for
@@ -1654,14 +1654,23 @@ fn parse_inline_primitive(
         // `real_interval_value` (`odin_values.g4`) — not an ambiguity a
         // wrapping type name has to settle, which is what `A-67` wrongly
         // stated. A bound that begins like an ISO 8601 literal (digits
-        // then `-` or `:`, or `P`) is a temporal interval, whose unwrapped
-        // form is refused by name.
+        // then `-` or `:`, or `P`) is a temporal interval, and since
+        // `A-149` its kind is decided the way an unwrapped temporal value's
+        // is (`classify_temporal`, `A-75`): by the first bound's own shape.
         Some(Token::Symbol('|')) => match lexer.peek_interval_bound() {
-            Some((_, raw)) if looks_iso8601(raw) => Err(CadlError::at(
-                lexer.offset(),
-                "an unwrapped temporal interval (a date, time, date-time, or duration bound with \
-                 no wrapping rm_type_id) is not implemented by this parser",
-            )),
+            Some((_, raw)) if looks_iso8601(raw) => {
+                match Lexer::new(raw).peek_iso8601().and_then(classify_temporal) {
+                    Some(TemporalDispatch::Date) => parse_date_primitive(lexer),
+                    Some(TemporalDispatch::Time) => parse_time_primitive(lexer),
+                    Some(TemporalDispatch::DateTime) => parse_date_time_primitive(lexer),
+                    Some(TemporalDispatch::Duration) => parse_duration_primitive(lexer),
+                    None => Err(CadlError::at(
+                        lexer.offset(),
+                        "an interval bound that begins like an ISO 8601 literal is not a \
+                         valid date, time, date-time, or duration",
+                    )),
+                }
+            }
             Some((Token::Integer(_), _)) => parse_integer_primitive(lexer),
             Some((Token::Real(_), _)) => parse_real_primitive(lexer),
             Some((other, _)) => Err(CadlError::at(
@@ -3206,16 +3215,31 @@ mod tests {
 
         let err = parse_definition("WHOLE[id1] matches { attr matches {|0..100.0|} }").unwrap_err();
         assert!(err.reason.contains("expected an integer"), "{err}");
+        // `A-149`: an unwrapped temporal interval takes its kind from its
+        // first bound, as an unwrapped temporal value does.
+        assert!(matches!(
+            parse("|2024-01-01..2024-12-31|").constraint(),
+            CPrimitive::Date { range, pattern: None } if range.len() == 1
+        ));
+        assert!(matches!(
+            parse("|PT0S..PT1H|").constraint(),
+            CPrimitive::Duration { range, pattern: None } if range.len() == 1
+        ));
+        assert!(matches!(
+            parse("|09:00:00..17:00:00|").constraint(),
+            CPrimitive::Time { range, pattern: None } if range.len() == 1
+        ));
+        assert!(matches!(
+            parse("|>=2024-01-01T00:00:00Z|").constraint(),
+            CPrimitive::DateTime { range, pattern: None } if range.len() == 1
+        ));
+        // A bound shaped like a date that is none of the four kinds.
         let err =
-            parse_definition("WHOLE[id1] matches { attr matches {|2024-01-01..2024-12-31|} }")
-                .unwrap_err();
-        assert!(err.reason.contains("unwrapped temporal interval"), "{err}");
-        let err =
-            parse_definition("WHOLE[id1] matches { attr matches {|PT0S..PT1H|} }").unwrap_err();
-        assert!(err.reason.contains("unwrapped temporal interval"), "{err}");
-        let err = parse_definition("WHOLE[id1] matches { attr matches {|09:00:00..17:00:00|} }")
-            .unwrap_err();
-        assert!(err.reason.contains("unwrapped temporal interval"), "{err}");
+            parse_definition("WHOLE[id1] matches { attr matches {|2024-1x..2025|} }").unwrap_err();
+        assert!(
+            err.reason.contains("begins like an ISO 8601 literal"),
+            "{err}"
+        );
         let err =
             parse_definition(r#"WHOLE[id1] matches { attr matches {|"a".."b"|} }"#).unwrap_err();
         assert!(
