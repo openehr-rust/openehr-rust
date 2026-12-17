@@ -137,7 +137,9 @@ before the code does.
   documentation for the exact boundary and why each one is drawn where it
   is). A temporal `*_CONSTRAINT_PATTERN` (`yyyy-mm-??`, `??:??:??`) is now
   read for all four kinds, wrapped or unwrapped, carried and not evaluated
-  (`A-75`; `K15.18`'s own "no partial pass" governs what a governed node
+  (`A-75`; a duration pattern narrowed by `/` and a range or value,
+  `PWD/|PT0S..P50W|`, keeps both, and a temporal interval takes the relop
+  form `|>=PT0S|`, `A-148`; `K15.18`'s own "no partial pass" governs what a governed node
   reports); a wrapped `rm_type_id` is matched against a primitive kind
   name exactly, not case-insensitively, so a genuine RM class spelled like
   one — `DATE`, ISO 13606's own type — is read as the `C_COMPLEX_OBJECT`

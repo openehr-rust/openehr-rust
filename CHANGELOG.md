@@ -27,6 +27,12 @@ together.
   and no record without its status. Installing on a read-only session is an
   engine error and creates nothing. Uncovered lines fell from 71 to 30. No
   library behaviour changed.
+- **The archetype parser reads two more ADL 2 duration spellings** (`lib:A-148`).
+  A duration pattern narrowed by a range, `PWD/|PT0S..P50W|`, and a one-sided
+  temporal range, `|>=PT0S|`, were refused. Real gestation, pregnancy and
+  fasting-time archetypes use both. `am::parse_definition` now reads them into
+  `CPrimitive::Duration`'s `pattern` and `range`. 12 more files of the
+  public archetype corpus parse (969 → 981), and none that parsed is now refused.
 
 ## 0.16.0 — 2026-12-16
 
