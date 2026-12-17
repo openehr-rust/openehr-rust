@@ -167,7 +167,12 @@ fn public_parser_names_malformed_and_unsupported_input() {
         (":", "expected `[`"),
         ("CLUSTER", "expected `[`"),
         ("CLUSTER x", "expected `[`"),
-        ("LIST<DV_TEXT>[id1]", "generic RM type parameters"),
+        // A generic type is read since `A-150`; a malformed one is refused.
+        ("LIST<DV_TEXT[id1]", "expected `>`"),
+        (
+            "ELEMENT[id1] matches { value matches { C_DV_QUANTITY < property = <[openehr::125]> > } }",
+            "embedded ODIN block",
+        ),
         ("CLUSTER[banana]", "not a valid id-"),
         ("CLUSTER[id1", "expected `]`"),
         ("CLUSTER[id1] trailing", "unexpected content"),

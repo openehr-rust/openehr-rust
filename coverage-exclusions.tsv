@@ -10,34 +10,34 @@ openehr-sqlite	openehr-sqlite/src/store.rs	601	da4d656a204afe2df766bdc136fb39bab
 openehr-axa	openehr-axa/src/access.rs	219	921b8d81c9fbb89d58a6fa9578d8a26e25e16f2ebb20aad9b6448ff40bc3c83c	serde_json::to_string cannot fail on Access whose fields are all String/&str/Option<&str>
 openehr-axa	openehr-axa/src/app.rs	453	fbc849698959f2ff26612062b6fa779275ad7d7f7d8ae1b73d4ec409793355e2	Command::Check and Command::Health are already answered and returned by axa::cli::answer above
 openehr-axa	openehr-axa/src/auth.rs	223	e6b04491469722e8363a94e4044538e013a2a217e36b1e568ba60acb7b4c8f2e	WWW-Authenticate challenge is built exclusively from static ASCII literals so HeaderValue::from_str cannot fail
-openehr	openehr/src/am/cadl.rs	459	90763f3299c9daee92593f6a747001a7270a69b1997306e9a7915bd60b24a792	Real::from_str cannot fail on a lexer-validated Real or Integer token with optional leading minus
-openehr	openehr/src/am/cadl.rs	460	1fb3bcf830de873a0a6c6bc0c957856c1145d2561443c71aaaeed23a6340d533	Real::from_str defensive error continuation
-openehr	openehr/src/am/cadl.rs	461	ac4f9c68835369938f139338464d22d7292ab6b67180e6f46699287eafdbdf8f	Real::from_str defensive error continuation
-openehr	openehr/src/am/cadl.rs	462	d10f01786d8db250fae216c00cd5aac3b460368e201903f15e812b0f26c532ab	Real::from_str defensive error continuation
-openehr	openehr/src/am/cadl.rs	692	b38f7ade1a81413d12c0055617d57dee19e689ba9ca24a609692bb85830df590	zero-progress loop guard in c_attribute_def exists only to stop mutated parsers from looping forever
-openehr	openehr/src/am/cadl.rs	693	bf018a3478748dd3cf61dac803ff67f3de506dff89d01cd31c8b3c15549bc15d	zero-progress loop guard diagnostic continuation
-openehr	openehr/src/am/cadl.rs	694	ca26c8322cde565d7e03e30f15d894a3bf89859c35a06fb371091aeea8095674	zero-progress loop guard diagnostic continuation
-openehr	openehr/src/am/cadl.rs	695	e8c01b11ea9b13fc82dac80b93c502389fdca06a342efc6a7e24aee9b351d132	zero-progress loop guard diagnostic continuation
-openehr	openehr/src/am/cadl.rs	843	c488cc61c850be21cc5d1f8f2cdd46dd04e2c3028a27debdc320c97bff5d6b5b	CAttribute::single cannot fail on a non-empty expect_word attribute name with empty children
-openehr	openehr/src/am/cadl.rs	864	22f9539ec1abf9ef6e79e76ccc6edde2a3ad522f4cf55360f455ce1228ab03e0	CPrimitiveTuple::new cannot fail because the parsing loop always pushes at least one item
-openehr	openehr/src/am/cadl.rs	1211	90513ee22105803c2a30c55e7c02e5a741c3be9345e254284d1448a617034292	CPrimitiveObject::with_node_id cannot fail after expect_node_id already validated NodeIdSyntax
-openehr	openehr/src/am/cadl.rs	1335	3fdebe79b61d4c19c68746c75aa32039810c0dca54ccab7af711fb1419ede4a9	CArchetypeRoot::new/with_node_id cannot fail after expect_rm_type_id, expect_archetype_ref, and expect_use_archetype_node_id
-openehr	openehr/src/am/cadl.rs	1361	21f143783dcb9cc387bab76c46f89d218f05a8f3844f5c263631d6ec06d5ac54	CComplexObjectProxy::new cannot fail after expect_rm_type_id, expect_node_id, and read_raw_path
-openehr	openehr/src/am/cadl.rs	1481	d116edb03c43127049227e023dfe3613504199c4400a7296407bc4a23fd3d76d	ArchetypeSlot::new (closed) cannot fail after expect_rm_type_id and expect_node_id
-openehr	openehr/src/am/cadl.rs	1489	ecd94edf38affc2451d68fd9602103a51075993551b1ef92689f94400d2d100f	ArchetypeSlot::new cannot fail after expect_rm_type_id and expect_node_id
-openehr	openehr/src/am/cadl.rs	1531	af3d26921c578ee23d8316e480a0f87c026531a3a6d220c857280069b81ededa	zero-progress loop guard in archetype_slot exists only to stop mutated parsers from looping forever
-openehr	openehr/src/am/cadl.rs	1532	5bf365ae670e5dc082c00b1e29b15fb66eb6a542a5287e2b3ecfab1d0cb16b07	zero-progress loop guard diagnostic continuation
-openehr	openehr/src/am/cadl.rs	1533	148bf708ed8e9ac1fd576b577f9243adca2eeefa1518fbed9734b7335fe6bd3e	zero-progress loop guard diagnostic continuation
-openehr	openehr/src/am/cadl.rs	1534	84f7fd7e8127619bdc072bae9728727c14bf87c7c0765d69e05abc66659222ec	zero-progress loop guard diagnostic continuation
-openehr	openehr/src/am/cadl.rs	1627	80938b50186a577bbb00cfadd18a673318fdca5f20b16826d18fe965f868909a	parse_inline_primitive only receives rm_type_hint after primitive_kind matched one of the 9 known kinds
-openehr	openehr/src/am/cadl.rs	1628	d708820be77a4c03770573ec302c9bd1cc4039f6f692401e5c509f314e2dfdaf	parse_inline_primitive unknown kind continuation
-openehr	openehr/src/am/cadl.rs	1629	1db42c671f6bdbbb8f220e865a127c93b04d40cbd208125cec2d832a87f2f706	parse_inline_primitive unknown kind continuation
-openehr	openehr/src/am/cadl.rs	1630	7d9c5ff2bd63615aa0d4e76fd205496709506e555aebb0daeac8ef5eb55fd8bb	parse_inline_primitive unknown kind continuation
-openehr	openehr/src/am/cadl.rs	2069	1653e42376c3dca9eb16103714825b64707945b7b759d21167043920e46a96d9	Interval::point cannot fail for reflexive ISO 8601 Date/Time/DateTime/Duration values
+openehr	openehr/src/am/cadl.rs	488	90763f3299c9daee92593f6a747001a7270a69b1997306e9a7915bd60b24a792	Real::from_str cannot fail on a lexer-validated Real or Integer token with optional leading minus
+openehr	openehr/src/am/cadl.rs	489	1fb3bcf830de873a0a6c6bc0c957856c1145d2561443c71aaaeed23a6340d533	Real::from_str defensive error continuation
+openehr	openehr/src/am/cadl.rs	490	ac4f9c68835369938f139338464d22d7292ab6b67180e6f46699287eafdbdf8f	Real::from_str defensive error continuation
+openehr	openehr/src/am/cadl.rs	491	d10f01786d8db250fae216c00cd5aac3b460368e201903f15e812b0f26c532ab	Real::from_str defensive error continuation
+openehr	openehr/src/am/cadl.rs	721	b38f7ade1a81413d12c0055617d57dee19e689ba9ca24a609692bb85830df590	zero-progress loop guard in c_attribute_def exists only to stop mutated parsers from looping forever
+openehr	openehr/src/am/cadl.rs	722	bf018a3478748dd3cf61dac803ff67f3de506dff89d01cd31c8b3c15549bc15d	zero-progress loop guard diagnostic continuation
+openehr	openehr/src/am/cadl.rs	723	ca26c8322cde565d7e03e30f15d894a3bf89859c35a06fb371091aeea8095674	zero-progress loop guard diagnostic continuation
+openehr	openehr/src/am/cadl.rs	724	e8c01b11ea9b13fc82dac80b93c502389fdca06a342efc6a7e24aee9b351d132	zero-progress loop guard diagnostic continuation
+openehr	openehr/src/am/cadl.rs	872	c488cc61c850be21cc5d1f8f2cdd46dd04e2c3028a27debdc320c97bff5d6b5b	CAttribute::single cannot fail on a non-empty expect_word attribute name with empty children
+openehr	openehr/src/am/cadl.rs	893	22f9539ec1abf9ef6e79e76ccc6edde2a3ad522f4cf55360f455ce1228ab03e0	CPrimitiveTuple::new cannot fail because the parsing loop always pushes at least one item
+openehr	openehr/src/am/cadl.rs	1240	90513ee22105803c2a30c55e7c02e5a741c3be9345e254284d1448a617034292	CPrimitiveObject::with_node_id cannot fail after expect_node_id already validated NodeIdSyntax
+openehr	openehr/src/am/cadl.rs	1364	3fdebe79b61d4c19c68746c75aa32039810c0dca54ccab7af711fb1419ede4a9	CArchetypeRoot::new/with_node_id cannot fail after expect_rm_type_id, expect_archetype_ref, and expect_use_archetype_node_id
+openehr	openehr/src/am/cadl.rs	1390	21f143783dcb9cc387bab76c46f89d218f05a8f3844f5c263631d6ec06d5ac54	CComplexObjectProxy::new cannot fail after expect_rm_type_id, expect_node_id, and read_raw_path
+openehr	openehr/src/am/cadl.rs	1510	d116edb03c43127049227e023dfe3613504199c4400a7296407bc4a23fd3d76d	ArchetypeSlot::new (closed) cannot fail after expect_rm_type_id and expect_node_id
+openehr	openehr/src/am/cadl.rs	1518	ecd94edf38affc2451d68fd9602103a51075993551b1ef92689f94400d2d100f	ArchetypeSlot::new cannot fail after expect_rm_type_id and expect_node_id
+openehr	openehr/src/am/cadl.rs	1560	af3d26921c578ee23d8316e480a0f87c026531a3a6d220c857280069b81ededa	zero-progress loop guard in archetype_slot exists only to stop mutated parsers from looping forever
+openehr	openehr/src/am/cadl.rs	1561	5bf365ae670e5dc082c00b1e29b15fb66eb6a542a5287e2b3ecfab1d0cb16b07	zero-progress loop guard diagnostic continuation
+openehr	openehr/src/am/cadl.rs	1562	148bf708ed8e9ac1fd576b577f9243adca2eeefa1518fbed9734b7335fe6bd3e	zero-progress loop guard diagnostic continuation
+openehr	openehr/src/am/cadl.rs	1563	84f7fd7e8127619bdc072bae9728727c14bf87c7c0765d69e05abc66659222ec	zero-progress loop guard diagnostic continuation
+openehr	openehr/src/am/cadl.rs	1656	80938b50186a577bbb00cfadd18a673318fdca5f20b16826d18fe965f868909a	parse_inline_primitive only receives rm_type_hint after primitive_kind matched one of the 9 known kinds
+openehr	openehr/src/am/cadl.rs	1657	d708820be77a4c03770573ec302c9bd1cc4039f6f692401e5c509f314e2dfdaf	parse_inline_primitive unknown kind continuation
+openehr	openehr/src/am/cadl.rs	1658	1db42c671f6bdbbb8f220e865a127c93b04d40cbd208125cec2d832a87f2f706	parse_inline_primitive unknown kind continuation
+openehr	openehr/src/am/cadl.rs	1659	7d9c5ff2bd63615aa0d4e76fd205496709506e555aebb0daeac8ef5eb55fd8bb	parse_inline_primitive unknown kind continuation
+openehr	openehr/src/am/cadl.rs	2098	1653e42376c3dca9eb16103714825b64707945b7b759d21167043920e46a96d9	Interval::point cannot fail for reflexive ISO 8601 Date/Time/DateTime/Duration values
 openehr	openehr/src/am/validate.rs	606	54ff4774b2833f7fd9fc9e7b75aa4a1506a5c9bb3e9babd5cf7b045ba5e8fd06	u32::try_from(children.len()) overflow requires >4 billion live Node elements in memory
 openehr	openehr/src/am/validate.rs	607	02b405ba1a4dd22cbd7790c07372e427a8a39492bfe74220d81aba219d716f4c	u32::try_from(children.len()) overflow return
-openehr	openehr/src/am/validate.rs	747	9e32f15f82a3fed310550dff41fae36a0c709c17e09b58f5532040bef1a77c63	CObject::Primitive is returned early before this match in walk_object
-openehr	openehr/src/am/validate.rs	1008	c25cfa0ebdd1c210e5cf1e1a6db5086b52842b094777fe4ee3008e29a0839f30	walk_temporal is only called from walk_primitive for the four temporal CPrimitive variants
+openehr	openehr/src/am/validate.rs	762	9e32f15f82a3fed310550dff41fae36a0c709c17e09b58f5532040bef1a77c63	CObject::Primitive is returned early before this match in walk_object
+openehr	openehr/src/am/validate.rs	1023	c25cfa0ebdd1c210e5cf1e1a6db5086b52842b094777fe4ee3008e29a0839f30	walk_temporal is only called from walk_primitive for the four temporal CPrimitive variants
 openehr	openehr/src/base/iso8601.rs	821	03f37491a8374dfd083265e39cfa40d7bde1a2fec43bc3dfaf76101a21ff595a	finite f64 seconds plus u32 calendar components (<1e18) cannot overflow IEEE 754 f64 to infinity
 openehr	openehr/src/base/iso8601.rs	947	782fe54b92668d91c68c0da004e8b6d7a5c22543c5108930d59d2d1281573179	allowed.contains(&ch) above restricts ch to Y/M/W/D or H/M/S before this match
 openehr	openehr/src/rm/data_structures.rs	923	9384ec8275c213e19c4e368ae54d8565078158469cf8099b54489a9381761e0d	ISO 8601 DateTime with a Time component always requires a full YYYY-MM-DD date
