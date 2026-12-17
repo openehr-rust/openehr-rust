@@ -89,8 +89,11 @@
 //!   date-time, or duration — this parser does not decide unwrapped.
 //! - **The `+/-` interval spelling** (`|5 +/- 1|`) is refused by name; the
 //!   range (`|lower..upper|`, either end optionally open with `>`/`<`) and
-//!   the relop form (`|>=0.0|`, `|<10|`, `|5|`; `A-74`) are both read. No
-//!   corpus file uses `+/-`; 134 use `|>=0.0|`.
+//!   the relop form (`|>=0.0|`, `|<10|`, `|5|`; `A-74`) are both read, for
+//!   numbers and, since `A-148`, for the four temporal kinds (`|>=PT0S|`). No
+//!   corpus file uses `+/-`; 134 use `|>=0.0|`. A duration pattern narrowed
+//!   by a range or a value (`PWD/|PT0S..P50W|`, `c_duration` alone) is read
+//!   too (`A-148`).
 //! - **Generic RM type parameters** (`LIST<DV_TEXT>`) — `rm_type_id` accepts
 //!   only a bare `ALPHA_UC_ID` here.
 //! - **ADL 1.4's `matches {*}` wildcard** ("any value of this RM type, no
@@ -2059,23 +2062,15 @@ fn temporal_point<T: crate::base::SemanticOrd + Clone>(
 }
 
 macro_rules! temporal_primitive {
-    ($fn_list:ident, $fn_interval:ident, $fn_primitive:ident, $ty:ty, $what:literal, $variant:ident, $pattern_check:path) => {
+    ($fn_list:ident, $fn_interval:ident, $fn_primitive:ident, $ty:ty, $what:literal, $variant:ident, $pattern_check:path, $pattern_range:literal) => {
+        /// `A-148`: every spelling `odin_values.g4` gives a temporal
+        /// interval that this parser reads for a number, through the same
+        /// reader: a range, or one bound with a relop (`|>=PT0S|`, how nine
+        /// corpus files say "not negative"). Before, only the range was read,
+        /// and `|>=PT0S|` was refused as "expected `ISO8601_DURATION`, found
+        /// `=`", a symptom rather than the construct.
         fn $fn_interval(lexer: &mut Lexer<'_>) -> Result<Interval<$ty>, CadlError> {
-            let offset = lexer.offset();
-            expect_symbol(lexer, '|')?;
-            let lower_excluded = consume_symbol_if(lexer, '>');
-            let lower: $ty = expect_temporal(lexer, $what)?;
-            expect_dotdot(lexer)?;
-            let upper_excluded = consume_symbol_if(lexer, '<');
-            let upper: $ty = expect_temporal(lexer, $what)?;
-            expect_symbol(lexer, '|')?;
-            Interval::new(
-                Some(lower),
-                Some(upper),
-                Some(!lower_excluded),
-                Some(!upper_excluded),
-            )
-            .map_err(|e| CadlError::at(offset, e.to_string()))
+            parse_numeric_interval(lexer, |lexer| expect_temporal(lexer, $what))
         }
 
         fn $fn_primitive(
@@ -2097,10 +2092,34 @@ macro_rules! temporal_primitive {
                 // and `read_iso8601` scan identically, so this cannot come
                 // back shorter or empty.
                 let _ = lexer.read_iso8601();
+                // `A-148`: `c_duration`, and only `c_duration`, lets a
+                // pattern be narrowed by a range or one value after a `/`:
+                // `DURATION_CONSTRAINT_PATTERN ( '/' ( duration_interval_value
+                // | duration_value ))?` (`cadl2_primitives.g4`). `PWD/|PT0S..P50W|`
+                // is "weeks and days, up to fifty weeks". The other three
+                // kinds' rules have no `/` alternative, so for them
+                // `$pattern_range` is false and a `/` stays refused.
+                //
+                // `/` is not one of the lexer's `SYMBOLS` (paths use it), so
+                // it arrives as the one-character word an unrecognised
+                // character becomes.
+                let slash = $pattern_range
+                    && matches!(lexer.peek(), Some(Token::Word(ref w)) if w == "/");
+                let range = if slash {
+                    lexer.next();
+                    if matches!(lexer.peek(), Some(Token::Symbol('|'))) {
+                        vec![$fn_interval(lexer)?]
+                    } else {
+                        let value: $ty = expect_temporal(lexer, $what)?;
+                        vec![temporal_point(value, lexer.offset())?]
+                    }
+                } else {
+                    Vec::new()
+                };
                 let assumed = parse_assumed_temporal::<$ty>(lexer, $what)?;
                 return Ok((
                     CPrimitive::$variant {
-                        range: Vec::new(),
+                        range,
                         pattern: Some(raw),
                     },
                     assumed,
@@ -2148,7 +2167,8 @@ temporal_primitive!(
     Date,
     "ISO8601_DATE",
     Date,
-    is_date_pattern
+    is_date_pattern,
+    false
 );
 temporal_primitive!(
     _unused_time_list,
@@ -2157,7 +2177,8 @@ temporal_primitive!(
     Time,
     "ISO8601_TIME",
     Time,
-    is_time_pattern
+    is_time_pattern,
+    false
 );
 temporal_primitive!(
     _unused_date_time_list,
@@ -2166,7 +2187,8 @@ temporal_primitive!(
     DateTime,
     "ISO8601_DATE_TIME",
     DateTime,
-    is_date_time_pattern
+    is_date_time_pattern,
+    false
 );
 temporal_primitive!(
     _unused_duration_list,
@@ -2175,7 +2197,8 @@ temporal_primitive!(
     Duration,
     "ISO8601_DURATION",
     Duration,
-    is_duration_pattern
+    is_duration_pattern,
+    true
 );
 
 #[cfg(test)]
@@ -3391,6 +3414,123 @@ mod tests {
             panic!("expected a value, not a pattern: {:?}", value.constraint());
         };
         assert_eq!(range.len(), 1);
+    }
+
+    /// `A-148`: a duration pattern narrowed by a range or by one value, the
+    /// shape fifteen corpus files use (`value matches {PWD/|PT0S..P50W|}`,
+    /// `Reference/Nehta_2014_04_25/entry/observation/
+    /// openEHR-EHR-OBSERVATION.gestation.v1.adls`), wrapped and unwrapped.
+    /// The other three temporal kinds have no such alternative and still
+    /// refuse the `/`.
+    #[test]
+    fn a_duration_pattern_narrowed_by_a_range_carries_both() {
+        let primitive = |body: &str| {
+            let root = parse_definition(&format!(
+                "WHOLE[id1] matches {{ attr matches {{ {body} }} }}"
+            ))
+            .unwrap_or_else(|e| panic!("{body}: {e}"));
+            let CObject::Primitive(p) = &root.attributes()[0].children()[0] else {
+                panic!("expected a C_PRIMITIVE_OBJECT");
+            };
+            p.clone()
+        };
+        let interval = |lo: &str, hi: &str| {
+            Interval::new(
+                Some(lo.parse::<Duration>().unwrap()),
+                Some(hi.parse::<Duration>().unwrap()),
+                Some(true),
+                Some(true),
+            )
+            .unwrap()
+        };
+
+        let wrapped = primitive("Duration[id2] matches {PWD/|PT0S..P50W|}");
+        assert_eq!(
+            wrapped.constraint(),
+            &CPrimitive::Duration {
+                range: vec![interval("PT0S", "P50W")],
+                pattern: Some("PWD".to_owned()),
+            }
+        );
+        // Unwrapped, as the corpus writes it, with an assumed value after.
+        let unwrapped = primitive("PTS/|PT0S..PT300S|; PT10S");
+        assert_eq!(
+            unwrapped.constraint(),
+            &CPrimitive::Duration {
+                range: vec![interval("PT0S", "PT300S")],
+                pattern: Some("PTS".to_owned()),
+            }
+        );
+        assert_eq!(
+            unwrapped.assumed_value(),
+            Some(&PrimitiveValue::Text("PT10S".to_owned()))
+        );
+        // One value rather than a range: `duration_value`.
+        let single = primitive("PWD/PT0S");
+        assert_eq!(
+            single.constraint(),
+            &CPrimitive::Duration {
+                range: vec![Interval::point("PT0S".parse::<Duration>().unwrap()).unwrap()],
+                pattern: Some("PWD".to_owned()),
+            }
+        );
+        // The `/` is not one of the alternatives, so nothing after it means
+        // a refusal, not a pattern with nothing narrowing it.
+        assert!(parse_definition("WHOLE[id1] matches { attr matches { PWD/ } }").is_err());
+        // `c_date` has no such alternative.
+        let error = parse_definition(
+            "WHOLE[id1] matches { attr matches { Date[id2] matches {yyyy-mm-??/2024-01-01} } }",
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("found `/`"), "{error}");
+    }
+
+    /// `A-148`: a temporal interval takes the same spellings a numeric one
+    /// does (`odin_values.g4`), one bound with a relop included.
+    #[test]
+    fn a_temporal_relop_interval_is_read_as_one_open_ended_bound() {
+        let range = |body: &str| {
+            let root = parse_definition(&format!(
+                "WHOLE[id1] matches {{ attr matches {{ {body} }} }}"
+            ))
+            .unwrap_or_else(|e| panic!("{body}: {e}"));
+            let CObject::Primitive(p) = &root.attributes()[0].children()[0] else {
+                panic!("expected a C_PRIMITIVE_OBJECT");
+            };
+            p.constraint().clone()
+        };
+        let pt0s: Duration = "PT0S".parse().unwrap();
+        assert_eq!(
+            range("Duration[id2] matches {|>=PT0S|}"),
+            CPrimitive::Duration {
+                range: vec![Interval::new(Some(pt0s.clone()), None, Some(true), None).unwrap()],
+                pattern: None,
+            }
+        );
+        assert_eq!(
+            range("PD/|>=PT0S|"),
+            CPrimitive::Duration {
+                range: vec![Interval::new(Some(pt0s), None, Some(true), None).unwrap()],
+                pattern: Some("PD".to_owned()),
+            }
+        );
+        let day: Date = "2024-01-01".parse().unwrap();
+        assert_eq!(
+            range("Date[id2] matches {|<2024-01-01|}"),
+            CPrimitive::Date {
+                range: vec![Interval::new(None, Some(day), None, Some(false)).unwrap()],
+                pattern: None,
+            }
+        );
+        // The range spelling is unchanged, an excluded end included.
+        let CPrimitive::Time { range: times, .. } =
+            range("Time[id2] matches {|>10:00:00..<12:00:00|}")
+        else {
+            panic!("expected a C_TIME");
+        };
+        assert_eq!(times.len(), 1);
+        assert_eq!(times[0].lower_included(), Some(false));
+        assert_eq!(times[0].upper_included(), Some(false));
     }
 
     /// `A-76`: `primitive_kind` used to match case-insensitively, so a
