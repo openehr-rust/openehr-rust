@@ -218,6 +218,39 @@ fn a_record_with_its_status_refused_at_commit_leaves_neither() {
     ));
 }
 
+/// Installing against a server that refuses writes (a read-only replica, or a
+/// session with `default_transaction_read_only`) is an engine error, and
+/// records no schema version: a version row written by a failed install would
+/// make the next attempt believe the schema was already there.
+#[test]
+#[ignore = "needs a real PostgreSQL server, see tests/store.rs's own module doc"]
+fn install_on_a_read_only_session_is_an_engine_error() {
+    let mut store = connect();
+    store
+        .client()
+        .batch_execute(
+            "DROP TABLE IF EXISTS openehr_composition_index, openehr_version, \
+             openehr_versioned_object, openehr_contribution, openehr_ehr, \
+             openehr_schema_version CASCADE; \
+             SET default_transaction_read_only = on;",
+        )
+        .expect("reset, then read-only");
+    let error = store
+        .install()
+        .expect_err("a read-only session cannot install");
+    assert!(matches!(error, StoreError::Engine { .. }), "{error:?}");
+    let tables: i64 = connect()
+        .client()
+        .query_one(
+            "SELECT count(*) FROM information_schema.tables \
+             WHERE table_name LIKE 'openehr_%'",
+            &[],
+        )
+        .expect("count")
+        .get(0);
+    assert_eq!(tables, 0, "a refused install must create nothing");
+}
+
 /// A stored record whose references do not parse is an error on read, never
 /// a panic and never a record with an invented reference.
 #[test]

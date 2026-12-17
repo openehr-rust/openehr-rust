@@ -95,3 +95,13 @@ fn the_readme_fragment_prints_the_ddl() {
 
     println!("{}", ddl_script(&PostgresqlDialect));
 }
+
+/// The store's own SQL is written with `$n` parameters, so the dialect must
+/// say so: a shared statement rendered with `?` would be a syntax error on
+/// `PostgreSQL`. `openehr-sqlite/tests/dialects.rs` checks all six side by
+/// side; this is the one this crate can see fail on its own.
+#[test]
+fn parameters_are_numbered_dollars() {
+    assert_eq!(PostgresqlDialect.placeholder().render(1), "$1");
+    assert_eq!(PostgresqlDialect.placeholder().render(12), "$12");
+}
