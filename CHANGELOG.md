@@ -21,8 +21,11 @@ together.
   cover `connect`, which refuses a private CA against the platform roots, and a
   stored digest of the wrong length. A further test cuts the store's connection
   and checks that every read and write then returns an engine error, never
-  "not found" or an empty list. Uncovered lines fell from 71 to 41. No library
-  behaviour changed.
+  "not found" or an empty list. Tests with triggers make the server refuse an
+  insert, or the `COMMIT` itself, partway through a write. Each write reports
+  an engine error and leaves nothing behind: no version without its index row,
+  and no record without its status. Uncovered lines fell from 71 to 34. No
+  library behaviour changed.
 
 ## 0.16.0 — 2026-12-16
 
