@@ -1,0 +1,1 @@
+WHOLE[id1] matches { a matches {|2024-01-01..2024-12-31|} b matches {|>=09:00:00|} c matches {|<2024-01-01T00:00:00Z|} d matches {|>PT1H..<PT2H|} }

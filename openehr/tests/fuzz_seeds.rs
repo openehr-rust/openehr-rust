@@ -226,3 +226,56 @@ fn every_path_seed_resolves_against_the_fuzz_subject() {
          {matched}, {missed} and {malformed}"
     );
 }
+
+/// Each `adl` seed is what its name says, so the fuzzer starts from text that
+/// reaches the reader it was written for: `seed-definition*`,
+/// `seed-archetype-slot` and `seed-tuple` parse as a `definition`,
+/// `seed-refused*` is refused, and each header seed's header is read.
+/// The definition seeds since 2026-12-17 hold the constructs `lib:A-148`–`A-150`
+/// added; a seed that stopped parsing would leave the target starting from
+/// the refusal path instead. A seed under no prefix here fails, so a new one
+/// has to say what it is.
+#[test]
+fn every_adl_seed_is_what_its_name_says() {
+    use openehr::am::{parse_adl2_header, parse_adl14_header, parse_definition};
+    for (name, bytes) in seeds("adl") {
+        let text = std::str::from_utf8(&bytes)
+            .unwrap_or_else(|e| panic!("corpus/adl/{name} is not UTF-8: {e}"));
+        let ok = if name.starts_with("seed-definition")
+            || name == "seed-archetype-slot"
+            || name == "seed-tuple"
+        {
+            parse_definition(text).map(drop).map_err(|e| e.to_string())
+        } else if name.starts_with("seed-refused") {
+            match parse_definition(text) {
+                Ok(_) => Err("parses, though it is named as refused".to_owned()),
+                Err(_) => Ok(()),
+            }
+        } else if name == "seed-adl2-header" || name == "seed-adl14-header" {
+            // A header reader stops at the first section after the header
+            // (`K15.5`). Reaching it is the pass: an error before it means
+            // the header itself was refused.
+            let header_end = text.find("\nlanguage").or_else(|| text.find("\nconcept"));
+            let offset = if name == "seed-adl2-header" {
+                parse_adl2_header(text).err().map(|e| e.offset)
+            } else {
+                parse_adl14_header(text).err().map(|e| e.offset)
+            };
+            match (offset, header_end) {
+                (None, _) => Ok(()),
+                (Some(at), Some(end)) if at >= end => Ok(()),
+                (Some(at), _) => Err(format!("the header is refused at offset {at}")),
+            }
+        } else if name == "seed-hrid" {
+            text.trim()
+                .parse::<openehr::am::ArchetypeHrid>()
+                .map(drop)
+                .map_err(|e| e.to_string())
+        } else {
+            Err("no rule says what this seed is".to_owned())
+        };
+        if let Err(why) = ok {
+            panic!("corpus/adl/{name}: {why}");
+        }
+    }
+}

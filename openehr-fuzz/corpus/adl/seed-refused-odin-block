@@ -1,0 +1,1 @@
+ELEMENT[id1] matches { value matches { C_DV_QUANTITY < property = <[openehr::125]> > } }
