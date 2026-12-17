@@ -1,0 +1,74 @@
+# Canonical openEHR JSON documents, read whole and checked three ways.
+#
+# A thin owner of one job (`spec/focused-crates/index.md`): read a document,
+# validate it with `openehr`, and say what writing it back would lose. Every
+# verdict comes from `openehr` (`FC1`); this crate adds the dispatch on
+# `_type`, the comparison by JSON pointer (`FC5a`), and a command line (`FC2`).
+[package]
+name = "openehr-json"
+version = "0.16.0"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0"
+description = "openEHR® canonical JSON documents: read by _type, validated, and checked for what writing them back loses. openEHR® is the registered trademark of the openEHR Foundation and is used with the permission of openEHR International. Use of the trademark does not constitute endorsement of this product by openEHR International or openEHR Foundation. This project is an independent work."
+keywords = ["openehr", "ehr", "healthcare", "json", "validation"]
+categories = ["command-line-utilities", "encoding", "science"]
+repository = "https://github.com/openehr-rust/openehr-rust"
+readme = "README.md"
+# One integration binary, tests/main.rs; see its header.
+autotests = false
+# Not published yet. Publishing is what reserves the name on crates.io, and
+# that is the owner's decision, never one made in this tree (`FC8`,
+# `agents/publishing.md`).
+publish = false
+
+[dependencies]
+openehr = { path = "../openehr", version = "0.16.0" }
+# Only for the two trait impls on `NoData`; the derive is not needed.
+serde = "1.0.220"
+# The same three features `openehr` turns on, and they are load-bearing here:
+# `arbitrary_precision` keeps a number's written digits in a `Value`, so the
+# lossless check (`FC5a`) sees `1.50` written back as `1.5` as the change it
+# is (`db:D-08`); `preserve_order` keeps member order, so the written form
+# follows the order `openehr` declares rather than an alphabetical one.
+# Cargo unifies features across a build, so a mismatch here would change what
+# `openehr` itself does inside this crate.
+serde_json = { version = "1.0.149", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
+thiserror = "2"
+
+[lints.rust]
+missing_docs = "deny"
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage_nightly)'] }
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+# `assert!(x.is_empty())` states the claim directly; the lint's `assert_eq!(x, [])` suggestion needs type annotations for no clarity gain.
+assert_is_empty = "allow"
+missing_errors_doc = "deny"
+missing_panics_doc = "deny"
+
+[workspace]
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+# RCA-ENF-4: a backstop. Any operator the lints miss panics, which is detectable,
+# instead of wrapping, which is not. RCA-P-1 still forbids the panic.
+[profile.release]
+overflow-checks = true
+
+[profile.dev]
+debug = "line-tables-only"
+split-debuginfo = "unpacked"
+
+[profile.dev.package."*"]
+debug = false
+
+# cargo-mutants builds every mutant once in a throwaway copy of the tree: no debug information and no
+# incremental state make each build quicker and smaller. `.cargo/mutants.toml` selects it.
+[profile.mutants]
+inherits = "test"
+debug = "none"
+incremental = false

@@ -16,9 +16,9 @@ is a different skill: openEHR concepts, not this repository's conventions.
 
 ## Layout
 
-Eighteen crates, **each its own Cargo workspace**. There is no root workspace —
+Twenty-two crates, **each its own Cargo workspace**. There is no root workspace —
 run cargo from inside a crate directory. Eight are published at 0.16.0; the other
-ten are `publish = false`.
+fourteen are `publish = false`.
 
 **0.16.0 was published on 2026-12-16**: paths reach the whole record (`lib:A-136`–`lib:A-147`),
 `CONTRIBUTION.versions` holds references (`lib:A-103`), and every crate requires `serde_json` 1.0.149
@@ -54,6 +54,10 @@ without tracking it (`spec/audit.md` **W-10**).
 | `openehr-oracle` | Oracle dialect | **Schema** |
 | `openehr-axa` | HTTP service: Axum, Axa, PASETO verification | not published |
 | `openehr-assets` | regenerates `assets/`; fails on a stale one | not published |
+| `openehr-aql` | AQL inventory, formatting, parameter binding; CLI | not published |
+| `openehr-json` | canonical JSON read by `_type`, validated, loss reported; CLI | not published |
+| `openehr-archetype` | whole ADL files, a verdict for every file; CLI | not published |
+| `openehr-server` | runs `openehr-axa`; preflight `check` of its configuration | not published |
 | `openehr-fuzz` | fuzz harness for the RM parsers | not published |
 | `openehr-<engine>-fuzz` × 6 | dialect fuzz harnesses | not published |
 

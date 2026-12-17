@@ -7,6 +7,18 @@ together.
 
 ## Unreleased
 
+- **Four focused crates, not yet published** (`spec/focused-crates/index.md`,
+  `FC1`–`FC8`): `openehr-aql`, `openehr-json`, `openehr-archetype` and
+  `openehr-server`. Each is a library and a command-line tool over one job
+  `openehr` or `openehr-axa` already does, and adds no rule of its own. They
+  are `publish = false` until the owner publishes them, and `openehr-server`
+  cannot be published before `openehr-axa` is. None of the eight published
+  crates changed.
+- **The ADL header readers accept `specialise`** (`lib:A-153`). The grammar's
+  keyword is `speciali[sz]e` in any case; only `specialize` was read, so 170
+  corpus files that write the British spelling were refused at the header.
+  `openehr-archetype` reads 1,031 of the corpus's 1,972 whole files, up from
+  1,006.
 - **SQLite race tests accept a lock timeout as a losing outcome** (`db:H5.4`,
   amended 2026-12-16). A writer that waits past the five-second busy timeout
   gets `SQLite: database is locked`; no commit rule ran for it. Any other engine

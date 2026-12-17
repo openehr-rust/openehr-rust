@@ -124,7 +124,8 @@ before the code does.
 
   Still not implemented, in this sense, as of the additions below.
   `am::adl2::parse_header` reads an ADL 2 archetype's `archetype` and
-  `specialize` lines only — an identifier and an optional parent, nothing
+  `specialize` lines only (either spelling, `specialise` too, since
+  `A-153`) — an identifier and an optional parent, nothing
   that reaches `language`, `definition`, `terminology`, or any other
   section — and does not build an `Archetype`. `am::cadl::parse_definition`
   reads `definition`'s own grammar rule, `c_complex_object`

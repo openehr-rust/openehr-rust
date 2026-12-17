@@ -717,10 +717,11 @@ openehr-<engine>-fuzz/     fuzz harness per dialect; not published
 .github/workflows/ci.yml   the CI jobs, each described in AGENTS.md
 ```
 
-Eighteen crates, **each its own Cargo workspace** — run cargo from inside a
+Twenty-two crates, **each its own Cargo workspace** — run cargo from inside a
 crate directory. Eight are published (`openehr`, `openehr-store`, and the six
-dialect crates); the other ten — `openehr-axa`, `openehr-assets`, and the
-eight fuzz harnesses — are not.
+dialect crates); the other fourteen — `openehr-axa`, `openehr-assets`, the four
+focused crates (`openehr-aql`, `openehr-json`, `openehr-archetype`,
+`openehr-server`), and the eight fuzz harnesses — are not.
 
 ## Project documents
 

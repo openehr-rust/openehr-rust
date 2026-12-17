@@ -178,7 +178,7 @@ none (`W0.3`):
   currently in the tree was retroactively affected.
 - ~~**No dependency licence, ban, or advisory check runs anywhere.**~~ Closed
   2026-09-06: `cargo deny check` and `cargo audit` run as the CI `supply-chain`
-  job, against all eighteen crates (fuzz crates included — a check run on ten
+  job, against every crate (fuzz crates included — a check run on ten
   and silently skipped on eight would be a guard only as wide as its own
   list, `W-13`). One shared [`deny.toml`](deny.toml) at the repository root,
   since there is no root workspace here for either tool to discover a config

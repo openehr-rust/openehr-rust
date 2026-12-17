@@ -3,10 +3,13 @@
 Every entry point in the repository, in one place. If you know what you want,
 this is the fastest route; if you do not, start with [`README.md`](README.md).
 
-Eighteen crates, each its own Cargo workspace: the [`openehr`](openehr/)
+Twenty-two crates, each its own Cargo workspace: the [`openehr`](openehr/)
 Reference Model library, the engine-agnostic [`openehr-store`](openehr-store/),
 six `openehr-<engine>/` dialect crates, the [`openehr-axa`](openehr-axa/)
-HTTP service, the asset generator, and eight fuzz harnesses. Eight are
+HTTP service, the asset generator, four focused crates with command-line
+tools ([`openehr-aql`](openehr-aql/), [`openehr-json`](openehr-json/),
+[`openehr-archetype`](openehr-archetype/), [`openehr-server`](openehr-server/)),
+and eight fuzz harnesses. Eight are
 published to crates.io; [`agents/publishing.md`](agents/publishing.md) tracks
 the version. [`spec/index.md`](spec/index.md) is the root of every
 specification and says which one governs which code.

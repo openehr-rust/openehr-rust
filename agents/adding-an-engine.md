@@ -87,7 +87,7 @@ of the code sees it and a manifest edit cannot silently remove it:
 ```
 
 **Three CI jobs assert the crate count.** `msrv`, `layering`, and `claims` each
-derive the list of crates from `*/Cargo.toml` and check it is eighteen — so a
+derive the list of crates from `*/Cargo.toml` and check it is twenty-two — so a
 new crate fails all three until the number is raised. That is deliberate
 (`spec/audit.md` **W-13**): the alternative is a guard whose list is written by
 hand, which is how the layering check came to cover nine crates of seventeen and

@@ -26,7 +26,7 @@ code, tests, fuzz targets, the SQL dialects, the specification tree, the
 operational guides, and this file.
 
 **This software ships no AI.** No model is trained, embedded, downloaded, or
-called. Nothing in any of the eighteen crates performs inference, and
+called. Nothing in any of the twenty-two crates performs inference, and
 `openehr-axa` — the HTTP service — talks to a database and nothing else. AI is
 used to *write* this software, in the sense that a compiler and a linter are
 used to build it.
@@ -123,7 +123,7 @@ scripts, not intentions, and they are the reason this disclosure is checkable:
   owner, duplicated passages byte for byte, and the audit register against its
   own summary. A generated document that overstates something is the failure
   mode this script exists for.
-- **Lints as gates**: `unsafe_code` is `forbid` — in all eighteen crates'
+- **Lints as gates**: `unsafe_code` is `forbid` — in all twenty-two crates'
   manifests *and* as `#![forbid(unsafe_code)]` at every crate root and fuzz
   target — `missing_docs`,
   `missing_errors_doc`, and `missing_panics_doc` are `deny`, clippy runs at

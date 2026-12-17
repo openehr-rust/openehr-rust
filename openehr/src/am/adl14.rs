@@ -74,6 +74,18 @@ pub struct Adl14Header {
     pub concept: String,
 }
 
+/// Whether `word` is the specialisation keyword.
+///
+/// `adl_keywords.g4`, which both grammars import, spells it
+/// `'\n'[Ss][Pp][Ee][Cc][Ii][Aa][Ll][Ii][SsZz][Ee]`: case-insensitive, and
+/// both the American `specialize` and the British `specialise` (adl-antlr
+/// 17cc378). Only `specialize` was read, so 170 files of the public corpus
+/// that wrote `specialise` were refused at the header (`lib:A-153`, found
+/// by `openehr-archetype`'s corpus run). ADL 1.4 shares the keyword file with ADL 2.
+fn is_specialize_keyword(word: &str) -> bool {
+    word.eq_ignore_ascii_case("specialize") || word.eq_ignore_ascii_case("specialise")
+}
+
 fn expect_word(lexer: &mut Lexer<'_>, want: &str) -> Result<(), Adl14Error> {
     let offset = lexer.offset();
     match lexer.next() {
@@ -204,11 +216,9 @@ pub fn parse_header(source: &str) -> Result<Adl14Header, Adl14Error> {
     let archetype_id = expect_archetype_hrid(&mut lexer, "an archetype identifier")?;
 
     // `specialization_section`: `specialize <parent-id>`, optional.
-    let specializes = if lexer
-        .peek_word()
-        .is_some_and(|w| w.eq_ignore_ascii_case("specialize"))
-    {
-        expect_word(&mut lexer, "specialize")?;
+    let specializes = if lexer.peek_word().is_some_and(is_specialize_keyword) {
+        // The keyword was just peeked, so this consumes exactly it.
+        lexer.next();
         Some(expect_archetype_id(
             &mut lexer,
             "the specialised archetype's identifier",
@@ -331,6 +341,30 @@ mod tests {
         assert_eq!(
             header.specializes.map(|id| id.to_string()),
             Some("openEHR-EHR-OBSERVATION.blood_pressure.v1".to_owned())
+        );
+    }
+
+    /// `lib:A-153`: `adl_keywords.g4` reads the keyword in either spelling
+    /// and any case. 170 corpus files write `specialise`.
+    #[test]
+    fn the_british_spelling_of_specialize_names_the_parent_too() {
+        for keyword in ["specialise", "SPECIALISE", "Specialize"] {
+            let source = format!(
+                "archetype\n\topenEHR-EHR-OBSERVATION.blood_pressure.v2\n{keyword}\n\topenEHR-EHR-OBSERVATION.blood_pressure.v1\nconcept\n\t[at0000]\n"
+            );
+            let header = parse_header(&source).expect("should parse");
+            assert_eq!(
+                header.specializes.map(|id| id.to_string()),
+                Some("openEHR-EHR-OBSERVATION.blood_pressure.v1".to_owned()),
+                "{keyword}"
+            );
+        }
+        // Not any word with that stem: `specialised` is not the keyword.
+        assert!(
+            parse_header(
+                "archetype\n\topenEHR-EHR-OBSERVATION.bp.v2\nspecialised\n\topenEHR-EHR-OBSERVATION.bp.v1\nconcept\n\t[at0000]\n"
+            )
+            .is_err()
         );
     }
 

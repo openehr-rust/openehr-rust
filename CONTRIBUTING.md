@@ -58,7 +58,7 @@ They are the repository's own, and CI enforces most of them:
 git clone https://github.com/openehr-rust/openehr-rust.git
 cd openehr-rust/openehr && cargo test
 
-# There is no root workspace: each of the eighteen crates is its own.
+# There is no root workspace: each of the twenty-two crates is its own.
 # `RUSTFLAGS` matters — a lint that only fires under `-D warnings` passes
 # locally and fails in CI without it.
 RUSTFLAGS="-D warnings" cargo clippy --all-targets
