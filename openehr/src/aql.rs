@@ -191,6 +191,15 @@ fn string_at(input: &str, start: usize) -> Result<(String, usize), AqlError> {
     Err(AqlError::new(start, "unterminated string literal"))
 }
 
+/// Whether the `-` at `i` begins two dashes that no word character follows,
+/// which a word must stop before (`lib:A-154`; see the word branch of [`lex`]).
+fn dashes_end_a_word(bytes: &[u8], i: usize) -> bool {
+    bytes[i..].starts_with(b"--")
+        && !bytes
+            .get(i + 2)
+            .is_some_and(|&b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
 /// The symbol starting at byte `i`, or a refusal naming why there is none.
 ///
 /// `-` is here and **not** in the number scanner, which is the whole of the
@@ -307,11 +316,16 @@ fn lex(input: &str) -> Result<Vec<Lexed>, AqlError> {
                             continue;
                         }
                         b'/' => seen_slash = true,
-                        // A word absorbs hyphens for archetype ids, but not
-                        // a comment's: `c/uid/value-- note` is a path and a
-                        // comment, as in the grammar, where no identifier
-                        // contains `--` (`lib:A-154`).
-                        b'-' if comment_len(bytes, i).is_some() => break,
+                        // A word absorbs hyphens for archetype ids, but never
+                        // ends in `--`: it stops before two dashes that no
+                        // word character follows. So `c/uid/value-- note`
+                        // is a path and a comment, as in the grammar, where
+                        // no identifier contains `--` (`lib:A-154`). Stopping
+                        // only before a *comment* was not enough: in
+                        // `EHR e--\r x` the dashes are not one (a lone `\r`),
+                        // the word became `e--`, and its rendering `e-- x`
+                        // read back as a comment (found by `fuzz / openehr`).
+                        b'-' if dashes_end_a_word(bytes, i) => break,
                         b if b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.') => {}
                         _ => break,
                     }
@@ -2055,6 +2069,19 @@ mod tests {
                 .parse()
                 .unwrap();
         assert!(query.to_string().contains("a--b"), "{query}");
+        // A word never ends in `--`, so no rendering can write one that a
+        // reparse reads as a comment (the `fuzz / openehr` input, below).
+        for text in [
+            "SELECT c FROM EHRSSELE--\r Cc-ELE--c",
+            "SELECT c FROM EHR e--\tCONTAINS COMPOSITION c",
+            "SELECT c FROM EHR e---x CONTAINS COMPOSITION c",
+        ] {
+            assert!(text.parse::<AqlQuery>().is_err(), "{text:?}");
+        }
+        let query: AqlQuery = "SELECT c FROM COMPOSITION c[openEHR-EHR-COMPOSITION.a--b_c.v1]"
+            .parse()
+            .unwrap();
+        assert_eq!(query.to_string().parse::<AqlQuery>().unwrap(), query);
         // Not a comment: two dashes then anything else, and one lone `\r`.
         for text in [
             "SELECT c FROM COMPOSITION c WHERE c/x > --5",
