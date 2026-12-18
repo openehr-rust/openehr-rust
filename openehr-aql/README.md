@@ -21,6 +21,7 @@ decision (`FC8`). The requirements are `FC1`–`FC4a` of
   the identified paths grouped by alias, and `DISTINCT` / `TOP` / `LIMIT` /
   `OFFSET` (`FC4`). It serialises to JSON.
 - `format` returns the canonical text, which parses back to an equal tree.
+  Comments (`-- …`) are read as whitespace and do not survive it (`Q12.9f`).
 - `bind` replaces each `$parameter` node with a literal node, and refuses by
   name a parameter left unbound, a binding the query does not use, and a
   non-finite number (`FC4a`). A value such as `x' OR '1'='1` stays one string.

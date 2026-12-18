@@ -32,7 +32,7 @@ Doctests count as tests: they compile and run in CI (`T13.8`).
 ## Totals
 
 Counted mechanically from the tables below, with every requirement id in
-`spec/*.md` checked to appear exactly once — **388 ids, 388 covered, none
+`spec/*.md` checked to appear exactly once — **389 ids, 389 covered, none
 missing**. CI checks this sentence and the newest column of the status table
 against the rows (`A-117`).
 
@@ -94,11 +94,11 @@ with `A-133` and `A-134`: 377 ids, 302 **•**; then `L10.24`, with `A-135`: 378
 `A-139`: 382 ids, 307 **•**; then `Q12.7h`, with `A-140`: 383 ids, 308 **•**; then `Q12.7i`, with
 `A-141`: 384 ids, 309 **•**; then `Q12.7j`, with `A-142`: 385 ids, 310 **•**; then `Q12.7k`, with
 `A-143`: 386 ids, 311 **•**; then `Q12.7l`, with `A-144`: 387 ids, 312 **•**; then `Q12.7m`, with
-`A-146`: 388 ids, 313 **•**.
+`A-146`: 388 ids, 313 **•**; then `Q12.9f`, with `A-154`: 389 ids, 314 **•**.
 
 | Status | 2026-12-13 | 2026-12-12 | 2026-09-03 | 2026-08-30 | 2026-08-26 | 2026-07-31 |
 | --- | --- | --- | --- | --- | --- | --- |
-| • verified | 313 | 288 | 271 | 268 | 258 | 175 |
+| • verified | 314 | 288 | 271 | 268 | 258 | 175 |
 | doc | 33 | 33 | 33 | 33 | 33 | 30 |
 | **spec** — in force, unimplemented | 16 | 16 | 16 | 18 | 28 | — |
 | type | 13 | 13 | 13 | 13 | 13 | — |
@@ -106,7 +106,7 @@ with `A-133` and `A-134`: 377 ids, 302 **•**; then `L10.24`, with `A-135`: 378
 | ? implemented, untested | 3 | 3 | 3 | 3 | 3 | 54 |
 | withdrawn | 1 | 1 | 1 | 1 | 1 | — |
 | open | 0 | 0 | 0 | 0 | 0 | 4 |
-| **total requirements** | **388** | **362** | **346** | **344** | **344** | 269 |
+| **total requirements** | **389** | **362** | **346** | **344** | **344** | 269 |
 
 The **spec** rows are §15 plus `S1.21`, added on 2026-08-26 when `S1.4` was
 withdrawn and the Archetype Model brought into scope. There were 32 of them that
@@ -487,10 +487,11 @@ Process requirements; they govern this specification rather than the code.
 | Q12.7a, Q12.7b | • | `path::tests::reference_ranges_are_navigable`, `…::an_interval_valued_element_is_navigable` |
 | Q12.8 | • | `path::tests::predicates_round_trip_through_display_in_long_form`, `…::rendering_preserves_quotes_in_predicate_values` |
 | Q12.9 | • | `aql::tests::the_canonical_blood_pressure_query_parses`, `…::aggregates_and_distinct_parse`, `…::not_contains_parses_and_keeps_its_negation`, `…::like_and_offset_parse`, `…::a_path_predicate_preserves_brackets_inside_quoted_names`, `…::an_unclosed_path_predicate_reports_its_opening_bracket` |
-| Q12.9a | • | `guarantees::aql_refuses_what_it_does_not_model_and_says_where_that_is_recorded` |
+| Q12.9a | • | `guarantees::aql_refuses_what_it_does_not_model_and_says_where_that_is_recorded`, `aql::tests::every_unmodelled_construct_is_refused_naming_q12_9a`, `aql::tests::a_column_named_forward_is_not_a_top_direction` (`A-155`, fixed 2026-12-17) |
 | Q12.9b | • | `aql::tests::a_sign_is_a_number_where_a_value_belongs_and_nowhere_else` (`A-27`, fixed), `aql::tests::integer_operands_round_trip_across_the_signed_range` |
 | Q12.9d | • | `LIMIT -5` and `OFFSET -1` refused with a message naming the reason — `aql::a_negative_limit_or_offset_is_refused_rather_than_clamped` |
 | Q12.9e | • | `aql::tests::finite_decimal_extremes_round_trip_as_numbers`, `aql::tests::overflowing_decimal_literals_report_the_first_digit` |
+| Q12.9f | • | `aql::tests::comments_are_skipped_wherever_whitespace_may_stand` (`A-154`, fixed 2026-12-17) |
 | Q12.9c | • | `aql::a_node_id_predicate_is_the_condition_it_abbreviates`, `aql::only_a_dashed_and_dotted_word_standing_alone_is_an_archetype_id` (`A-30`, fixed 2026-12-11) |
 | Q12.10 | — | no execution API exists |
 | Q12.11 | • | `aql::tests::keywords_are_case_insensitive` |

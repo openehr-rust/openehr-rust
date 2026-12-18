@@ -1,0 +1,4 @@
+-- heading
+SELECT c/uid/value -- the uid
+FROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.a--b.v1]
+WHERE c/x > 5 --

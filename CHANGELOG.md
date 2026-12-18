@@ -19,6 +19,14 @@ together.
   corpus files that write the British spelling were refused at the header.
   `openehr-archetype` reads 1,031 of the corpus's 1,972 whole files, up from
   1,006.
+- **AQL comments are read, and every unmodelled construct is refused by
+  name** (`lib:A-154`, `lib:A-155`; `Q12.9f` added, `Q12.9a` amended).
+  `-- …` to the end of a line is whitespace, as AQL's grammar defines it.
+  `TERMINOLOGY(…)` used to parse as an ordinary function call and is now
+  refused; `COUNT(*)`, `COUNT(DISTINCT …)`, `TOP n FORWARD` and a URI or
+  terminology code were already refused, and now say so naming `Q12.9a`.
+  A query that called `TERMINOLOGY` and parsed before is refused now. Found
+  by running the AQL specification's example queries through `openehr-aql`.
 - **SQLite race tests accept a lock timeout as a losing outcome** (`db:H5.4`,
   amended 2026-12-16). A writer that waits past the five-second busy timeout
   gets `SQLite: database is locked`; no commit rule ran for it. Any other engine

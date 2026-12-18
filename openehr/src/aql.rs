@@ -44,10 +44,16 @@
 //! operators, `AND` / `OR` / `NOT` / `EXISTS` / `MATCHES` / `LIKE`, parameters,
 //! `ORDER BY` with `ASC` / `DESC`, and `LIMIT` / `OFFSET`.
 //!
-//! Not supported, and reported as a parse error rather than silently ignored:
-//! `SELECT *`, `VERSION` and `TOP … FORWARD/BACKWARD` extensions, and
-//! terminology-function subqueries. `spec/12-paths-and-query.md` `Q12.9`
-//! records the list.
+//! Comments (`-- …` to the end of the line) are read and dropped
+//! (`lib:A-154`); a rendering does not carry them.
+//!
+//! Not supported, and reported as a parse error naming `Q12.9a` rather than
+//! silently ignored: `SELECT *`, the `VERSION` class extension, `TOP …
+//! FORWARD/BACKWARD`, the `TERMINOLOGY` function, `COUNT(*)` and
+//! `COUNT(DISTINCT …)`, and a URI or terminology code outside a string.
+//! `spec/12-paths-and-query.md` `Q12.9a` records the list. Until
+//! `lib:A-155` this paragraph also named terminology-function subqueries,
+//! which in fact parsed as an ordinary function call.
 
 use core::fmt;
 use core::fmt::Write as _;
@@ -122,6 +128,106 @@ fn path_predicate_end(bytes: &[u8], open: usize) -> Result<usize, AqlError> {
 }
 
 #[allow(clippy::too_many_lines)]
+/// How long the comment starting at `i` is, if one starts there.
+///
+/// AQL's lexer (`AqlLexer.g4`, `COMMENT`) sends to a hidden channel
+/// `'--' ' ' ~[\r\n]* ('\r'? '\n' | EOF)` and `'--' ('\r'? '\n' | EOF)`:
+/// two dashes followed by a space, a line break, or the end of the query.
+/// Nothing else is a comment — `--5` is two signs and a number, and is
+/// refused by `Parser::operand` as it always was (`Q12.9b`). The spec's own
+/// examples write comments (`master02-overview.adoc`), and before this every
+/// one of them was refused, as "expected SELECT" or "expected FROM"
+/// (`lib:A-154`).
+fn comment_len(bytes: &[u8], i: usize) -> Option<usize> {
+    if !bytes[i..].starts_with(b"--") {
+        return None;
+    }
+    // The comment ends *at* its line break, which the caller then skips as
+    // whitespace, so no branch below has to step over it.
+    let rest = &bytes[i + 2..];
+    match rest.first() {
+        None | Some(b'\n') => Some(2),
+        Some(b'\r') if rest.get(1) == Some(&b'\n') => Some(2),
+        Some(b' ') => Some(2 + rest.iter().position(|&b| b == b'\n').unwrap_or(rest.len())),
+        Some(_) => None,
+    }
+}
+
+/// The quoted string literal whose opening quote is at `start`: its value,
+/// and how many bytes it spans, both quotes included.
+///
+/// Copied as **slices of the input**, not byte by byte. This read
+/// `value.push(bytes[i] as char)`, which takes one UTF-8 byte and widens it to
+/// a `char` — so every non-ASCII character in a string literal came out as
+/// Latin-1 mojibake. `'Müller'` lexed to `'MÃ¼ller'`, and a `WHERE name = …`
+/// against it matched nobody. See `A-37`. `segment` is the start of the
+/// current run, so each run is appended whole.
+///
+/// Driven by the iterator rather than an index the body advances, so that no
+/// change to the arithmetic here can stop the scan from reaching the end of
+/// the input (`agents/auditing.md`).
+fn string_at(input: &str, start: usize) -> Result<(String, usize), AqlError> {
+    let quote = char::from(input.as_bytes()[start]);
+    let body = &input[start + 1..];
+    let mut value = String::new();
+    let mut segment = 0;
+    let mut chars = body.char_indices();
+    while let Some((k, ch)) = chars.next() {
+        if ch == '\\' {
+            // A backslash escapes the next character, which may be
+            // multi-byte. A backslash with nothing after it escapes
+            // nothing, and the literal is unterminated.
+            let Some((_, escaped)) = chars.next() else {
+                break;
+            };
+            value.push_str(&body[segment..k]);
+            value.push(escaped);
+            segment = k + 1 + escaped.len_utf8();
+        } else if ch == quote {
+            value.push_str(&body[segment..k]);
+            return Ok((value, k + 2));
+        }
+    }
+    Err(AqlError::new(start, "unterminated string literal"))
+}
+
+/// Whether the `-` at `i` begins two dashes that no word character follows,
+/// which a word must stop before (`lib:A-154`; see the word branch of [`lex`]).
+fn dashes_end_a_word(bytes: &[u8], i: usize) -> bool {
+    bytes[i..].starts_with(b"--")
+        && !bytes
+            .get(i + 2)
+            .is_some_and(|&b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// The symbol starting at byte `i`, or a refusal naming why there is none.
+///
+/// `-` is here and **not** in the number scanner, which is the whole of the
+/// `Q12.9b` decision. An archetype id such as
+/// `openEHR-EHR-COMPOSITION.encounter.v1` begins with a letter, so it is
+/// scanned as a *word* that absorbs its own hyphens and never reaches this
+/// function. A `-` only ever arrives here when no word claimed it, and the
+/// parser decides at that point whether it is a sign (`Parser::operand`).
+fn symbol_at(input: &str, i: usize) -> Result<&'static str, AqlError> {
+    const SYMBOLS: [&str; 15] = [
+        ">=", "<=", "!=", "(", ")", "{", "}", ",", "=", ">", "<", "[", "]", "*", "-",
+    ];
+    if let Some(sym) = SYMBOLS.iter().find(|s| input[i..].starts_with(**s)) {
+        return Ok(sym);
+    }
+    // Outside a string and a path predicate, the grammar has a `:` only in
+    // a `URI` (`MATCHES {terminology://…}`) and a `TERM_CODE`
+    // (`SNOMED-CT::…`) — neither of which this parser models, so it says so
+    // (`Q12.9a`, `lib:A-155`) rather than "unexpected character".
+    if input.as_bytes()[i] == b':' {
+        return Err(AqlError::new(
+            i,
+            "a URI or a terminology code (`:`) outside a string is not supported (Q12.9a)",
+        ));
+    }
+    Err(AqlError::new(i, "unexpected character"))
+}
+
 fn lex(input: &str) -> Result<Vec<Lexed>, AqlError> {
     let bytes = input.as_bytes();
     let mut out = Vec::new();
@@ -132,51 +238,20 @@ fn lex(input: &str) -> Result<Vec<Lexed>, AqlError> {
             i += 1;
             continue;
         }
+        // Every helper below reports how many bytes it consumed, and the
+        // loop moves by at least one whatever it says, so that no change to a
+        // helper's arithmetic can turn this loop into one that never ends
+        // (`agents/auditing.md`: a parser loop must end on any mutation of
+        // its body).
+        if let Some(len) = comment_len(bytes, i) {
+            i = i.saturating_add(len.max(1));
+            continue;
+        }
         let start = i;
         match c {
             b'\'' | b'"' => {
-                let quote = c;
-                i += 1;
-                let mut value = String::new();
-                // Copied as **slices of the input**, not byte by byte.
-                //
-                // This read `value.push(bytes[i] as char)`, which takes one
-                // UTF-8 byte and widens it to a `char` — so every non-ASCII
-                // character in a string literal came out as Latin-1 mojibake.
-                // `'Müller'` lexed to `'MÃ¼ller'`, and a `WHERE name = …`
-                // against it matched nobody. See `A-37`.
-                //
-                // Scanning by byte is still correct: the only bytes examined
-                // are `\\` and the quote, both ASCII, and an ASCII byte never
-                // occurs inside a multi-byte UTF-8 sequence. What was wrong was
-                // *copying* by byte. `segment` tracks the start of the current
-                // run so each run is appended whole.
-                let mut segment = i;
-                loop {
-                    if i >= bytes.len() {
-                        return Err(AqlError::new(start, "unterminated string literal"));
-                    }
-                    if bytes[i] == b'\\' && i + 1 < bytes.len() {
-                        value.push_str(&input[segment..i]);
-                        // The escaped character may itself be multi-byte, so
-                        // step over all of it. `i + 1` is a character boundary
-                        // because a backslash is one byte.
-                        let escaped = input[i + 1..]
-                            .chars()
-                            .next()
-                            .expect("a character starts here: i + 1 < bytes.len()");
-                        value.push(escaped);
-                        i += 1 + escaped.len_utf8();
-                        segment = i;
-                        continue;
-                    }
-                    if bytes[i] == quote {
-                        value.push_str(&input[segment..i]);
-                        i += 1;
-                        break;
-                    }
-                    i += 1;
-                }
+                let (value, len) = string_at(input, start)?;
+                i = start.saturating_add(len.max(1));
                 out.push(Lexed {
                     token: Token::String(value),
                     offset: start,
@@ -241,6 +316,16 @@ fn lex(input: &str) -> Result<Vec<Lexed>, AqlError> {
                             continue;
                         }
                         b'/' => seen_slash = true,
+                        // A word absorbs hyphens for archetype ids, but never
+                        // ends in `--`: it stops before two dashes that no
+                        // word character follows. So `c/uid/value-- note`
+                        // is a path and a comment, as in the grammar, where
+                        // no identifier contains `--` (`lib:A-154`). Stopping
+                        // only before a *comment* was not enough: in
+                        // `EHR e--\r x` the dashes are not one (a lone `\r`),
+                        // the word became `e--`, and its rendering `e-- x`
+                        // read back as a comment (found by `fuzz / openehr`).
+                        b'-' if dashes_end_a_word(bytes, i) => break,
                         b if b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.') => {}
                         _ => break,
                     }
@@ -258,20 +343,8 @@ fn lex(input: &str) -> Result<Vec<Lexed>, AqlError> {
                 });
             }
             _ => {
-                // `-` is here and **not** in the number scanner, which is the
-                // whole of the `Q12.9b` decision. An archetype id such as
-                // `openEHR-EHR-COMPOSITION.encounter.v1` begins with a letter,
-                // so it is scanned as a *word* that absorbs its own hyphens and
-                // never reaches this branch. A `-` only ever arrives here when
-                // no word claimed it, and the parser decides at that point
-                // whether it is a sign (`Parser::operand`).
-                const SYMBOLS: [&str; 15] = [
-                    ">=", "<=", "!=", "(", ")", "{", "}", ",", "=", ">", "<", "[", "]", "*", "-",
-                ];
-                let Some(sym) = SYMBOLS.iter().find(|s| input[i..].starts_with(**s)) else {
-                    return Err(AqlError::new(i, "unexpected character"));
-                };
-                i += sym.len();
+                let sym = symbol_at(input, i)?;
+                i = start.saturating_add(sym.len().max(1));
                 out.push(Lexed {
                     token: Token::Symbol(sym),
                     offset: start,
@@ -1106,14 +1179,16 @@ impl Parser {
         self.expect_keyword("SELECT")?;
         let distinct = self.eat_keyword("DISTINCT");
         let top = if self.eat_keyword("TOP") {
-            Some(self.integer()?)
+            let count = self.integer()?;
+            self.refuse_top_direction()?;
+            Some(count)
         } else {
             None
         };
         if self.eat_symbol("*") {
             return Err(AqlError::new(
                 self.offset(),
-                "`SELECT *` is not supported: AQL projections must name paths (Q12.9)",
+                "`SELECT *` is not supported: AQL projections must name paths (Q12.9a)",
             ));
         }
         let mut columns = vec![self.select_column()?];
@@ -1173,6 +1248,32 @@ impl Parser {
             limit,
             offset,
         })
+    }
+
+    /// Refuses `TOP n FORWARD` and `TOP n BACKWARD` by name (`Q12.9a`).
+    ///
+    /// The grammar's deprecated `top: TOP INTEGER direction=(FORWARD|BACKWARD)?`
+    /// has a direction this crate does not model. It was refused, but as
+    /// "expected `FROM`" several tokens later, after `FORWARD` had been read
+    /// as a column (`lib:A-155`). A column that is an alias *named*
+    /// `forward` is still a column: the word is refused only when another
+    /// column follows it, not `FROM`, `AS` or a comma.
+    fn refuse_top_direction(&self) -> Result<(), AqlError> {
+        let direction = ["FORWARD", "BACKWARD"]
+            .into_iter()
+            .any(|word| self.peek_keyword(word));
+        let ends_a_column = match self.tokens.get(self.pos + 1).map(|t| &t.token) {
+            Some(Token::Word(w)) => w.eq_ignore_ascii_case("FROM") || w.eq_ignore_ascii_case("AS"),
+            Some(Token::Symbol(",")) => true,
+            _ => false,
+        };
+        if direction && !ends_a_column {
+            return Err(AqlError::new(
+                self.offset(),
+                "`TOP … FORWARD` and `TOP … BACKWARD` are not supported (Q12.9a)",
+            ));
+        }
+        Ok(())
     }
 
     /// A count for `TOP`, `LIMIT` or `OFFSET`.
@@ -1239,6 +1340,33 @@ impl Parser {
                     return Ok(Operand::Literal(Literal::Boolean(false)));
                 }
                 if self.eat_symbol("(") {
+                    // `TERMINOLOGY('expand', …)` is a terminology-function
+                    // subquery (`terminologyFunction`), and `COUNT(*)` /
+                    // `COUNT(DISTINCT …)` are aggregate forms
+                    // (`aggregateFunctionCall`) whose arguments are not
+                    // operands. `TERMINOLOGY` parsed as an ordinary function
+                    // and `openehr-aql check` called the query clean — the
+                    // "parsed-and-ignored" `Q12.9a` forbids; the other two
+                    // were refused as "expected a value or a path" and
+                    // "expected `)`" (`lib:A-155`).
+                    if w.eq_ignore_ascii_case("TERMINOLOGY") {
+                        return Err(AqlError::new(
+                            offset,
+                            "the TERMINOLOGY function is not supported (Q12.9a)",
+                        ));
+                    }
+                    if matches!(self.peek(), Some(Token::Symbol("*"))) {
+                        return Err(AqlError::new(
+                            self.offset(),
+                            "`*` as a function argument (`COUNT(*)`) is not supported (Q12.9a)",
+                        ));
+                    }
+                    if self.peek_keyword("DISTINCT") {
+                        return Err(AqlError::new(
+                            self.offset(),
+                            "`DISTINCT` inside a function call (`COUNT(DISTINCT …)`) is not supported (Q12.9a)",
+                        ));
+                    }
                     let mut args = Vec::new();
                     if !self.eat_symbol(")") {
                         loop {
@@ -1322,7 +1450,7 @@ impl Parser {
         if rm_type.eq_ignore_ascii_case("VERSION") {
             return Err(AqlError::new(
                 offset,
-                "the VERSION class extension is not supported (Q12.9)",
+                "the VERSION class extension is not supported (Q12.9a)",
             ));
         }
         // An alias is a bare word that is not one of the words that continue
@@ -1474,6 +1602,12 @@ impl Parser {
                 "}"
             } else if self.eat_symbol("(") {
                 ")"
+            } else if self.peek_keyword("TERMINOLOGY") {
+                // `matchesOperand: … | terminologyFunction` (`lib:A-155`).
+                return Err(AqlError::new(
+                    self.offset(),
+                    "the TERMINOLOGY function is not supported (Q12.9a)",
+                ));
             } else {
                 return Err(AqlError::new(
                     self.offset(),
@@ -1824,6 +1958,138 @@ mod tests {
             assert!(err.reason.contains(needle), "{err}");
             // And the refusal points at the spec section that records it.
             assert!(err.reason.contains("Q12.9"), "{err}");
+        }
+    }
+
+    /// `lib:A-155`: every construct `Q12.9a` lists is refused by name, at
+    /// the token that starts it.
+    #[test]
+    fn every_unmodelled_construct_is_refused_naming_q12_9a() {
+        for (text, needle, at) in [
+            ("SELECT COUNT(*) FROM COMPOSITION c", "COUNT(*)", "*"),
+            (
+                "SELECT COUNT(DISTINCT c/uid/value) FROM COMPOSITION c",
+                "DISTINCT",
+                "DISTINCT",
+            ),
+            (
+                "SELECT TERMINOLOGY('expand', 'hl7.org/fhir/4.0', 'url=x') FROM EHR e",
+                "TERMINOLOGY",
+                "TERMINOLOGY",
+            ),
+            (
+                "SELECT c FROM COMPOSITION c WHERE c/x MATCHES TERMINOLOGY('a', 'b', 'c')",
+                "TERMINOLOGY",
+                "TERMINOLOGY",
+            ),
+            (
+                "SELECT c FROM COMPOSITION c WHERE c/x MATCHES {terminology('a', 'b', 'c')}",
+                "TERMINOLOGY",
+                "terminology",
+            ),
+            (
+                "SELECT c FROM COMPOSITION c WHERE c/x MATCHES {terminology://snomed-ct/x}",
+                "URI",
+                "://",
+            ),
+            (
+                "SELECT c FROM COMPOSITION c[at0001, SNOMED::123]",
+                "terminology code",
+                "::",
+            ),
+            (
+                "SELECT TOP 5 FORWARD c FROM COMPOSITION c",
+                "FORWARD",
+                "FORWARD",
+            ),
+            (
+                "SELECT TOP 5 FORWARD c/uid/value FROM COMPOSITION c",
+                "FORWARD",
+                "FORWARD",
+            ),
+            (
+                "SELECT TOP 5 backward c FROM COMPOSITION c",
+                "BACKWARD",
+                "backward",
+            ),
+        ] {
+            let err = text.parse::<AqlQuery>().unwrap_err();
+            assert!(err.reason.contains(needle), "{text}: {err}");
+            assert!(err.reason.contains("(Q12.9a)"), "{text}: {err}");
+            assert_eq!(err.offset, text.find(at).unwrap(), "{text}: {err}");
+        }
+    }
+
+    /// An alias that happens to be called `forward` is still a column after
+    /// `TOP n`: only a direction followed by another column is refused.
+    #[test]
+    fn a_column_named_forward_is_not_a_top_direction() {
+        for text in [
+            "SELECT TOP 5 forward FROM COMPOSITION forward",
+            "SELECT TOP 5 forward AS f FROM COMPOSITION forward",
+            "SELECT TOP 5 forward, c FROM COMPOSITION forward CONTAINS COMPOSITION c",
+        ] {
+            let query: AqlQuery = text.parse().unwrap_or_else(|e| panic!("{text}: {e}"));
+            assert_eq!(query.top, Some(5), "{text}");
+        }
+        // And `TOP` with no direction is untouched.
+        let query: AqlQuery = "SELECT TOP 5 c FROM COMPOSITION c".parse().unwrap();
+        assert_eq!(query.columns.len(), 1);
+    }
+
+    /// `lib:A-154`: AQL's `COMMENT` rule — two dashes, then a space, a line
+    /// break, or the end — and nothing wider.
+    #[test]
+    fn comments_are_skipped_wherever_whitespace_may_stand() {
+        let plain: AqlQuery = "SELECT c/uid/value FROM COMPOSITION c WHERE c/x > 5"
+            .parse()
+            .unwrap();
+        for text in [
+            "-- a heading\nSELECT c/uid/value FROM COMPOSITION c WHERE c/x > 5",
+            "--\nSELECT c/uid/value FROM COMPOSITION c WHERE c/x > 5",
+            "--\r\nSELECT c/uid/value FROM COMPOSITION c WHERE c/x > 5",
+            "SELECT c/uid/value -- the uid\r\nFROM COMPOSITION c WHERE c/x > 5",
+            "SELECT c/uid/value --\r\nFROM COMPOSITION c WHERE c/x > 5",
+            "SELECT c/uid/value --\nFROM COMPOSITION c WHERE c/x > 5",
+            "SELECT c/uid/value-- no space before\nFROM COMPOSITION c WHERE c/x > 5",
+            "SELECT c/uid/value FROM COMPOSITION c WHERE c/x > 5 -- to the end",
+            "SELECT c/uid/value FROM COMPOSITION c WHERE c/x > 5--",
+            "SELECT c/uid/value FROM COMPOSITION c WHERE c/x > 5 --\n-- two\n",
+        ] {
+            let query: AqlQuery = text.parse().unwrap_or_else(|e| panic!("{text:?}: {e}"));
+            assert_eq!(query, plain, "{text:?}");
+        }
+        // Inside a string, a predicate, or an archetype id, `--` is text.
+        let query: AqlQuery = "SELECT c FROM COMPOSITION c WHERE c/name/value = 'a -- b'"
+            .parse()
+            .unwrap();
+        assert!(query.to_string().contains("'a -- b'"), "{query}");
+        let query: AqlQuery =
+            "SELECT c/content[openEHR-EHR-OBSERVATION.a--b.v1] FROM COMPOSITION c"
+                .parse()
+                .unwrap();
+        assert!(query.to_string().contains("a--b"), "{query}");
+        // A word never ends in `--`, so no rendering can write one that a
+        // reparse reads as a comment (the `fuzz / openehr` input, below).
+        for text in [
+            "SELECT c FROM EHRSSELE--\r Cc-ELE--c",
+            "SELECT c FROM EHR e--\tCONTAINS COMPOSITION c",
+            "SELECT c FROM EHR e---x CONTAINS COMPOSITION c",
+        ] {
+            assert!(text.parse::<AqlQuery>().is_err(), "{text:?}");
+        }
+        let query: AqlQuery = "SELECT c FROM COMPOSITION c[openEHR-EHR-COMPOSITION.a--b_c.v1]"
+            .parse()
+            .unwrap();
+        assert_eq!(query.to_string().parse::<AqlQuery>().unwrap(), query);
+        // Not a comment: two dashes then anything else, and one lone `\r`.
+        for text in [
+            "SELECT c FROM COMPOSITION c WHERE c/x > --5",
+            "SELECT c FROM COMPOSITION c WHERE c/x > 5 --\rx",
+            "SELECT c FROM COMPOSITION c WHERE c/x > 5 --\r",
+            "SELECT c FROM COMPOSITION c WHERE c/x > 5 --\tx",
+        ] {
+            assert!(text.parse::<AqlQuery>().is_err(), "{text:?}");
         }
     }
 
