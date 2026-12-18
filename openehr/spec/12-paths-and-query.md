@@ -167,6 +167,14 @@ Requirement prefix: `Q12`.
   predicate's condition; a parameter it uses MUST be returned by
   `parameters()`. A `/` after the predicate MUST be followed directly by a
   step. The second most common refusal in EHRbase's queries (24).
+- **Q12.9i** *(added 2026-12-18, `lib:A-157`)* A string literal's escapes
+  MUST be read as AQL's lexer defines them (`AqlLexer.g4`, `STRING`): a
+  backslash and one of `' " ? a b f n r t v` or a backslash, with C's
+  meanings; a backslash, `u` and four hex digits, that code point; and one
+  to three octal digits (three only when the first is `0`–`3`), that code
+  point. A backslash before anything else, a short or non-hex `u` escape,
+  and a surrogate MUST be refused at the backslash. A rendering writes the
+  value back so that it reads as the same string.
 - **Q12.9f** *(added 2026-12-17, `lib:A-154`)* A comment MUST be read as
   whitespace. AQL's lexer (`AqlLexer.g4`, `COMMENT`) defines one as two
   dashes followed by a space and the rest of the line, or by a line break
