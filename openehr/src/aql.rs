@@ -183,21 +183,78 @@ fn string_at(input: &str, start: usize) -> Result<(String, usize), AqlError> {
     let mut chars = body.char_indices();
     while let Some((k, ch)) = chars.next() {
         if ch == '\\' {
-            // A backslash escapes the next character, which may be
-            // multi-byte. A backslash with nothing after it escapes
-            // nothing, and the literal is unterminated.
+            // A backslash with nothing after it escapes nothing, and the
+            // literal is unterminated.
             let Some((_, escaped)) = chars.next() else {
                 break;
             };
             value.push_str(&body[segment..k]);
-            value.push(escaped);
-            segment = k + 1 + escaped.len_utf8();
+            value.push(
+                unescape(escaped, &mut chars)
+                    .map_err(|reason| AqlError::new(start + 1 + k, reason))?,
+            );
+            segment = chars.offset();
         } else if ch == quote {
             value.push_str(&body[segment..k]);
             return Ok((value, k + 2));
         }
     }
     Err(AqlError::new(start, "unterminated string literal"))
+}
+
+/// The character an escape in a string literal stands for, given the
+/// character after the backslash; `rest` is the input after that character,
+/// from which a hex or octal escape takes its further digits.
+///
+/// AQL's lexer (`AqlLexer.g4`, `STRING`) admits three kinds and no others:
+/// `ESCAPE_SEQ`, a backslash and one of `' " ? a b f n r t v` or a
+/// backslash, with C's meanings; `UTF8CHAR`, a backslash, `u` and four hex
+/// digits, a code point; and `OCTAL_ESC`, one to three octal digits, three
+/// only when the first is `0`–`3`, so at most `0o377`. Every escape used
+/// to be read as the character after the backslash, so a newline escape
+/// `n` read as the letter `n` and a euro sign written as hex read as `u20AC`:
+/// a condition comparing against either matched nothing, with no error
+/// (`lib:A-157`). Anything else after a backslash is not a string the
+/// grammar can lex, and is refused rather than guessed at.
+fn unescape(escaped: char, rest: &mut core::str::CharIndices<'_>) -> Result<char, String> {
+    Ok(match escaped {
+        '\'' | '"' | '?' | '\\' => escaped,
+        'a' => '\x07',
+        'b' => '\x08',
+        'f' => '\x0c',
+        'n' => '\n',
+        'r' => '\r',
+        't' => '\t',
+        'v' => '\x0b',
+        'u' => {
+            let mut code = 0;
+            for _ in 0..4 {
+                let digit = rest
+                    .next()
+                    .and_then(|(_, c)| c.to_digit(16))
+                    .ok_or("a hex escape must have four hex digits after its `u`")?;
+                code = code * 16 + digit;
+            }
+            char::from_u32(code)
+                .ok_or("a hex escape names a surrogate, which is not a character")?
+        }
+        '0'..='7' => {
+            let longest = if escaped <= '3' { 3 } else { 2 };
+            let mut code = escaped.to_digit(8).unwrap_or_default();
+            for _ in 1..longest {
+                match rest.clone().next().and_then(|(_, c)| c.to_digit(8)) {
+                    Some(digit) => {
+                        rest.next();
+                        code = code * 8 + digit;
+                    }
+                    None => break,
+                }
+            }
+            // At most 0o377: a Latin-1 code point, always a character.
+            char::from_u32(code).unwrap_or_default()
+        }
+        other => return Err(format!("`\\{other}` is not an AQL escape")),
+    })
 }
 
 /// Whether the `-` at `i` begins two dashes that no word character follows,
@@ -2618,6 +2675,70 @@ mod tests {
                 .is_err(),
             "a literal ending in a dangling backslash is unterminated"
         );
+    }
+
+    /// `lib:A-157`: every escape the grammar defines means what it says, and
+    /// a backslash before anything else is refused where it stands.
+    #[test]
+    fn a_string_escape_means_what_the_grammar_says() {
+        let value = |text: &str| -> Result<String, AqlError> {
+            let q: AqlQuery =
+                format!("SELECT c/uid FROM COMPOSITION c WHERE c/name/value = {text}").parse()?;
+            match q.where_clause {
+                Some(Expr::Compare {
+                    rhs: Operand::Literal(Literal::String(v)),
+                    ..
+                }) => Ok(v),
+                other => panic!("{text} did not parse to a string literal: {other:?}"),
+            }
+        };
+        for (text, expected) in [
+            (r"'a\nb'", "a\nb"),
+            (r"'\t\r\a\b\f\v'", "\t\r\x07\x08\x0c\x0b"),
+            (r#"'\?\"\'\\'"#, "?\"'\\"),
+            (r"'\u20AC 1'", "\u{20ac} 1"),
+            (r"'\u00e9x'", "\u{e9}x"),
+            (r"'\101'", "A"),
+            (r"'\0'", "\0"),
+            (r"'\7'", "\x07"),
+            (r"'\12x'", "\nx"),
+            (r"'\477'", "'7"),
+            (r"'\3777'", "\u{ff}7"),
+            (r"'\08'", "\08"),
+        ] {
+            assert_eq!(
+                value(text).unwrap_or_else(|e| panic!("{text}: {e}")),
+                expected,
+                "{text}"
+            );
+        }
+        for (text, reason) in [
+            (r"'a\x41'", "`\\x` is not an AQL escape"),
+            (r"'a\8'", "`\\8` is not an AQL escape"),
+            (
+                r"'a\u12'",
+                "a hex escape must have four hex digits after its `u`",
+            ),
+            (
+                r"'a\u12G4'",
+                "a hex escape must have four hex digits after its `u`",
+            ),
+            (
+                r"'a\uD800'",
+                "a hex escape names a surrogate, which is not a character",
+            ),
+        ] {
+            let err = value(text).unwrap_err();
+            assert_eq!(err.reason, reason, "{text}");
+            // At the backslash: the query's prefix, the quote, and `a`.
+            assert_eq!(err.offset, 55, "{text}");
+        }
+        // What an escape produced renders as itself and reads back the same.
+        let q: AqlQuery = r"SELECT c FROM COMPOSITION c WHERE c/x = 'a\n\t\'\\\u20AC'"
+            .parse()
+            .unwrap();
+        let again: AqlQuery = q.to_string().parse().unwrap();
+        assert_eq!(again, q);
     }
 
     /// A parameter name that runs to the end of the input.

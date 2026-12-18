@@ -27,6 +27,13 @@ together.
   terminology code were already refused, and now say so naming `Q12.9a`.
   A query that called `TERMINOLOGY` and parsed before is refused now. Found
   by running the AQL specification's example queries through `openehr-aql`.
+- **AQL string escapes mean what the grammar says** (`lib:A-157`, `Q12.9i`).
+  A backslash before `n`, `t`, `r`, `a`, `b`, `f` or `v` is that control
+  character, a backslash, `u` and four hex digits is that code point, and
+  octal escapes are read; each used to be read as the character after the
+  backslash, so a condition comparing against one matched nothing. A
+  backslash before any other character is now refused. A query that wrote
+  such an escape now matches a different string, or is refused.
 - **BREAKING: AQL parses the `VERSION` class and a predicate on a path's
   root alias** (`Q12.9g`, `Q12.9h`, `Q12.9a` amended). The two most common
   refusals among the AQL queries quoted in EHRbase's sources (28 and 24 of

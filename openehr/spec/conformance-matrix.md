@@ -32,7 +32,7 @@ Doctests count as tests: they compile and run in CI (`T13.8`).
 ## Totals
 
 Counted mechanically from the tables below, with every requirement id in
-`spec/*.md` checked to appear exactly once — **391 ids, 391 covered, none
+`spec/*.md` checked to appear exactly once — **392 ids, 392 covered, none
 missing**. CI checks this sentence and the newest column of the status table
 against the rows (`A-117`).
 
@@ -94,11 +94,11 @@ with `A-133` and `A-134`: 377 ids, 302 **•**; then `L10.24`, with `A-135`: 378
 `A-139`: 382 ids, 307 **•**; then `Q12.7h`, with `A-140`: 383 ids, 308 **•**; then `Q12.7i`, with
 `A-141`: 384 ids, 309 **•**; then `Q12.7j`, with `A-142`: 385 ids, 310 **•**; then `Q12.7k`, with
 `A-143`: 386 ids, 311 **•**; then `Q12.7l`, with `A-144`: 387 ids, 312 **•**; then `Q12.7m`, with
-`A-146`: 388 ids, 313 **•**; then `Q12.9f`, with `A-154`: 389 ids, 314 **•**; then `Q12.9g` and `Q12.9h`, the `VERSION` class and root predicates: 391 ids, 316 **•**.
+`A-146`: 388 ids, 313 **•**; then `Q12.9f`, with `A-154`: 389 ids, 314 **•**; then `Q12.9g` and `Q12.9h`, the `VERSION` class and root predicates: 391 ids, 316 **•**; then `Q12.9i`, with `A-157`: 392 ids, 317 **•**.
 
 | Status | 2026-12-13 | 2026-12-12 | 2026-09-03 | 2026-08-30 | 2026-08-26 | 2026-07-31 |
 | --- | --- | --- | --- | --- | --- | --- |
-| • verified | 316 | 288 | 271 | 268 | 258 | 175 |
+| • verified | 317 | 288 | 271 | 268 | 258 | 175 |
 | doc | 33 | 33 | 33 | 33 | 33 | 30 |
 | **spec** — in force, unimplemented | 16 | 16 | 16 | 18 | 28 | — |
 | type | 13 | 13 | 13 | 13 | 13 | — |
@@ -106,7 +106,7 @@ with `A-133` and `A-134`: 377 ids, 302 **•**; then `L10.24`, with `A-135`: 378
 | ? implemented, untested | 3 | 3 | 3 | 3 | 3 | 54 |
 | withdrawn | 1 | 1 | 1 | 1 | 1 | — |
 | open | 0 | 0 | 0 | 0 | 0 | 4 |
-| **total requirements** | **391** | **362** | **346** | **344** | **344** | 269 |
+| **total requirements** | **392** | **362** | **346** | **344** | **344** | 269 |
 
 The **spec** rows are §15 plus `S1.21`, added on 2026-08-26 when `S1.4` was
 withdrawn and the Archetype Model brought into scope. There were 32 of them that
@@ -493,6 +493,7 @@ Process requirements; they govern this specification rather than the code.
 | Q12.9e | • | `aql::tests::finite_decimal_extremes_round_trip_as_numbers`, `aql::tests::overflowing_decimal_literals_report_the_first_digit` |
 | Q12.9g | • | `aql::tests::the_version_class_and_its_predicates_round_trip`; the executor refuses it, `openehr_store::aql::tests::every_unsupported_query_shape_is_refused_by_name_in_the_owner_crate` |
 | Q12.9h | • | `aql::tests::a_predicate_on_a_paths_root_alias_is_part_of_the_path`, `aql::tests::a_root_predicate_must_be_followed_by_a_step_or_nothing`; `openehr-aql`'s `a_parameter_in_a_root_predicate_is_bound_wherever_the_path_stands` |
+| Q12.9i | • | `aql::tests::a_string_escape_means_what_the_grammar_says` (`A-157`, fixed 2026-12-18) |
 | Q12.9f | • | `aql::tests::comments_are_skipped_wherever_whitespace_may_stand` (`A-154`, fixed 2026-12-17) |
 | Q12.9c | • | `aql::a_node_id_predicate_is_the_condition_it_abbreviates`, `aql::only_a_dashed_and_dotted_word_standing_alone_is_an_archetype_id` (`A-30`, fixed 2026-12-11) |
 | Q12.10 | — | no execution API exists |
