@@ -200,6 +200,16 @@ fn dashes_end_a_word(bytes: &[u8], i: usize) -> bool {
             .is_some_and(|&b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
+/// `identifiedPath: IDENTIFIER pathPredicate? …`: a predicate on the alias a
+/// path starts from, `c[openEHR-EHR-COMPOSITION.x.v1]/content`, which
+/// [`IdentifiedPath`] has no place for (`Q12.9a`, `lib:A-156`).
+fn root_predicate_refusal(offset: usize) -> AqlError {
+    AqlError::new(
+        offset,
+        "a predicate on a path's root alias (`c[…]/…`) is not supported (Q12.9a)",
+    )
+}
+
 /// The symbol starting at byte `i`, or a refusal naming why there is none.
 ///
 /// `-` is here and **not** in the number scanner, which is the whole of the
@@ -219,6 +229,11 @@ fn symbol_at(input: &str, i: usize) -> Result<&'static str, AqlError> {
     // a `URI` (`MATCHES {terminology://…}`) and a `TERM_CODE`
     // (`SNOMED-CT::…`) — neither of which this parser models, so it says so
     // (`Q12.9a`, `lib:A-155`) rather than "unexpected character".
+    // `/` reaches here only when no word claimed it: after the `]` of a
+    // predicate on a path's root alias, `c[openEHR-…]/content` (`lib:A-156`).
+    if input.as_bytes()[i] == b'/' && input[..i].trim_end().ends_with(']') {
+        return Err(root_predicate_refusal(i));
+    }
     if input.as_bytes()[i] == b':' {
         return Err(AqlError::new(
             i,
@@ -1382,6 +1397,9 @@ impl Parser {
                         args,
                     });
                 }
+                if matches!(self.peek(), Some(Token::Symbol("["))) {
+                    return Err(root_predicate_refusal(self.offset()));
+                }
                 Ok(Operand::Path(IdentifiedPath {
                     root: w,
                     path: None,
@@ -1499,11 +1517,35 @@ impl Parser {
                 self.pos += 1;
                 return Ok(Predicate::Archetype(id));
             }
+            // `nodePredicate: ARCHETYPE_HRID (SYM_COMMA …)?` — an archetype
+            // id and a name. Read as a condition it would hide the archetype
+            // from `archetype_ids()`, which authorisation reads (`Q12.13`),
+            // so it is refused by name (`Q12.9a`, `lib:A-156`), not as
+            // "expected a comparison operator".
+            if looks_archetype && matches!(next, Some(Token::Symbol(","))) {
+                return Err(AqlError::new(
+                    self.offset(),
+                    "an archetype predicate with a name (`[archetype-id, 'name']`) is not supported (Q12.9a)",
+                ));
+            }
             if is_node_id(w) && matches!(next, Some(Token::Symbol("]" | ","))) {
                 let code = w.clone();
                 self.pos += 1;
                 return self.node_predicate(code);
             }
+        }
+        // `archetypePredicate: PARAMETER` — an archetype named only when the
+        // query is bound, which `archetype_ids()` cannot report (`lib:A-156`).
+        if matches!(self.peek(), Some(Token::Parameter(_)))
+            && matches!(
+                self.tokens.get(self.pos + 1).map(|t| &t.token),
+                Some(Token::Symbol("]"))
+            )
+        {
+            return Err(AqlError::new(
+                self.offset(),
+                "a parameter as the whole predicate (`[$archetype]`) is not supported (Q12.9a)",
+            ));
         }
         // A predicate's condition is rendered inside `[…]` on its own, so its
         // parentheses are counted on their own too.
@@ -2003,6 +2045,31 @@ mod tests {
                 "FORWARD",
             ),
             (
+                "SELECT f FROM FOLDER f[openEHR-EHR-FOLDER.generic.v1, 'root']",
+                "with a name",
+                "openEHR-EHR-FOLDER",
+            ),
+            (
+                "SELECT d FROM COMPOSITION d[$archetype]",
+                "parameter",
+                "$archetype",
+            ),
+            (
+                "SELECT c[openEHR-EHR-COMPOSITION.x.v1]/uid/value FROM COMPOSITION c",
+                "root alias",
+                "/uid",
+            ),
+            (
+                "SELECT c[openEHR-EHR-COMPOSITION.x.v1] /uid FROM COMPOSITION c",
+                "root alias",
+                "/uid",
+            ),
+            (
+                "SELECT c[openEHR-EHR-COMPOSITION.x.v1] FROM COMPOSITION c",
+                "root alias",
+                "[",
+            ),
+            (
                 "SELECT TOP 5 FORWARD c/uid/value FROM COMPOSITION c",
                 "FORWARD",
                 "FORWARD",
@@ -2018,6 +2085,21 @@ mod tests {
             assert!(err.reason.contains("(Q12.9a)"), "{text}: {err}");
             assert_eq!(err.offset, text.find(at).unwrap(), "{text}: {err}");
         }
+    }
+
+    /// `lib:A-156`'s refusals are as narrow as the constructs they name: a
+    /// parameter that begins a condition is a condition, and a stray `/`
+    /// after no predicate is still just an unexpected character.
+    #[test]
+    fn the_a156_refusals_reach_no_further_than_their_construct() {
+        let query: AqlQuery = "SELECT c FROM EHR e[$id = ehr_id/value] CONTAINS COMPOSITION c"
+            .parse()
+            .unwrap();
+        assert_eq!(query.parameters(), ["id"]);
+        let err = "SELECT c FROM COMPOSITION c WHERE c/x > /5"
+            .parse::<AqlQuery>()
+            .unwrap_err();
+        assert_eq!(err.reason, "unexpected character", "{err}");
     }
 
     /// An alias that happens to be called `forward` is still a column after

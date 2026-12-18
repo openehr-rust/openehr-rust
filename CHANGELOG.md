@@ -27,6 +27,11 @@ together.
   terminology code were already refused, and now say so naming `Q12.9a`.
   A query that called `TERMINOLOGY` and parsed before is refused now. Found
   by running the AQL specification's example queries through `openehr-aql`.
+- **Three more AQL constructs are refused by name** (`lib:A-156`, `Q12.9a`
+  amended): a predicate on a path's root alias (`c[openEHR-…]/content`), an
+  archetype predicate with a name, and a parameter as a whole class
+  predicate. Each was already refused, under a reason that named nothing.
+  Found by running the AQL quoted in EHRbase's sources through `openehr-aql`.
 - **SQLite race tests accept a lock timeout as a losing outcome** (`db:H5.4`,
   amended 2026-12-16). A writer that waits past the five-second busy timeout
   gets `SQLite: database is locked`; no commit rule ran for it. Any other engine

@@ -132,8 +132,12 @@ Requirement prefix: `Q12`.
   the AQL grammar the crate refuses, `lib:A-155`)* Constructs the crate does
   not model — `SELECT *`, the `VERSION` class extension, `TOP … FORWARD`
   and `TOP … BACKWARD`, the `TERMINOLOGY` function (a terminology-function
-  subquery) wherever it stands, `COUNT(*)`, `COUNT(DISTINCT …)`, and a
-  `URI` or `TERM_CODE` outside a string or a path predicate — MUST be
+  subquery) wherever it stands, `COUNT(*)`, `COUNT(DISTINCT …)`, a
+  `URI` or `TERM_CODE` outside a string or a path predicate, and *(added
+  2026-12-18, `lib:A-156`)* a predicate on a path's root alias
+  (`c[openEHR-…]/content`), an archetype predicate with a name
+  (`[openEHR-EHR-FOLDER.generic.v1, 'root']`), and a parameter standing as
+  the whole of a class predicate (`[$archetype]`) — MUST be
   **refused with an error naming this requirement**, never parsed-and-ignored.
   A partially-understood query that looks fully understood is the failure
   mode. Until the amendment `TERMINOLOGY(…)` parsed as an ordinary function
