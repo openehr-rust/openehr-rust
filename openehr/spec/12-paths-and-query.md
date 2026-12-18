@@ -246,7 +246,13 @@ Requirement prefix: `Q12`.
   a quoted name or a parameter. `c[at0001]` MUST be read as
   `c[archetype_node_id = 'at0001']`, and `c[at0001, 'x']` as
   `c[archetype_node_id = 'at0001' AND name/value = 'x']` — the same tree, so
-  rendering writes the long form.
+  rendering writes the long form. *(Amended 2026-12-18, `lib:A-158`.)* The
+  grammar also combines them (`nodePredicate AND nodePredicate`, `OR`), so
+  inside a predicate's condition a node id standing alone as an operand —
+  before `]`, `,`, `)`, `AND` or `OR` — MUST be read the same way:
+  `c[at0001 or at0002, 'x']` is `c[archetype_node_id = 'at0001' OR
+  archetype_node_id = 'at0002' AND name/value = 'x']`. In `WHERE` a node id
+  remains a path.
 
   A node id MUST NOT be reported as an archetype id, and any other bare word in
   brackets MUST be refused: `archetype_ids()` is what the authorisation check

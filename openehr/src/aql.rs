@@ -1295,6 +1295,10 @@ struct Parser {
     end: usize,
     depth: usize,
     parens: usize,
+    /// Whether the condition being read is a predicate's, where a bare node
+    /// id abbreviates a condition (`nodePredicate`, `Q12.9c`). In `WHERE`
+    /// it does not: there `at0001` is a path.
+    in_predicate: bool,
 }
 
 impl Parser {
@@ -1305,6 +1309,7 @@ impl Parser {
             end,
             depth: 0,
             parens: 0,
+            in_predicate: false,
         }
     }
 
@@ -1787,11 +1792,6 @@ impl Parser {
                     "an archetype predicate with a name (`[archetype-id, 'name']`) is not supported (Q12.9a)",
                 ));
             }
-            if is_node_id(w) && matches!(next, Some(Token::Symbol("]" | ","))) {
-                let code = w.clone();
-                self.pos += 1;
-                return self.node_predicate(code);
-            }
         }
         // `archetypePredicate: PARAMETER` — an archetype named only when the
         // query is bound, which `archetype_ids()` cannot report (`lib:A-156`).
@@ -1809,8 +1809,10 @@ impl Parser {
         // A predicate's condition is rendered inside `[…]` on its own, so its
         // parentheses are counted on their own too.
         let outer = std::mem::take(&mut self.parens);
+        let was_in_predicate = std::mem::replace(&mut self.in_predicate, true);
         let condition = self.expr();
         self.parens = outer;
+        self.in_predicate = was_in_predicate;
         Ok(Predicate::Standard(Box::new(condition?.0)))
     }
 
@@ -1823,7 +1825,15 @@ impl Parser {
     /// authorisation check reads before a query runs (`Q12.13`), and a node
     /// id is not an archetype. Rendering writes the long form, which parses
     /// back to the same tree.
-    fn node_predicate(&mut self, code: String) -> Result<Predicate, AqlError> {
+    ///
+    /// The grammar also combines them, `nodePredicate AND nodePredicate` and
+    /// `OR` (`[at0001 or at0002, 'x']`, `[at0001 and name/value = $n]`), so
+    /// a node id is read here wherever a predicate's condition has an operand
+    /// that is one, alone before `]`, `,`, `)`, `AND` or `OR`. Only the
+    /// shorthand standing first was read until `lib:A-158`; the rest were
+    /// refused as "expected a comparison operator". Returns the condition
+    /// and its height.
+    fn node_condition(&mut self, code: String) -> Result<(Expr, usize), AqlError> {
         let attribute = |root: &str, path: Option<&str>| {
             Operand::Path(IdentifiedPath {
                 root: root.to_owned(),
@@ -1856,8 +1866,21 @@ impl Parser {
                     rhs: name,
                 }),
             );
+            return Ok((condition, 2));
         }
-        Ok(Predicate::Standard(Box::new(condition)))
+        Ok((condition, 1))
+    }
+
+    /// The node id the next token is, if it stands alone as a predicate's
+    /// operand: see [`Self::node_condition`].
+    fn node_shorthand(&self) -> Option<String> {
+        let Some(Token::Word(w)) = self.peek() else {
+            return None;
+        };
+        let next = self.tokens.get(self.pos + 1).map(|t| &t.token);
+        let ends_operand = matches!(next, Some(Token::Symbol("]" | "," | ")")))
+            || matches!(next, Some(Token::Word(k)) if k.eq_ignore_ascii_case("AND") || k.eq_ignore_ascii_case("OR"));
+        (self.in_predicate && is_node_id(w) && ends_operand).then(|| w.clone())
     }
 
     fn expr(&mut self) -> Result<(Expr, usize), AqlError> {
@@ -1893,6 +1916,10 @@ impl Parser {
             let inner = self.grouped(Self::expr)?;
             self.expect_symbol(")")?;
             return Ok(inner);
+        }
+        if let Some(code) = self.node_shorthand() {
+            self.pos += 1;
+            return self.node_condition(code);
         }
         let lhs = self.operand()?;
         if self.eat_keyword("MATCHES") {
@@ -2674,6 +2701,63 @@ mod tests {
                 .parse::<AqlQuery>()
                 .is_err(),
             "a literal ending in a dangling backslash is unterminated"
+        );
+    }
+
+    /// `lib:A-158`: node ids combined by `AND` and `OR` inside a predicate,
+    /// as `nodePredicate` allows, each read as the condition it abbreviates.
+    #[test]
+    fn node_ids_combine_inside_a_predicate() {
+        for (text, long) in [
+            (
+                "SELECT c[at001 or at002] FROM COMPOSITION c",
+                "SELECT c[archetype_node_id = 'at001' OR archetype_node_id = 'at002'] FROM COMPOSITION c",
+            ),
+            (
+                "SELECT c[at001, 'Name' OR at002, $same] FROM COMPOSITION c",
+                "SELECT c[archetype_node_id = 'at001' AND name/value = 'Name' OR archetype_node_id = 'at002' AND name/value = $same] FROM COMPOSITION c",
+            ),
+            (
+                "SELECT c[at001 and archetype_node_id = name/value] FROM COMPOSITION c",
+                "SELECT c[archetype_node_id = 'at001' AND archetype_node_id = name/value] FROM COMPOSITION c",
+            ),
+            (
+                "SELECT c FROM COMPOSITION c[(at001 or id2) and data = 1]",
+                "SELECT c FROM COMPOSITION c[(archetype_node_id = 'at001' OR archetype_node_id = 'id2') AND data = 1]",
+            ),
+            (
+                "SELECT c[at001 or at002 or data=1] FROM COMPOSITION c",
+                "SELECT c[archetype_node_id = 'at001' OR archetype_node_id = 'at002' OR data = 1] FROM COMPOSITION c",
+            ),
+        ] {
+            let query: AqlQuery = text.parse().unwrap_or_else(|e| panic!("{text}: {e}"));
+            let expected: AqlQuery = long.parse().unwrap();
+            assert_eq!(query, expected, "{text}");
+            assert_eq!(query.to_string(), long);
+        }
+        // In `WHERE` a node id is a path, as it always was; so is one that a
+        // comparison follows inside a predicate.
+        let query: AqlQuery = "SELECT c FROM COMPOSITION c WHERE at0001 = 1 AND c/x = 2"
+            .parse()
+            .unwrap();
+        assert!(query.to_string().contains("WHERE at0001 = 1"), "{query}");
+        assert!(
+            "SELECT c FROM COMPOSITION c WHERE at0001 AND c/x = 2"
+                .parse::<AqlQuery>()
+                .is_err()
+        );
+        let query: AqlQuery = "SELECT c FROM COMPOSITION c[at0001 = 'x']".parse().unwrap();
+        assert_eq!(
+            query.to_string(),
+            "SELECT c FROM COMPOSITION c[at0001 = 'x']"
+        );
+        // A WHERE inside a predicate's own operand path is still a predicate.
+        let query: AqlQuery = "SELECT c FROM COMPOSITION c WHERE c[at1 or at2]/x = 1"
+            .parse()
+            .unwrap();
+        assert!(
+            query.to_string().contains("archetype_node_id = 'at2'"),
+            "{query}"
         );
     }
 
