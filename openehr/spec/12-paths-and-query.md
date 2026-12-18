@@ -129,20 +129,44 @@ Requirement prefix: `Q12`.
   of the string. The lexer MUST preserve the path text and MUST report an
   unclosed predicate at its opening bracket.
 - **Q12.9a** *(amended 2026-12-17: the list now names every construct of
-  the AQL grammar the crate refuses, `lib:A-155`)* Constructs the crate does
-  not model — `SELECT *`, the `VERSION` class extension, `TOP … FORWARD`
-  and `TOP … BACKWARD`, the `TERMINOLOGY` function (a terminology-function
-  subquery) wherever it stands, `COUNT(*)`, `COUNT(DISTINCT …)`, a
-  `URI` or `TERM_CODE` outside a string or a path predicate, and *(added
-  2026-12-18, `lib:A-156`)* a predicate on a path's root alias
-  (`c[openEHR-…]/content`), an archetype predicate with a name
-  (`[openEHR-EHR-FOLDER.generic.v1, 'root']`), and a parameter standing as
-  the whole of a class predicate (`[$archetype]`) — MUST be
+  the AQL grammar the crate refuses, `lib:A-155`; amended 2026-12-18 twice:
+  three more added, `lib:A-156`, then the `VERSION` class and a root
+  predicate removed, now modelled by `Q12.9g` and `Q12.9h`)* Constructs the
+  crate does not model — `SELECT *`, `TOP … FORWARD` and `TOP …
+  BACKWARD`, the `TERMINOLOGY` function (a terminology-function subquery)
+  wherever it stands, `COUNT(*)`, `COUNT(DISTINCT …)`, a `URI` or
+  `TERM_CODE` outside a string or a path predicate, an archetype predicate
+  with a name (`[openEHR-EHR-FOLDER.generic.v1, 'root']`), and a parameter
+  standing as the whole of a predicate (`[$archetype]`) — MUST be
   **refused with an error naming this requirement**, never parsed-and-ignored.
   A partially-understood query that looks fully understood is the failure
   mode. Until the amendment `TERMINOLOGY(…)` parsed as an ordinary function
   call, and the other four were refused under reasons that named no
   requirement.
+- **Q12.9g** *(added 2026-12-18, at the owner's request; until then
+  refused under `Q12.9a`)* The crate MUST parse `VERSION` as a class in
+  `FROM`, with an optional alias and AQL's `versionPredicate`:
+  `[LATEST_VERSION]`, `[ALL_VERSIONS]` (keywords, in any case), or a
+  standard condition. An archetype id is not a version predicate and MUST be
+  refused: a `VERSION` is not archetyped, its content is. `LATEST_VERSION`
+  and `ALL_VERSIONS` are predicates only on `VERSION`; on any other class
+  they are read as the start of a condition. Parsing is not executing: an
+  executor that does not read versions refuses the class by name
+  (`db:P6.24`). The most common refusal in the 250 queries quoted in
+  EHRbase's sources (28) was this class.
+- **Q12.9h** *(added 2026-12-18, at the owner's request; refused under
+  `Q12.9a` from `lib:A-156` until then)* The crate MUST parse AQL's
+  `identifiedPath: IDENTIFIER pathPredicate? (SYM_SLASH objectPath)?`: a
+  predicate on the alias a path starts from, archetype, node-id or standard,
+  with or without steps after it (`c[openEHR-EHR-COMPOSITION.x.v1]/uid`,
+  `o[at0001]`, `c[name/value = $n]/uid`), in a column, in `WHERE`, under
+  `EXISTS`, and in `ORDER BY`. The predicate is part of the path's tree,
+  not of its text, and renders back in place. An archetype id it names MUST
+  be returned by `archetype_ids()` — the list an authorisation check reads
+  (`Q12.13`) — wherever the path stands, including inside another
+  predicate's condition; a parameter it uses MUST be returned by
+  `parameters()`. A `/` after the predicate MUST be followed directly by a
+  step. The second most common refusal in EHRbase's queries (24).
 - **Q12.9f** *(added 2026-12-17, `lib:A-154`)* A comment MUST be read as
   whitespace. AQL's lexer (`AqlLexer.g4`, `COMMENT`) defines one as two
   dashes followed by a space and the rest of the line, or by a line break

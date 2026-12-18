@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::fmt;
 
-use openehr::aql::{AqlQuery, Expr, From, Literal, Operand, Predicate};
+use openehr::aql::{AqlQuery, Expr, From, IdentifiedPath, Literal, Operand, Predicate};
 
 /// Why [`bind`] refused. Every problem is listed at once, not only the
 /// first, so a caller fixes a binding in one attempt.
@@ -115,6 +115,9 @@ pub fn bind(query: &AqlQuery, values: &BTreeMap<String, Literal>) -> Result<AqlQ
     if let Some(condition) = &mut bound.where_clause {
         bind_expr(condition, values);
     }
+    for term in &mut bound.order_by {
+        bind_path(&mut term.path, values);
+    }
     Ok(bound)
 }
 
@@ -133,7 +136,17 @@ fn bind_operand(operand: &mut Operand, values: &BTreeMap<String, Literal>) {
                 bind_operand(arg, values);
             }
         }
-        Operand::Path(_) | Operand::Literal(_) => {}
+        Operand::Path(path) => bind_path(path, values),
+        Operand::Literal(_) => {}
+    }
+}
+
+/// Binds the condition of a predicate on a path's root alias
+/// (`c[name/value = $name]/uid`, `Q12.9h`), which [`AqlQuery::parameters`]
+/// reports and so must be substituted like any other use.
+fn bind_path(path: &mut IdentifiedPath, values: &BTreeMap<String, Literal>) {
+    if let Some(Predicate::Standard(condition)) = &mut path.predicate {
+        bind_expr(condition, values);
     }
 }
 
@@ -154,7 +167,7 @@ fn bind_expr(expr: &mut Expr, values: &BTreeMap<String, Literal>) {
             bind_expr(b, values);
         }
         Expr::Not(a) => bind_expr(a, values),
-        Expr::Exists(_) => {}
+        Expr::Exists(path) => bind_path(path, values),
     }
 }
 

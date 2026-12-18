@@ -526,6 +526,17 @@ fn ehr_id_from_predicate(
 /// against — it has a [`Composition`] in hand, never the `EHR` the other
 /// bound alias names.
 fn require_root(path: &IdentifiedPath, alias: &str) -> Result<()> {
+    // A predicate on the alias itself (`c[openEHR-…]/uid`, `lib:Q12.9h`)
+    // narrows which COMPOSITION the path reads. This executor resolves a
+    // path against the one COMPOSITION in hand and has no way to apply such
+    // a predicate, so it refuses rather than read the path as if the
+    // predicate were not there.
+    if path.predicate.is_some() {
+        return Err(unsupported(format!(
+            "path `{}` has a predicate on its root alias — this executor does not apply one",
+            named(path)
+        )));
+    }
     if path.root == alias {
         Ok(())
     } else {
@@ -1196,6 +1207,34 @@ mod tests {
                 "SELECT o/name/value FROM EHR e[ehr_id/value=$ehrUid] CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.test.v1] LIMIT 10",
                 "bare COMPOSITION class",
             ),
+            // `lib:Q12.9h`: a predicate on the root alias, in each clause that
+            // reads a path. Refused, never read as if it were not there.
+            (
+                "SELECT c[openEHR-EHR-COMPOSITION.other.v1]/name/value FROM EHR e[ehr_id/value=$ehrUid] CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] LIMIT 10",
+                "predicate on its root alias",
+            ),
+            (
+                "SELECT c/name/value FROM EHR e[ehr_id/value=$ehrUid] CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] WHERE c[at0001]/name/value = 'x' LIMIT 10",
+                "predicate on its root alias",
+            ),
+            (
+                "SELECT c/name/value FROM EHR e[ehr_id/value=$ehrUid] CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] ORDER BY c[at0001]/name/value LIMIT 10",
+                "predicate on its root alias",
+            ),
+            (
+                "SELECT c/name/value FROM EHR e[ehr_id[at0001]/value=$ehrUid] CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] LIMIT 10",
+                "must name ehr_id/value",
+            ),
+            // `lib:Q12.9g`: a VERSION class parses, and this executor reads
+            // only EHR CONTAINS COMPOSITION.
+            (
+                "SELECT c/name/value FROM EHR e[ehr_id/value=$ehrUid] CONTAINS VERSION v[LATEST_VERSION] CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] LIMIT 10",
+                "bare COMPOSITION class",
+            ),
+            (
+                "SELECT c/name/value FROM VERSION v[LATEST_VERSION] CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] LIMIT 10",
+                "FROM must start from EHR",
+            ),
         ];
 
         for (text, expected) in cases {
@@ -1569,6 +1608,7 @@ mod tests {
         let composition = conformance::sample_composition("Encounter");
         let structure = IdentifiedPath {
             root: "c".to_owned(),
+            predicate: None,
             path: Some("name".to_owned()),
         };
         assert!(
@@ -1579,6 +1619,7 @@ mod tests {
         );
         let malformed = IdentifiedPath {
             root: "c".to_owned(),
+            predicate: None,
             path: Some("[".to_owned()),
         };
         assert!(resolve_scalar(&composition, &malformed, "uid").is_err());
@@ -1601,6 +1642,7 @@ mod tests {
             );
         let many = IdentifiedPath {
             root: "c".to_owned(),
+            predicate: None,
             path: Some("/content/name/value".to_owned()),
         };
         assert!(
@@ -1661,6 +1703,7 @@ mod tests {
         ] {
             let at = IdentifiedPath {
                 root: "c".to_owned(),
+                predicate: None,
                 path: Some(path.to_owned()),
             };
             assert_eq!(
@@ -1675,6 +1718,7 @@ mod tests {
         for path in ["composer", "context"] {
             let at = IdentifiedPath {
                 root: "c".to_owned(),
+                predicate: None,
                 path: Some(path.to_owned()),
             };
             let refused = resolve_scalar(&started, &at, "uid").expect_err(path);
@@ -1728,6 +1772,7 @@ mod tests {
         ] {
             let at = IdentifiedPath {
                 root: "c".to_owned(),
+                predicate: None,
                 path: Some(path.to_owned()),
             };
             assert_eq!(
@@ -1749,6 +1794,7 @@ mod tests {
         ] {
             let at = IdentifiedPath {
                 root: "c".to_owned(),
+                predicate: None,
                 path: Some(path.to_owned()),
             };
             assert_eq!(

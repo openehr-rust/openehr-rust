@@ -49,6 +49,36 @@ fn every_position_a_parameter_can_stand_in_is_bound() {
     assert_eq!(query(&bound.to_string()), bound);
 }
 
+/// `Q12.9h`: a parameter in a predicate on a path's root alias is a use like
+/// any other — in a column, in `WHERE`, under `EXISTS`, and in `ORDER BY`.
+#[test]
+fn a_parameter_in_a_root_predicate_is_bound_wherever_the_path_stands() {
+    let q = query(
+        "SELECT c[name/value = $col]/uid FROM COMPOSITION c \
+         WHERE c[at0001, $node]/x = 1 AND EXISTS c[y = $exists]/z \
+         ORDER BY c[name/value = $order]/uid",
+    );
+    let bound = bind(
+        &q,
+        &values(&[
+            ("col", Literal::String("a".into())),
+            ("node", Literal::String("b".into())),
+            ("exists", Literal::Integer(2)),
+            ("order", Literal::String("d".into())),
+        ]),
+    )
+    .unwrap();
+    assert!(bound.parameters().is_empty(), "{bound}");
+    assert_eq!(
+        bound,
+        query(
+            "SELECT c[name/value = 'a']/uid FROM COMPOSITION c \
+             WHERE c[at0001, 'b']/x = 1 AND EXISTS c[y = 2]/z \
+             ORDER BY c[name/value = 'd']/uid",
+        )
+    );
+}
+
 #[test]
 fn a_parameter_used_twice_is_bound_twice() {
     let q = query("SELECT c FROM COMPOSITION c WHERE c/x = $p AND c/y = $p");

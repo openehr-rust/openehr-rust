@@ -350,9 +350,14 @@ fn the_four_null_flavours_remain_four() {
 /// would make a partially-understood query look fully understood.
 #[test]
 fn aql_refuses_what_it_does_not_model_and_says_where_that_is_recorded() {
-    for text in ["SELECT * FROM COMPOSITION c", "SELECT c/uid FROM VERSION v"] {
+    // `VERSION` was the second example until `Q12.9g` (2026-12-18) gave it a
+    // representation; a terminology function has none.
+    for text in [
+        "SELECT * FROM COMPOSITION c",
+        "SELECT c FROM COMPOSITION c WHERE c/x MATCHES TERMINOLOGY('a', 'b', 'c')",
+    ] {
         let err = text.parse::<AqlQuery>().unwrap_err();
-        assert!(err.reason.contains("Q12.9"), "{err}");
+        assert!(err.reason.contains("Q12.9a"), "{err}");
     }
 }
 

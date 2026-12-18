@@ -9,6 +9,7 @@ fn class(rm_type: &str, alias: Option<&str>) -> FromClass {
         archetype_id: None,
         condition: None,
         condition_paths: Vec::new(),
+        versions: None,
     }
 }
 
@@ -149,6 +150,40 @@ fn an_unbound_alias_is_refused_by_check() {
     assert!(error.reason.contains("`o`"), "{error}");
 }
 
+/// `Q12.9g` and `Q12.9h`: a `VERSION` class's predicate is listed with it,
+/// and an archetype on a path's root alias is in `archetype_ids`, the list an
+/// authorisation check reads.
+#[test]
+fn a_version_class_and_a_root_predicate_are_in_the_inventory() {
+    let a = analyse(
+        "SELECT c[openEHR-EHR-COMPOSITION.report.v1]/uid/value \
+         FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.x.v1]",
+    )
+    .unwrap();
+    let version = &a.from[1];
+    assert_eq!(version.rm_type, "VERSION");
+    assert_eq!(version.versions.as_deref(), Some("ALL_VERSIONS"));
+    assert_eq!(
+        analyse("SELECT v FROM VERSION v[LATEST_VERSION]")
+            .unwrap()
+            .from[0]
+            .versions
+            .as_deref(),
+        Some("LATEST_VERSION")
+    );
+    assert_eq!(
+        a.archetype_ids,
+        [
+            "openEHR-EHR-COMPOSITION.x.v1",
+            "openEHR-EHR-COMPOSITION.report.v1"
+        ]
+    );
+    assert_eq!(
+        a.paths[2].paths,
+        ["c[openEHR-EHR-COMPOSITION.report.v1]/uid/value"]
+    );
+}
+
 #[test]
 fn the_inventory_serialises_to_json() {
     let a =
@@ -168,7 +203,9 @@ fn the_inventory_serialises_to_json() {
                 "archetype_id": "openEHR-EHR-COMPOSITION.x.v1",
                 "condition": null,
                 "condition_paths": [],
+                "versions": null,
             }],
+            "archetype_ids": ["openEHR-EHR-COMPOSITION.x.v1"],
             "parameters": [],
             "paths": [{ "alias": "c", "paths": ["c/uid"] }],
         })

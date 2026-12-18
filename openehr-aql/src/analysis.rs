@@ -22,6 +22,11 @@ pub struct Analysis {
     pub offset: Option<u64>,
     /// Each class of the `FROM` containment tree, in the order written.
     pub from: Vec<FromClass>,
+    /// Every archetype id the query names, as [`AqlQuery::archetype_ids`]
+    /// returns them: each class's archetype predicate, then those on a path's
+    /// root alias (`c[openEHR-…]/uid`, `Q12.9h`). An authorisation check
+    /// reads this list (`Q12.13`).
+    pub archetype_ids: Vec<String>,
     /// Every `$parameter`, deduplicated, in first-use order
     /// ([`AqlQuery::parameters`]).
     pub parameters: Vec<String>,
@@ -49,6 +54,9 @@ pub struct FromClass {
     /// class, not rooted at an alias, so they are listed here rather than in
     /// [`Analysis::paths`].
     pub condition_paths: Vec<String>,
+    /// `LATEST_VERSION` or `ALL_VERSIONS`, for a `VERSION` class with one of
+    /// those predicates (`Q12.9g`).
+    pub versions: Option<String>,
 }
 
 /// The identified paths rooted at one alias.
@@ -120,12 +128,21 @@ fn inventory(query: &AqlQuery) -> Analysis {
         .classes()
         .into_iter()
         .map(|class| {
+            let mut versions = None;
             let (archetype_id, condition, condition_paths) = match &class.predicate {
                 Some(Predicate::Archetype(id)) => (Some(id.clone()), None, Vec::new()),
                 Some(Predicate::Standard(expr)) => {
                     let mut found = Vec::new();
                     expr_paths(expr, &mut found);
                     (None, Some(expr.to_string()), rendered(&found))
+                }
+                Some(Predicate::LatestVersion) => {
+                    versions = Some("LATEST_VERSION".to_owned());
+                    (None, None, Vec::new())
+                }
+                Some(Predicate::AllVersions) => {
+                    versions = Some("ALL_VERSIONS".to_owned());
+                    (None, None, Vec::new())
                 }
                 None => (None, None, Vec::new()),
             };
@@ -135,6 +152,7 @@ fn inventory(query: &AqlQuery) -> Analysis {
                 archetype_id,
                 condition,
                 condition_paths,
+                versions,
             }
         })
         .collect();
@@ -183,6 +201,11 @@ fn inventory(query: &AqlQuery) -> Analysis {
         limit: query.limit,
         offset: query.offset,
         from,
+        archetype_ids: query
+            .archetype_ids()
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
         parameters: query.parameters().into_iter().map(str::to_owned).collect(),
         paths: groups,
     }

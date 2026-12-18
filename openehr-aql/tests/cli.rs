@@ -361,6 +361,7 @@ fn inspect_prints_the_inventory() {
              \x20 EHR e where ehr_id/value = $ehr\n\
              \x20 COMPOSITION c archetype openEHR-EHR-COMPOSITION.encounter.v1\n\
              \x20 OBSERVATION\n\
+             archetypes: openEHR-EHR-COMPOSITION.encounter.v1\n\
              parameters: $p, $ehr\n\
              paths:\n\
              \x20 e: none\n\
@@ -378,7 +379,18 @@ fn inspect_says_none_where_there_is_nothing() {
         "{out}"
     );
     assert!(out.contains("parameters: none\n"), "{out}");
+    assert!(out.contains("archetypes: none\n"), "{out}");
     assert!(out.contains("  c: c\n"), "{out}");
+}
+
+#[test]
+fn inspect_names_a_version_classs_predicate() {
+    let (code, out, _) = run(&["inspect", "-"], "SELECT v FROM VERSION v[LATEST_VERSION]");
+    assert_eq!(code, EXIT_CLEAN);
+    assert!(
+        out.contains("  VERSION v versions LATEST_VERSION\n"),
+        "{out}"
+    );
 }
 
 #[test]

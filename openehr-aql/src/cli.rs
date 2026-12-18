@@ -452,8 +452,16 @@ fn human_analysis(a: &crate::Analysis) -> String {
         if let Some(condition) = &class.condition {
             words.push(format!("where {condition}"));
         }
+        if let Some(versions) = &class.versions {
+            words.push(format!("versions {versions}"));
+        }
         lines.push(format!("  {}", words.join(" ")));
     }
+    lines.push(if a.archetype_ids.is_empty() {
+        "archetypes: none".to_owned()
+    } else {
+        format!("archetypes: {}", a.archetype_ids.join(", "))
+    });
     lines.push(if a.parameters.is_empty() {
         "parameters: none".to_owned()
     } else {
