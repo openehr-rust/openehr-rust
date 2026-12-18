@@ -27,6 +27,9 @@ together.
   terminology code were already refused, and now say so naming `Q12.9a`.
   A query that called `TERMINOLOGY` and parsed before is refused now. Found
   by running the AQL specification's example queries through `openehr-aql`.
+- **AQL node-id predicates combine with `AND` and `OR`** (`lib:A-158`,
+  `Q12.9c` amended): `c[at001 or at002, 'x']` parses, each node id read as
+  the condition it abbreviates. It was refused.
 - **AQL string escapes mean what the grammar says** (`lib:A-157`, `Q12.9i`).
   A backslash before `n`, `t`, `r`, `a`, `b`, `f` or `v` is that control
   character, a backslash, `u` and four hex digits is that code point, and

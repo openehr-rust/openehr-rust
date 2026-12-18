@@ -495,7 +495,7 @@ Process requirements; they govern this specification rather than the code.
 | Q12.9h | • | `aql::tests::a_predicate_on_a_paths_root_alias_is_part_of_the_path`, `aql::tests::a_root_predicate_must_be_followed_by_a_step_or_nothing`; `openehr-aql`'s `a_parameter_in_a_root_predicate_is_bound_wherever_the_path_stands` |
 | Q12.9i | • | `aql::tests::a_string_escape_means_what_the_grammar_says` (`A-157`, fixed 2026-12-18) |
 | Q12.9f | • | `aql::tests::comments_are_skipped_wherever_whitespace_may_stand` (`A-154`, fixed 2026-12-17) |
-| Q12.9c | • | `aql::a_node_id_predicate_is_the_condition_it_abbreviates`, `aql::only_a_dashed_and_dotted_word_standing_alone_is_an_archetype_id` (`A-30`, fixed 2026-12-11) |
+| Q12.9c | • | `aql::a_node_id_predicate_is_the_condition_it_abbreviates`, `aql::only_a_dashed_and_dotted_word_standing_alone_is_an_archetype_id` (`A-30`, fixed 2026-12-11), `aql::tests::node_ids_combine_inside_a_predicate` (`A-158`, fixed 2026-12-18) |
 | Q12.10 | — | no execution API exists |
 | Q12.11 | • | `aql::tests::keywords_are_case_insensitive` |
 | Q12.12 | • | `aql::tests::malformed_queries_report_an_offset` |
