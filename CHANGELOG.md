@@ -27,6 +27,18 @@ together.
   terminology code were already refused, and now say so naming `Q12.9a`.
   A query that called `TERMINOLOGY` and parsed before is refused now. Found
   by running the AQL specification's example queries through `openehr-aql`.
+- **BREAKING: AQL parses the `VERSION` class and a predicate on a path's
+  root alias** (`Q12.9g`, `Q12.9h`, `Q12.9a` amended). The two most common
+  refusals among the AQL queries quoted in EHRbase's sources (28 and 24 of
+  65). `FROM EHR e CONTAINS VERSION v[LATEST_VERSION] CONTAINS COMPOSITION c`
+  and `SELECT c[openEHR-EHR-COMPOSITION.x.v1]/uid` now parse and render
+  back. `aql::IdentifiedPath` gains a `predicate` field, and with it
+  `IdentifiedPath` and `OrderBy` are no longer `Eq`; `aql::Predicate` gains
+  `LatestVersion` and `AllVersions`. `archetype_ids()` now also returns an
+  archetype named on a path's root alias, and `parameters()` a parameter
+  used there or in `ORDER BY`. `openehr_store::aql::execute` refuses both by
+  name (`db:P6.24` amended): it applies no root predicate and reads no
+  versions.
 - **Three more AQL constructs are refused by name** (`lib:A-156`, `Q12.9a`
   amended): a predicate on a path's root alias (`c[openEHR-…]/content`), an
   archetype predicate with a name, and a parameter as a whole class

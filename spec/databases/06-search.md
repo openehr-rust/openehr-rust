@@ -162,7 +162,8 @@ touch `S1.5`, `P6.10`, or `P6.19`, all of which stay exactly as written.
   level, `NOT CONTAINS`, `OR` in `FROM`, a function call anywhere, `EXISTS`,
   `MATCHES {…}`, `DISTINCT`, `TOP`, an absent `EHR` scope, an absent
   `LIMIT`, a `SELECT`/`ORDER BY`/`WHERE` path rooted at any alias but the
-  `COMPOSITION`'s — MUST be refused **before** any store is queried, in an
+  `COMPOSITION`'s, *(amended 2026-12-18)* a predicate on a path's root alias
+  (`lib:Q12.9h`), and a `VERSION` class (`lib:Q12.9g`) — MUST be refused **before** any store is queried, in an
   error naming the specific construct, never executed partially and never
   silently ignored. This is `Q12.9`'s own discipline (refuse by name, at
   the front end, rather than skip or return a partial tree) applied a
