@@ -27,6 +27,10 @@ together.
   terminology code were already refused, and now say so naming `Q12.9a`.
   A query that called `TERMINOLOGY` and parsed before is refused now. Found
   by running the AQL specification's example queries through `openehr-aql`.
+- **An ISO 8601 basic-format date or time is refused by name** (`lib:A-161`,
+  `D3.13a` amended). `20190114` was refused as "year is not four digits" and
+  `091500` as "hour is not two digits"; both now name the basic format and
+  `D3.13a`. What is refused is unchanged; only the reason changed.
 - **AQL `ORDER BY` reads `ASCENDING` and `DESCENDING`; `NULL` is refused
   by name** (`lib:A-160`, `Q12.9` and `Q12.9a` amended). The grammar
   allows the long direction words, which were refused as "unexpected

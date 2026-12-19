@@ -11,6 +11,7 @@ A reverse index from a requirement or finding id to where [`corpus.md`](corpus.m
 | `A-02` | `json_corpus.md` | Run 1 — 2026-09-05 | 3 \| `all_types_no_multimedia.json` and two siblings: `DV_DATE.value` is `"20190114"`, ISO 8601's ... |
 | `A-02` | `json_corpus.md` | Run 1 — 2026-09-05 | - **`A-02`** (classified, open): `D3.13a`'s own supporting claim was false; |
 | `A-02` | `json_corpus.md` | Run 1 — 2026-09-05 | 6. **`A-02`'s own design question**: is `20240517` genuinely ambiguous |
+| `A-02` | `json_corpus.md` | Run 3 — 2026-12-19, a second corpus: `ehrbase/integration-tests` | basic-format date \| 2 \| `all_types_systematic_tests.json` and its `feeder_audit` sibling: `DV_DAT... |
 | `A-62` | `corpus.md` | Run 1 — 2026-09-03 | 9 \| a closed `ARCHETYPE_SLOT` is not implemented by this parser \| Stated limitation (`A-62`), ref... |
 | `A-62` | `corpus.md` | Run 2 — 2026-09-03, after `A-71` | 13 \| a closed `ARCHETYPE_SLOT` is not implemented by this parser \| Stated limitation (`A-62`). |
 | `A-62` | `corpus.md` | Run 2 — 2026-09-03, after `A-71` | `openEHR-EHR-CLUSTER.device.v1.0.0` definition since `A-62` now asserts |
@@ -88,6 +89,11 @@ A reverse index from a requirement or finding id to where [`corpus.md`](corpus.m
 | `A-150` | `corpus.md` | Run 11 — 2026-12-17, generic RM types (`A-150`) | - Crate: run 10's tree plus `A-150`. |
 | `A-151` | `json_corpus.md` | Run 1 — 2026-09-05 | 5. **`Periodic_validity`**: examined in run 2, `A-151` (2 files). |
 | `A-151` | `json_corpus.md` | Run 2 — 2026-12-17, regression check after three months | `Periodic_validity` \| 2 \| `interval_partial_date.json` and `my_spanish_template_v0_COMPOSITION_EX... |
+| `A-151` | `json_corpus.md` | Run 3 — 2026-12-19, a second corpus: `ehrbase/integration-tests` | `Periodic_validity` \| 33 \| Every one declares `period: PT0S` on an `OBSERVATION`'s history \| **`A... |
+| `A-151` | `json_corpus.md` | Run 3 — 2026-12-19, a second corpus: `ehrbase/integration-tests` | `Periodic_validity` \| 33 \| Every one declares `period: PT0S` on an `OBSERVATION`'s history \| **`A... |
+| `A-161` | `json_corpus.md` | Run 3 — 2026-12-19, a second corpus: `ehrbase/integration-tests` | - Crate: `main` after pull request #207, plus `A-161`. |
+| `A-161` | `json_corpus.md` | Run 3 — 2026-12-19, a second corpus: `ehrbase/integration-tests` | basic-format date \| 2 \| `all_types_systematic_tests.json` and its `feeder_audit` sibling: `DV_DAT... |
+| `A-161` | `json_corpus.md` | Run 3 — 2026-12-19, a second corpus: `ehrbase/integration-tests` | No file showed a defect in the crate other than `A-161`. |
 | `D3.7a` | `json_corpus.md` | Run 1 — 2026-09-05 | `Value_is_rubric` \| 1 \| `my_spanish_template_v0_COMPOSITION_EXAMPLE.json`, declared `language: es... |
 | `D3.13a` | `json_corpus.md` | Run 1 — 2026-09-05 | 3 \| `all_types_no_multimedia.json` and two siblings: `DV_DATE.value` is `"20190114"`, ISO 8601's ... |
 | `D3.13a` | `json_corpus.md` | Run 1 — 2026-09-05 | - **`A-02`** (classified, open): `D3.13a`'s own supporting claim was false; |

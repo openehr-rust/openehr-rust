@@ -106,7 +106,11 @@ in 1.1.0, is taken to inherit `DV_ORDERED`'s invariants unchanged — it is a
   `DV_DATE.value` as `"20190114"` in three real fixtures
   (`openehr/spec/corpus.md`). The refusal itself is unchanged and the
   ambiguity reasoning stands; only the false supporting claim is withdrawn
-  (`C0.5`: the id is not renumbered for a text correction).
+  (`C0.5`: the id is not renumbered for a text correction). *Amended
+  2026-12-19 (`lib:A-161`)*: a basic-format date (`YYYYMMDD`) or time
+  (`hhmm`, `hhmmss`) MUST be refused under that name, citing this
+  requirement. It was refused as "year is not four digits" or "hour is not
+  two digits", which is false of `20190114` and `091500`.
 
 ## Comparison
 
