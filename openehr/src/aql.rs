@@ -54,8 +54,8 @@
 //! Not supported, and reported as a parse error naming `Q12.9a` rather than
 //! silently ignored: `SELECT *`, `TOP … FORWARD/BACKWARD`, the `TERMINOLOGY`
 //! function, `COUNT(*)` and `COUNT(DISTINCT …)`, a URI or terminology code
-//! outside a string, an archetype predicate with a name, and a parameter as a
-//! whole predicate.
+//! outside a string, an archetype predicate with a name, a parameter as a
+//! whole predicate, and the `NULL` literal.
 //! `spec/12-paths-and-query.md` `Q12.9a` records the list. Until
 //! `lib:A-155` this paragraph also named terminology-function subqueries,
 //! which in fact parsed as an ordinary function call.
@@ -1443,10 +1443,14 @@ impl Parser {
             self.expect_keyword("BY")?;
             loop {
                 let path = self.identified_path()?;
-                let direction = if self.eat_keyword("DESC") {
+                // `orderByExpr: identifiedPath order=(DESCENDING|DESC|ASCENDING|ASC)?`.
+                // Only the short forms were read, so `ORDER BY x DESCENDING`
+                // was refused as "unexpected trailing input" (`lib:A-160`).
+                // Rendering writes the short form.
+                let direction = if self.eat_keyword("DESC") || self.eat_keyword("DESCENDING") {
                     Direction::Descending
                 } else {
-                    let _ = self.eat_keyword("ASC");
+                    let _ = self.eat_keyword("ASC") || self.eat_keyword("ASCENDING");
                     Direction::Ascending
                 };
                 order_by.push(OrderBy { path, direction });
@@ -1571,6 +1575,17 @@ impl Parser {
                 }
                 if w.eq_ignore_ascii_case("false") {
                     return Ok(Operand::Literal(Literal::Boolean(false)));
+                }
+                // `primitive: … | NULL`: the grammar's `NULL` is a keyword,
+                // never an alias, and `Literal` has no variant for it. It
+                // was read as a path rooted at `NULL` and refused as an
+                // unbound alias, a reason that misnames the query
+                // (`Q12.9a`, `lib:A-160`).
+                if w.eq_ignore_ascii_case("NULL") {
+                    return Err(AqlError::new(
+                        offset,
+                        "the NULL literal is not supported (Q12.9a)",
+                    ));
                 }
                 if self.eat_symbol("(") {
                     // `TERMINOLOGY('expand', …)` is a terminology-function
@@ -2357,11 +2372,54 @@ mod tests {
                 "BACKWARD",
                 "backward",
             ),
+            ("SELECT NULL FROM EHR e", "NULL", "NULL"),
+            (
+                "SELECT e/ehr_id/value FROM EHR e WHERE e/x = null",
+                "NULL",
+                "null",
+            ),
+            (
+                "SELECT e/ehr_id/value FROM EHR e[ehr_id/value = Null]",
+                "NULL",
+                "Null",
+            ),
         ] {
             let err = text.parse::<AqlQuery>().unwrap_err();
             assert!(err.reason.contains(needle), "{text}: {err}");
             assert!(err.reason.contains("(Q12.9a)"), "{text}: {err}");
             assert_eq!(err.offset, text.find(at).unwrap(), "{text}: {err}");
+        }
+    }
+
+    /// `lib:A-160`: `ORDER BY` takes the long direction words as well as
+    /// the short ones, and renders the short form.
+    #[test]
+    fn order_by_reads_ascending_and_descending_in_full() {
+        for (word, direction) in [
+            ("DESCENDING", Direction::Descending),
+            ("descending", Direction::Descending),
+            ("DESC", Direction::Descending),
+            ("ASCENDING", Direction::Ascending),
+            ("Ascending", Direction::Ascending),
+            ("ASC", Direction::Ascending),
+        ] {
+            let text = format!(
+                "SELECT c/name/value FROM COMPOSITION c ORDER BY c/name/value {word}, c/uid/value"
+            );
+            let q: AqlQuery = text.parse().unwrap_or_else(|e| panic!("{text}: {e}"));
+            assert_eq!(q.order_by.len(), 2, "{text}");
+            assert_eq!(q.order_by[0].direction, direction, "{text}");
+            assert_eq!(q.order_by[1].direction, Direction::Ascending, "{text}");
+            let short = if direction == Direction::Descending {
+                " DESC"
+            } else {
+                ""
+            };
+            assert!(
+                q.to_string()
+                    .ends_with(&format!("ORDER BY c/name/value{short}, c/uid/value")),
+                "{q}"
+            );
         }
     }
 
