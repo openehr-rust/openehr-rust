@@ -43,10 +43,16 @@
 //! # Scope
 //!
 //! Extended format only (`2024-05-17`, not `20240517`). The basic format is
-//! valid ISO 8601 and openEHR does not forbid it; it does not appear in openEHR
-//! canonical JSON, and accepting it would make `2024` ambiguous between a
-//! year and a four-digit basic-format nothing. Recorded as a limitation in
-//! `spec/audit.md` rather than left to be discovered.
+//! valid ISO 8601 and openEHR does not forbid it, but accepting it would make
+//! `2024` ambiguous between a year and a four-digit basic-format nothing
+//! (`D3.13a`). Recorded as a limitation in `spec/audit.md` (`lib:A-02`)
+//! rather than left to be discovered. It does appear in canonical JSON —
+//! `EHRbase`'s test fixtures write `DV_DATE` as `"20190114"` — so a basic
+//! date (`YYYYMMDD`) or time (`hhmm`, `hhmmss`) is refused under its own
+//! name (`lib:A-161`). Until then it was refused as "year is not four
+//! digits" or "hour is not two digits", which is false of it, and this
+//! paragraph said the format did not appear in canonical JSON, a sentence
+//! `lib:A-02` had withdrawn from the specification on 2026-09-05.
 
 use crate::base::interval::SemanticOrd;
 use crate::error::ParseError;
@@ -211,6 +217,15 @@ impl FromStr for Date {
         let bad = |reason| ParseError::new("ISO8601 date", reason, s);
 
         let year_text = parts.first().copied().unwrap_or_default();
+        // `D3.13a`: `20190114` is the basic format, refused by decision
+        // (`lib:A-02`). Its year *is* four digits, so the check below would
+        // misname it (`lib:A-161`).
+        if parts.len() == 1 && year_text.len() == 8 && year_text.bytes().all(|b| b.is_ascii_digit())
+        {
+            return Err(bad(
+                "the ISO 8601 basic format (YYYYMMDD) is refused; write YYYY-MM-DD (D3.13a)",
+            ));
+        }
         if year_text.len() != 4 || !year_text.bytes().all(|b| b.is_ascii_digit()) {
             return Err(bad("year is not four digits"));
         }
@@ -432,6 +447,13 @@ impl FromStr for Time {
         };
 
         let (hour, minute, second) = match parts.as_slice() {
+            // `D3.13a`, `lib:A-161`: `0915` and `091500` are the basic
+            // format, which "hour is not two digits" would misname.
+            [h] if matches!(h.len(), 4 | 6) && h.bytes().all(|b| b.is_ascii_digit()) => {
+                return Err(bad(
+                    "the ISO 8601 basic format (hhmm or hhmmss) is refused; write hh:mm or hh:mm:ss (D3.13a)",
+                ));
+            }
             [h] => (two(h, "hour is not two digits")?, None, None),
             [h, m] => (
                 two(h, "hour is not two digits")?,
@@ -1026,6 +1048,45 @@ mod tests {
     /// this test it was reached only when a proptest generator happened to
     /// produce a trailing `T`, so the coverage ratchet measured 172 on one
     /// machine and 177 on the next (CI, 2026-11-25) with no code change.
+    /// `D3.13a`, `lib:A-161`: the basic format is refused under its own
+    /// name, in a date, a time, and either half of a date-time, and only
+    /// where its length is a basic form; other lengths keep their own reason.
+    #[test]
+    fn the_basic_format_is_refused_by_name() {
+        let basic =
+            |e: ParseError| e.reason.contains("basic format") && e.reason.contains("D3.13a");
+        for s in ["20190114", "20190114T09:15:00", "20190114T091500Z"] {
+            let e = s.parse::<DateTime>().unwrap_err();
+            assert!(basic(e.clone()), "{s}: {e}");
+        }
+        assert!(basic("20190114".parse::<Date>().unwrap_err()));
+        for s in ["0915", "091500", "091500Z", "091500.5", "091500+01:00"] {
+            let e = s.parse::<Time>().unwrap_err();
+            assert!(basic(e.clone()), "{s}: {e}");
+        }
+        assert!(basic("2019-01-14T091500".parse::<DateTime>().unwrap_err()));
+        // Not a basic form: the existing reasons stand.
+        for (s, reason) in [
+            ("201901", "year is not four digits"),
+            ("2019011", "year is not four digits"),
+            ("20190114-01", "year is not four digits"),
+            ("2019a114", "year is not four digits"),
+        ] {
+            assert_eq!(s.parse::<Date>().unwrap_err().reason, reason, "{s}");
+        }
+        for (s, reason) in [
+            ("091", "hour is not two digits"),
+            ("09150", "hour is not two digits"),
+            ("0915a0", "hour is not two digits"),
+            ("09", ""),
+        ] {
+            match s.parse::<Time>() {
+                Ok(_) => assert!(reason.is_empty(), "{s}"),
+                Err(e) => assert_eq!(e.reason, reason, "{s}"),
+            }
+        }
+    }
+
     #[test]
     fn a_date_time_with_a_t_and_no_time_is_refused() {
         for text in ["2024-01-01T", "2024T", "2024-05T"] {
