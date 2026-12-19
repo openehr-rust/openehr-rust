@@ -124,20 +124,24 @@ Requirement prefix: `Q12`.
   function calls, `FROM` with `CONTAINS` / `NOT CONTAINS` / `AND` / `OR` and
   parentheses, archetype and standard predicates, `WHERE` with the comparison
   operators and `AND` / `OR` / `NOT` / `EXISTS` / `MATCHES` / `LIKE`, `$`
-  parameters, `ORDER BY` with `ASC` / `DESC`, and `LIMIT` / `OFFSET`.
+  parameters, `ORDER BY` with `ASC` / `DESC` (or `ASCENDING` /
+  `DESCENDING`, rendered short; amended 2026-12-19, `lib:A-160`), and
+  `LIMIT` / `OFFSET`.
   In an identified path, a bracket inside a quoted predicate string is part
   of the string. The lexer MUST preserve the path text and MUST report an
   unclosed predicate at its opening bracket.
 - **Q12.9a** *(amended 2026-12-17: the list now names every construct of
   the AQL grammar the crate refuses, `lib:A-155`; amended 2026-12-18 twice:
   three more added, `lib:A-156`, then the `VERSION` class and a root
-  predicate removed, now modelled by `Q12.9g` and `Q12.9h`)* Constructs the
+  predicate removed, now modelled by `Q12.9g` and `Q12.9h`; amended
+  2026-12-19: the `NULL` literal added, `lib:A-160`)* Constructs the
   crate does not model — `SELECT *`, `TOP … FORWARD` and `TOP …
   BACKWARD`, the `TERMINOLOGY` function (a terminology-function subquery)
   wherever it stands, `COUNT(*)`, `COUNT(DISTINCT …)`, a `URI` or
   `TERM_CODE` outside a string or a path predicate, an archetype predicate
   with a name (`[openEHR-EHR-FOLDER.generic.v1, 'root']`), and a parameter
-  standing as the whole of a predicate (`[$archetype]`) — MUST be
+  standing as the whole of a predicate (`[$archetype]`), and the `NULL`
+  literal wherever a value may stand — MUST be
   **refused with an error naming this requirement**, never parsed-and-ignored.
   A partially-understood query that looks fully understood is the failure
   mode. Until the amendment `TERMINOLOGY(…)` parsed as an ordinary function

@@ -27,6 +27,13 @@ together.
   terminology code were already refused, and now say so naming `Q12.9a`.
   A query that called `TERMINOLOGY` and parsed before is refused now. Found
   by running the AQL specification's example queries through `openehr-aql`.
+- **AQL `ORDER BY` reads `ASCENDING` and `DESCENDING`; `NULL` is refused
+  by name** (`lib:A-160`, `Q12.9` and `Q12.9a` amended). The grammar
+  allows the long direction words, which were refused as "unexpected
+  trailing input"; they render as `ASC` and `DESC`. A `NULL` literal was
+  read as a path rooted at an unbound alias `NULL` and is now refused
+  naming `Q12.9a`. Found by running the 869 queries in EHRbase's
+  integration tests through `openehr-aql`.
 - **AQL node-id predicates combine with `AND` and `OR`** (`lib:A-158`,
   `Q12.9c` amended): `c[at001 or at002, 'x']` parses, each node id read as
   the condition it abbreviates. It was refused.
