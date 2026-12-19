@@ -206,6 +206,10 @@ PATTERNS: list[tuple[str, str, str]] = [
     ("lib_open", rf"({NUMBER}) are open in the library register", "the library register's open-finding count"),
     ("schema_tables", rf"({NUMBER}) tables and {NUMBER} indexes", "the installed table count"),
     ("schema_indexes", rf"{NUMBER} tables and ({NUMBER}) indexes", "the installed index count"),
+    # "N-table schema" too: `agents/index.md` and both assets READMEs said
+    # "five-table schema" after `lib:A-125` fixed "five tables", and only the
+    # "N tables and N indexes" phrasing was checked (`lib:A-159`).
+    ("schema_tables", rf"({NUMBER})-table schema", "the installed table count"),
     ("axa_http_tests", rf"`tests/http.rs` holds ({NUMBER}) tests", "the openehr-axa HTTP test count"),
 ]
 

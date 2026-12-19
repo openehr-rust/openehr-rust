@@ -26,7 +26,7 @@ other (`spec/audit.md` **W-01**).
 
 | File | Is |
 | --- | --- |
-| `schema.json` | the shared five-table schema, as data |
+| `schema.json` | the shared six-table schema, as data |
 | `ddl/<engine>.sql` | that schema rendered by each dialect — one file per engine |
 | `column-type-matrix.md` | every logical `ColTy` as all six engines spell it, side by side |
 | `invariant-coverage.md` | which of RM 1.1.0's 155 invariants the `openehr` crate cites, matched by scanning the source for `(class, invariant)` literal pairs — not by trusting a hand-maintained list |
