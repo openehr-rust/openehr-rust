@@ -1,0 +1,1 @@
+SELECT e/ehr_id/value AS uid FROM EHR e WHERE uid = 'x' LIMIT 5 ORDER BY e/time_created ASC TIMEWINDOW PT12H

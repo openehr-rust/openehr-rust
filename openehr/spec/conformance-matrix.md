@@ -32,7 +32,7 @@ Doctests count as tests: they compile and run in CI (`T13.8`).
 ## Totals
 
 Counted mechanically from the tables below, with every requirement id in
-`spec/*.md` checked to appear exactly once — **392 ids, 392 covered, none
+`spec/*.md` checked to appear exactly once — **393 ids, 393 covered, none
 missing**. CI checks this sentence and the newest column of the status table
 against the rows (`A-117`).
 
@@ -94,11 +94,11 @@ with `A-133` and `A-134`: 377 ids, 302 **•**; then `L10.24`, with `A-135`: 378
 `A-139`: 382 ids, 307 **•**; then `Q12.7h`, with `A-140`: 383 ids, 308 **•**; then `Q12.7i`, with
 `A-141`: 384 ids, 309 **•**; then `Q12.7j`, with `A-142`: 385 ids, 310 **•**; then `Q12.7k`, with
 `A-143`: 386 ids, 311 **•**; then `Q12.7l`, with `A-144`: 387 ids, 312 **•**; then `Q12.7m`, with
-`A-146`: 388 ids, 313 **•**; then `Q12.9f`, with `A-154`: 389 ids, 314 **•**; then `Q12.9g` and `Q12.9h`, the `VERSION` class and root predicates: 391 ids, 316 **•**; then `Q12.9i`, with `A-157`: 392 ids, 317 **•**.
+`A-146`: 388 ids, 313 **•**; then `Q12.9f`, with `A-154`: 389 ids, 314 **•**; then `Q12.9g` and `Q12.9h`, the `VERSION` class and root predicates: 391 ids, 316 **•**; then `Q12.9i`, with `A-157`: 392 ids, 317 **•**; then `Q12.9j`, with `A-163`: 393 ids, 318 **•**.
 
 | Status | 2026-12-13 | 2026-12-12 | 2026-09-03 | 2026-08-30 | 2026-08-26 | 2026-07-31 |
 | --- | --- | --- | --- | --- | --- | --- |
-| • verified | 317 | 288 | 271 | 268 | 258 | 175 |
+| • verified | 318 | 288 | 271 | 268 | 258 | 175 |
 | doc | 33 | 33 | 33 | 33 | 33 | 30 |
 | **spec** — in force, unimplemented | 16 | 16 | 16 | 18 | 28 | — |
 | type | 13 | 13 | 13 | 13 | 13 | — |
@@ -106,7 +106,7 @@ with `A-133` and `A-134`: 377 ids, 302 **•**; then `L10.24`, with `A-135`: 378
 | ? implemented, untested | 3 | 3 | 3 | 3 | 3 | 54 |
 | withdrawn | 1 | 1 | 1 | 1 | 1 | — |
 | open | 0 | 0 | 0 | 0 | 0 | 4 |
-| **total requirements** | **392** | **362** | **346** | **344** | **344** | 269 |
+| **total requirements** | **393** | **362** | **346** | **344** | **344** | 269 |
 
 The **spec** rows are §15 plus `S1.21`, added on 2026-08-26 when `S1.4` was
 withdrawn and the Archetype Model brought into scope. There were 32 of them that
@@ -494,13 +494,14 @@ Process requirements; they govern this specification rather than the code.
 | Q12.9g | • | `aql::tests::the_version_class_and_its_predicates_round_trip`; the executor refuses it, `openehr_store::aql::tests::every_unsupported_query_shape_is_refused_by_name_in_the_owner_crate` |
 | Q12.9h | • | `aql::tests::a_predicate_on_a_paths_root_alias_is_part_of_the_path`, `aql::tests::a_root_predicate_must_be_followed_by_a_step_or_nothing`; `openehr-aql`'s `a_parameter_in_a_root_predicate_is_bound_wherever_the_path_stands` |
 | Q12.9i | • | `aql::tests::a_string_escape_means_what_the_grammar_says` (`A-157`, fixed 2026-12-18) |
+| Q12.9j | • | `aql::tests::a_misplaced_clause_and_timewindow_are_refused_by_name` (`A-163`, fixed 2026-12-19) |
 | Q12.9f | • | `aql::tests::comments_are_skipped_wherever_whitespace_may_stand` (`A-154`, fixed 2026-12-17) |
 | Q12.9c | • | `aql::a_node_id_predicate_is_the_condition_it_abbreviates`, `aql::only_a_dashed_and_dotted_word_standing_alone_is_an_archetype_id` (`A-30`, fixed 2026-12-11), `aql::tests::node_ids_combine_inside_a_predicate` (`A-158`, fixed 2026-12-18) |
 | Q12.10 | — | no execution API exists |
 | Q12.11 | • | `aql::tests::keywords_are_case_insensitive` |
 | Q12.12 | • | `aql::tests::malformed_queries_report_an_offset` |
 | Q12.13 | • | `aql::tests::parameters_are_collected_from_every_clause_and_deduplicated` |
-| Q12.14 | • | `guarantees::aql_catches_a_path_rooted_at_an_unbound_alias`, `aql::tests::check_validates_aliases_in_function_arguments_and_set_members` |
+| Q12.14 | • | `guarantees::aql_catches_a_path_rooted_at_an_unbound_alias`, `aql::tests::check_validates_aliases_in_function_arguments_and_set_members`, `aql::tests::a_select_alias_used_as_a_path_root_is_named_as_one` (`A-163`, amended 2026-12-19) |
 | Q12.15 | • | `aql::tests::a_parsed_query_reparses_from_its_own_rendering`; `guarantees::aql_rendering_round_trips_through_the_parser`, which compares the **tree** and not only the text; cosmetic spacing difference noted in **A-05** |
 | Q12.15a | • | `guarantees::aql_rendering_round_trips_through_the_parser` over the `CONTAINS`/`OR` shapes that broke it (**A-37**) |
 | Q12.15c | • | `aql::tests::deeply_nested_or_chained_queries_fail_cleanly_instead_of_overflowing_the_stack`, `aql::tests::a_query_at_the_depth_limit_still_reparses_from_its_rendering`, `aql::tests::the_deepest_accepted_query_fits_on_a_small_stack` (1 MiB under `--release`, run by hand 2026-12-03) (**A-88**) |

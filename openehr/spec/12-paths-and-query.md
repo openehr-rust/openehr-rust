@@ -179,6 +179,14 @@ Requirement prefix: `Q12`.
   point. A backslash before anything else, a short or non-hex `u` escape,
   and a surrogate MUST be refused at the backslash. A rendering writes the
   value back so that it reads as the same string.
+- **Q12.9j** *(added 2026-12-19, `lib:A-163`)* A query MUST be refused,
+  at the misplaced word and with an error naming this requirement, when
+  `ORDER BY` follows `LIMIT` or `OFFSET` (AQL's clauses "must occur in
+  the order shown": `SELECT`, `FROM`, `WHERE`, `ORDER BY`, `LIMIT`), or
+  when it writes `TIMEWINDOW`, which SPECQUERY-20 removed from the language.
+  Both used to be refused as "unexpected trailing input", which was true and
+  told the author nothing; EHRbase's integration-test queries write both.
+  Anything else after a complete query is still trailing input.
 - **Q12.9f** *(added 2026-12-17, `lib:A-154`)* A comment MUST be read as
   whitespace. AQL's lexer (`AqlLexer.g4`, `COMMENT`) defines one as two
   dashes followed by a space and the rest of the line, or by a line break
@@ -272,9 +280,13 @@ Requirement prefix: `Q12`.
 - **Q12.12** A parse failure MUST report a byte offset.
 - **Q12.13** The archetype ids, aliases, and parameters a query touches MUST be
   enumerable **before** it runs. That is what an authorisation check needs.
-- **Q12.14** A static check MUST report a path rooted at an alias that `FROM`
+- **Q12.14** *(amended 2026-12-19, `lib:A-163`: the `AS`-name case)* A
+  static check MUST report a path rooted at an alias that `FROM`
   does not bind. This includes paths inside nested function arguments in
-  `SELECT` and `WHERE` and every operand of a `MATCHES` set.
+  `SELECT` and `WHERE` and every operand of a `MATCHES` set. When the root
+  is a `SELECT` column's `AS` name, the report MUST say so: an `AS` name
+  labels a result column and does not root a path, and `WHERE uid = …` after
+  `AS uid` is the SQL habit that writes it.
   This is the error AQL's syntax makes easiest to write — rename
   a class alias and miss one `SELECT` column — and hardest to see, because such
   a query is syntactically perfect and returns nothing.
