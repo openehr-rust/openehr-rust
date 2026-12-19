@@ -26,7 +26,7 @@ specifications decide what must be true (`W0.2`):
 
 Twenty-two crates, each its own Cargo workspace. `openehr` is the Reference
 Model. `openehr-store` holds everything about persistence that is not a SQL
-spelling — the five-table schema, the projection onto rows, the commit rules,
+spelling — the six-table schema, the projection onto rows, the commit rules,
 and the conformance suite. Six engine crates each supply one `Dialect`, owning
 exactly four things: type spellings, identifier quoting, placeholder style,
 and append-only enforcement. `openehr-sqlite` and

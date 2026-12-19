@@ -18,7 +18,7 @@ regenerate fails the build rather than leaving a stale file in the tree.
 
 | File | Is |
 | --- | --- |
-| `schema.json` | the shared five-table schema as data — `schema.rs` derives `Serialize` for exactly this |
+| `schema.json` | the shared six-table schema as data — `schema.rs` derives `Serialize` for exactly this |
 | `ddl/<engine>.sql` | the DDL each dialect emits, one file per engine |
 | `column-type-matrix.md` | every logical column type as all six engines spell it, side by side |
 | `rm-1.1.0-invariants.json` | all 155 openEHR RM 1.1.0 invariants, distilled from the BMM — **expressions**, not just names |
