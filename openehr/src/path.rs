@@ -242,8 +242,12 @@ fn parse_path(input: &str) -> Result<Path, PathError> {
     let mut i = 0usize;
     while i < bytes.len() {
         let start = i;
+        // Every advance in this function is `saturating_add`: as `+= 1`, a
+        // `*=` here or in the predicate scan, or a `-=` after the `/`, left
+        // the loop where it was, which `cargo mutants` reports as a timeout
+        // (`agents/auditing.md`: a parser loop must end on any mutation).
         while i < bytes.len() && bytes[i] != b'[' && bytes[i] != b'/' {
-            i += 1;
+            i = i.saturating_add(1);
         }
         let attribute = &body[start..i];
         if attribute.is_empty() {
@@ -257,8 +261,10 @@ fn parse_path(input: &str) -> Result<Path, PathError> {
             // Find the matching `]`, respecting quotes so that a name
             // containing `]` — rare but legal — does not truncate the
             // predicate.
+            // The scan starts on the `[` itself, which is neither a quote nor
+            // `]`, so it steps over it. A separate `i += 1` before it was
+            // redundant, and survived mutation for that reason.
             let open = i;
-            i += 1;
             let mut quote: Option<u8> = None;
             loop {
                 if i >= bytes.len() {
@@ -270,7 +276,7 @@ fn parse_path(input: &str) -> Result<Path, PathError> {
                 if outside_quotes(bytes[i], &mut quote) && bytes[i] == b']' {
                     break;
                 }
-                i += 1;
+                i = i.saturating_add(1);
             }
             conditions = parse_predicate(&body[open + 1..i], base + open + 1)?;
             i += 1;
@@ -286,7 +292,7 @@ fn parse_path(input: &str) -> Result<Path, PathError> {
                     reason: "expected `/` after a segment",
                 });
             }
-            i += 1;
+            i = i.saturating_add(1);
             if i == bytes.len() {
                 return Err(PathError::Malformed {
                     offset: base + i,
