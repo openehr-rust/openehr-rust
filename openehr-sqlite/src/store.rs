@@ -636,7 +636,7 @@ impl Store for SqliteStore {
                 // included, and naming that a conflict told the caller to look
                 // for a duplicate that was not there (`db:D-33`).
                 rusqlite::Error::SqliteFailure(f, _)
-                    if f.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_PRIMARYKEY =>
+                    if f.extended_code.get() == rusqlite::ffi::SQLITE_CONSTRAINT_PRIMARYKEY =>
                 {
                     StoreError::Conflict {
                         kind: "contribution",

@@ -27,6 +27,16 @@ together.
   terminology code were already refused, and now say so naming `Q12.9a`.
   A query that called `TERMINOLOGY` and parsed before is refused now. Found
   by running the AQL specification's example queries through `openehr-aql`.
+- **Dependencies updated, and `openehr-sqlite` re-exports `rusqlite` 0.44**
+  (breaking for a caller that uses `openehr_sqlite::rusqlite`, or pins its own
+  `rusqlite` at 0.43 to share types with it). `rusqlite` 0.43 to 0.44 bundles
+  `libsqlite3-sys` 0.41; its `SqliteFailure` now holds the extended code as
+  `NonZero<i32>`, and the one comparison against it reads `.get()`. Every
+  lockfile is refreshed within semver, holding back each version younger than
+  the 2-day publish-age floor (`libc` 0.2.192, `orion` 0.18.2, `smallvec`
+  1.16.7, `block-buffer` 0.12.3, all under a day or two old on 2026-12-20).
+  Outside the published crates, `openehr-axa` and `openehr-server` take `axa`
+  0.27, with no source change. `matchit` stays at 0.8.4, pinned by `axum`.
 - **AQL names a misplaced `ORDER BY`, `TIMEWINDOW`, and an `AS` name
   used as a path root** (`lib:A-163`, `Q12.9j` added, `Q12.14` amended).
   `LIMIT 5 ORDER BY …` and `TIMEWINDOW …` were refused as "unexpected
