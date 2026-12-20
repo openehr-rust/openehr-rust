@@ -96,6 +96,13 @@ relational or FHIR-shaped pipeline most often destroys.
   years has no fixed length, because one month before 31 March is 28 February.
   Refusing is the correct answer (`S1.12`); approximating would place a clinical
   event on the wrong day, silently, in the direction nobody checks.
+- **R4.16a** *(added 2026-12-20, `A-164`)* `interval_start_time` MUST take
+  time bounded independently of the width. A start before year 0000 cannot be
+  written, because a `DV_DATE_TIME` year has four digits, so it MUST be refused
+  as out of range where the arithmetic reaches year 0000, not after carrying on
+  past it. A width is a value in the document, and a computation whose cost
+  the document sets is one a single record can stall: walking back a day at a
+  time, `PT9000000000000000000S` took 395 s of CPU before refusing.
 - **R4.17** `EVENT.state` MUST be modelled separately from `EVENT.data`. A blood
   pressure of 150/95 standing and the same value lying down are different
   findings.

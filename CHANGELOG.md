@@ -37,6 +37,14 @@ together.
   1.16.7, `block-buffer` 0.12.3, all under a day or two old on 2026-12-20).
   Outside the published crates, `openehr-axa` and `openehr-server` take `axa`
   0.27, with no source change. `matchit` stays at 0.8.4, pinned by `axum`.
+- **`IntervalEvent::interval_start_time` refuses a start before year 0000
+  without walking to it** (`lib:A-164`, `R4.16a` added). It stepped back one
+  day at a time until the year underflowed `i32`, so a width of
+  `PT9000000000000000000S` took 395 s of CPU before refusing. It now refuses
+  where the arithmetic leaves year 0000. A start that goes below year 0000 is
+  now `Error::Unsupported` (out of range) rather than the `Error::Parse` that
+  formatting the year gave. The refusals now cite `R4.16`; they cited `R4.9`,
+  which is about `ITEM_TABLE`.
 - **AQL names a misplaced `ORDER BY`, `TIMEWINDOW`, and an `AS` name
   used as a path root** (`lib:A-163`, `Q12.9j` added, `Q12.14` amended).
   `LIMIT 5 ORDER BY …` and `TIMEWINDOW …` were refused as "unexpected

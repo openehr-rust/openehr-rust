@@ -873,19 +873,19 @@ impl IntervalEvent {
         if width.years() > 0 || width.months() > 0 {
             return Err(crate::Error::Unsupported {
                 what: "INTERVAL_EVENT.interval_start_time with a calendar-month or -year width",
-                spec_ref: "spec/04-data-structures.md R4.9",
+                spec_ref: "spec/04-data-structures.md R4.16",
             });
         }
         let Some(time) = self.time.value().time() else {
             return Err(crate::Error::Unsupported {
                 what: "INTERVAL_EVENT.interval_start_time on a date with no time of day",
-                spec_ref: "spec/04-data-structures.md R4.9",
+                spec_ref: "spec/04-data-structures.md R4.16",
             });
         };
         // A width whose length in seconds is unknown has no start time to derive.
         let seconds = width.approx_seconds().ok_or(crate::Error::Unsupported {
             what: "INTERVAL_EVENT.interval_start_time with a width that is not a finite number of seconds",
-            spec_ref: "spec/04-data-structures.md R4.9",
+            spec_ref: "spec/04-data-structures.md R4.16",
         })?;
         let start = subtract_seconds(self.time.value().date(), time, seconds)?;
         DvDateTime::new(&start).map_err(Into::into)
@@ -922,14 +922,14 @@ fn subtract_seconds(
     let (Some(month), Some(day)) = (date.month(), date.day()) else {
         return Err(crate::Error::Unsupported {
             what: "arithmetic on a date without a day",
-            spec_ref: "spec/04-data-structures.md R4.9",
+            spec_ref: "spec/04-data-structures.md R4.16",
         });
     };
     // No fallback is declared for a figure that overflows (RCA-DECL-5): the
     // start of the interval is refused, never placed on a guessed day.
     let out_of_range = || crate::Error::Unsupported {
         what: "INTERVAL_EVENT.interval_start_time outside the range this crate can compute",
-        spec_ref: "spec/04-data-structures.md R4.9",
+        spec_ref: "spec/04-data-structures.md R4.16",
     };
     // Fallback: 0 — a time written to the hour or the minute has no minutes or
     // seconds, so they are zero (ISO 8601 reduced precision; `hh` is `hh:00:00`).
@@ -957,6 +957,16 @@ fn subtract_seconds(
             if m == 0 {
                 m = 12;
                 y = y.checked_sub(1).ok_or_else(out_of_range)?;
+                // A `DV_DATE_TIME` year is four digits, so a start before 0000
+                // cannot be written. It is refused here, not reached a day at
+                // a time: without this, `PT9000000000000000000S` walked back
+                // about 10^12 days to `i32`'s floor, 395 s of CPU in a
+                // release build, before refusing anyway (`R4.16a`,
+                // `lib:A-164`). From year 9999 the walk is now at most
+                // 3.7 million days.
+                if y < 0 {
+                    return Err(out_of_range());
+                }
             }
             d = iso8601::days_in_month(y, m);
         }
@@ -1554,9 +1564,45 @@ mod tests {
     ///
     /// `interval_start_time` is `time - width`: when a measurement began. A
     /// borrow that steps the wrong way puts a clinical event on the wrong day,
-    /// which is the failure `R4.9` refuses to approximate for calendar widths
+    /// which is the failure `R4.16` refuses to approximate for calendar widths
     /// and must not commit for exact ones either.
     ///
+    /// `R4.16a`, `lib:A-164`: a start before year 0000 is refused when the
+    /// walk reaches it, not after walking on to `i32`'s floor. Without the
+    /// bound the first case took 395 s in a release build; this test then
+    /// never finishes rather than failing, which is the defect it guards.
+    #[test]
+    fn a_start_before_year_zero_is_refused_where_it_is_reached() {
+        let event = |time: &str, width: &str| {
+            IntervalEvent::new(
+                attrs("summary", "at0100"),
+                DvDateTime::new(time).unwrap(),
+                ItemTree::new(attrs("data", "at0101"), Vec::new()).into(),
+                crate::rm::data_types::DvDuration::new(width).unwrap(),
+                terminology::event_math_function::MEAN,
+            )
+            .unwrap()
+        };
+        let out_of_range = |time: &str, width: &str| {
+            matches!(
+                event(time, width).interval_start_time(),
+                Err(crate::Error::Unsupported { what, spec_ref })
+                    if what.contains("outside the range") && spec_ref.ends_with("R4.16")
+            )
+        };
+        assert!(out_of_range("2024-03-31T12:00:00Z", "PT9000000000000000000S"));
+        // The boundary itself, each side crossing a year: into 0000 is
+        // written, out of it is not.
+        assert_eq!(
+            event("0001-01-01T00:00:00Z", "P1D")
+                .interval_start_time()
+                .unwrap()
+                .as_str(),
+            "0000-12-31T00:00:00Z"
+        );
+        assert!(out_of_range("0000-01-01T00:00:00Z", "P1D"));
+    }
+
     /// The expected values are calendar arithmetic done by hand, not by
     /// running the function.
     #[test]
@@ -1655,7 +1701,7 @@ mod tests {
             "2026-08-02T23:30:00+02:00"
         );
 
-        // A calendar width is refused rather than approximated (`R4.9`): one
+        // A calendar width is refused rather than approximated (`R4.16`): one
         // month before 31 March is 28 February, and no fixed number of seconds
         // produces that.
         assert!(
