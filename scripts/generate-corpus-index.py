@@ -74,6 +74,7 @@ ID_PATTERN = re.compile(r"`([A-Z]+-[0-9]+|[A-Z]+[0-9]*\.[0-9]+[a-z]?)`")
 SOURCES = [
     ROOT / "openehr" / "spec" / "corpus.md",
     ROOT / "openehr" / "spec" / "json_corpus.md",
+    ROOT / "openehr" / "spec" / "aql_corpus.md",
 ]
 
 
@@ -128,8 +129,9 @@ def render(index: dict[str, dict[str, list[tuple[str, str]]]]) -> str:
         "     hand-edit — see that script's own module doc for why. -->",
         "",
         "A reverse index from a requirement or finding id to where"
-        " [`corpus.md`](corpus.md) and [`json_corpus.md`](json_corpus.md)"
-        " — the two external-corpus run reports — cite it. The narrow"
+        " [`corpus.md`](corpus.md), [`json_corpus.md`](json_corpus.md) and"
+        " [`aql_corpus.md`](aql_corpus.md) — the three external-corpus run"
+        " reports — cite it. The narrow"
         " reading of `tasks.md`'s \"generate an index from it\": this adds"
         " no new citation, it only makes the ones already there searchable"
         " in the other direction.",
