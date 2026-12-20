@@ -7,3 +7,8 @@ profile = "mutants"
 # counterexample, which can outlast the derived timeout and be reported as a
 # hang rather than as caught. A real hang still ends here.
 minimum_test_timeout = 120
+
+# Equivalent mutants: each replacement is the function's own body, so no test
+# can tell them apart. Listed so a whole-file run reports nothing to act on.
+# - `PartySelf::anonymous` is `Self::default()` by definition.
+exclude_re = ["replace PartySelf::anonymous -> Self with Default::default\\(\\)"]
