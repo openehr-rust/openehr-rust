@@ -1071,15 +1071,25 @@ impl AqlQuery {
     /// assert!(q.check().is_err());
     /// ```
     pub fn check(&self) -> Result<(), AqlError> {
-        let aliases = self.aliases();
+        let from = self.aliases();
+        let select: Vec<&str> = self
+            .columns
+            .iter()
+            .filter_map(|column| column.alias.as_deref())
+            .collect();
+        let aliases = Scope {
+            from: &from,
+            select: &select,
+        };
+        let aliases = &aliases;
         for column in &self.columns {
-            check_operand_aliases(&column.expr, &aliases)?;
+            check_operand_aliases(&column.expr, aliases)?;
         }
         for term in &self.order_by {
-            check_path_alias(&term.path, &aliases)?;
+            check_path_alias(&term.path, aliases)?;
         }
         if let Some(condition) = &self.where_clause {
-            check_expr_aliases(condition, &aliases)?;
+            check_expr_aliases(condition, aliases)?;
         }
         Ok(())
     }
@@ -1179,23 +1189,40 @@ fn walk_expr_parameters<'a>(expr: &'a Expr, out: &mut Vec<&'a str>) {
     }
 }
 
-fn check_path_alias(path: &IdentifiedPath, aliases: &[&str]) -> Result<(), AqlError> {
-    if aliases.contains(&path.root.as_str()) {
-        Ok(())
-    } else {
-        Err(AqlError::new(
-            0,
-            format!(
-                "path is rooted at `{}`, which FROM does not bind",
-                // Named so it can be fixed, truncated so that a document
-                // pasted where an alias belongs is not logged (`X11.7a`).
-                crate::ParseError::new("AQL", "unbound alias", &path.root).input
-            ),
-        ))
-    }
+/// The names a path may be rooted at, and the ones it may not but a reader
+/// might expect it could.
+struct Scope<'a> {
+    /// The class aliases `FROM` binds: the only valid roots.
+    from: &'a [&'a str],
+    /// The `AS` names of `SELECT` columns. AQL's identified path is rooted at
+    /// a class alias only, so one of these as a root is still unbound; it is
+    /// kept to say so (`Q12.14`, `lib:A-163`).
+    select: &'a [&'a str],
 }
 
-fn check_operand_aliases(operand: &Operand, aliases: &[&str]) -> Result<(), AqlError> {
+fn check_path_alias(path: &IdentifiedPath, aliases: &Scope<'_>) -> Result<(), AqlError> {
+    if aliases.from.contains(&path.root.as_str()) {
+        return Ok(());
+    }
+    // Named so it can be fixed, truncated so that a document pasted where an
+    // alias belongs is not logged (`X11.7a`).
+    let root = crate::ParseError::new("AQL", "unbound alias", &path.root).input;
+    // `SELECT e/ehr_id/value AS uid … WHERE uid = '…'` is the SQL habit this
+    // catches: an `AS` name labels a result column and is not a path root.
+    // Without this the message says only that FROM does not bind it, which
+    // reads as wrong to someone looking at the `AS uid` they wrote.
+    let message = if aliases.select.contains(&path.root.as_str()) {
+        format!(
+            "path is rooted at `{root}`, which FROM does not bind: it is a SELECT \
+             column's `AS` name, which labels a result column and cannot root a path (Q12.14)"
+        )
+    } else {
+        format!("path is rooted at `{root}`, which FROM does not bind")
+    };
+    Err(AqlError::new(0, message))
+}
+
+fn check_operand_aliases(operand: &Operand, aliases: &Scope<'_>) -> Result<(), AqlError> {
     match operand {
         Operand::Path(path) => check_path_alias(path, aliases),
         Operand::Function { args, .. } => args
@@ -1205,7 +1232,7 @@ fn check_operand_aliases(operand: &Operand, aliases: &[&str]) -> Result<(), AqlE
     }
 }
 
-fn check_expr_aliases(expr: &Expr, aliases: &[&str]) -> Result<(), AqlError> {
+fn check_expr_aliases(expr: &Expr, aliases: &Scope<'_>) -> Result<(), AqlError> {
     match expr {
         Expr::Compare { lhs, rhs, .. } => {
             check_operand_aliases(lhs, aliases)?;
@@ -1472,7 +1499,21 @@ impl Parser {
         };
 
         if self.pos < self.tokens.len() {
-            return Err(AqlError::new(self.offset(), "unexpected trailing input"));
+            // Two misplacements are named rather than left as "unexpected
+            // trailing input", which points at the right offset and says
+            // nothing about why (`Q12.9j`, `lib:A-163`). Both occur in
+            // EHRbase's integration-test queries: `LIMIT 5 ORDER BY …`,
+            // which AQL's fixed clause order refuses, and `TIMEWINDOW`, which
+            // SPECQUERY-20 removed from the language.
+            let message = if self.peek_keyword("ORDER") && (limit.is_some() || offset.is_some()) {
+                "`ORDER BY` must come before `LIMIT` and `OFFSET`: AQL's clauses \
+                 occur in the order SELECT, FROM, WHERE, ORDER BY, LIMIT (Q12.9j)"
+            } else if self.peek_keyword("TIMEWINDOW") {
+                "`TIMEWINDOW` was removed from AQL (SPECQUERY-20) and is not supported (Q12.9j)"
+            } else {
+                "unexpected trailing input"
+            };
+            return Err(AqlError::new(self.offset(), message));
         }
 
         Ok(AqlQuery {
@@ -2393,6 +2434,82 @@ mod tests {
 
     /// `lib:A-160`: `ORDER BY` takes the long direction words as well as
     /// the short ones, and renders the short form.
+    #[test]
+    fn a_misplaced_clause_and_timewindow_are_refused_by_name() {
+        // `lib:A-163`: both were "unexpected trailing input". The offset
+        // still points at the word that is out of place.
+        for (text, at, needle) in [
+            (
+                "SELECT c FROM COMPOSITION c LIMIT 5 ORDER BY c/name/value",
+                36,
+                "`ORDER BY` must come before",
+            ),
+            (
+                "SELECT c FROM COMPOSITION c LIMIT 5 OFFSET 2 ORDER BY c/name/value DESC",
+                45,
+                "`ORDER BY` must come before",
+            ),
+            (
+                "SELECT c FROM COMPOSITION c TIMEWINDOW PT12H/2019-10-24",
+                28,
+                "`TIMEWINDOW` was removed from AQL (SPECQUERY-20)",
+            ),
+            (
+                "SELECT c FROM COMPOSITION c WHERE c/name/value = 'x' timewindow PT1H",
+                53,
+                "`TIMEWINDOW` was removed",
+            ),
+        ] {
+            let err = text.parse::<AqlQuery>().expect_err(text);
+            assert_eq!(err.offset, at, "{text}: {err}");
+            assert!(err.reason.contains(needle), "{text}: {err}");
+            assert!(err.reason.contains("(Q12.9j)"), "{text}: {err}");
+        }
+        // Anything else after a complete query is still trailing input,
+        // including an `ORDER BY` repeated with no `LIMIT` before it.
+        for text in [
+            "SELECT c FROM COMPOSITION c ORDER BY c/name/value ORDER BY c/uid/value",
+            "SELECT c FROM COMPOSITION c LIMIT 5 WHERE c/name/value = 'x'",
+            "SELECT c FROM COMPOSITION c LIMIT 5 TIMEWINDOWS",
+        ] {
+            let err = text.parse::<AqlQuery>().expect_err(text);
+            assert_eq!(err.reason, "unexpected trailing input", "{text}");
+        }
+    }
+
+    #[test]
+    fn a_select_alias_used_as_a_path_root_is_named_as_one() {
+        // `lib:A-163`: `AS uid` labels a result column. Rooting a path at
+        // it is still unbound (`Q12.14`), and the message now says why.
+        for text in [
+            "SELECT e/ehr_id/value AS uid FROM EHR e WHERE uid = 'x'",
+            "SELECT e/ehr_id/value AS uid FROM EHR e WHERE uid MATCHES {'x'}",
+            "SELECT e/ehr_id/value AS uid FROM EHR e ORDER BY uid",
+            "SELECT e/ehr_id/value AS uid, uid/value FROM EHR e",
+        ] {
+            let q: AqlQuery = text.parse().unwrap_or_else(|e| panic!("{text}: {e}"));
+            let err = q.check().expect_err(text);
+            assert!(
+                err.reason.contains("it is a SELECT column's `AS` name"),
+                "{text}: {err}"
+            );
+            assert!(err.reason.contains("(Q12.14)"), "{text}: {err}");
+        }
+        // An alias no column declares keeps the plain message.
+        let q: AqlQuery = "SELECT e/ehr_id/value AS uid FROM EHR e WHERE x = 'y'"
+            .parse()
+            .unwrap();
+        assert_eq!(
+            q.check().unwrap_err().reason,
+            "path is rooted at `x`, which FROM does not bind"
+        );
+        // And a FROM alias that a column also uses as its name is bound.
+        let q: AqlQuery = "SELECT e/ehr_id/value AS e FROM EHR e WHERE e/ehr_id/value = 'y'"
+            .parse()
+            .unwrap();
+        assert!(q.check().is_ok());
+    }
+
     #[test]
     fn order_by_reads_ascending_and_descending_in_full() {
         for (word, direction) in [

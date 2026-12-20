@@ -27,6 +27,13 @@ together.
   terminology code were already refused, and now say so naming `Q12.9a`.
   A query that called `TERMINOLOGY` and parsed before is refused now. Found
   by running the AQL specification's example queries through `openehr-aql`.
+- **AQL names a misplaced `ORDER BY`, `TIMEWINDOW`, and an `AS` name
+  used as a path root** (`lib:A-163`, `Q12.9j` added, `Q12.14` amended).
+  `LIMIT 5 ORDER BY …` and `TIMEWINDOW …` were refused as "unexpected
+  trailing input"; they now say `ORDER BY` must come before `LIMIT`, and
+  that SPECQUERY-20 removed `TIMEWINDOW`. `WHERE uid = …` after
+  `AS uid` now says `uid` is a column's `AS` name. What is refused is
+  unchanged. Found in EHRbase's integration-test queries.
 - **An ISO 8601 basic-format date or time is refused by name** (`lib:A-161`,
   `D3.13a` amended). `20190114` was refused as "year is not four digits" and
   `091500` as "hour is not two digits"; both now name the basic format and
