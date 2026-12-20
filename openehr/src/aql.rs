@@ -358,7 +358,10 @@ fn lex(input: &str) -> Result<Vec<Lexed>, AqlError> {
     while i < bytes.len() {
         let c = bytes[i];
         if c.is_ascii_whitespace() {
-            i += 1;
+            // `saturating_add`, as every advance in this loop: `i -= 1` here
+            // or in either scan below looped forever, which `cargo mutants`
+            // reports as a timeout, not a miss (`agents/auditing.md`).
+            i = i.saturating_add(1);
             continue;
         }
         // Every helper below reports how many bytes it consumed, and the
@@ -384,7 +387,7 @@ fn lex(input: &str) -> Result<Vec<Lexed>, AqlError> {
                 i += 1;
                 let from = i;
                 while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
-                    i += 1;
+                    i = i.saturating_add(1);
                 }
                 if i == from {
                     return Err(AqlError::new(start, "`$` with no parameter name"));
@@ -396,7 +399,7 @@ fn lex(input: &str) -> Result<Vec<Lexed>, AqlError> {
             }
             b'0'..=b'9' => {
                 while i < bytes.len() && (bytes[i].is_ascii_digit() || bytes[i] == b'.') {
-                    i += 1;
+                    i = i.saturating_add(1);
                 }
                 let text = &input[start..i];
                 let token = if text.contains('.') {
@@ -1420,7 +1423,10 @@ impl Parser {
 
     fn eat_symbol(&mut self, sym: &str) -> bool {
         if matches!(self.peek(), Some(Token::Symbol(s)) if *s == sym) {
-            self.pos += 1;
+            // `saturating_add`, not `+= 1`: under `-= 1` a comma-separated
+            // list went back over its last item and its comma forever (a
+            // `cargo mutants` timeout, `agents/auditing.md`).
+            self.pos = self.pos.saturating_add(1);
             true
         } else {
             false
