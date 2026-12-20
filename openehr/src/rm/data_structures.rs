@@ -1590,7 +1590,10 @@ mod tests {
                     if what.contains("outside the range") && spec_ref.ends_with("R4.16")
             )
         };
-        assert!(out_of_range("2024-03-31T12:00:00Z", "PT9000000000000000000S"));
+        assert!(out_of_range(
+            "2024-03-31T12:00:00Z",
+            "PT9000000000000000000S"
+        ));
         // The boundary itself, each side crossing a year: into 0000 is
         // written, out of it is not.
         assert_eq!(
