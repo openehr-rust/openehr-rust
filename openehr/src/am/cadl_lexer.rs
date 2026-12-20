@@ -349,8 +349,12 @@ impl<'a> Lexer<'a> {
             let mut chars = self.rest.char_indices();
             let (_, c) = chars.next().ok_or(())?;
             match c {
+                // Each arm resumes from the iterator itself rather than slicing
+                // by a computed length: `c.len_utf8() + escaped.len_utf8()`
+                // under `-` was zero, and the loop re-read the same escape
+                // forever (a `cargo mutants` timeout, `agents/auditing.md`).
                 '"' => {
-                    self.rest = &self.rest[1..];
+                    self.rest = chars.as_str();
                     return Ok(out);
                 }
                 '\\' => {
@@ -360,11 +364,11 @@ impl<'a> Lexer<'a> {
                         '\\' => out.push('\\'),
                         _ => return Err(()),
                     }
-                    self.rest = &self.rest[c.len_utf8() + escaped.len_utf8()..];
+                    self.rest = chars.as_str();
                 }
                 _ => {
                     out.push(c);
-                    self.rest = &self.rest[c.len_utf8()..];
+                    self.rest = chars.as_str();
                 }
             }
         }
@@ -384,13 +388,15 @@ impl<'a> Lexer<'a> {
             && after_dot.starts_with(|c: char| c.is_ascii_digit())
         {
             is_real = true;
-            end += 1 + digits_len(after_dot);
+            // `saturating_add`: under `end -= …` a number such as `10.5`
+            // consumed nothing and was read again forever.
+            end = end.saturating_add(1 + digits_len(after_dot));
         }
         if let Some(after_e) = self.rest[end..].strip_prefix(['e', 'E']) {
             let after_sign = after_e.strip_prefix(['+', '-']).unwrap_or(after_e);
             let exp_digits = digits_len(after_sign);
             if exp_digits > 0 {
-                end += (after_e.len() - after_sign.len()) + 1 + exp_digits;
+                end = end.saturating_add((after_e.len() - after_sign.len()) + 1 + exp_digits);
             }
         }
         let text = self.rest[..end].to_owned();
@@ -454,13 +460,13 @@ impl<'a> Lexer<'a> {
                 break;
             }
         }
-        if end == 0 {
-            // An unrecognised character — not whitespace, not a known
-            // symbol, not the start of a word. Consumed as its own
-            // single-character word so the parser can name it in a refusal
-            // rather than this lexer looping forever.
-            end = first.len_utf8();
-        }
+        // An unrecognised character — not whitespace, not a known symbol, not
+        // the start of a word — leaves `end` at 0. It is consumed as its own
+        // single-character word so the parser can name it in a refusal rather
+        // than this lexer looping forever. `max`, not `if end == 0`: a word
+        // already ends past its first character, so the two agree, and a
+        // mutated comparison left the lexer looping on that character.
+        let end = end.max(first.len_utf8());
         let word = &self.rest[..end];
         self.rest = &self.rest[end..];
         Some(Token::Word(word.to_owned()))
