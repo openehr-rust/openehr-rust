@@ -33,12 +33,15 @@ openehr-axa = { path = "../openehr-axa", version = "0.16.0" }
 # Each bound is the oldest version this crate was built and tested against,
 # not a bare major: `RV9`'s `minimal-versions` job resolves exactly these, and
 # `tokio = "1"` resolved to 1.0.1, which `axum` 0.8 cannot build with.
-axa = "0.24.2"
+axa = "0.27.0"
 # The runtime `app::run` needs, as `openehr-axa`'s own `main` starts it.
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
-# The floors every crate in this repository requires (`RV9`, `spec/audit.md` W-32).
+# The floors every crate in this repository requires (`RV9`, `spec/audit.md` W-32),
+# except that `serde_json` is raised to 1.0.157 here: `axa` 0.27 requires it, and
+# a lower bound would admit a version this crate cannot resolve with
+# (`minimal-versions`).
 serde = { version = "1.0.220", features = ["derive"] }
-serde_json = { version = "1.0.149", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
+serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
 
 [dev-dependencies]
 # A throwaway key pair per test, as `openehr-axa/examples/generate_test_token.rs`
