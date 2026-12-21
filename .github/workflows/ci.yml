@@ -1232,7 +1232,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: [openehr, openehr-store, openehr-sqlite, openehr-postgresql, openehr-axa, openehr-aql, openehr-json, openehr-archetype, openehr-server]
+        # `openehr-assets` joined on 2026-12-21: a whole-crate run found 40 of
+        # its 87 mutants surviving, because no test compared what it builds with
+        # what is committed (`lib:A-165`).
+        crate: [openehr, openehr-store, openehr-sqlite, openehr-postgresql, openehr-axa, openehr-aql, openehr-json, openehr-archetype, openehr-server, openehr-assets]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -1354,7 +1357,7 @@ jobs:
           # The path guard above already covers the other way to get zero (a
           # diff whose paths do not resolve, which exits 0 saying "No mutants to
           # filter"). This says which zero it was.
-          if [ "${{ matrix.crate }}" = "openehr-sqlite" ]; then
+          if [ "${{ matrix.crate }}" = "openehr-sqlite" ] || [ "${{ matrix.crate }}" = "openehr-assets" ]; then
             # `openehr-sqlite` dev-depends on its five sibling engine crates
             # so one test can compare all six dialects (`W-01`).
             # `cargo-mutants`' isolated copy does not resolve
@@ -1365,7 +1368,10 @@ jobs:
             # push to `main` changed mutable code in this crate's own `src/`
             # rather than a test, a doc, or a comment). `--in-place` mutates
             # the real tree and restores it, and cannot run mutants in
-            # parallel — `-j` is dropped for this crate only.
+            # parallel — `-j` is dropped for this crate only. `openehr-assets`
+            # depends on all six engine crates and reads `assets/` and
+            # `openehr/src` from the repository root, so it needs the real
+            # tree for the same reason.
             cargo mutants --in-diff /tmp/pr.diff --in-place --timeout 300 --output /tmp/mutants
           elif [ "${{ matrix.crate }}" = "openehr-postgresql" ]; then
             # Against the same live servers the coverage and schema jobs use,
