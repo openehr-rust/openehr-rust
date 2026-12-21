@@ -242,8 +242,8 @@ Two consequences of that range, both measured on 2026-09-03 (run
 **A whole-tree run, 2026-12-20 and 21.** Every source file of `openehr`,
 `openehr-store`, `openehr-axa`, the four focused crates and the five engine
 crates other than `openehr-postgresql` (whose store tests need a server) was
-mutated whole: about 5,000 mutants. `openehr-assets` and the fuzz crates were
-not run. Nothing CI's `--in-diff` job could see was wrong. What it
+mutated whole: about 5,000 mutants. `openehr-postgresql`'s dialect (`src/lib.rs`)
+and `openehr-assets` followed on the 21st; the fuzz crates were not run. Nothing CI's `--in-diff` job could see was wrong. What it
 found was in code no recent push had touched:
 
 - **Twelve hangs**, every one an advance written `+= 1`, or a length computed
@@ -260,6 +260,11 @@ found was in code no recent push had touched:
 - **Five equivalent mutants**, which `.cargo/mutants.toml` in `openehr` and
   `openehr-store` now excludes, each with its reason. So a whole-file run that
   reports a miss is reporting something new.
+- **`openehr-assets` was in no mutation job at all**, and 40 of its 87
+  mutants survived: its tests exercised the citation scanner and nothing
+  compared what `build` produces with what is committed. Closing them found
+  the scanner reading `'"'` as a string's opening quote (`lib:A-165`). It is in
+  the `mutants` matrix now, `--in-place` like `openehr-sqlite`.
 
 Read the result as a question, not a score. The first run over
 `security/audit_chain.rs` missed 40 of 67 viable mutants, and the answer was not
