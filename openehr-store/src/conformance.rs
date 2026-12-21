@@ -829,7 +829,9 @@ pub fn run_language_validation<S: Store>(store: &mut S) -> Result<()> {
     };
     let owner = ObjectRef::new("local", "EHR", ObjectId::HierObjectId(ehr.ehr_id().clone()))
         .expect("fixture");
-    let version = |n, language: &str| -> Version<Composition> {
+    // The change type is passed rather than derived from `n`: no store checks
+    // it, so a derived one was a branch no test could see change.
+    let version = |n, language: &str, change_type| -> Version<Composition> {
         OriginalVersion::new(
             version_id(n),
             (n > 1).then(|| version_id(n - 1)),
@@ -838,11 +840,7 @@ pub fn run_language_validation<S: Store>(store: &mut S) -> Result<()> {
             AuditDetails::new(
                 SYSTEM,
                 DvDateTime::new(&format!("2026-08-01T10:0{n}:00Z")).expect("fixture"),
-                if n == 1 {
-                    audit_change_type::CREATION
-                } else {
-                    audit_change_type::AMENDMENT
-                },
+                change_type,
                 PartyIdentified::named("Dra Ejemplo")
                     .expect("fixture")
                     .into(),
@@ -856,14 +854,17 @@ pub fn run_language_validation<S: Store>(store: &mut S) -> Result<()> {
 
     store.commit_composition(
         ehr.ehr_id(),
-        &in_contribution(&version(1, "es"), CONTRIBUTION),
+        &in_contribution(&version(1, "es", audit_change_type::CREATION), CONTRIBUTION),
         CONTRIBUTION,
     )?;
     assert!(
         matches!(
             store.commit_composition(
                 ehr.ehr_id(),
-                &in_contribution(&version(2, "en"), CONTRIBUTION),
+                &in_contribution(
+                    &version(2, "en", audit_change_type::AMENDMENT),
+                    CONTRIBUTION
+                ),
                 CONTRIBUTION
             ),
             Err(crate::StoreError::Invalid(_))
@@ -871,6 +872,20 @@ pub fn run_language_validation<S: Store>(store: &mut S) -> Result<()> {
         "{}: accepted Spanish rubric text explicitly declared English",
         store.engine()
     );
+    // The same version in the language its text is written in commits. So the
+    // refusal above was for the language and nothing else, and it left the
+    // container where it was. Without this, any `Invalid` passed: a mutant
+    // that gave version 2 the wrong `preceding_version_uid` was refused too,
+    // and the check could not tell the two apart (`cargo mutants`,
+    // 2026-12-21).
+    store.commit_composition(
+        ehr.ehr_id(),
+        &in_contribution(
+            &version(2, "es", audit_change_type::AMENDMENT),
+            CONTRIBUTION,
+        ),
+        CONTRIBUTION,
+    )?;
     Ok(())
 }
 

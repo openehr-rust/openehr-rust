@@ -36,7 +36,13 @@ profile = "mutants"
 # `openehr-sqlite`'s `tests/conformance.rs`; CI reported their whole-body
 # mutants as missed on 2026-12-03. `run_status_amendment` (`db:H5.25`,
 # 2026-12-07) is another, with a negative control run by hand on SQLite.
-exclude_re = ["replace run(_ehr_status|_is_modifiable_gate|_aql|_ehr_scope|_ehr_status_binding|_paging|_contribution_membership|_atomic_creation|_status_amendment)? ->"]
+#
+# And one equivalent mutant, which computes exactly what the original does:
+# `Dialect::append_only_sql`'s default body is `Vec::new()`, which is `vec![]`.
+exclude_re = [
+    "replace run(_ehr_status|_is_modifiable_gate|_aql|_ehr_scope|_ehr_status_binding|_paging|_contribution_membership|_atomic_creation|_status_amendment)? ->",
+    "replace Dialect::append_only_sql -> Vec<String> with vec!\\[\\]",
+]
 
 # `src/aql.rs` was excluded here too, on the ground that the executor was
 # reachable only through `run_aql`. That stopped being true when its owner-
