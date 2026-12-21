@@ -19,7 +19,7 @@ re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 classified, 8 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
-verified), and the check should have failed. Every one of the 7 open findings
+verified), and the check should have failed. Every one of the 8 open findings
 is open by a stated reason rather than by omission — **A-40** is the largest,
 an entire specification section in force with no code behind it — **A-87**
 is a decode that names the record subject for an untyped party, open pending
@@ -27,7 +27,9 @@ a decision on the library's inference rule — **A-151** reports a zero period
 under openEHR's `Periodic_validity`, which a zero period does not break, open
 pending a decision on which name `R4.12`'s own rule reports under — **A-152**
 is an AQL literal `Display` cannot write faithfully, open pending a decision on
-where a non-finite number is refused — and the rest: **A-02** and **A-08**
+where a non-finite number is refused — **A-162** is an RM invariant the
+published model states and the BMM the accounting reads omits, open pending a
+decision on the invariant source — and the rest: **A-02** and **A-08**
 are declared departures the crate does not intend to close (**A-19** is the same
 kind of departure, and is *classified*, which the count above treats as closed, as
 **A-05** now is); **A-10** is a recorded limitation with the reasoning

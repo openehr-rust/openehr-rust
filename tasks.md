@@ -1808,11 +1808,17 @@ reproduce go to the audit register (`W0.4`) before any fix lands.
       route on :5150, `target/` sentinel excluded from the build context. — **M**
       *Partly done 2026-11-25:* root `.dockerignore` added (same two patterns
       as `.containerignore`, cross-referenced) and the Docker command noted in
-      `INSTALL.md`, marked unrun. Open: the container image is `rust:1.98`
-      while `rust-toolchain.toml` pins 1.100.0 — whether rustup fetches the
-      pin on first `cargo` (it does not on every rustup version) is
-      unverified, so `devcontainer.json` is untouched; and the Reopen in
-      Container run and the metadata curl on :5150 have not been done. The
+      `INSTALL.md`, marked unrun. The container image is `rust:1.98` while
+      `rust-toolchain.toml` pins a later release (1.100.1 now). *Verified
+      2026-12-21* with Podman on arm64, the repository mounted at
+      `/workspaces/openehr-rust`: the image's rustup is 1.29.1, and the first
+      `rustup` command there auto-installed 1.100.1 (with a warning naming
+      `RUSTUP_AUTO_INSTALL=0`); `postCreateCommand`'s `rustup component add
+      clippy rustfmt` then found both present, and `cargo --version` said
+      1.100.1, "overridden by …/rust-toolchain.toml". So `devcontainer.json`
+      needs no change while that image's rustup auto-installs. Open: the
+      Reopen in Container run itself and the metadata curl on :5150 have not
+      been done. The
       `target/` sentinel *was* tested, with Docker, 2026-11-25: a file in
       `openehr/target/` did not reach a `COPY openehr` in a throwaway
       Dockerfile (count 0). Not tested: Podman reading `.containerignore`
