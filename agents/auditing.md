@@ -239,6 +239,28 @@ Two consequences of that range, both measured on 2026-09-03 (run
   of its body (`while let` over the lexer, or a "consumed no input" guard on
   the loop), which is what `am::cadl` now does.
 
+**A whole-tree run, 2026-12-20 and 21.** Every source file of `openehr`,
+`openehr-store`, `openehr-axa`, the four focused crates and the five engine
+crates other than `openehr-postgresql` (whose store tests need a server) was
+mutated whole: about 5,000 mutants. `openehr-assets` and the fuzz crates were
+not run. Nothing CI's `--in-diff` job could see was wrong. What it
+found was in code no recent push had touched:
+
+- **Twelve hangs**, every one an advance written `+= 1`, or a length computed
+  by arithmetic, in a scan loop: in `aql::lex`, `Parser::eat_symbol`,
+  `path::parse_path` and the cADL lexer. They now advance with
+  `saturating_add`, or by taking the position from the iterator (#213, #214,
+  #215).
+- **One real defect** behind four of the timeouts: `interval_start_time`
+  walked back a day at a time, so one document width cost 395 s
+  (`lib:A-164`, #216). Run a timeout's function unmutated with a large input
+  before deciding the hang is only the mutant's.
+- **One check that passed for the wrong reason**: a conformance negative
+  control that accepted any `Invalid` (#218).
+- **Five equivalent mutants**, which `.cargo/mutants.toml` in `openehr` and
+  `openehr-store` now excludes, each with its reason. So a whole-file run that
+  reports a miss is reporting something new.
+
 Read the result as a question, not a score. The first run over
 `security/audit_chain.rs` missed 40 of 67 viable mutants, and the answer was not
 "the tests are bad" — it was that **nothing had ever put a `Chain` through
