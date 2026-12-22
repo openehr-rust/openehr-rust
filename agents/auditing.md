@@ -243,7 +243,10 @@ Two consequences of that range, both measured on 2026-09-03 (run
 `openehr-store`, `openehr-axa`, the four focused crates and the five engine
 crates other than `openehr-postgresql` (whose store tests need a server) was
 mutated whole: about 5,000 mutants. `openehr-postgresql`'s dialect (`src/lib.rs`)
-and `openehr-assets` followed on the 21st; the fuzz crates were not run. Nothing CI's `--in-diff` job could see was wrong. What it
+and `openehr-assets` followed on the 21st, and its store (`src/store.rs`) on the
+22nd, under `scripts/verify-store.sh` with the ignored live-server tests
+included, as CI runs it: 84 mutants, 46 caught, 38 unviable, none missed. The
+fuzz crates were not run. Nothing CI's `--in-diff` job could see was wrong. What it
 found was in code no recent push had touched:
 
 - **Twelve hangs**, every one an advance written `+= 1`, or a length computed
