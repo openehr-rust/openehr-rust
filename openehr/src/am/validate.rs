@@ -86,6 +86,7 @@ use crate::am::constraint::{
     ArchetypeSlot, CAttribute, CAttributeTuple, CComplexObject, CObject, CPrimitive,
     CPrimitiveObject, CPrimitiveTuple, ConstraintStatus, is_c_string_pattern,
 };
+use crate::am::multiplicity::MultiplicityInterval;
 use crate::am::repository::ArchetypeRepository;
 use crate::am::terminology::ArchetypeTerminology;
 use crate::base::{ArchetypeId, Interval, Real};
@@ -599,26 +600,17 @@ fn walk_attribute(
         return;
     }
 
-    // A cardinality is a `u32` interval (AOM2 `MULTIPLICITY_INTERVAL`), so a
-    // child count that does not fit `u32` cannot satisfy any declared one: no
-    // fallback count is invented for it, it is a cardinality violation.
-    let Ok(count) = u32::try_from(children.len()) else {
-        ctx.violation(archetype_id, &attr_path, "Cardinality");
-        return;
-    };
-    match attribute.cardinality() {
-        Some(cardinality) => {
-            if !cardinality.interval().contains(count) {
-                ctx.violation(archetype_id, &attr_path, "Cardinality");
-            }
-        }
+    let permitted = match attribute.cardinality() {
+        Some(cardinality) => permits(cardinality.interval(), children.len()),
         // No cardinality means the attribute is single-valued, and
         // `crate::path::Node::children` only ever returns more than one node
         // for a genuine container attribute — but an archetype whose author
         // forgot to declare one is a defect the instance should not appear
         // to survive silently.
-        None if count > 1 => ctx.violation(archetype_id, &attr_path, "Cardinality"),
-        None => {}
+        None => children.len() <= 1,
+    };
+    if !permitted {
+        ctx.violation(archetype_id, &attr_path, "Cardinality");
     }
 
     // AOM2 lets several `C_OBJECT`s sit under one attribute as alternatives,
@@ -628,7 +620,7 @@ fn walk_attribute(
     // `occurrences` can be verified against how many data children actually
     // matched it — not against the attribute's total count.
     let alternatives = attribute.children();
-    let mut matched_counts = vec![0u32; alternatives.len()];
+    let mut matched_counts = vec![0_usize; alternatives.len()];
     for child in children {
         match match_alternative(alternatives, child) {
             Match::Alternative(index) => {
@@ -661,7 +653,7 @@ fn walk_attribute(
         // real archetype nodes leave it unstated (`A-71`).
         match alternative.effective_occurrences(attribute) {
             Some(occurrences) => {
-                if !occurrences.contains(count) {
+                if !permits(&occurrences, count) {
                     ctx.violation(archetype_id, &node_path, "Occurrences");
                 }
             }
@@ -675,6 +667,14 @@ fn walk_attribute(
             ),
         }
     }
+}
+
+/// Whether `interval` permits `count` objects.
+///
+/// AOM2's `MULTIPLICITY_INTERVAL` is a `u32` interval, so a count that does not
+/// fit one is permitted by none: no fallback count is invented for it.
+fn permits(interval: &MultiplicityInterval, count: usize) -> bool {
+    u32::try_from(count).is_ok_and(|count| interval.contains(count))
 }
 
 /// Which constraint alternative a data child corresponds to.
@@ -715,7 +715,7 @@ fn walk_object(
         None => path.to_owned(),
     };
 
-    if let CObject::Primitive(p) = constraint {
+    match constraint {
         // A `C_PRIMITIVE_OBJECT`'s `rm_type_name` names an openEHR primitive
         // (`Integer`, `String`, …), which is not recoverable once the walk
         // has reached a [`crate::path::Scalar`] — that type exists to answer
@@ -724,32 +724,13 @@ fn walk_object(
         // against it here would reject every value regardless of the
         // constraint. `walk_primitive` checks the actual `Scalar` variant
         // against the constraint kind instead, which is the check that can
-        // fail honestly.
-        walk_primitive(archetype_id, terminology, p.constraint(), node, &path, ctx);
-        return;
-    }
-
-    // `A-150`: a generic constraint type (`DV_INTERVAL<DV_COUNT>`) names its
-    // class and then its parameters, and a node answers with its class
-    // alone. The class must match; the parameters are carried, not checked,
-    // and the report says so rather than passing them silently (`K15.18`).
-    let (class, parameters) = match constraint.rm_type_name().split_once('<') {
-        Some((class, _)) => (class, true),
-        None => (constraint.rm_type_name(), false),
-    };
-    if node.type_name() != class {
-        ctx.violation(archetype_id, &path, "Rm_type_name_matches");
-        return;
-    }
-    if parameters {
-        ctx.unchecked_detail(
-            &path,
-            "generic type parameters are carried but not checked against the data",
-            constraint.rm_type_name(),
-        );
-    }
-
-    match constraint {
+        // fail honestly. So this arm comes before the class check below.
+        CObject::Primitive(p) => {
+            walk_primitive(archetype_id, terminology, p.constraint(), node, &path, ctx);
+        }
+        // Reported by `class_matches`; a node of another class has nothing
+        // further to check.
+        _ if !class_matches(archetype_id, constraint, node, &path, ctx) => {}
         CObject::Complex(c) => walk_complex(archetype_id, terminology, c, node, &path, ctx),
         CObject::Slot(slot) => walk_slot(slot, node, archetype_id, &path, ctx),
         CObject::ArchetypeRoot(filled) => walk_archetype_root(filled, node, &path, ctx),
@@ -759,8 +740,37 @@ fn walk_object(
              archetype's own constraint tree",
             proxy.target_path(),
         ),
-        CObject::Primitive(_) => unreachable!("handled above"),
     }
+}
+
+/// Whether `node` is of the RM class `constraint` names, reporting it if not.
+fn class_matches(
+    archetype_id: &ArchetypeHrid,
+    constraint: &CObject,
+    node: Node<'_>,
+    path: &str,
+    ctx: &mut Ctx<'_>,
+) -> bool {
+    // `A-150`: a generic constraint type (`DV_INTERVAL<DV_COUNT>`) names its
+    // class and then its parameters, and a node answers with its class
+    // alone. The class must match; the parameters are carried, not checked,
+    // and the report says so rather than passing them silently (`K15.18`).
+    let (class, parameters) = match constraint.rm_type_name().split_once('<') {
+        Some((class, _)) => (class, true),
+        None => (constraint.rm_type_name(), false),
+    };
+    if node.type_name() != class {
+        ctx.violation(archetype_id, path, "Rm_type_name_matches");
+        return false;
+    }
+    if parameters {
+        ctx.unchecked_detail(
+            path,
+            "generic type parameters are carried but not checked against the data",
+            constraint.rm_type_name(),
+        );
+    }
+    true
 }
 
 /// An `ARCHETYPE_SLOT`: whether the instance leaves the position open where
@@ -955,72 +965,42 @@ fn check_temporal<T>(
     }
 }
 
-/// Dispatches one of the four temporal `CPrimitive` variants to
-/// [`check_temporal`] with the right type parameter and class name.
-///
-/// Its own function, separate from [`walk_primitive`]'s match, purely to
-/// keep that match's line count down to something `clippy::too_many_lines`
-/// accepts — the four call sites are otherwise identical in shape and this
-/// changes no behaviour, only where the four are written.
-fn walk_temporal(
-    constraint: &CPrimitive,
+/// `C_TERMINOLOGY_CODE` with a required constraint, against the scalar's code.
+fn check_terminology_code(
     value: &str,
+    constraint: Option<&str>,
     archetype_id: &ArchetypeHrid,
+    terminology: &ArchetypeTerminology,
     path: &str,
     ctx: &mut Ctx<'_>,
 ) {
     match constraint {
-        CPrimitive::Date { range, pattern } => {
-            check_temporal(
-                value,
-                range,
-                pattern.as_ref(),
-                "C_DATE",
-                archetype_id,
-                path,
-                ctx,
-            );
+        // AOM2's own "no constraint" spelling, plus `None` for
+        // the same reason — see this variant's own field
+        // documentation.
+        None | Some("") => {
+            ctx.unchecked(path, "C_TERMINOLOGY_CODE names no constraint");
         }
-        CPrimitive::Time { range, pattern } => {
-            check_temporal(
-                value,
-                range,
-                pattern.as_ref(),
-                "C_TIME",
-                archetype_id,
-                path,
-                ctx,
-            );
+        // `is_value_set_code`: `a_code.starts_with (Value_set_code_leader)`,
+        // `Value_set_code_leader = "ac"`
+        // (`org.openehr.am.aom2.adl_code_definitions.adoc`) — an
+        // `ac`-code names a value set to check membership
+        // against, not a value to compare equal to.
+        Some(ac_code) if ac_code.starts_with("ac") => {
+            let value_set_ok = terminology
+                .value_set(ac_code)
+                .is_some_and(|set| set.contains(value));
+            if !value_set_ok {
+                ctx.violation(archetype_id, path, "C_TERMINOLOGY_CODE");
+            }
         }
-        CPrimitive::DateTime { range, pattern } => {
-            check_temporal(
-                value,
-                range,
-                pattern.as_ref(),
-                "C_DATE_TIME",
-                archetype_id,
-                path,
-                ctx,
-            );
+        // An `at`-code names one specific value; conformance is
+        // exact equality with the code itself, not a lookup.
+        Some(at_code) => {
+            if value != at_code {
+                ctx.violation(archetype_id, path, "C_TERMINOLOGY_CODE");
+            }
         }
-        CPrimitive::Duration { range, pattern } => {
-            check_temporal(
-                value,
-                range,
-                pattern.as_ref(),
-                "C_DURATION",
-                archetype_id,
-                path,
-                ctx,
-            );
-        }
-        // `walk_primitive`'s own match only ever calls this function for one
-        // of the four variants above. This function stays total rather than
-        // trusting that guarantee with `unreachable!()` (`lib:A-36` is
-        // exactly the shape of defect a "the caller guarantees it" panic
-        // produces): a future call site this crate does not control yet
-        // gets a reported mismatch, never a crash.
-        _ => ctx.violation(archetype_id, path, "Primitive_kind_mismatch"),
     }
 }
 
@@ -1140,45 +1120,35 @@ fn walk_primitive(
             // `preferred`, or `example` would report a violation AOM2
             // explicitly says is not one — the bug this arm existed to avoid
             // before `constraint_status` had anywhere to be attached at all.
-            let required = constraint_status.is_none_or(ConstraintStatus::is_required);
-            if required {
-                match constraint.as_deref() {
-                    // AOM2's own "no constraint" spelling, plus `None` for
-                    // the same reason — see this variant's own field
-                    // documentation.
-                    None | Some("") => {
-                        ctx.unchecked(path, "C_TERMINOLOGY_CODE names no constraint");
-                    }
-                    // `is_value_set_code`: `a_code.starts_with (Value_set_code_leader)`,
-                    // `Value_set_code_leader = "ac"`
-                    // (`org.openehr.am.aom2.adl_code_definitions.adoc`) — an
-                    // `ac`-code names a value set to check membership
-                    // against, not a value to compare equal to.
-                    Some(ac_code) if ac_code.starts_with("ac") => {
-                        let value_set_ok = terminology
-                            .value_set(ac_code)
-                            .is_some_and(|set| set.contains(value));
-                        if !value_set_ok {
-                            ctx.violation(archetype_id, path, "C_TERMINOLOGY_CODE");
-                        }
-                    }
-                    // An `at`-code names one specific value; conformance is
-                    // exact equality with the code itself, not a lookup.
-                    Some(at_code) => {
-                        if value != at_code {
-                            ctx.violation(archetype_id, path, "C_TERMINOLOGY_CODE");
-                        }
-                    }
-                }
+            if constraint_status.is_none_or(ConstraintStatus::is_required) {
+                let code = constraint.as_deref();
+                check_terminology_code(value, code, archetype_id, terminology, path, ctx);
             }
         }
-        (
-            CPrimitive::Date { .. }
-            | CPrimitive::Time { .. }
-            | CPrimitive::DateTime { .. }
-            | CPrimitive::Duration { .. },
-            Scalar::Str(value),
-        ) => walk_temporal(constraint, value, archetype_id, path, ctx),
+        (CPrimitive::Date { range, pattern }, Scalar::Str(value)) => {
+            let pattern = pattern.as_ref();
+            check_temporal(value, range, pattern, "C_DATE", archetype_id, path, ctx);
+        }
+        (CPrimitive::Time { range, pattern }, Scalar::Str(value)) => {
+            let pattern = pattern.as_ref();
+            check_temporal(value, range, pattern, "C_TIME", archetype_id, path, ctx);
+        }
+        (CPrimitive::DateTime { range, pattern }, Scalar::Str(value)) => {
+            let pattern = pattern.as_ref();
+            check_temporal(
+                value,
+                range,
+                pattern,
+                "C_DATE_TIME",
+                archetype_id,
+                path,
+                ctx,
+            );
+        }
+        (CPrimitive::Duration { range, pattern }, Scalar::Str(value)) => {
+            let pattern = pattern.as_ref();
+            check_temporal(value, range, pattern, "C_DURATION", archetype_id, path, ctx);
+        }
         (CPrimitive::Unsupported { .. }, _) => {
             ctx.unchecked(
                 path,
@@ -1283,6 +1253,18 @@ mod tests {
             .unwrap(),
         )
         .unwrap()
+    }
+
+    /// A count no `MULTIPLICITY_INTERVAL` can hold is permitted by none, an
+    /// unbounded one included.
+    #[test]
+    fn a_count_beyond_the_interval_type_is_not_permitted() {
+        let any = MultiplicityInterval::new(0, None).unwrap();
+        assert!(permits(&any, 0));
+        assert!(permits(&any, u32::MAX as usize));
+        #[cfg(target_pointer_width = "64")]
+        assert!(!permits(&any, u32::MAX as usize + 1));
+        assert!(!permits(&MultiplicityInterval::MANDATORY, 2));
     }
 
     /// `lib:A-137`: a typed date-time reached as a node (an event's `time`, a

@@ -421,7 +421,11 @@ is genuinely worse. The rules below keep the copies and make them mechanical.
   and [`coverage-exclusions.tsv`](../coverage-exclusions.tsv) pins every
   excluded physical line by SHA-256. The coverage checker MUST fail for a hash
   mismatch, a stale exclusion that became covered, an uncovered line absent
-  from the register, or an exclusion outside production Rust source. This is
+  from the register, or an exclusion outside production Rust source.
+  *(amended 2026-12-23, `W-23`)* It MUST also fail for an excluded block that
+  does not begin on a `_ =>` arm. An arm argued to be unreachable is not
+  excluded: it is rewritten so that it does not exist, or given a function a
+  test can call. This is
   not permission to exclude a difficult, platform-specific, error, or merely
   untested path; all of those are executable and remain in the denominator.
 

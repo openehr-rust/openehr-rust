@@ -446,21 +446,36 @@ pub async fn run(cli: Cli) -> Result<()> {
     let config = cli.config(&environment, &defaults())?;
     axa::logger::init(app_name(), &config.logger);
     let ctx = AppContext::new(environment, (), config);
-    match cli.command {
+    execute(cli.command, &ctx).await
+}
+
+/// Runs a command that needs the service's context.
+///
+/// # Errors
+///
+/// Whatever the command fails with, and for a command that needs no context:
+/// [`run`] has answered those already, and one that arrives here was not run, so
+/// it must not exit as though it had been.
+async fn execute(command: Command, ctx: &AppContext) -> Result<()> {
+    match command {
         Command::Start { .. } => {
-            prepare(&ctx)?;
+            prepare(ctx)?;
             let server_config = ctx.config.server.clone();
-            server::serve(router(&ctx)?, &server_config).await
+            server::serve(router(ctx)?, &server_config).await
         }
         // A task opens its own store: `prepare` is not on this path (see
         // [`crate::tasks`]). With no name, the task list is printed.
-        Command::Task { name, params } => tasks().run_or_list(name.as_deref(), &ctx, &params).await,
+        Command::Task { name, params } => tasks().run_or_list(name.as_deref(), ctx, &params).await,
         Command::Db { .. } => Err(axa::Error::Message(
             "this service has no database of Axa's: its store is openehr-store, \
              installed when it starts (db:O10.14)"
                 .to_owned(),
         )),
-        Command::Check | Command::Health { .. } => Ok(()), // Answered above.
+        Command::Check | Command::Health { .. } => Err(axa::Error::Message(
+            "`check` and `health` are answered before the service starts, and this \
+             one was not"
+                .to_owned(),
+        )),
     }
 }
 
@@ -526,8 +541,8 @@ fn install(ctx: &AppContext, verifier: PasetoVerifier, access_log: AccessLog, st
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::{
-        SharedAccessLog, SharedOpenehrStore, SharedVerifier, app_name, app_version, defaults,
-        install, prepare, router, routes, service_routes, with_rate_limit,
+        Command, SharedAccessLog, SharedOpenehrStore, SharedVerifier, app_name, app_version,
+        defaults, execute, install, prepare, router, routes, service_routes, with_rate_limit,
     };
     use crate::access::AccessLog;
     use crate::auth::PasetoVerifier;
@@ -579,6 +594,21 @@ mod tests {
             ctx.shared_store.get::<SharedOpenehrStore>().is_some(),
             "install did not open the store"
         );
+    }
+
+    /// `W-23`: `run` answers these two before anything is opened. If one ever
+    /// came through, exiting 0 would report a check nobody made.
+    #[tokio::test]
+    async fn a_command_that_was_not_answered_is_not_a_success() {
+        let ctx = axa::AppContext::for_test(()).expect("test context");
+        let health = Command::Health {
+            ready: false,
+            port: None,
+        };
+        for command in [Command::Check, health] {
+            let error = execute(command, &ctx).await.expect_err("not answered");
+            assert!(error.to_string().contains("this one was not"), "{error}");
+        }
     }
 
     /// The name and version strings are what they claim to be, not a

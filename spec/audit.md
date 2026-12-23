@@ -30,7 +30,7 @@ Thirty-three findings: three High (**W-01**, **W-02**, **W-04**), seventeen Medi
 (**W-03**, **W-05**, **W-06**, **W-09**, **W-11**, **W-12**, **W-13**,
 **W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**, **W-32**, **W-33**), thirteen Low (**W-07**, **W-08**, **W-10**,
 **W-15**, **W-17**, **W-19**, **W-21**, **W-22**, **W-26**, **W-27**,
-**W-28**, **W-30**, **W-31**). **Thirty are fixed**; **W-03** is fixed going forward only, because the
+**W-28**, **W-30**, **W-31**). **Thirty-one are fixed**; **W-03** is fixed going forward only, because the
 published `openehr` 0.1.0 is immutable and keeps its wrong `repository` field.
 
 **W-09 through W-18 were added on 2026-08-20 and -21**, outside the original audit date
@@ -1091,7 +1091,7 @@ has a role column there, and the scope table has both an engine and a floor.
 Reading the level across the row flagged 13 stale cells across six documents
 on the uncorrected tree. All were reconciled to the matrix (`W0.40`).
 
-## W-23 — Production-source coverage is neither complete nor gated — **Medium, open**
+## W-23 — Production-source coverage is neither complete nor gated — **Medium, fixed**
 
 **Initially measured 2026-11-19 with `cargo llvm-cov 0.9.1 --all-targets`.** The three
 code-heavy workspaces established an unfiltered baseline: `openehr` covers 94.29%
@@ -1263,6 +1263,31 @@ Each has a reason and a hash, and `check-coverage.py` cannot tell the two kinds
 apart. Either the arms are rewritten so that they do not exist, as was done for
 the two stores, or `W0.41` is amended to allow them. That is for the maintainer
 to decide.
+
+**Closed 2026-12-23.** The maintainer chose the rewrite. The 38 lines, in 22
+places, are gone, and the register holds the five `W0.41` allows. No crate but
+`openehr-store` has an exclusion.
+
+**Two of the 22 reasons were false.** "`Real::from_str` cannot fail on a
+lexer-validated token": it refuses `007.5`, which the lexer reads (`lib:A-169`).
+"`Interval::point` cannot fail for reflexive ISO 8601 values": a duration of 400
+digits of seconds has no known length and is not comparable with itself. Both
+inputs were refused as they should be, by code no test had run and the register
+said none could. Both are tested now. A third place, the attribute names of a
+tuple, was unreachable because a check was missing (`lib:A-168`).
+
+Most of the others needed one of three changes. A constructor's refusal is
+written once, in `cadl::built`, and run by the constructors that do refuse. A
+name matched as text became an enum, so there is no "none of these" arm. A check
+no input reaches (a parser that stands still, a malformed chain tag, a command
+nobody answered) became a function a test calls. In `openehr-axa`, that last one
+used to exit 0, and a `401` whose challenge could not be written would have been
+sent without one; it is now a `500`.
+
+`check-coverage.py` refuses an excluded block that does not start on a `_ =>` arm
+(tried against one that does not). It cannot see whether the enum is another
+crate's. A `?` is still counted as run when only its success is: a line that
+calls a fallible function is covered without its failure having happened.
 
 ## W-24 — Published statements are behind the tree — **Medium, open**
 

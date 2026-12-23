@@ -5,12 +5,14 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import re
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent.parent
 REGISTER = ROOT / "coverage-exclusions.tsv"
 FLOORS = ROOT / "coverage-floor.tsv"
+WILDCARD_ARM = re.compile(rb"\s*_\s*=>")
 
 
 def arguments() -> argparse.Namespace:
@@ -50,6 +52,14 @@ def exclusions(workspace: str) -> dict[tuple[Path, int], str]:
         key = (source_path, line)
         if key in found:
             raise SystemExit(f"{REGISTER}:{number}: duplicate exclusion for {source}:{line}")
+        # The only excuse `W0.41` gives is a wildcard arm, so a run of excluded
+        # lines starts on one. Whether the enum is another crate's and
+        # `#[non_exhaustive]` is still for a reviewer: this cannot see types.
+        if (source_path, line - 1) not in found and not WILDCARD_ARM.match(lines[line - 1]):
+            raise SystemExit(
+                f"{REGISTER}:{number}: {source}:{line} is not a `_ =>` arm, nor a line after an "
+                f"excluded one; W0.41 allows no other exclusion"
+            )
         found[key] = reason
     return found
 

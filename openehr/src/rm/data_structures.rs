@@ -876,7 +876,12 @@ impl IntervalEvent {
                 spec_ref: "spec/04-data-structures.md R4.16",
             });
         }
-        let Some(time) = self.time.value().time() else {
+        // A time stands only on a full date (`iso8601::DateTime`), so the month
+        // and the day are missing only where the time is.
+        let date = self.time.value().date();
+        let (Some(time), Some(month), Some(day)) =
+            (self.time.value().time(), date.month(), date.day())
+        else {
             return Err(crate::Error::Unsupported {
                 what: "INTERVAL_EVENT.interval_start_time on a date with no time of day",
                 spec_ref: "spec/04-data-structures.md R4.16",
@@ -887,7 +892,7 @@ impl IntervalEvent {
             what: "INTERVAL_EVENT.interval_start_time with a width that is negative or beyond the range of seconds this crate can count",
             spec_ref: "spec/04-data-structures.md R4.16",
         })?;
-        let start = subtract_seconds(self.time.value().date(), time, seconds)?;
+        let start = subtract_seconds((date.year(), month, day), time, seconds)?;
         DvDateTime::new(&start).map_err(Into::into)
     }
 }
@@ -903,16 +908,10 @@ const SECONDS_PER_DAY: i64 = 86_400;
 /// `lib:A-167` the time's fraction was dropped and the width was rounded, so it
 /// answered `01`.
 fn subtract_seconds(
-    date: &iso8601::Date,
+    (mut y, mut m, mut d): (i32, u8, u8),
     time: &iso8601::Time,
     (width, width_fraction): (i64, &str),
 ) -> Result<String, crate::Error> {
-    let (Some(month), Some(day)) = (date.month(), date.day()) else {
-        return Err(crate::Error::Unsupported {
-            what: "arithmetic on a date without a day",
-            spec_ref: "spec/04-data-structures.md R4.16",
-        });
-    };
     // No fallback is declared for a figure that overflows (RCA-DECL-5): the
     // start of the interval is refused, never placed on a guessed day.
     let out_of_range = || crate::Error::Unsupported {
@@ -954,9 +953,6 @@ fn subtract_seconds(
         };
         format!(".{left:0>digits$}")
     };
-    let mut y = date.year();
-    let mut m = month;
-    let mut d = day;
     while remaining < 0 {
         remaining = remaining
             .checked_add(SECONDS_PER_DAY)
