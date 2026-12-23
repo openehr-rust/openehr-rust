@@ -63,6 +63,24 @@ fn historical_reads_preserve_fractional_commit_times() {
 
 #[test]
 #[ignore = "needs a real PostgreSQL server, see this file's own module doc"]
+fn an_as_of_read_waits_for_a_partial_commit_time_to_pass() {
+    // `lib:A-166`.
+    let mut store = connect();
+    reset(&mut store);
+    conformance::run_partial_history(&mut store).expect("partial commit times");
+}
+
+#[test]
+#[ignore = "needs a real PostgreSQL server, see this file's own module doc"]
+fn aql_compares_times_as_instants() {
+    // `db:P6.27`, `db:D-57`.
+    let mut store = connect();
+    reset(&mut store);
+    conformance::run_aql_times(&mut store).expect("AQL times suite");
+}
+
+#[test]
+#[ignore = "needs a real PostgreSQL server, see this file's own module doc"]
 fn validation_uses_the_compositions_declared_language_before_commit() {
     let mut store = connect();
     reset(&mut store);

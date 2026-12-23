@@ -29,6 +29,7 @@
 //! fails CI rather than leaving a lie in the tree.
 
 #![forbid(unsafe_code)]
+#![cfg_attr(coverage_nightly, feature(coverage_attribute))]
 
 use openehr_store::{ColTy, Dialect, TABLES, ddl_script};
 use std::collections::{BTreeMap, BTreeSet};
@@ -291,9 +292,7 @@ fn regex_citations(source: &str) -> Vec<(String, String)> {
             // Inside a literal: only an unescaped quote ends it.
             (Some(buffer), '\\') => {
                 buffer.push('\\');
-                if let Some(escaped) = chars.next() {
-                    buffer.push(escaped);
-                }
+                buffer.extend(chars.next());
             }
             (Some(_), '"') => {
                 literals.push((current.take().unwrap_or_default(), std::mem::take(&mut gap)));
@@ -936,8 +935,9 @@ fn invariant_coverage(root: &Path) -> Asset {
             let path = entry.path();
             if path.is_dir() {
                 stack.push(path);
-            } else if path.extension().is_some_and(|e| e == "rs") {
-                source.push_str(&std::fs::read_to_string(&path).expect("read source"));
+            } else {
+                let rust = path.extension().is_some_and(|e| e == "rs");
+                source.extend(rust.then(|| std::fs::read_to_string(&path).expect("read source")));
                 source.push('\n');
             }
         }
@@ -999,11 +999,7 @@ fn invariant_coverage(root: &Path) -> Asset {
         .iter()
         .map(|(class, name, kind, why)| ((*class, *name), (*kind, *why)))
         .collect();
-    let missing: Vec<String> = unnamed
-        .iter()
-        .filter(|(c, n)| !dispositioned.contains_key(&(c.as_str(), n.as_str())))
-        .map(|(c, n)| format!("{c}.{n}"))
-        .collect();
+    let missing = undispositioned(&dispositioned, &unnamed);
     assert!(
         missing.is_empty(),
         "invariants named nowhere and dispositioned nowhere: {}\n\
@@ -1107,9 +1103,6 @@ fn invariant_coverage(root: &Path) -> Asset {
             .iter()
             .filter(|(c, n)| dispositioned[&(c.as_str(), n.as_str())].0 == kind)
             .collect();
-        if rows.is_empty() {
-            continue;
-        }
         let _ = writeln!(body, "### {} — {}\n", kind.heading(), rows.len());
         let _ = writeln!(body, "| Class | Invariant | Why |");
         let _ = writeln!(body, "| --- | --- | --- |");
@@ -1135,6 +1128,18 @@ fn is_named(cited: &[(String, String)], class: &str, name: &str) -> bool {
     cited
         .iter()
         .any(|(c, n)| c == class && (n == name || *n == squashed || *n == underscored))
+}
+
+/// Each unnamed invariant that nobody has given a disposition, as `CLASS.Name`.
+fn undispositioned<T>(
+    dispositioned: &BTreeMap<(&str, &str), T>,
+    unnamed: &[(String, String)],
+) -> Vec<String> {
+    unnamed
+        .iter()
+        .filter(|(c, n)| !dispositioned.contains_key(&(c.as_str(), n.as_str())))
+        .map(|(c, n)| format!("{c}.{n}"))
+        .collect()
 }
 
 /// Each disposition whose invariant is no longer among the unnamed, as
@@ -1224,53 +1229,62 @@ fn stale(assets: &[Asset]) -> Vec<String> {
         .collect()
 }
 
-fn main() -> std::process::ExitCode {
-    let mode = std::env::args()
-        .nth(1)
-        .unwrap_or_else(|| "write".to_owned());
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("repository root")
-        .to_path_buf();
-    let assets = build(&root);
-
-    match mode.as_str() {
+/// Does what `mode` asks with the rendered assets: what to print on success, or
+/// why it failed. Separate from `main` so that a test can run it on files of
+/// its own.
+fn apply(mode: &str, assets: &[Asset]) -> Result<String, String> {
+    match mode {
         "write" => {
-            for asset in &assets {
-                if let Some(parent) = asset.path.parent() {
-                    std::fs::create_dir_all(parent).expect("create assets directory");
-                }
+            let mut done = Vec::new();
+            for asset in assets {
+                let parent = asset.path.parent().expect("an asset path names a file");
+                std::fs::create_dir_all(parent).expect("create assets directory");
                 std::fs::write(&asset.path, &asset.body).expect("write asset");
-                println!("wrote {}", asset.path.display());
+                done.push(format!("wrote {}", asset.path.display()));
             }
-            std::process::ExitCode::SUCCESS
+            Ok(done.join("\n"))
         }
         "check" => {
-            let stale = stale(&assets);
+            let stale = stale(assets);
             if stale.is_empty() {
-                println!("assets are current ({} files)", assets.len());
-                std::process::ExitCode::SUCCESS
-            } else {
-                eprintln!("stale assets — run `cargo run -- write` in openehr-assets/:");
-                for path in &stale {
-                    eprintln!("  {path}");
-                }
-                std::process::ExitCode::FAILURE
+                return Ok(format!("assets are current ({} files)", assets.len()));
             }
+            Err(format!(
+                "stale assets — run `cargo run -- write` in openehr-assets/:\n  {}",
+                stale.join("\n  ")
+            ))
         }
-        other => {
-            eprintln!("usage: openehr-assets [write|check]  (got {other:?})");
+        other => Err(format!(
+            "usage: openehr-assets [write|check]  (got {other:?})"
+        )),
+    }
+}
+
+fn main() -> std::process::ExitCode {
+    let mode = std::env::args().nth(1);
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("repository root");
+    match apply(mode.as_deref().unwrap_or("write"), &build(root)) {
+        Ok(done) => {
+            println!("{done}");
+            std::process::ExitCode::SUCCESS
+        }
+        Err(why) => {
+            eprintln!("{why}");
             std::process::ExitCode::FAILURE
         }
     }
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::{
-        Asset, DISPOSITIONS, build, is_named, regex_citations, stale, stale_dispositions,
-        unenforced_register,
+        Asset, DISPOSITIONS, apply, build, is_named, regex_citations, stale, stale_dispositions,
+        undispositioned, unenforced_register, write_divergences,
     };
+    use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
 
     fn root() -> PathBuf {
@@ -1278,6 +1292,62 @@ mod tests {
             .parent()
             .expect("repository root")
             .to_path_buf()
+    }
+
+    /// `check` fails naming a stale file, `write` repairs it, and any other word
+    /// does neither.
+    #[test]
+    fn write_repairs_what_check_reports() {
+        let dir = std::env::temp_dir().join(format!("openehr-assets-apply-{}", std::process::id()));
+        let assets = [Asset {
+            path: dir.join("ddl/x.sql"),
+            body: "SELECT 1;\n".to_owned(),
+        }];
+        let why = apply("check", &assets).expect_err("nothing is written yet");
+        assert!(why.contains("x.sql"), "{why}");
+        let usage = apply("wrote", &assets).expect_err("not a mode");
+        assert!(
+            usage.contains("usage") && usage.contains("wrote"),
+            "{usage}"
+        );
+        assert!(!dir.exists(), "a refused mode wrote something");
+
+        let done = apply("write", &assets).expect("write");
+        assert!(done.contains("x.sql"), "{done}");
+        assert_eq!(
+            apply("check", &assets).as_deref(),
+            Ok("assets are current (1 files)")
+        );
+        std::fs::remove_dir_all(&dir).expect("clean up");
+    }
+
+    /// An invariant nobody has looked at is named (`lib:A-24`).
+    #[test]
+    fn an_unnamed_invariant_needs_a_disposition_of_its_own() {
+        let unnamed = [("A", "X"), ("A", "Y"), ("B", "X")].map(|(c, n)| (c.into(), n.into()));
+        let dispositioned = BTreeMap::from([(("A", "X"), "reason")]);
+        assert_eq!(undispositioned(&dispositioned, &unnamed), ["A.Y", "B.X"]);
+    }
+
+    /// A divergent name the register does not declare stands out from one it does.
+    #[test]
+    fn a_divergence_says_whether_it_is_declared() {
+        let report = |divergent: &[(String, String, Vec<String>)]| {
+            let mut body = String::new();
+            write_divergences(&mut body, divergent, "| `Known` | reason |");
+            body
+        };
+        assert!(report(&[]).ends_with("None.\n\n"));
+        let rows = ["Known", "Unknown"].map(|n| ("C".into(), n.into(), vec!["Theirs".into()]));
+        let body = report(&rows);
+        assert!(
+            body.contains("| `C` | `Known` | yes | `Theirs` |"),
+            "{body}"
+        );
+        assert!(
+            body.contains("| `C` | `Unknown` | **NO** | `Theirs` |"),
+            "{body}"
+        );
     }
 
     /// `check` run as a test. CI runs `cargo run -- check` too, but a test is

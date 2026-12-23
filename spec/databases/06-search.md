@@ -157,7 +157,8 @@ touch `S1.5`, `P6.10`, or `P6.19`, all of which stay exactly as written.
   executor MUST sort ascending by family in the order NULL, boolean, numeric,
   string. Descending reverses that order. Integers and reals share their
   numeric order, with equal values tied for the next sort term. For sorting,
-  all NaNs tie after other numbers.
+  all NaNs tie after other numbers. Dates and times follow every other family
+  and are ordered by `P6.27`.
 - **P6.24** Every construct outside `P6.21`–`P6.23` — a second containment
   level, `NOT CONTAINS`, `OR` in `FROM`, a function call anywhere, `EXISTS`,
   `MATCHES {…}`, `DISTINCT`, `TOP`, an absent `EHR` scope, an absent
@@ -216,6 +217,26 @@ touch `S1.5`, `P6.10`, or `P6.19`, all of which stay exactly as written.
   because `WHERE` and `ORDER BY` have to see every candidate before the
   limit applies. Counting is bounded only where the engine pages in SQL
   (`P6.25`).
+- **P6.27** *(added 2026-12-22, `D-57`)* Where a path ends at a `DV_DATE`,
+  `DV_TIME`, `DV_DATE_TIME` or `DV_DURATION`, the executor MUST compare and sort
+  by what the value means (`lib:D3.14`), never by its text. As text,
+  `2026-08-01T09:00:00+02:00` is after `2026-08-01T08:00:00Z`; it is an hour
+  before it. The class of the value decides, not the look of the text: a
+  `DV_TEXT` of `2024` is text.
+
+  - A string literal or parameter compared with such a path MUST be read as a
+    value of the same class.
+  - Where no order is established (different precision within the same minute,
+    an offset on one side only, a literal that is not a value of the class), the
+    executor MUST refuse the query, naming the path and never the value.
+    Answering `false` would leave a record that may match out of the result
+    without saying so.
+  - `ORDER BY` MUST refuse for the same reason, and also when date-times with
+    and without a time of day meet: a day has no offset, so ordering it among
+    instants can run in a circle. Two classes at one path sort date, time,
+    date-time, duration.
+
+  `NULL` and other scalar families keep `P6.22`'s answers.
 - **P6.15** A store MUST NOT silently truncate a result set. If a bound is
   applied, the caller MUST be able to tell that it was.
 

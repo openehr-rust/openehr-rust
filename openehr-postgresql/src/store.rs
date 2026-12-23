@@ -7,7 +7,7 @@ use openehr::rm::data_types::DvDateTime;
 use openehr::rm::ehr::{Composition, Ehr, EhrStatus};
 use openehr::validation::Validate as _;
 use openehr_store::record::{CompositionIndexRow, StoredInstant, VersionRow};
-use openehr_store::store::{version_at_time_candidates_sql, version_uid_at_time};
+use openehr_store::store::{settled_by, version_at_time_candidates_sql, version_uid_at_time};
 use openehr_store::{
     CommitOutcome, Placeholder, Result, Store, StoreError, check_commit_rules, ddl_script,
     require_storable_ehr,
@@ -1013,10 +1013,11 @@ impl Store for PostgresqlStore {
             });
         };
         let at_ts = Self::utc_seconds_to_timestamptz(Some(at_seconds))?;
+        let settled_ts = Self::utc_seconds_to_timestamptz(Some(settled_by(at_seconds)))?;
         let sql = version_at_time_candidates_sql(Placeholder::Dollar);
         let uid = {
             let mut client = self.client.borrow_mut();
-            let params: [&(dyn ToSql + Sync); 4] = [&id, &at_ts, &id, &at_ts];
+            let params: [&(dyn ToSql + Sync); 5] = [&id, &at_ts, &settled_ts, &id, &settled_ts];
             let candidates = client.query_raw(&sql, params).map_err(|e| engine(&e))?;
             version_uid_at_time(
                 at,

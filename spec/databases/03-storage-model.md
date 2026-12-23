@@ -80,6 +80,12 @@ read the reason, so the reason is here rather than in a commit message.
   guessed would make SQL and the library disagree about one record, and only one
   of them would be right.
 
+  *(clarified 2026-12-22, `lib:A-166`)* A time with an offset and a missing
+  minute or second (`09Z`, `09:00Z`) stores the **earliest** second it can mean.
+  That is a bound for finding candidate rows, not the instant: a read MUST decide
+  from the `_text` column. `NULL` would hide the row from every later as-of
+  read, including those made days afterwards.
+
 - **M3.27** A `<name>_text` column MUST NOT exist without its `<name>_utc`
   partner, and the partner MUST be typed as a derived instant and be nullable. A
   test asserts this over the whole schema, because the pairing is the kind of

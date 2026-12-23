@@ -882,9 +882,9 @@ impl IntervalEvent {
                 spec_ref: "spec/04-data-structures.md R4.16",
             });
         };
-        // A width whose length in seconds is unknown has no start time to derive.
-        let seconds = width.approx_seconds().ok_or(crate::Error::Unsupported {
-            what: "INTERVAL_EVENT.interval_start_time with a width that is not a finite number of seconds",
+        // A width whose exact length is unknown has no start time to derive.
+        let seconds = width.exact_seconds().ok_or(crate::Error::Unsupported {
+            what: "INTERVAL_EVENT.interval_start_time with a width that is negative or beyond the range of seconds this crate can count",
             spec_ref: "spec/04-data-structures.md R4.16",
         })?;
         let start = subtract_seconds(self.time.value().date(), time, seconds)?;
@@ -896,28 +896,16 @@ const SECONDS_PER_MINUTE: i64 = 60;
 const SECONDS_PER_HOUR: i64 = 3_600;
 const SECONDS_PER_DAY: i64 = 86_400;
 
-/// A whole `f64` as an `i64`, or `None` for `NaN`, an infinity, a fraction, or
-/// a value outside the `i64` range (RCA-CONV-3).
-fn checked_whole_seconds(value: f64) -> Option<i64> {
-    // 2^63 is exactly representable as an `f64`; `i64::MAX` is not.
-    const TWO_POW_63: f64 = 9_223_372_036_854_775_808.0;
-    if !(value.is_finite() && value.fract() == 0.0 && (-TWO_POW_63..TWO_POW_63).contains(&value)) {
-        return None;
-    }
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "RCA-CONV-3: finite, integral and within [-2^63, 2^63), checked above"
-    )]
-    let converted = value as i64;
-    Some(converted)
-}
-
-/// Subtracts a whole number of seconds from a date and time, in the value's own
-/// zone, and formats the result.
+/// Subtracts an exact width, whole seconds and the digits of a fraction, from a
+/// date and time, in the value's own zone, and formats the result.
+///
+/// In decimal digits, not floating point: `03` less `1.5` is `01.5`. Until
+/// `lib:A-167` the time's fraction was dropped and the width was rounded, so it
+/// answered `01`.
 fn subtract_seconds(
     date: &iso8601::Date,
     time: &iso8601::Time,
-    seconds: f64,
+    (width, width_fraction): (i64, &str),
 ) -> Result<String, crate::Error> {
     let (Some(month), Some(day)) = (date.month(), date.day()) else {
         return Err(crate::Error::Unsupported {
@@ -940,10 +928,32 @@ fn subtract_seconds(
         .and_then(|t| t.checked_add(minute.checked_mul(SECONDS_PER_MINUTE)?))
         .and_then(|t| t.checked_add(second))
         .ok_or_else(out_of_range)?;
-    // `seconds` is a float from a parsed duration: NaN, an infinity or a value
-    // outside `i64` has no whole-second count.
-    let width = checked_whole_seconds(seconds.round()).ok_or_else(out_of_range)?;
     let mut remaining = total.checked_sub(width).ok_or_else(out_of_range)?;
+    // Both fractions as whole counts of the finer one's last digit. A fraction
+    // too long to count this way is refused, never shortened.
+    let time_fraction = time.fraction().unwrap_or("");
+    let digits = time_fraction.len().max(width_fraction.len());
+    let count = |fraction: &str| format!("{fraction:0<digits$}").parse::<u128>().ok();
+    let fraction = if digits == 0 {
+        String::new()
+    } else {
+        let (Some(from), Some(less)) = (count(time_fraction), count(width_fraction)) else {
+            return Err(out_of_range());
+        };
+        let left = if let Some(left) = from.checked_sub(less) {
+            left
+        } else {
+            // Borrow one second.
+            remaining = remaining.checked_sub(1).ok_or_else(out_of_range)?;
+            u32::try_from(digits)
+                .ok()
+                .and_then(|digits| 10_u128.checked_pow(digits))
+                .and_then(|second| second.checked_add(from))
+                .and_then(|from| from.checked_sub(less))
+                .ok_or_else(out_of_range)?
+        };
+        format!(".{left:0>digits$}")
+    };
     let mut y = date.year();
     let mut m = month;
     let mut d = day;
@@ -973,7 +983,7 @@ fn subtract_seconds(
     }
     let offset = time.offset().map_or_else(String::new, |o| o.to_string());
     Ok(format!(
-        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}{offset}",
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}{fraction}{offset}",
         remaining / 3600,
         (remaining % 3600) / 60,
         remaining % 60
@@ -1224,18 +1234,21 @@ impl History {
         self.duration.as_ref()
     }
 
-    /// An event's offset from the history's `origin`, in whole seconds.
+    /// An event's offset from the history's `origin`, as a number of seconds.
     ///
     /// openEHR defines `EVENT.offset` as `time.diff(parent.origin)` — a
     /// *computed* value, not a stored one, which is why it lives on the history
     /// here rather than on the event: an `EVENT` in this crate does not hold a
     /// back-pointer to its parent.
     ///
-    /// Returns `None` where the difference is not established — see
-    /// [`crate::base::iso8601::DateTime::diff_seconds`].
+    /// Returns `None` where the difference is not established (see
+    /// [`crate::base::iso8601::DateTime::diff_seconds`]) or is not a whole
+    /// number of seconds: 1.2 seconds is not 1 (`R4.12c`, `lib:A-167`).
     #[must_use]
     pub fn offset_seconds(&self, event: &Event) -> Option<i64> {
-        event.time().value().diff_seconds(self.origin.value())
+        let (time, origin) = (event.time().value(), self.origin.value());
+        time.same_fraction(origin)
+            .then(|| time.diff_seconds(origin))?
     }
 
     /// Whether every event falls on a multiple of the declared period.
@@ -1251,18 +1264,13 @@ impl History {
     /// strength of that declaration will draw the wrong picture.
     #[must_use]
     pub fn is_period_consistent(&self) -> Option<bool> {
-        let period = self.period.as_ref()?.value().approx_seconds()?;
         // A calendar period — months or years — has no fixed length in
         // seconds, so the modulo is not defined. Refuse rather than approximate
-        // (`R4.16` takes the same position on interval widths).
-        let p = self.period.as_ref()?.value();
-        if p.years() > 0 || p.months() > 0 {
-            return None;
-        }
-        // A period that is not a whole number of seconds in `i64` is "cannot be
-        // answered" (`None`), not a rounded or saturated one.
-        let period = checked_whole_seconds(period.round())?;
-        if period == 0 {
+        // (`R4.16` takes the same position on interval widths). A period that is
+        // not a whole number of seconds in `i64` is "cannot be answered"
+        // (`None`) too, not a rounded or saturated one.
+        let (period, fraction) = self.period.as_ref()?.value().exact_seconds()?;
+        if period == 0 || !fraction.is_empty() {
             return None;
         }
         let mut all = true;
@@ -1931,20 +1939,83 @@ mod tests {
         assert_eq!(beyond.is_period_consistent(), None);
     }
 
-    /// RCA-CONV-3: a whole-second count is exact or absent.
+    /// `R4.12c`, `lib:A-167`: a fraction makes the question unanswerable; it is
+    /// not rounded into a verdict. Equal fractions cancel, so `.1` to `.1` is a
+    /// whole number of seconds.
     #[test]
-    fn whole_second_counts_are_exact_or_refused() {
-        assert_eq!(checked_whole_seconds(0.0), Some(0));
+    fn a_fractional_offset_or_period_is_not_answerable() {
+        let consistent = |origin: &str, at: &str, period: &str| {
+            let time = |s: &str| DvDateTime::new(&format!("2026-08-03T09:00:{s}Z")).unwrap();
+            let event = PointEvent::new(
+                attrs("sample", "at0700"),
+                time(at),
+                ItemTree::new(attrs("data", "at0701"), Vec::new()).into(),
+            );
+            History::new(
+                attrs("series", "at0702"),
+                time(origin),
+                vec![event.into()],
+                None,
+            )
+            .unwrap()
+            .with_period(crate::rm::data_types::DvDuration::new(period).unwrap())
+            .unwrap()
+            .is_period_consistent()
+        };
+        assert_eq!(consistent("00", "02", "PT1.5S"), None);
+        assert_eq!(consistent("00", "01.2", "PT2S"), None);
+        assert_eq!(consistent("00", "00.5", "PT1S"), None);
+        assert_eq!(consistent("00.1", "02.10", "PT2S"), Some(true));
+        assert_eq!(consistent("00.1", "03.1", "PT2S"), Some(false));
+        assert_eq!(consistent("00", "02.0", "PT2.0S"), Some(true));
+    }
+
+    /// `R4.16`, `lib:A-167`: the start is exact to the last digit written, or
+    /// refused.
+    #[test]
+    fn an_interval_start_keeps_fractions_of_a_second() {
+        let start = |time: &str, width: &str| {
+            IntervalEvent::new(
+                attrs("summary", "at0100"),
+                DvDateTime::new(time).unwrap(),
+                ItemTree::new(attrs("data", "at0101"), Vec::new()).into(),
+                crate::rm::data_types::DvDuration::new(width).unwrap(),
+                terminology::event_math_function::MEAN,
+            )
+            .unwrap()
+            .interval_start_time()
+            .map(|t| t.as_str().to_owned())
+        };
+        for (time, width, expected) in [
+            (
+                "2026-08-03T09:00:03.750Z",
+                "PT1S",
+                "2026-08-03T09:00:02.750Z",
+            ),
+            ("2026-08-03T09:00:03Z", "PT1.5S", "2026-08-03T09:00:01.5Z"),
+            ("2026-08-03T09:00:03Z", "PT0.4S", "2026-08-03T09:00:02.6Z"),
+            (
+                "2026-08-03T09:00:03,75Z",
+                "PT0.7S",
+                "2026-08-03T09:00:03.05Z",
+            ),
+            ("2026-08-03T09:00:03.5Z", "PT0.5S", "2026-08-03T09:00:03.0Z"),
+            // The borrow crosses a day.
+            (
+                "2026-08-03T00:00:00Z",
+                "PT0.001S",
+                "2026-08-02T23:59:59.999Z",
+            ),
+        ] {
+            assert_eq!(start(time, width).unwrap(), expected, "{time} - {width}");
+        }
+        // 38 digits can be counted and 40 cannot; neither is shortened.
+        let nines = |n: usize| "9".repeat(n);
         assert_eq!(
-            checked_whole_seconds(-9_223_372_036_854_775_808.0),
-            Some(i64::MIN)
+            start("2026-08-03T09:00:01Z", &format!("PT0.{}S", nines(38))).unwrap(),
+            format!("2026-08-03T09:00:00.{}1Z", "0".repeat(37))
         );
-        // The first values that do not convert.
-        assert_eq!(checked_whole_seconds(9_223_372_036_854_775_808.0), None);
-        assert_eq!(checked_whole_seconds(f64::NAN), None);
-        assert_eq!(checked_whole_seconds(f64::INFINITY), None);
-        assert_eq!(checked_whole_seconds(f64::NEG_INFINITY), None);
-        assert_eq!(checked_whole_seconds(0.5), None);
+        assert!(start("2026-08-03T09:00:01Z", &format!("PT0.{}S", nines(40))).is_err());
     }
 
     #[test]

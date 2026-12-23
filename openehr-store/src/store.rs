@@ -285,21 +285,41 @@ pub fn ehr_is_modifiable<S: Store + ?Sized>(store: &S, ehr: &Ehr) -> Result<bool
 
 /// Selects the metadata needed to resolve a historical read (`db:H5.13`).
 ///
-/// Bind the container UID and whole UTC second twice, in that order. Only the
-/// query second and the latest occupied earlier second can contain the answer.
-/// The latter matters when every commit in the query second is still in the future.
+/// Bind five values, in this order: the container UID; the query's whole UTC
+/// second; [`settled_by`] that second; the container UID again; and
+/// [`settled_by`] that second again.
+///
+/// A row's derived second is the earliest its text can mean. A commit time
+/// written to the hour can therefore look eligible for up to an hour before it
+/// is, so every row in that hour is a candidate, and with them the latest
+/// occupied second before it, whose rows are certainly eligible
+/// (`lib:A-166`). [`version_uid_at_time`] then decides from the text.
 #[must_use]
 pub fn version_at_time_candidates_sql(placeholder: crate::Placeholder) -> String {
     format!(
         "SELECT uid, audit_time_committed_text, trunk_version FROM openehr_version \
-         WHERE versioned_object_uid = {} AND audit_time_committed_utc IN ({}, \
-           (SELECT MAX(audit_time_committed_utc) FROM openehr_version \
-            WHERE versioned_object_uid = {} AND audit_time_committed_utc < {}))",
+         WHERE versioned_object_uid = {} AND audit_time_committed_utc <= {} \
+           AND (audit_time_committed_utc > {} OR audit_time_committed_utc = \
+             (SELECT MAX(audit_time_committed_utc) FROM openehr_version \
+              WHERE versioned_object_uid = {} AND audit_time_committed_utc <= {}))",
         placeholder.render(1),
         placeholder.render(2),
         placeholder.render(3),
-        placeholder.render(4)
+        placeholder.render(4),
+        placeholder.render(5)
     )
+}
+
+/// The UTC second by which a commit time must have begun to be certainly over at
+/// `at_seconds`: an hour before, the longest a time of day can leave open.
+///
+/// ```
+/// // `09Z` is any second from 09:00:00 to 09:59:59, so it is over at 10:00:00.
+/// assert_eq!(openehr_store::store::settled_by(36_000), 32_400);
+/// ```
+#[must_use]
+pub const fn settled_by(at_seconds: i64) -> i64 {
+    at_seconds.saturating_sub(3_600)
 }
 
 /// Resolves an inclusive cutoff over candidate (UID, commit time, trunk version)
@@ -366,8 +386,9 @@ fn version_uid_at_time_iter(
             continue;
         }
         let replaces = latest.as_ref().is_none_or(|(best_time, best_position, _)| {
-            // Eligible instants at the same position can have different precision.
-            time.semantic_cmp(best_time)
+            // Both qualify, so one must be chosen even where their own order is
+            // open (`lib:V8.6`, `lib:A-166`).
+            time.earliest_cmp(best_time)
                 .unwrap_or(Ordering::Equal)
                 .then_with(|| position.cmp(best_position))
                 .is_gt()
@@ -900,6 +921,13 @@ mod tests {
             .expect("literal")
     }
 
+    /// `09Z` may be as late as 09:59:59, so it is over at 10:00 (`lib:A-166`).
+    #[test]
+    fn an_hour_settles_any_partial_time() {
+        assert_eq!(super::settled_by(36_000), 32_400);
+        assert_eq!(super::settled_by(i64::MIN), i64::MIN);
+    }
+
     #[test]
     fn each_unkept_ehr_reference_is_refused_on_its_own() {
         // `db:H5.24`: the builders set `folders` and `directory` together, so
@@ -929,10 +957,11 @@ mod tests {
     #[test]
     fn historical_candidates_bind_the_container_and_cutoff_for_both_index_lookups() {
         let pg = version_at_time_candidates_sql(crate::Placeholder::Dollar);
-        assert!(pg.contains("versioned_object_uid = $1 AND audit_time_committed_utc IN ($2,"));
-        assert!(pg.contains("versioned_object_uid = $3 AND audit_time_committed_utc < $4"));
+        assert!(pg.contains("versioned_object_uid = $1 AND audit_time_committed_utc <= $2 "));
+        assert!(pg.contains("(audit_time_committed_utc > $3 OR "));
+        assert!(pg.contains("versioned_object_uid = $4 AND audit_time_committed_utc <= $5"));
         let sqlite = version_at_time_candidates_sql(crate::Placeholder::Question);
-        assert_eq!(sqlite.matches('?').count(), 4);
+        assert_eq!(sqlite.matches('?').count(), 5);
     }
 
     #[test]

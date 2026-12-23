@@ -32,13 +32,16 @@ first column.
 | `untrusted` | parsing, under `rustls-webpki` |
 | `x509-cert`, `der`, `spki` | channel binding in `tokio-postgres-rustls` |
 | `pasetors`, `ed25519-compact`, `orion`, `ct-codecs` | token verification |
+| `fiat-crypto` | field arithmetic, under `orion` for its X25519, which token verification does not use |
 | `sha2`, `hmac`, `md-5`, `digest`, `crypto-common` | hashing, MACs, database authentication |
-| `subtle`, `zeroize`, `zeroize_derive` | constant-time comparison and wiping keys |
+| `subtle`, `cmov`, `ctutils`, `zeroize`, `zeroize_derive` | constant-time comparison and wiping keys |
 | `chacha20`, `rand`, `rand_core`, `rand_chacha`, `rand_xorshift`, `getrandom` | randomness |
 
 The check knows cryptographic packages by name
-(`scripts/check-crypto-inventory.py`). A new one under a name it does not know
-passes unnoticed; add the name there when one is found.
+(`scripts/check-crypto-inventory.py`). It also fails when one of them gains a
+direct dependency nobody has classified. A new one under a name it does not know,
+used by none of these, still passes unnoticed; add the name there when one is
+found.
 
 ## Review
 

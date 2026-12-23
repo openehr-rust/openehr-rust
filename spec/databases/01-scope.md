@@ -127,10 +127,9 @@ reader deciding whether to use these crates needs the reason more than the fact.
     id that does not exist yet.
   - The answer is `201` with the `EHR`, a `Location` naming it, and an
     `ETag` naming the record.
-  - **Not atomic across the three writes.** The record, the contribution and
-    the status are three store calls, and everything is validated before the
-    first. A failure after the first leaves an `EHR` with no status. Such an
-    `EHR` answers `404` for its status and stays modifiable (`H5.20`).
+  - The record, the contribution and the status are written as **one change**:
+    all three or none (`H5.23`). *(corrected 2026-12-22, `D-58`)* This said the
+    opposite until then, from before `H5.23` existed.
 
   Before this, `POST /ehr` took a caller-built `Ehr` and committed no status,
   so no shared request could create an `EHR` against this service and against

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Production-source coverage, measured and gated exactly as CI does (W0.41).
 #
-#   bin/test-coverage                 the nine workspaces CI measures
+#   bin/test-coverage                 every buildable workspace, as CI does
 #   (openehr-postgresql also needs podman: its tests run against live servers)
 #   bin/test-coverage openehr-store   one of them
 #
@@ -18,8 +18,16 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT}"
 
-if [[ $# -gt 0 ]]; then workspaces=("$@"); else workspaces=(openehr openehr-store openehr-sqlite openehr-postgresql openehr-axa
-  openehr-aql openehr-json openehr-archetype openehr-server); fi
+# Derived from the tree (`W0.41`): every crate but the fuzz harnesses, which are
+# not production source. `check-docs.py` holds CI's matrix to the same list.
+if [[ $# -gt 0 ]]; then
+  workspaces=("$@")
+else
+  workspaces=()
+  for manifest in */Cargo.toml; do
+    [[ "${manifest}" == *-fuzz/* ]] || workspaces+=("${manifest%/Cargo.toml}")
+  done
+fi
 
 # `RUSTUP_TOOLCHAIN` outranks the checked-in rust-toolchain.toml; `rustup
 # default` does not. RUSTFLAGS is empty on purpose: this measures, it does
@@ -35,7 +43,10 @@ for w in "${workspaces[@]}"; do
   # openehr-postgresql's store is exercised only by `#[ignore]`d tests that
   # need servers, so it is measured inside the script that provisions them,
   # one test at a time because they share one database.
-  run=(cargo llvm-cov --lib --tests --lcov
+  # openehr-assets is a binary with no library, and cargo refuses `--lib` there.
+  target=--lib
+  [[ -f "${w}/src/lib.rs" ]] || target=--bins
+  run=(cargo llvm-cov "${target}" --tests --lcov
        --ignore-filename-regex '/\.cargo/registry/|/rustc/'
        --output-path "${tmp}/${w}.lcov")
   if [[ "${w}" == openehr-postgresql ]]; then

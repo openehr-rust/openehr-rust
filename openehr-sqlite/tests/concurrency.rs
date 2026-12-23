@@ -484,3 +484,55 @@ fn pre_commit_checks_run_inside_a_write_transaction() {
     drop(store);
     let _ = std::fs::remove_file(&path);
 }
+
+/// `db:H5.23`, `db:H5.25`, `db:D-56`: a `COMMIT` that fails leaves nothing
+/// behind. A second connection holds a read transaction, so SQLite refuses the
+/// commit and keeps the transaction open. Until this was fixed the store then
+/// answered with the EHR it had not saved, and refused every later write.
+#[test]
+fn a_commit_another_reader_blocks_leaves_no_trace_and_can_be_retried() {
+    let path = scratch("blocked-commit");
+    let connection = rusqlite::Connection::open(&path).expect("open");
+    connection
+        .busy_timeout(std::time::Duration::from_millis(50))
+        .expect("timeout");
+    let mut store = SqliteStore::from_connection(connection).expect("store");
+    store.install().expect("install");
+
+    let ehr = conformance::sample_ehr();
+    let contribution_uid = "9E107D9D-3722-4EA4-A8DB-0F79A9B4E5D2";
+    let contribution = conformance::sample_contribution_of(contribution_uid, &[], &[1]);
+    let status = conformance::in_contribution(
+        &conformance::sample_ehr_status_version(1, None, 5, true),
+        &contribution.uid().to_string(),
+    );
+
+    let reader = rusqlite::Connection::open(&path).expect("open reader");
+    let count = || -> i64 {
+        reader
+            .query_row("SELECT count(*) FROM openehr_ehr", [], |row| row.get(0))
+            .expect("count")
+    };
+    reader.execute_batch("BEGIN").expect("begin");
+    assert_eq!(count(), 0);
+
+    let blocked = store.create_ehr_with_status(&ehr, &contribution, &status);
+    assert!(
+        matches!(&blocked, Err(StoreError::Engine { message, .. }) if message.contains("locked")),
+        "{blocked:?}"
+    );
+    assert!(
+        matches!(
+            store.get_ehr(ehr.ehr_id()),
+            Err(StoreError::NotFound { .. })
+        ),
+        "the store answers with an EHR it did not save"
+    );
+
+    reader.execute_batch("ROLLBACK").expect("end read");
+    store
+        .create_ehr_with_status(&ehr, &contribution, &status)
+        .expect("the same change succeeds once the reader has finished");
+    assert_eq!(count(), 1);
+    let _ = std::fs::remove_file(&path);
+}
