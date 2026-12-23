@@ -165,7 +165,7 @@ exists. It runs, on every push and pull request:
 | `layering` | that `openehr` and `openehr-store` depend inward only, dev-dependencies included, against a crate list **derived** from the tree (**W-13**) |
 | `claims` | that no engine crate claims Schema or above without a `schema` job backing it (the check list emptied 2026-09-06, once `openehr-oracle` and then `openehr-mssql` each got one); that the **library** matrix covers every requirement exactly once, and that both conformance matrices do not contradict themselves — the databases matrix has no exactly-once check: it is five topic tables in which one requirement can legitimately appear more than once; that every `spec/databases/` requirement is mentioned in the databases matrix at least once (`scripts/check-databases-matrix-coverage.py`, wired in 2026-09-10 once `db:D-11`'s own ten-batch assessment closed it — a mention is not a mark, so this floor does not replace reading the matrix); that this file's summary paragraph counts itself correctly; that the licence expression is harmonized across every crate (`W0.22`); that no requirement marked satisfied calls itself unverified (**W-17**); that the documentation's countable claims match the tree (`scripts/check-docs.py`); and that `openehr/spec/corpus-index.md` — a reverse index from a requirement or finding id to where a corpus run cites it — is current (`scripts/generate-corpus-index.py`) |
 | `trademarks` | `scripts/check-trademarks.py`: every root document and every published crate's rustdoc that uses the openEHR mark in prose carries the professionalization rule 5 notice verbatim (added 2026-08-26, once the changes it was deferred behind had landed) |
-| `coverage` | Production-source line and function coverage of every crate but the fuzz harnesses, each in its own workspace under nightly `cargo llvm-cov` (`W0.41`); `openehr-postgresql` is measured against live servers that its `verify-store.sh` provisions. A crate in `coverage-floor.tsv` may not fall below its floor and must lower it when it improves (`W0.41a`, a ratchet toward 100%); a crate not listed owes 100%. Only the crate's own `src/` counts. `check-docs.py` compares the job's list with the tree. Only `openehr-postgresql` still has a floor (`W-23`) |
+| `coverage` | Production-source line and function coverage of every crate but the fuzz harnesses, each in its own workspace under nightly `cargo llvm-cov` (`W0.41`); `openehr-postgresql` is measured against live servers that its `verify-store.sh` provisions. A crate in `coverage-floor.tsv` may not fall below its floor and must lower it when it improves (`W0.41a`, a ratchet toward 100%); a crate not listed owes 100%. Only the crate's own `src/` counts. `check-docs.py` compares the job's list with the tree. No crate has a floor (`W-23`) |
 | `format` | `cargo fmt --check` in all eighteen workspaces against a crate list derived from the tree; added 2026-11-26, after two fuzz targets were found unformatted by an external review although `test` installed rustfmt |
 | `mutants` | `cargo-mutants --in-diff` over the lines a push or a pull request changed, scoped to the diff because a full run is hours per crate. `openehr-postgresql` is mutated against live servers, its ignored tests included. Pull-request-only until **W-18**. `openehr-sqlite` uses `--in-place`, not the isolated copy every other crate in the matrix gets, since its sibling dev-dependencies do not resolve inside one (**W-20**) |
 
@@ -1245,8 +1245,24 @@ were in neither the CI matrix nor the script: `openehr-mysql`,
 90.32% to 94.47% of lines, measured on 2026-12-22. All five now meet `W0.41`.
 `bin/test-coverage` takes its list from the tree, and `check-docs.py` fails when
 CI's matrix differs from it. Thirteen of the fourteen workspaces are at 100%.
-What keeps this open is `openehr-postgresql`, at 1,030 of 1,060 lines and 119 of
-143 functions, on its floor of 30 and 24.
+`openehr-postgresql` was the last on a floor, at 1,030 of 1,060 lines and 119 of
+143 functions.
+
+**The same day** it reached 100% (1,065 lines, 143 functions, nothing excluded),
+and `coverage-floor.tsv` is empty. Most of what was missing was a statement
+failing partway through a transaction.
+`openehr-postgresql/tests/cut_connection.rs` reaches those by closing the
+connection after each message a commit sends, and requires an engine error and
+nothing written every time. `openehr-sqlite` gave up its two exclusions as well.
+
+**What keeps this open is the exclusion register.** `W0.41` allows excluding only
+a wildcard arm over an external `#[non_exhaustive]` enum. Five of the 43 lines in
+`coverage-exclusions.tsv` are that. The other 38 are arms argued to be
+unreachable: 34 in `openehr`, one in `openehr-store`, three in `openehr-axa`.
+Each has a reason and a hash, and `check-coverage.py` cannot tell the two kinds
+apart. Either the arms are rewritten so that they do not exist, as was done for
+the two stores, or `W0.41` is amended to allow them. That is for the maintainer
+to decide.
 
 ## W-24 — Published statements are behind the tree — **Medium, open**
 

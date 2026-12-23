@@ -594,19 +594,16 @@ impl Store for SqliteStore {
             return Err(StoreError::NotFound { kind: "ehr", id });
         };
         let reference = |uid: &str, ty: &'static str| -> Result<ObjectRef> {
-            Ok(ObjectRef::new(
-                "local",
-                ty,
-                ObjectId::HierObjectId(uid.parse()?),
-            )?)
+            ObjectRef::new("local", ty, ObjectId::HierObjectId(uid.parse()?)).map_err(Into::into)
         };
-        Ok(Ehr::new(
+        Ehr::new(
             system_id.parse()?,
             ehr_id.clone(),
             reference(&status_uid, "VERSIONED_EHR_STATUS")?,
             reference(&access_uid, "VERSIONED_EHR_ACCESS")?,
             DvDateTime::new(&created)?,
-        )?)
+        )
+        .map_err(Into::into)
     }
 
     fn create_contribution(

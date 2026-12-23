@@ -15,6 +15,9 @@
 //! module doc for how to provision a server.
 
 use openehr::base::HierObjectId;
+use openehr::rm::common::Version;
+use openehr::rm::data_types::DvDateTime;
+use openehr::rm::ehr::{Composition, EventContext};
 use openehr_postgresql::PostgresqlStore;
 use openehr_store::{Store as _, StoreError, conformance};
 
@@ -265,4 +268,165 @@ fn a_stored_ehr_with_a_malformed_reference_is_refused_on_read() {
         )
         .expect("corrupt the stored reference");
     assert!(store.get_ehr(&ehr_id).is_err());
+}
+
+/// The schema version is written last. If the server refuses it, the install
+/// failed, and the caller must hear so.
+#[test]
+#[ignore = "needs a real PostgreSQL server, see tests/store.rs's own module doc"]
+fn an_install_that_cannot_record_its_version_is_an_engine_error() {
+    let mut store = installed();
+    store
+        .client()
+        .batch_execute("DELETE FROM openehr_schema_version")
+        .expect("as if never recorded");
+    refuse_inserts_into(&mut store, "openehr_schema_version");
+    let error = store.install().expect_err("refused");
+    assert!(matches!(error, StoreError::Engine { .. }), "{error:?}");
+}
+
+/// A contribution whose declared versions cannot be read declares nothing that
+/// can be checked (`db:H5.22`), so neither kind of version may join it.
+#[test]
+#[ignore = "needs a real PostgreSQL server, see tests/store.rs's own module doc"]
+fn a_contribution_whose_declaration_cannot_be_read_admits_no_version() {
+    let (mut store, ehr_id) = seeded();
+    store
+        .client()
+        .batch_execute(
+            "ALTER TABLE openehr_contribution \
+             ALTER COLUMN versions_json TYPE integer USING 0",
+        )
+        .expect("make the declaration unreadable");
+    let status = conformance::sample_ehr_status_version(1, None, 1, true);
+    let error = store
+        .commit_ehr_status(
+            &ehr_id,
+            &conformance::in_contribution(&status, CONTRIBUTION),
+            CONTRIBUTION,
+        )
+        .expect_err("refused");
+    assert!(matches!(error, StoreError::Engine { .. }), "{error:?}");
+    composition_commit_fails_cleanly(store, &ehr_id);
+}
+
+/// `db:H5.13`: a stored commit time that is no time is an error. Skipping the
+/// row would answer with an older version, or say there was none.
+#[test]
+#[ignore = "needs a real PostgreSQL server, see tests/store.rs's own module doc"]
+fn an_unreadable_commit_time_is_an_error_not_a_missing_version() {
+    let mut store = committed();
+    store
+        .client()
+        .batch_execute(
+            "ALTER TABLE openehr_version DISABLE TRIGGER USER; \
+             UPDATE openehr_version SET audit_time_committed_text = 'not a time'",
+        )
+        .expect("corrupt the stored time");
+    let at = DvDateTime::new("2030-01-01T00:00:00Z").expect("literal");
+    let error = store.version_at_time(&record(), &at).expect_err("refused");
+    assert!(!matches!(error, StoreError::NotFound { .. }), "{error:?}");
+}
+
+/// The last hour of year 9999 west of Greenwich is year 10000 in UTC, which
+/// the `timestamptz` conversion cannot hold. The commit is refused by name and
+/// leaves nothing, rather than storing a clamped instant.
+#[test]
+#[ignore = "needs a real PostgreSQL server, see tests/store.rs's own module doc"]
+fn an_event_time_past_the_last_representable_instant_is_refused_whole() {
+    const LAST: &str = "9999-12-31T23:30:00-01:00";
+    for (start, end) in [(LAST, None), ("2026-08-01T09:00:00Z", Some(LAST))] {
+        let (mut store, ehr_id) = seeded();
+        let mut context = EventContext::new(
+            DvDateTime::new(start).expect("start"),
+            openehr::terminology::setting::HOME,
+        )
+        .expect("context");
+        if let Some(end) = end {
+            context = context
+                .with_end_time(DvDateTime::new(end).expect("end"))
+                .expect("end after start");
+        }
+        let mut json =
+            serde_json::to_value(conformance::sample_version(1, None, 1)).expect("serialise");
+        json["data"]["context"] = serde_json::to_value(context).expect("serialise");
+        let version: Version<Composition> = serde_json::from_value(json).expect("deserialise");
+        let error = store
+            .commit_composition(
+                &ehr_id,
+                &conformance::in_contribution(&version, CONTRIBUTION),
+                CONTRIBUTION,
+            )
+            .expect_err("refused");
+        assert!(
+            error.to_string().contains("not a representable instant"),
+            "{error}"
+        );
+        assert!(matches!(
+            connect().latest_version(&record()),
+            Err(StoreError::NotFound { .. })
+        ));
+    }
+}
+
+/// A store holding composition version 1.
+fn committed() -> PostgresqlStore {
+    let (mut store, ehr_id) = seeded();
+    store
+        .commit_composition(
+            &ehr_id,
+            &conformance::in_contribution(&conformance::sample_version(1, None, 1), CONTRIBUTION),
+            CONTRIBUTION,
+        )
+        .expect("commit");
+    store
+}
+
+/// `db:H5.13`: the as-of read takes its candidates as the server produces
+/// them, so a failure can arrive in place of a row. It is an engine error, not
+/// the end of the candidates.
+#[test]
+#[ignore = "needs a real PostgreSQL server, see tests/store.rs's own module doc"]
+fn a_candidate_the_server_cannot_produce_is_not_the_end_of_the_history() {
+    let mut store = committed();
+    // A temporary view hides the table from this session only.
+    store
+        .client()
+        .batch_execute(
+            "CREATE FUNCTION pg_temp.unreadable(text) RETURNS boolean LANGUAGE plpgsql \
+             AS $$ BEGIN RAISE EXCEPTION 'injected fault'; END $$; \
+             CREATE TEMP VIEW openehr_version AS SELECT * FROM public.openehr_version \
+             WHERE pg_temp.unreadable(uid)",
+        )
+        .expect("install the fault");
+    let at = DvDateTime::new("2030-01-01T00:00:00Z").expect("literal");
+    let error = store.version_at_time(&record(), &at).expect_err("refused");
+    assert!(matches!(error, StoreError::Engine { .. }), "{error:?}");
+}
+
+/// A digest column that does not hold bytes cannot vouch for a version, so the
+/// version is refused rather than returned without it.
+#[test]
+#[ignore = "needs a real PostgreSQL server, see tests/store.rs's own module doc"]
+fn a_version_whose_digests_cannot_be_read_is_refused() {
+    let uid = conformance::composition_version_uid(1)
+        .parse()
+        .expect("literal");
+    for column in ["chain_digest", "chain_tag_mac"] {
+        let mut store = committed();
+        store.get_version(&uid).expect("readable before the fault");
+        let sql = format!(
+            "ALTER TABLE openehr_version ALTER COLUMN {column} \
+             TYPE text USING encode({column}, 'hex')"
+        );
+        store
+            .client()
+            .batch_execute(&sql)
+            .expect("change the column");
+        let error = connect().get_version(&uid).expect_err("refused");
+        assert!(
+            matches!(error, StoreError::Engine { .. }),
+            "{column}: {error:?}"
+        );
+    }
 }

@@ -32,7 +32,14 @@ fn refused(result: Result<PostgresqlStore, StoreError>, accepted: &str) -> Store
 #[test]
 fn an_empty_or_malformed_ca_is_refused_before_a_socket_is_opened() {
     let unreachable = "host=127.0.0.1 port=1 user=none dbname=none";
-    for malformed in [b"".as_slice(), b"not a certificate".as_slice()] {
+    for malformed in [
+        b"".as_slice(),
+        b"not a certificate".as_slice(),
+        // Three bytes that are well-formed PEM and no certificate.
+        b"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n".as_slice(),
+        // A certificate section whose contents were damaged in transit.
+        b"-----BEGIN CERTIFICATE-----\n!!!!\n-----END CERTIFICATE-----\n".as_slice(),
+    ] {
         let error = refused(
             PostgresqlStore::connect_with_ca(unreachable, malformed),
             "an invalid trust store was accepted",
@@ -40,6 +47,21 @@ fn an_empty_or_malformed_ca_is_refused_before_a_socket_is_opened() {
         assert!(error.to_string().contains("TLS trust store"));
         assert!(!error.to_string().contains("127.0.0.1"));
     }
+}
+
+/// The parameters hold a password, so an error about them must not repeat them.
+#[test]
+#[ignore = "needs the TLS-enabled server provisioned by scripts/verify-store.sh"]
+fn unreadable_connection_parameters_are_refused_and_not_repeated() {
+    let error = refused(
+        PostgresqlStore::connect_with_ca(
+            "host=localhost password=Zyxwv-Canary port=not-a-port",
+            &bytes("OPENEHR_POSTGRESQL_CA"),
+        ),
+        "a port that is not a number was accepted",
+    );
+    assert!(matches!(error, StoreError::Engine { .. }), "{error:?}");
+    assert!(!error.to_string().contains("Zyxwv-Canary"), "{error}");
 }
 
 #[test]
