@@ -52,6 +52,9 @@
 //!   documentation): the full BEOM `boolean_expr` grammar (`K15.10`) is not
 //!   implemented, and this crate makes no claim to have implemented more of
 //!   it than the one slice that is real.
+//! - **A real number with a leading zero** (`007.5`) — ADL allows one and a
+//!   JSON number, which is what [`crate::base::Real`] holds, does not. A
+//!   declared departure (`K15.6`, `A-169`).
 //! - **`SIBLING_ORDER`** (`after [at0004]` / `before [at0004]` prefixing a
 //!   node) — meaningless outside a specialised archetype
 //!   (`crate::am::rm_overlay`'s own `SIBLING_ORDER` note in `A-50`/`A-52`),
@@ -487,7 +490,11 @@ fn expect_signed_real(lexer: &mut Lexer<'_>) -> Result<Real, CadlError> {
         Ok(real) => Ok(real),
         Err(_) => Err(CadlError::at(
             offset,
-            format!("`{text}` is not a valid REAL"),
+            format!(
+                "`{text}` has a leading zero, which ADL allows in a REAL and this parser \
+                 refuses: no JSON number has one, and dropping it would change the text \
+                 (K15.6)"
+            ),
         )),
     }
 }
@@ -2499,10 +2506,15 @@ mod tests {
             parse_definition(&source).unwrap_err().to_string()
         };
         // `REAL` in ADL allows a leading zero; a JSON number, which is what
-        // `Real` holds, does not (`A-169`).
-        for real in ["007.5", "|007.5..10.0|"] {
+        // `Real` holds, does not. Refused by decision (`K15.6`, `A-169`).
+        for real in ["007.5", "|007.5..10.0|", "|1.0..007.5|"] {
             let message = refusal(real);
-            assert!(message.contains("`007.5` is not a valid REAL"), "{message}");
+            assert!(message.contains("`007.5` has a leading zero"), "{message}");
+        }
+        // The refusal gives one reason, so no other real may reach it.
+        for real in ["0.5", "0.0", "100.50", "1.5e-3", "1.0E+999"] {
+            let source = format!("ELEMENT[id1] matches {{ value matches {{ {real} }} }}");
+            assert!(parse_definition(&source).is_ok(), "should parse: {real}");
         }
         // 400 nines overflow `f64`, so the length is unknown and cannot be
         // shown equal to itself, which a one-value interval needs.
