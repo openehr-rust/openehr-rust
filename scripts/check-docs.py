@@ -872,6 +872,7 @@ UNVERIFIED = (
     "nothing exercises",
     "has not been demonstrated",
     "no test in this repository",
+    "no such chain exists",
 )
 
 
@@ -982,6 +983,61 @@ def check_unverified_claims() -> int:
                         break
     if not bad:
         print(f"{checked} satisfied requirements, none of which calls itself unverified")
+    return bad
+
+
+# A denial right beside the requirement it denies: "Not implemented (`X1.2`)",
+# "(`X1.2`, unimplemented)". Matched on text with emphasis and wraps removed.
+DENIAL = r"(?:not implemented|unimplemented)"
+CITED = r"`(?:(db|lib):)?([A-Z]+[0-9]*\.[0-9]+[a-z]?)`"
+
+
+def check_denied_requirements() -> int:
+    """No document may call a satisfied requirement not implemented (`W-34`).
+
+    `check_unverified_claims` reads a requirement's own definition. The
+    compliance mapping and `PHI.md` are other documents, and both said read
+    auditing was "not implemented (`PR12.5`)" months after the matrix marked it
+    satisfied.
+
+    Only a denial touching the id counts. "`K15.5` | not implemented" in a table
+    of several ids, or a sentence that mentions both, is left alone.
+    """
+    satisfied: dict[str, set[str]] = {}
+    for prefix, matrix in (
+        ("db", "spec/databases/conformance-matrix.md"),
+        ("lib", "openehr/spec/conformance-matrix.md"),
+    ):
+        found: set[str] = set()
+        for line in (ROOT / matrix).read_text().splitlines():
+            cells = [c.strip() for c in line.split("|")]
+            if line.startswith("|") and any(c == "•" for c in cells[2:-1]):
+                found |= set(re.findall(r"\b([A-Z]+[0-9]*\.[0-9]+[a-z]?)\b", cells[1]))
+        satisfied[prefix] = found
+
+    sources = [
+        (rel, text) for rel, text in documents(include_historical=False)
+        # The task list quotes the sentences it asks someone to fix.
+        if rel != "tasks.md" and not rel.endswith("conformance-matrix.md")
+    ]
+    for source in sorted(ROOT.glob("openehr*/**/*.rs")):
+        rel = source.relative_to(ROOT).as_posix()
+        if "/target/" not in rel:
+            sources.append((rel, source.read_text()))
+
+    bad = 0
+    for rel, text in sources:
+        flat = re.sub(r"^[ \t]*//[/!]? ?", "", text, flags=re.MULTILINE)
+        flat = re.sub(r"\s+", " ", flat.replace("*", ""))
+        for pattern in (rf"{DENIAL} \({CITED}", rf"\({CITED},? (?:row: )?{DENIAL}"):
+            for m in re.finditer(pattern, flat, re.IGNORECASE):
+                owner = m.group(1) or ("lib" if rel.startswith("openehr/") else "db")
+                if m.group(2) in satisfied[owner]:
+                    print(f"::error file={rel}::says {m.group(0)!r}, and the {owner} "
+                          "conformance matrix marks it satisfied (W-34)")
+                    bad = 1
+    if not bad:
+        print("no document calls a satisfied requirement not implemented")
     return bad
 
 
@@ -1471,6 +1527,7 @@ def main() -> int:
         | check_database_audit_summary()
         | check_agent_file_sizes()
         | check_unverified_claims()
+        | check_denied_requirements()
         | check_closed_findings_called_open()
         | check_driver_dependencies()
         | check_crate_descriptions()

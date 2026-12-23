@@ -106,6 +106,6 @@ it is the only crate that can see all six dialects.
   a declared length would not have been enforced anyway — the departure makes
   the schema honest rather than weakening it.
 
-- **`M3.16`** (tamper-evidence chain), **`M3.18`** (erasure), **`PR12.5`** (read
-  auditing), and **`O10.14`** (migration) are unimplemented here as everywhere,
-  and are not amended by this annex.
+- **`M3.18`** (erasure) and **`O10.14`** (migration) have no code here or in any
+  other store, and reads are recorded above the store, by `openehr-axa`
+  (**`PR12.5`**). This annex amends none of them.

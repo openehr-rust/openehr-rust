@@ -13,4 +13,5 @@ mod faults;
 mod lost_connection;
 mod restore_drill;
 mod store;
+mod tamper;
 mod tls;

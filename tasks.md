@@ -1949,8 +1949,9 @@ recommended until the first three close):
       version cannot be made to fail. `benches/rm.rs` and
       `tests/canonical_json.rs` still build the free-text posture; they are
       fixtures for speed and round-tripping, not claims about the archetype.
-- [ ] **Read accounting and write attribution gaps (High for deployments
-      relying on them).** The AQL handler returns rows without calling the
+- [x] **Read accounting and write attribution gaps (High for deployments
+      relying on them).** *Both halves done: `db:D-21` and `db:D-22`, fixed
+      2026-11.* The AQL handler returns rows without calling the
       read-audit recorder; `every_read_route_records_who_read_what` iterates
       a list omitting it; metadata lists AQL execution as absent while a
       bounded executor is served. Record resolved EHR/actor/action/outcome

@@ -82,7 +82,7 @@ is by magnitude, and Rust does not permit both through the standard traits.
 
 `lib:S1.4` excluded it; the exclusion was withdrawn on 2026-08-26 and
 [§15](openehr/spec/15-archetypes.md) now specifies it. `openehr::am` is the AOM2
-object model; 28 requirements have no code (`lib:A-40`).
+object model; 15 of the 34 archetype requirements have no code (`lib:A-40`).
 
 - **Which comes first for you: validating data against an operational template
   you already have, or parsing ADL to produce one?** Deployed tooling emits

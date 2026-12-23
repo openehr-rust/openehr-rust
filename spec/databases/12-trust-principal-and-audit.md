@@ -360,12 +360,12 @@ of this.
   two properties are often conflated, and the conflation is comfortable, which is
   why it needs a requirement rather than a footnote.
 
-- **PR12.12** *(amended twice on 2026-08-02 — **implemented for `openehr-sqlite`
-  only**)* This said the hash chain of `M3.16` did not exist. It does, and the
+- **PR12.12** *(amended twice on 2026-08-02, and 2026-12-23 — **implemented for
+  `openehr-sqlite` and `openehr-postgresql`**)* This said the hash chain of `M3.16` did not exist. It does, and the
   detector now does too.
 
   The requirement set two conditions: the columns exist, **and** a test alters a
-  row and shows the store rejects it. Both are now met, for one engine.
+  row and shows the store rejects it. Both are now met, for two engines.
 
   Meeting the second turned up why the first was not enough. The conformance
   suite checked that the chain was *well formed* — genesis zero, each link
@@ -383,8 +383,8 @@ of this.
   the store rejects it. The judgement is shared
   (`openehr_store::integrity::verify_versions`); only the corruption is
   engine-specific, because getting past append-only enforcement is spelled
-  differently by each. Five engines have no such test, and four have no store to
-  write one against.
+  differently by each. `openehr-postgresql/tests/tamper.rs` is PostgreSQL's
+  (`D-59`). The other four engines have no store to write one against.
 
   **Two limits are demonstrated rather than argued.** Truncation is not detected
   — deleting the newest version leaves a shorter history that verifies perfectly

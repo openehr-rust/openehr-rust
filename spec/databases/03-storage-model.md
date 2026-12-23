@@ -236,27 +236,17 @@ read the reason, so the reason is here rather than in a commit message.
   recompute it; that is what the keyed tag is for, and the key lives in the
   process and never in the database.
 
-  The previous text also required two algorithms, checkpoints, key retirement,
-  and key generation. Those remain unimplemented and are not claimed.
+  The previous text also required two algorithms, key retirement, and key
+  generation. Those remain unimplemented and are not claimed. Checkpoints are
+  `M3.16c`.
 
-  **No such chain exists in this repository.** `openehr_version` has no
-  `prev_hash` column and no tag column; `openehr-store` does not reference the
-  chain code at all. The `openehr` crate *does* implement the primitives —
-  `security::audit_chain` provides `Chain`, `ChainEntry`, `ChainKey`, SHA-256
-  digests, HMAC tags with constant-time comparison, and key material zeroized on
-  drop — and `security::to_canonical_string` provides the canonical form a chain
-  would commit to, which the store already uses for `data_json`.
-
-  Were it wired up, the chain's digests would be governed by `M3.39`–`M3.42`:
-  SHA-256, stored as 32 raw bytes.
-
-  So the capability is built and unused. This requirement is recorded as
-  **unimplemented** rather than deleted, because deleting it would erase a
-  designed-for property the library is already carrying the cost of. A store MUST
-  NOT claim tamper evidence until the columns exist and a test demonstrates that
-  mutation is detected. Append-only enforcement (`M3.17`) is a different and
-  weaker property: it stops the database's own `UPDATE` path, and proves nothing
-  about a row rewritten by someone with file access.
+  The chain's digests are governed by `M3.39`–`M3.42`: SHA-256, stored as 32
+  raw bytes. A store MUST NOT claim tamper evidence until a test demonstrates, on
+  its engine, that mutation is detected (`PR12.12`). Append-only enforcement
+  (`M3.17`) is a different and weaker property: it stops the database's own
+  `UPDATE` path, and proves nothing about a row rewritten by someone with file
+  access. *(corrected 2026-12-23, `W-34`: this paragraph still said that no such
+  chain existed.)*
 
 - **M3.18** *(amended — **not implemented**)* Erasure under GDPR Art. 17 is the
   one sanctioned exception to append-only. No erasure operation exists here. A
@@ -370,8 +360,7 @@ in (`f951556`, 2026-08-02) — found stale five weeks later, while assessing
 `T11` against `db:D-11` (`db:D-13`). `openehr_version` carries
 `chain_previous`, `chain_content`, `chain_digest`, `chain_tag_key_id`, and
 `chain_tag_mac`, all `ColTy::Digest`, declared once in
-`openehr_store::schema` and populated on every commit by every `Store`
-(today, only `openehr-sqlite`). The `ColTy` variant this paragraph said
+`openehr_store::schema` and populated on every commit by every `Store`. The `ColTy` variant this paragraph said
 implementing either would require already exists and is what those five
 columns use. What remains genuinely not implemented is the checksum
 adjunct for `U4`'s unbounded-string search, a separate feature this layer

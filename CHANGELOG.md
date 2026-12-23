@@ -52,6 +52,10 @@ together.
   `W0.41` amended). 38 such lines are rewritten away, and five remain, each in
   an arm Rust requires. Two of the reasons given were wrong; both inputs were
   refused correctly and are now tested.
+- **The compliance and privacy documents match the code** (`W-34`). They denied
+  read recording, the digest chain, grant checks and the PostgreSQL store.
+  Altered rows are now shown to be detected on PostgreSQL as well as SQLite
+  (`db:D-59`); the store did not change.
 - **Four focused crates, not yet published** (`spec/focused-crates/index.md`,
   `FC1`–`FC8`): `openehr-aql`, `openehr-json`, `openehr-archetype` and
   `openehr-server`. Each is a library and a command-line tool over one job
