@@ -101,6 +101,34 @@ impl Archetype {
     ///   not define.
     /// - `VACDF` — a `C_TERMINOLOGY_CODE` names an `ac`-code with no value set.
     /// - `VATCD` — a code is specialised more deeply than the archetype is.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::collections::BTreeMap;
+    ///
+    /// use openehr::am::{Archetype, ArchetypeTerminology, TermDefinition, parse_definition};
+    ///
+    /// let build = |id: &str, definition: &str| -> Result<_, Box<dyn std::error::Error>> {
+    ///     let mut terms = BTreeMap::new();
+    ///     for (code, text) in [("id1", "Device"), ("id2", "Serial number")] {
+    ///         terms.insert(code.to_owned(), TermDefinition::new(text, None)?);
+    ///     }
+    ///     let terminology = ArchetypeTerminology::new("en", terms)?;
+    ///     Ok(Archetype::new(id.parse()?, parse_definition(definition)?, terminology))
+    /// };
+    /// let cluster = "CLUSTER[id1] matches { items matches { ELEMENT[id2] } }";
+    ///
+    /// assert!(build("openEHR-EHR-CLUSTER.device.v1", cluster)?.is_ok());
+    /// // The identifier says OBSERVATION; the definition constrains a CLUSTER.
+    /// let vardt = build("openEHR-EHR-OBSERVATION.device.v1", cluster)?.unwrap_err();
+    /// assert!(vardt.to_string().contains("VARDT"), "{vardt}");
+    /// // id3 is used and never defined.
+    /// let undefined = "CLUSTER[id1] matches { items matches { ELEMENT[id3] } }";
+    /// let vatdf = build("openEHR-EHR-CLUSTER.device.v1", undefined)?.unwrap_err();
+    /// assert!(vatdf.to_string().contains("VATDF"), "{vatdf}");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         archetype_id: ArchetypeHrid,
         definition: CComplexObject,
@@ -240,6 +268,34 @@ impl Archetype {
     /// arrived as JSON has passed no gate until this is called, exactly as an
     /// RM object has passed none until [`crate::validation::Validate::validate`]
     /// is.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::collections::BTreeMap;
+    ///
+    /// use openehr::am::{Archetype, ArchetypeTerminology, TermDefinition, parse_definition};
+    ///
+    /// let mut terms = BTreeMap::new();
+    /// for (code, text) in [("id1", "Device"), ("id2", "Serial number")] {
+    ///     terms.insert(code.to_owned(), TermDefinition::new(text, None)?);
+    /// }
+    /// let device = Archetype::new(
+    ///     "openEHR-EHR-CLUSTER.device.v1".parse()?,
+    ///     parse_definition("CLUSTER[id1] matches { items matches { ELEMENT[id2] } }")?,
+    ///     ArchetypeTerminology::new("en", terms)?,
+    /// )?;
+    /// assert!(device.check().is_ok());
+    ///
+    /// // The same archetype as JSON, its identifier now naming another class.
+    /// // Reading it runs no constructor, so it reads; `check` is the gate.
+    /// let mut json = serde_json::to_value(&device)?;
+    /// json["archetype_id"]["rm_class"] = "OBSERVATION".into();
+    /// let read: Archetype = serde_json::from_value(json)?;
+    /// let vardt = read.check().unwrap_err();
+    /// assert!(vardt.to_string().contains("VARDT"), "{vardt}");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn check(&self) -> Result<(), ParseError> {
         // VARDT: the outer type name is the class the identifier names.
         if self.definition.rm_type_name() != self.archetype_id.rm_class() {

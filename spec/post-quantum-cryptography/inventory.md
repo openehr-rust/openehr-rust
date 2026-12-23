@@ -28,7 +28,7 @@ first column.
 | `rustls`, `rustls-webpki`, `rustls-pki-types` | TLS and certificate verification |
 | `aws-lc-rs`, `aws-lc-sys` | the TLS crypto provider (native code; needs a C compiler) |
 | `rustls-native-certs`, `openssl-probe`, `schannel`, `security-framework`, `security-framework-sys` | reading the platform trust store |
-| `ring` | **excepted, `openehr-axa` only**: `axa` depends on `rustls` with `ring` unconditionally. `openehr-axa` opens no TLS connection and no listener. Elsewhere it appears in lock files as an optional dependency that is not built |
+| `ring` | **excepted, `openehr-axa` and `openehr-server` only**: `axa` depends on `rustls` with `ring` unconditionally. `openehr-axa` opens no TLS connection and no listener. `openehr-server` runs `openehr-axa` unchanged (`FC7`) and so builds the same tree; its own `check` opens nothing. Elsewhere it appears in lock files as an optional dependency that is not built |
 | `untrusted` | parsing, under `rustls-webpki` |
 | `x509-cert`, `der`, `spki` | channel binding in `tokio-postgres-rustls` |
 | `pasetors`, `ed25519-compact`, `orion`, `ct-codecs` | token verification |

@@ -48,7 +48,7 @@
 //!   richer than the one shape above — a boolean operator, a quantifier, a
 //!   function call, or even the same `constraint_expr`'s own
 //!   `'{' c_inline_primitive_object '}'` alternative — is refused by name
-//!   ([`parse_slot_assertion`](self::parse_slot_assertion)'s own
+//!   ([`parse_slot_assertion`]'s own
 //!   documentation): the full BEOM `boolean_expr` grammar (`K15.10`) is not
 //!   implemented, and this crate makes no claim to have implemented more of
 //!   it than the one slice that is real.
@@ -82,17 +82,18 @@
 //!   decides it by token — `integer_interval_value` is built from `INTEGER`
 //!   bounds, `real_interval_value` from `REAL` — so this parser reads the
 //!   first bound's token ([`super::cadl_lexer::Lexer::peek_interval_bound`])
-//!   and dispatches. Two refusals remain, both by name: a bound mixing the
-//!   kinds (`|0..100.0|`, which the grammar refuses too), and an **unwrapped
-//!   temporal interval** (`|2024-01-01..2024-12-31|`, `|PT0S..PT1H|`), whose
-//!   bound begins like an ISO 8601 literal and whose kind — date, time,
-//!   date-time, or duration — this parser does not decide unwrapped.
+//!   and dispatches. A bound mixing the kinds (`|0..100.0|`) is refused by
+//!   name, as the grammar refuses it. An **unwrapped temporal interval**
+//!   (`|2024-01-01..2024-12-31|`, `|PT0S..PT1H|`) takes its kind (date,
+//!   time, date-time, or duration) from its first bound's shape, as an
+//!   unwrapped temporal value does (`A-149`; refused by name before).
 //! - **The `+/-` interval spelling** (`|5 +/- 1|`) is refused by name; the
 //!   range (`|lower..upper|`, either end optionally open with `>`/`<`) and
-//!   the relop form (`|>=0.0|`, `|<10|`, `|5|`; `A-74`) are both read. No
-//!   corpus file uses `+/-`; 134 use `|>=0.0|`.
-//! - **Generic RM type parameters** (`LIST<DV_TEXT>`) — `rm_type_id` accepts
-//!   only a bare `ALPHA_UC_ID` here.
+//!   the relop form (`|>=0.0|`, `|<10|`, `|5|`; `A-74`) are both read, for
+//!   numbers and, since `A-148`, for the four temporal kinds (`|>=PT0S|`). No
+//!   corpus file uses `+/-`; 134 use `|>=0.0|`. A duration pattern narrowed
+//!   by a range or a value (`PWD/|PT0S..P50W|`, `c_duration` alone) is read
+//!   too (`A-148`).
 //! - **ADL 1.4's `matches {*}` wildcard** ("any value of this RM type, no
 //!   further constraint") is refused by name, correctly: `cComplexObjectDef`
 //!   has a `'*'` alternative in ADL 1.4's own grammar (`Cadl14Parser.g4`) but
@@ -100,7 +101,7 @@
 //!   defaultValue? )`, `cadl2.g4`) — checked against both grammars directly,
 //!   not assumed — so a real ADL 1.4 fixture using it is correctly refused by
 //!   the ADL 2 grammar this parser implements. Named specifically
-//!   ([`c_complex_object`](self::c_complex_object)) rather than left to read
+//!   ([`c_complex_object`]) rather than left to read
 //!   as "expected an attribute name, found `*`", which is true of the token
 //!   but not of the construct (corpus run 1, candidate 3; closed alongside
 //!   the id-less `use_archetype` case below).
@@ -112,7 +113,7 @@
 //! (needed for archetype identifiers and interval syntax elsewhere), so
 //! none of the four temporal kinds could be parsed at all until `A-65`
 //! added [`super::cadl_lexer::Lexer::read_iso8601`] — a second, dedicated
-//! scan reached only from [`expect_temporal`](self::expect_temporal),
+//! scan reached only from [`expect_temporal`],
 //! where a temporal literal is grammatically expected, never from the
 //! ordinary tokenizer, so there is no ambiguity with a plain
 //! `INTEGER`/`REAL` for it to resolve.
@@ -123,7 +124,7 @@
 //! ever treat as part of one token. `A-66` added
 //! [`super::cadl_lexer::Lexer::try_read_contained_regexp`], reached from
 //! both `c_attribute_def`'s own shorthand and
-//! [`parse_slot_assertion`](self::parse_slot_assertion), each already
+//! [`parse_slot_assertion`], each already
 //! committed to expecting one by grammar position before calling it —
 //! `try_`, not `expect_`, only because a bare `{` is ambiguous with an
 //! ordinary `{c_objects}` block until the character after it is seen.
@@ -205,6 +206,35 @@ impl CadlError {
 /// Returns [`CadlError`] naming the offset and the construct, at the first
 /// point the source uses anything outside this parser's scope, or is
 /// malformed. Never a partial tree (`K15.7`).
+///
+/// # Examples
+///
+/// ```
+/// use openehr::am::parse_definition;
+///
+/// let definition = parse_definition(
+///     r#"OBSERVATION[id1] matches {
+///         data matches {
+///             HISTORY[id2] matches {
+///                 events cardinality matches {1..*; unordered} matches {
+///                     EVENT[id3] occurrences matches {0..1}
+///                 }
+///             }
+///         }
+///     }"#,
+/// )?;
+/// assert_eq!(definition.rm_type_name(), "OBSERVATION");
+/// assert_eq!(definition.node_id(), Some("id1"));
+/// assert_eq!(definition.attributes()[0].rm_attribute_name(), "data");
+///
+/// // Outside this parser's scope: refused by name, never skipped (`K15.6`).
+/// let sibling_order = "CLUSTER[id1] matches { items matches { after[id2] ELEMENT[id3] } }";
+/// assert!(parse_definition(sibling_order).is_err_and(|e| e.reason.contains("SIBLING_ORDER")));
+/// // Malformed: the refusal names where reading stopped.
+/// let unclosed = parse_definition("CLUSTER[id1] matches {").unwrap_err();
+/// assert_eq!(unclosed.offset, "CLUSTER[id1] matches {".len());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn parse_definition(source: &str) -> Result<CComplexObject, CadlError> {
     let mut lexer = Lexer::new(source);
     let root = c_complex_object(&mut lexer, true)?;
@@ -291,17 +321,48 @@ fn expect_word(lexer: &mut Lexer<'_>, what: &'static str) -> Result<String, Cadl
     }
 }
 
-/// `rm_type_id: ALPHA_UC_ID ( '<' rm_type_id (',' rm_type_id)* '>' )?` — the
-/// generic-parameter form is refused (module documentation).
+/// `rm_type_id: ALPHA_UC_ID ( '<' rm_type_id (',' rm_type_id)* '>' )?`.
+///
+/// `A-150`: the generic form (`DV_INTERVAL<DV_COUNT>`, `LIST<DV_TEXT>`) is
+/// read and kept whole, with no spaces, as AOM2's own `rm_type_name` keeps
+/// it. It was refused by name before, in 108 corpus files. The parameters are
+/// read in a loop, not by recursion, so no nesting depth can overflow the
+/// stack (`A-98`'s lesson); `open` counts the brackets still open, and a
+/// `<` is accepted only straight after a name, so `A<B><C>` is refused.
 fn expect_rm_type_id(lexer: &mut Lexer<'_>) -> Result<String, CadlError> {
-    let name = expect_word(lexer, "an RM type name")?;
-    if matches!(lexer.peek(), Some(Token::Symbol('<'))) {
-        return Err(CadlError::at(
-            lexer.offset(),
-            "generic RM type parameters (`LIST<DV_TEXT>`) are not implemented by this parser",
-        ));
+    let mut name = expect_word(lexer, "an RM type name")?;
+    let mut open = 0_usize;
+    let mut after_name = true;
+    loop {
+        if after_name && consume_symbol_if(lexer, '<') {
+            open += 1;
+            name.push('<');
+        } else if open == 0 {
+            return Ok(name);
+        } else if after_name && consume_symbol_if(lexer, ',') {
+            name.push(',');
+        } else {
+            expect_symbol(lexer, '>')?;
+            name.push('>');
+            open -= 1;
+            after_name = false;
+            continue;
+        }
+        name.push_str(&expect_word(lexer, "an RM type name")?);
+        after_name = true;
+        // `C_DV_QUANTITY < property = <…> list = <…> >` is ADL 1.4's
+        // embedded ODIN block for a domain type, not a type parameter: a
+        // `<` then a name then `=`. Before `A-150` it was refused under
+        // the generic-parameter message, a wrong name (`K15.6`); this names
+        // it (36 corpus files).
+        if matches!(lexer.peek(), Some(Token::Symbol('='))) {
+            return Err(CadlError::at(
+                lexer.offset(),
+                "ADL 1.4's embedded ODIN block for a domain type (`C_DV_QUANTITY < property = <…> >`) \
+                 is not implemented by this parser",
+            ));
+        }
     }
-    Ok(name)
 }
 
 fn expect_node_id(lexer: &mut Lexer<'_>) -> Result<String, CadlError> {
@@ -1622,14 +1683,23 @@ fn parse_inline_primitive(
         // `real_interval_value` (`odin_values.g4`) — not an ambiguity a
         // wrapping type name has to settle, which is what `A-67` wrongly
         // stated. A bound that begins like an ISO 8601 literal (digits
-        // then `-` or `:`, or `P`) is a temporal interval, whose unwrapped
-        // form is refused by name.
+        // then `-` or `:`, or `P`) is a temporal interval, and since
+        // `A-149` its kind is decided the way an unwrapped temporal value's
+        // is (`classify_temporal`, `A-75`): by the first bound's own shape.
         Some(Token::Symbol('|')) => match lexer.peek_interval_bound() {
-            Some((_, raw)) if looks_iso8601(raw) => Err(CadlError::at(
-                lexer.offset(),
-                "an unwrapped temporal interval (a date, time, date-time, or duration bound with \
-                 no wrapping rm_type_id) is not implemented by this parser",
-            )),
+            Some((_, raw)) if looks_iso8601(raw) => {
+                match Lexer::new(raw).peek_iso8601().and_then(classify_temporal) {
+                    Some(TemporalDispatch::Date) => parse_date_primitive(lexer),
+                    Some(TemporalDispatch::Time) => parse_time_primitive(lexer),
+                    Some(TemporalDispatch::DateTime) => parse_date_time_primitive(lexer),
+                    Some(TemporalDispatch::Duration) => parse_duration_primitive(lexer),
+                    None => Err(CadlError::at(
+                        lexer.offset(),
+                        "an interval bound that begins like an ISO 8601 literal is not a \
+                         valid date, time, date-time, or duration",
+                    )),
+                }
+            }
             Some((Token::Integer(_), _)) => parse_integer_primitive(lexer),
             Some((Token::Real(_), _)) => parse_real_primitive(lexer),
             Some((other, _)) => Err(CadlError::at(
@@ -2030,23 +2100,15 @@ fn temporal_point<T: crate::base::SemanticOrd + Clone>(
 }
 
 macro_rules! temporal_primitive {
-    ($fn_list:ident, $fn_interval:ident, $fn_primitive:ident, $ty:ty, $what:literal, $variant:ident, $pattern_check:path) => {
+    ($fn_list:ident, $fn_interval:ident, $fn_primitive:ident, $ty:ty, $what:literal, $variant:ident, $pattern_check:path, $pattern_range:literal) => {
+        /// `A-148`: every spelling `odin_values.g4` gives a temporal
+        /// interval that this parser reads for a number, through the same
+        /// reader: a range, or one bound with a relop (`|>=PT0S|`, how nine
+        /// corpus files say "not negative"). Before, only the range was read,
+        /// and `|>=PT0S|` was refused as "expected `ISO8601_DURATION`, found
+        /// `=`", a symptom rather than the construct.
         fn $fn_interval(lexer: &mut Lexer<'_>) -> Result<Interval<$ty>, CadlError> {
-            let offset = lexer.offset();
-            expect_symbol(lexer, '|')?;
-            let lower_excluded = consume_symbol_if(lexer, '>');
-            let lower: $ty = expect_temporal(lexer, $what)?;
-            expect_dotdot(lexer)?;
-            let upper_excluded = consume_symbol_if(lexer, '<');
-            let upper: $ty = expect_temporal(lexer, $what)?;
-            expect_symbol(lexer, '|')?;
-            Interval::new(
-                Some(lower),
-                Some(upper),
-                Some(!lower_excluded),
-                Some(!upper_excluded),
-            )
-            .map_err(|e| CadlError::at(offset, e.to_string()))
+            parse_numeric_interval(lexer, |lexer| expect_temporal(lexer, $what))
         }
 
         fn $fn_primitive(
@@ -2068,10 +2130,34 @@ macro_rules! temporal_primitive {
                 // and `read_iso8601` scan identically, so this cannot come
                 // back shorter or empty.
                 let _ = lexer.read_iso8601();
+                // `A-148`: `c_duration`, and only `c_duration`, lets a
+                // pattern be narrowed by a range or one value after a `/`:
+                // `DURATION_CONSTRAINT_PATTERN ( '/' ( duration_interval_value
+                // | duration_value ))?` (`cadl2_primitives.g4`). `PWD/|PT0S..P50W|`
+                // is "weeks and days, up to fifty weeks". The other three
+                // kinds' rules have no `/` alternative, so for them
+                // `$pattern_range` is false and a `/` stays refused.
+                //
+                // `/` is not one of the lexer's `SYMBOLS` (paths use it), so
+                // it arrives as the one-character word an unrecognised
+                // character becomes.
+                let slash = $pattern_range
+                    && matches!(lexer.peek(), Some(Token::Word(ref w)) if w == "/");
+                let range = if slash {
+                    lexer.next();
+                    if matches!(lexer.peek(), Some(Token::Symbol('|'))) {
+                        vec![$fn_interval(lexer)?]
+                    } else {
+                        let value: $ty = expect_temporal(lexer, $what)?;
+                        vec![temporal_point(value, lexer.offset())?]
+                    }
+                } else {
+                    Vec::new()
+                };
                 let assumed = parse_assumed_temporal::<$ty>(lexer, $what)?;
                 return Ok((
                     CPrimitive::$variant {
-                        range: Vec::new(),
+                        range,
                         pattern: Some(raw),
                     },
                     assumed,
@@ -2119,7 +2205,8 @@ temporal_primitive!(
     Date,
     "ISO8601_DATE",
     Date,
-    is_date_pattern
+    is_date_pattern,
+    false
 );
 temporal_primitive!(
     _unused_time_list,
@@ -2128,7 +2215,8 @@ temporal_primitive!(
     Time,
     "ISO8601_TIME",
     Time,
-    is_time_pattern
+    is_time_pattern,
+    false
 );
 temporal_primitive!(
     _unused_date_time_list,
@@ -2137,7 +2225,8 @@ temporal_primitive!(
     DateTime,
     "ISO8601_DATE_TIME",
     DateTime,
-    is_date_time_pattern
+    is_date_time_pattern,
+    false
 );
 temporal_primitive!(
     _unused_duration_list,
@@ -2146,7 +2235,8 @@ temporal_primitive!(
     Duration,
     "ISO8601_DURATION",
     Duration,
-    is_duration_pattern
+    is_duration_pattern,
+    true
 );
 
 #[cfg(test)]
@@ -2154,6 +2244,18 @@ temporal_primitive!(
 mod tests {
     use super::*;
     use crate::am::CObject;
+
+    /// A symbol the grammar names is that symbol, not any symbol: `(` where
+    /// `[` belongs is refused, and the message names both.
+    #[test]
+    fn a_wrong_bracket_is_refused_by_name() {
+        let error = parse_definition("CLUSTER(id1]").unwrap_err();
+        assert_eq!(error.offset, "CLUSTER".len());
+        assert!(
+            error.to_string().contains("expected `[`, found `(`"),
+            "{error}"
+        );
+    }
 
     /// Each of these is refused for the reason the message names.
     ///
@@ -2282,8 +2384,13 @@ mod tests {
             "allow_archetype X[id1] matches { include archetype_id/value matches {/a",
             "allow_archetype X[id1] matches { include archetype_id/value",
             "allow_archetype X[id1] matches { include archetype_id/value matches {",
-            // generic parameters, trailing content, defaults
-            "LIST<DV_TEXT>[id1]",
+            // malformed generic parameters (`A-150`), trailing content, defaults
+            "LIST<DV_TEXT[id1]",
+            "LIST<>[id1]",
+            "LIST<DV_TEXT,>[id1]",
+            "A<B><C>[id1]",
+            "LIST<DV_TEXT",
+            "C_DV_QUANTITY < property = <[openehr::125]> >",
             "X[id1] trailing",
             "X[id1] matches { a matches {1} } }",
             "X[id1] matches { a existence matches {1..} matches {Y[id2]} }",
@@ -3142,16 +3249,31 @@ mod tests {
 
         let err = parse_definition("WHOLE[id1] matches { attr matches {|0..100.0|} }").unwrap_err();
         assert!(err.reason.contains("expected an integer"), "{err}");
+        // `A-149`: an unwrapped temporal interval takes its kind from its
+        // first bound, as an unwrapped temporal value does.
+        assert!(matches!(
+            parse("|2024-01-01..2024-12-31|").constraint(),
+            CPrimitive::Date { range, pattern: None } if range.len() == 1
+        ));
+        assert!(matches!(
+            parse("|PT0S..PT1H|").constraint(),
+            CPrimitive::Duration { range, pattern: None } if range.len() == 1
+        ));
+        assert!(matches!(
+            parse("|09:00:00..17:00:00|").constraint(),
+            CPrimitive::Time { range, pattern: None } if range.len() == 1
+        ));
+        assert!(matches!(
+            parse("|>=2024-01-01T00:00:00Z|").constraint(),
+            CPrimitive::DateTime { range, pattern: None } if range.len() == 1
+        ));
+        // A bound shaped like a date that is none of the four kinds.
         let err =
-            parse_definition("WHOLE[id1] matches { attr matches {|2024-01-01..2024-12-31|} }")
-                .unwrap_err();
-        assert!(err.reason.contains("unwrapped temporal interval"), "{err}");
-        let err =
-            parse_definition("WHOLE[id1] matches { attr matches {|PT0S..PT1H|} }").unwrap_err();
-        assert!(err.reason.contains("unwrapped temporal interval"), "{err}");
-        let err = parse_definition("WHOLE[id1] matches { attr matches {|09:00:00..17:00:00|} }")
-            .unwrap_err();
-        assert!(err.reason.contains("unwrapped temporal interval"), "{err}");
+            parse_definition("WHOLE[id1] matches { attr matches {|2024-1x..2025|} }").unwrap_err();
+        assert!(
+            err.reason.contains("begins like an ISO 8601 literal"),
+            "{err}"
+        );
         let err =
             parse_definition(r#"WHOLE[id1] matches { attr matches {|"a".."b"|} }"#).unwrap_err();
         assert!(
@@ -3350,6 +3472,148 @@ mod tests {
             panic!("expected a value, not a pattern: {:?}", value.constraint());
         };
         assert_eq!(range.len(), 1);
+    }
+
+    /// `A-150`: a generic `rm_type_id` is read whole, nested and with more
+    /// than one parameter, as 108 corpus files write it
+    /// (`DV_INTERVAL<DV_COUNT>[id5] matches {…}`).
+    #[test]
+    fn a_generic_rm_type_is_read_whole() {
+        let child = |body: &str| {
+            let root = parse_definition(&format!(
+                "CLUSTER[id1] matches {{ items matches {{ {body} }} }}"
+            ))
+            .unwrap_or_else(|e| panic!("{body}: {e}"));
+            root.attributes()[0].children()[0].rm_type_name().to_owned()
+        };
+        assert_eq!(
+            child("DV_INTERVAL<DV_COUNT>[id2] matches { lower matches { DV_COUNT[id3] } }"),
+            "DV_INTERVAL<DV_COUNT>"
+        );
+        assert_eq!(
+            child("HASH < STRING , LIST<DV_TEXT> > [id2]"),
+            "HASH<STRING,LIST<DV_TEXT>>"
+        );
+        // Nesting is a loop, not recursion: a deep name is read, not a crash.
+        let deep = format!("{}X{}[id2]", "L<".repeat(500), ">".repeat(500));
+        assert_eq!(child(&deep).len(), 500 * 3 + 1);
+    }
+
+    /// `A-148`: a duration pattern narrowed by a range or by one value, the
+    /// shape fifteen corpus files use (`value matches {PWD/|PT0S..P50W|}`,
+    /// `Reference/Nehta_2014_04_25/entry/observation/
+    /// openEHR-EHR-OBSERVATION.gestation.v1.adls`), wrapped and unwrapped.
+    /// The other three temporal kinds have no such alternative and still
+    /// refuse the `/`.
+    #[test]
+    fn a_duration_pattern_narrowed_by_a_range_carries_both() {
+        let primitive = |body: &str| {
+            let root = parse_definition(&format!(
+                "WHOLE[id1] matches {{ attr matches {{ {body} }} }}"
+            ))
+            .unwrap_or_else(|e| panic!("{body}: {e}"));
+            let CObject::Primitive(p) = &root.attributes()[0].children()[0] else {
+                panic!("expected a C_PRIMITIVE_OBJECT");
+            };
+            p.clone()
+        };
+        let interval = |lo: &str, hi: &str| {
+            Interval::new(
+                Some(lo.parse::<Duration>().unwrap()),
+                Some(hi.parse::<Duration>().unwrap()),
+                Some(true),
+                Some(true),
+            )
+            .unwrap()
+        };
+
+        let wrapped = primitive("Duration[id2] matches {PWD/|PT0S..P50W|}");
+        assert_eq!(
+            wrapped.constraint(),
+            &CPrimitive::Duration {
+                range: vec![interval("PT0S", "P50W")],
+                pattern: Some("PWD".to_owned()),
+            }
+        );
+        // Unwrapped, as the corpus writes it, with an assumed value after.
+        let unwrapped = primitive("PTS/|PT0S..PT300S|; PT10S");
+        assert_eq!(
+            unwrapped.constraint(),
+            &CPrimitive::Duration {
+                range: vec![interval("PT0S", "PT300S")],
+                pattern: Some("PTS".to_owned()),
+            }
+        );
+        assert_eq!(
+            unwrapped.assumed_value(),
+            Some(&PrimitiveValue::Text("PT10S".to_owned()))
+        );
+        // One value rather than a range: `duration_value`.
+        let single = primitive("PWD/PT0S");
+        assert_eq!(
+            single.constraint(),
+            &CPrimitive::Duration {
+                range: vec![Interval::point("PT0S".parse::<Duration>().unwrap()).unwrap()],
+                pattern: Some("PWD".to_owned()),
+            }
+        );
+        // The `/` is not one of the alternatives, so nothing after it means
+        // a refusal, not a pattern with nothing narrowing it.
+        assert!(parse_definition("WHOLE[id1] matches { attr matches { PWD/ } }").is_err());
+        // `c_date` has no such alternative.
+        let error = parse_definition(
+            "WHOLE[id1] matches { attr matches { Date[id2] matches {yyyy-mm-??/2024-01-01} } }",
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("found `/`"), "{error}");
+    }
+
+    /// `A-148`: a temporal interval takes the same spellings a numeric one
+    /// does (`odin_values.g4`), one bound with a relop included.
+    #[test]
+    fn a_temporal_relop_interval_is_read_as_one_open_ended_bound() {
+        let range = |body: &str| {
+            let root = parse_definition(&format!(
+                "WHOLE[id1] matches {{ attr matches {{ {body} }} }}"
+            ))
+            .unwrap_or_else(|e| panic!("{body}: {e}"));
+            let CObject::Primitive(p) = &root.attributes()[0].children()[0] else {
+                panic!("expected a C_PRIMITIVE_OBJECT");
+            };
+            p.constraint().clone()
+        };
+        let pt0s: Duration = "PT0S".parse().unwrap();
+        assert_eq!(
+            range("Duration[id2] matches {|>=PT0S|}"),
+            CPrimitive::Duration {
+                range: vec![Interval::new(Some(pt0s.clone()), None, Some(true), None).unwrap()],
+                pattern: None,
+            }
+        );
+        assert_eq!(
+            range("PD/|>=PT0S|"),
+            CPrimitive::Duration {
+                range: vec![Interval::new(Some(pt0s), None, Some(true), None).unwrap()],
+                pattern: Some("PD".to_owned()),
+            }
+        );
+        let day: Date = "2024-01-01".parse().unwrap();
+        assert_eq!(
+            range("Date[id2] matches {|<2024-01-01|}"),
+            CPrimitive::Date {
+                range: vec![Interval::new(None, Some(day), None, Some(false)).unwrap()],
+                pattern: None,
+            }
+        );
+        // The range spelling is unchanged, an excluded end included.
+        let CPrimitive::Time { range: times, .. } =
+            range("Time[id2] matches {|>10:00:00..<12:00:00|}")
+        else {
+            panic!("expected a C_TIME");
+        };
+        assert_eq!(times.len(), 1);
+        assert_eq!(times[0].lower_included(), Some(false));
+        assert_eq!(times[0].upper_included(), Some(false));
     }
 
     /// `A-76`: `primitive_kind` used to match case-insensitively, so a

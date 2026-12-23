@@ -5,9 +5,436 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
+## Unreleased
+
+- **Four focused crates, not yet published** (`spec/focused-crates/index.md`,
+  `FC1`–`FC8`): `openehr-aql`, `openehr-json`, `openehr-archetype` and
+  `openehr-server`. Each is a library and a command-line tool over one job
+  `openehr` or `openehr-axa` already does, and adds no rule of its own. They
+  are `publish = false` until the owner publishes them, and `openehr-server`
+  cannot be published before `openehr-axa` is. None of the eight published
+  crates changed.
+- **The ADL header readers accept `specialise`** (`lib:A-153`). The grammar's
+  keyword is `speciali[sz]e` in any case; only `specialize` was read, so 170
+  corpus files that write the British spelling were refused at the header.
+  `openehr-archetype` reads 1,031 of the corpus's 1,972 whole files, up from
+  1,006.
+- **AQL comments are read, and every unmodelled construct is refused by
+  name** (`lib:A-154`, `lib:A-155`; `Q12.9f` added, `Q12.9a` amended).
+  `-- …` to the end of a line is whitespace, as AQL's grammar defines it.
+  `TERMINOLOGY(…)` used to parse as an ordinary function call and is now
+  refused; `COUNT(*)`, `COUNT(DISTINCT …)`, `TOP n FORWARD` and a URI or
+  terminology code were already refused, and now say so naming `Q12.9a`.
+  A query that called `TERMINOLOGY` and parsed before is refused now. Found
+  by running the AQL specification's example queries through `openehr-aql`.
+- **Dependencies updated, and `openehr-sqlite` re-exports `rusqlite` 0.44**
+  (breaking for a caller that uses `openehr_sqlite::rusqlite`, or pins its own
+  `rusqlite` at 0.43 to share types with it). `rusqlite` 0.43 to 0.44 bundles
+  `libsqlite3-sys` 0.41; its `SqliteFailure` now holds the extended code as
+  `NonZero<i32>`, and the one comparison against it reads `.get()`. Every
+  lockfile is refreshed within semver, holding back each version younger than
+  the 2-day publish-age floor (`libc` 0.2.192, `orion` 0.18.2, `smallvec`
+  1.16.7, `block-buffer` 0.12.3, all under a day or two old on 2026-12-20).
+  Outside the published crates, `openehr-axa` and `openehr-server` take `axa`
+  0.27, with no source change. `matchit` stays at 0.8.4, pinned by `axum`.
+- **`IntervalEvent::interval_start_time` refuses a start before year 0000
+  without walking to it** (`lib:A-164`, `R4.16a` added). It stepped back one
+  day at a time until the year underflowed `i32`, so a width of
+  `PT9000000000000000000S` took 395 s of CPU before refusing. It now refuses
+  where the arithmetic leaves year 0000. A start that goes below year 0000 is
+  now `Error::Unsupported` (out of range) rather than the `Error::Parse` that
+  formatting the year gave. The refusals now cite `R4.16`; they cited `R4.9`,
+  which is about `ITEM_TABLE`.
+- **AQL names a misplaced `ORDER BY`, `TIMEWINDOW`, and an `AS` name
+  used as a path root** (`lib:A-163`, `Q12.9j` added, `Q12.14` amended).
+  `LIMIT 5 ORDER BY …` and `TIMEWINDOW …` were refused as "unexpected
+  trailing input"; they now say `ORDER BY` must come before `LIMIT`, and
+  that SPECQUERY-20 removed `TIMEWINDOW`. `WHERE uid = …` after
+  `AS uid` now says `uid` is a column's `AS` name. What is refused is
+  unchanged. Found in EHRbase's integration-test queries.
+- **An ISO 8601 basic-format date or time is refused by name** (`lib:A-161`,
+  `D3.13a` amended). `20190114` was refused as "year is not four digits" and
+  `091500` as "hour is not two digits"; both now name the basic format and
+  `D3.13a`. What is refused is unchanged; only the reason changed.
+- **AQL `ORDER BY` reads `ASCENDING` and `DESCENDING`; `NULL` is refused
+  by name** (`lib:A-160`, `Q12.9` and `Q12.9a` amended). The grammar
+  allows the long direction words, which were refused as "unexpected
+  trailing input"; they render as `ASC` and `DESC`. A `NULL` literal was
+  read as a path rooted at an unbound alias `NULL` and is now refused
+  naming `Q12.9a`. Found by running the 869 queries in EHRbase's
+  integration tests through `openehr-aql`.
+- **AQL node-id predicates combine with `AND` and `OR`** (`lib:A-158`,
+  `Q12.9c` amended): `c[at001 or at002, 'x']` parses, each node id read as
+  the condition it abbreviates. It was refused.
+- **AQL string escapes mean what the grammar says** (`lib:A-157`, `Q12.9i`).
+  A backslash before `n`, `t`, `r`, `a`, `b`, `f` or `v` is that control
+  character, a backslash, `u` and four hex digits is that code point, and
+  octal escapes are read; each used to be read as the character after the
+  backslash, so a condition comparing against one matched nothing. A
+  backslash before any other character is now refused. A query that wrote
+  such an escape now matches a different string, or is refused.
+- **BREAKING: AQL parses the `VERSION` class and a predicate on a path's
+  root alias** (`Q12.9g`, `Q12.9h`, `Q12.9a` amended). The two most common
+  refusals among the AQL queries quoted in EHRbase's sources (28 and 24 of
+  65). `FROM EHR e CONTAINS VERSION v[LATEST_VERSION] CONTAINS COMPOSITION c`
+  and `SELECT c[openEHR-EHR-COMPOSITION.x.v1]/uid` now parse and render
+  back. `aql::IdentifiedPath` gains a `predicate` field, and with it
+  `IdentifiedPath` and `OrderBy` are no longer `Eq`; `aql::Predicate` gains
+  `LatestVersion` and `AllVersions`. `archetype_ids()` now also returns an
+  archetype named on a path's root alias, and `parameters()` a parameter
+  used there or in `ORDER BY`. `openehr_store::aql::execute` refuses both by
+  name (`db:P6.24` amended): it applies no root predicate and reads no
+  versions.
+- **Three more AQL constructs are refused by name** (`lib:A-156`, `Q12.9a`
+  amended): a predicate on a path's root alias (`c[openEHR-…]/content`), an
+  archetype predicate with a name, and a parameter as a whole class
+  predicate. Each was already refused, under a reason that named nothing.
+  Found by running the AQL quoted in EHRbase's sources through `openehr-aql`.
+- **SQLite race tests accept a lock timeout as a losing outcome** (`db:H5.4`,
+  amended 2026-12-16). A writer that waits past the five-second busy timeout
+  gets `SQLite: database is locked`; no commit rule ran for it. Any other engine
+  error from a loser still fails the tests. No library behaviour changed.
+- **`openehr-postgresql` declares that its driver runs tokio** (`M14.2`, amends
+  `db:S1.7`; `db:D-52` fixed). The `postgres` client has always run a private
+  runtime; the README and the annex now say so. No code changed.
+- **`openehr-postgresql` tests reading back an event context** against a real
+  server. No earlier test had read a `context_start_*` or `context_end_*`
+  column from PostgreSQL, the one place this store converts a time rather than
+  binding it. They pass: the offset is applied and the text kept. New tests also
+  cover `connect`, which refuses a private CA against the platform roots, and a
+  stored digest of the wrong length. A further test cuts the store's connection
+  and checks that every read and write then returns an engine error, never
+  "not found" or an empty list. Tests with triggers make the server refuse an
+  insert, or the `COMMIT` itself, partway through a write. Each write reports
+  an engine error and leaves nothing behind: no version without its index row,
+  and no record without its status. Installing on a read-only session is an
+  engine error and creates nothing. Uncovered lines fell from 71 to 30. No
+  library behaviour changed.
+- **The archetype parser reads two more ADL 2 duration spellings** (`lib:A-148`).
+  A duration pattern narrowed by a range, `PWD/|PT0S..P50W|`, and a one-sided
+  temporal range, `|>=PT0S|`, were refused. Real gestation, pregnancy and
+  fasting-time archetypes use both. `am::parse_definition` now reads them into
+  `CPrimitive::Duration`'s `pattern` and `range`. 12 more files of the
+  public archetype corpus parse (969 → 981), and none that parsed is now refused.
+- **The archetype parser reads an unwrapped date, time or duration range**
+  (`lib:A-149`), such as `attr matches {|PT0S..PT1H|}`. Its kind comes from its
+  first bound, as an unwrapped single value's does. 7 more corpus files parse
+  (981 → 988).
+- **The archetype parser reads generic RM types** (`lib:A-150`), such as
+  `DV_INTERVAL<DV_COUNT>[id5]`. The name is kept whole, as AOM2 keeps it.
+  `validate_against_archetype` matches the class and reports the parameters as
+  unchecked. 64 more corpus files parse (988 → 1,052). ADL 1.4's embedded ODIN
+  block (`C_DV_QUANTITY < property = … >`) is now refused under its own name.
+
+## 0.16.0 — 2026-12-16
+
+All eight crates move to 0.16.0, published 2026-12-16. A minor release because
+public signatures changed and input that used to be accepted is now refused.
+
+**Breaking changes, in one place.** Each is described in full in its entry below.
+
+- **Paths:** `…/defining_code` and `…/normal_status` yield `Node::CodePhrase` (`lib:A-136`);
+  `…/time`, `…/origin`, `…/start_time` and `…/expiry_time` yield `Node::DateTime`
+  (`lib:A-137`); `…/null_flavour` yields `Node::CodedText` (`lib:A-138`). Code that
+  matched `Node::Scalar` there gets the structure; read one step further
+  (`code_string`, `value`). The store's AQL executor still reads the shorter
+  paths as before, except `null_flavour`, which it now refuses as a structure.
+- **AQL text:** `AqlQuery`'s `Display` drops redundant parentheses (`lib:A-05`);
+  code comparing rendered queries as text sees new output.
+- **`CONTRIBUTION.versions`** holds `ObjectRef`s (`lib:A-103`); `Contribution::new`
+  takes `Vec<ObjectRef>`, and a contribution serialized by 0.15.0 no longer reads.
+- **`RevisionHistory::most_recent_version`** and `most_recent_version_time_committed`
+  return `Option` (`lib:A-116`).
+- **Violation names:** an empty party is `PARTY_IDENTIFIED.Basic_validity`
+  (`lib:A-113`), and the integral check is named as openEHR names it (`lib:A-123`).
+- **Documents now refused:** references that break their constructor's rules
+  (`lib:A-118`), and the stricter `validate()` checks below; a document that read
+  or validated under 0.15.0 may not.
+- **`StoreError::Json`'s text** names the failure's kind and position, and its
+  `source()` is gone (`db:D-54`).
+
+**Dependency floors are true** (`spec/audit.md` **W-32**, `RV9`, `SJ3`). Every
+published crate now declares `serde_json` 1.0.149 or later: up to 1.0.148, which
+`"1"` admitted, a `Real` written `1e5` was stored as written rather than as
+`1e+5`, so one release gave one number two canonical texts and two digests
+depending on a downstream lock file. `openehr` also needs `zeroize` 1.5 (earlier
+releases do not compile it) and `serde` 1.0.220; `openehr-postgresql` needs
+`rustls` 0.23.22. A new CI job builds and tests each crate at those floors.
+
+**A store error no longer echoes stored clinical content** (`db:D-54`,
+`db:M3.38`). `StoreError::Json` displayed `serde_json`'s message, which quotes
+the value it could not read — reading back a damaged row could put a record's
+content into a log or an HTTP response. It now says only the kind of failure and
+its position, and the `serde_json::Error` is no longer its `source()`.
+
+**A text's mappings and hyperlink are navigable** (`lib:A-146`, `lib:Q12.7m`):
+`…/value/mappings/target/code_string` reaches a local code's mapped equivalent,
+and a coded text answers every `DV_TEXT` attribute (language, encoding,
+formatting, hyperlink, mappings). A multimedia value's `compression_algorithm`,
+`integrity_check_algorithm` and `thumbnail` resolve (`lib:A-147`).
+
+**Participations and references are navigable** (`lib:A-144`, `lib:A-145`,
+`lib:Q12.7l`): who took part, when, and in what role
+(`context/participations/performer/name`, `…/time/lower/value`), an
+entry's `workflow_id` and `guideline_id`, instruction details' `instruction_id`,
+a party's `external_ref` and `identifiers`, an activity's `timing` and an
+instruction's `wf_definition`.
+
+**No accessor of a navigable class is silently unreachable** (`lib:A-143`,
+`lib:Q12.7k`). `tests/navigation_reach.rs` fails when an RM class a path can
+stand on has an accessor no path answers and no listing explains. It found, and
+this makes navigable, `magnitude_status` on every quantified class, a quantity's
+`units_system`, `units_display_name` and `accuracy`, a history's `period` and
+`duration`, and an ISM transition's `reason`.
+
+**Six value classes' own attributes are navigable** (`lib:A-142`,
+`lib:Q12.7j`): a proportion's `type` and `precision`, a `DV_STATE`, a
+`DV_PARSABLE`, a multimedia value's `media_type`, `alternate_text` and `size`, a
+paragraph's `items`, and a text's `language`, `encoding` and `formatting`.
+
+**An AQL query renders without redundant parentheses** (`lib:A-05`, now
+classified). `AqlQuery`'s `Display` parenthesises only where the grammar needs
+it: `EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o` rather than
+`… CONTAINS (COMPOSITION c CONTAINS OBSERVATION o)`, and `a AND b OR c` rather
+than `((a AND b) OR c)`. The rendering still reparses to an equal query
+(`Q12.15`); code that compared rendered text will see the change.
+
+**Links and feeder audits are navigable** (`lib:A-141`, `lib:Q12.7i`).
+`…/links/target/value` and `…/feeder_audit/originating_system_audit/system_id`
+resolve, as do a `DV_IDENTIFIER`'s `issuer`, `assigner` and `type`.
+
+**An interval event's `width`, `math_function` and `sample_count` are navigable**
+(`lib:A-140`, `lib:Q12.7h`), so a query can tell a 24-hour mean from a point
+reading. `width` is a `Node::Duration`, read as its text at the end of a path.
+
+**Every `LOCATABLE`'s `uid` and `archetype_details` are navigable** (`lib:A-139`,
+`lib:Q12.7g`). `c/uid/value`, `…/archetype_node_id` and
+`c/archetype_details/template_id/value` resolve; they matched nothing before.
+`HierObjectId`, `ObjectVersionId`, `UidBasedId` and `ArchetypeId` gain `value()`,
+the whole identifier as written.
+
+**An element's `null_flavour` is a coded text** (`lib:A-138`, `lib:Q12.7f`).
+`…/null_flavour/defining_code/code_string` resolves, and `null_reason` is
+navigable. A path ending at `…/null_flavour` yields `Node::CodedText` rather
+than the code, and the store's AQL executor refuses it as a whole structure.
+
+**A composition's context and composer are navigable** (`lib:A-137`,
+`lib:Q12.7e`). `c/context/start_time/value`, `c/composer/name`, a composition's
+`language` and `territory`, and an entry's `subject`, `provider`, `language` and
+`encoding` resolve; they matched nothing before. A typed date-time (`time`,
+`origin`, `expiry_time`, `start_time`) is now a `Node::DateTime` with `value`;
+at the end of a path the store's executor and archetype validation still read it
+as its text. Code that matched `Node::Scalar` at `…/time` now gets
+`Node::DateTime`.
+
+**`…/defining_code/code_string` resolves** (`lib:A-136`, `lib:Q12.7d`). A coded
+text's `defining_code` and a value's `normal_status` are now `CODE_PHRASE` nodes
+with `code_string`, `terminology_id/value` and `preferred_term`; they resolved to
+the bare code before, so openEHR's own spelling matched nothing and a query
+filtering on it returned no rows. A path ending at `defining_code` still reads
+as the code in the store's AQL executor and in archetype validation. Code that
+matched `Node::Scalar` at `…/defining_code` now gets `Node::CodePhrase`.
+`TerminologyId::value` returns the whole identifier.
+
+`FeederAuditDetails` gains `location`, `subject` and `provider` with their
+builders, and `EntryAttrs` gains `workflow_id` and `with_workflow_id`: all four
+were carried and unreachable. `validate()` checks a feeder audit's three
+parties and its `other_details` (`lib:A-135`, `lib:L10.24`).
+
+**Paths reach the instruction workflow** (`lib:A-133`, `lib:Q12.7c`):
+`ACTION.ism_transition` and `instruction_details`, `INSTRUCTION.expiry_time`, the
+`ACTIVITY` node, and `protocol` on every care entry. A query filtering
+medication orders by state returned no rows before. **Behaviour change:** an
+instruction's `activities` now yields each `ACTIVITY` — so
+`activities[at0001]/description` resolves — where it yielded the activity's
+`description` directly; a path that relied on the old shortcut must add
+`/description`. `Node` gains `Activity`, `IsmTransition` and
+`InstructionDetails` (it is `#[non_exhaustive]`).
+
+`Evaluation`, `Instruction` and `Action` gain `care_entry` and `with_care_entry`,
+and `Entry` gains `care_entry`; their `protocol` was carried and unreachable,
+and `validate()` now checks it (`lib:A-134`, `lib:L10.23`).
+
+`ItemTag` implements RM 1.1.0's `ITEM_TAG` (`lib:V8.20`, `lib:A-104`): a key, an
+optional value, the tagged object, an optional path into it, and its owner,
+with `Validate`. The other RM 1.1.0 classes this crate does not carry —
+`CITATION`, `VIEW_SECTION` and the resource-use classes — are now declared in
+scope §1 (`lib:S1.22`).
+
+`validate()` on a version checks its attestations, and the durations a history
+and an interval event hold are checked as `DV_DURATION`s (`lib:A-132`,
+`lib:L10.22`). A new test fails the build when a public accessor returning a
+checkable value is read by nothing in `validate()`.
+
+`validate()` checks values held outside an element (`lib:A-131`,
+`lib:L10.21`): an activity's `timing`, an instruction's `wf_definition` (now
+readable through `Instruction::wf_definition` and settable through
+`with_wf_definition`), an attestation's `attested_view`, a feeder audit's item
+ids, and a multimedia value's own `uri` and `thumbnail`.
+
+`validate()` reports an empty `LINK` meaning or type, an empty reference-range
+meaning and an empty actor language (`lib:A-130`, `lib:L10.20`).
+
+`validate()` reaches more of the instruction workflow (`lib:A-129`,
+`lib:L10.19`): each `ACTIVITY`'s own `LOCATABLE` rules, an `ISM_TRANSITION`'s
+`careflow_step` and `reason`, and `INSTRUCTION_DETAILS.wf_details`, which also
+gains an accessor and a builder (`InstructionDetails::wf_details`,
+`with_wf_details`); it was carried and unreachable.
+
+`validate()` on a party now reaches its parts (`lib:A-128`, `lib:L10.18`):
+identities, contacts and addresses, relationships and a role's capabilities,
+each checked as a `LOCATABLE` with its item structure validated. A party whose
+details, identity, address or credentials held an invalid element validated
+before, and no longer does.
+
+`Folder` implements `Validate` (`lib:A-127`, `lib:L10.17`): a folder, the
+structure in its `details` and its subfolders are checked. It had no
+implementation, so a folder read from a document could not be validated.
+
+`validate()` reports an empty `system_id` in a feeder audit's details
+(`lib:A-122`, `lib:L10.16`), and `DvProportion::new` now names the rule it
+refuses a fractional kind under as `Fraction_validity`, the name
+`validate()` and openEHR use; it said `Is_integral_validity` (`lib:A-123`). A
+caller matching on that error's text will see the new name.
+
+**`validate()` checks intervals** (`lib:A-121`, `lib:L10.15`). An interval read
+from a document is now held to `Limits_consistent` — its lower bound at or
+below its upper, the two comparable — and an unbounded end may not be marked
+included, wherever an interval is held: a `DV_INTERVAL` value, a normal or
+reference range, `PARTICIPATION.time`, a demographic `time_validity`. A
+`DV_INTERVAL`'s bounds and a `DV_STATE`'s value are validated as values. All
+of these passed `validate()` before.
+
+**A reference read from a document meets its constructor's rules**
+(`lib:A-118`, `lib:I2.21a`). `ObjectRef`, `PartyRef`, `LocatableRef` and
+`AccessGroupRef` are now read through their constructors, so a document
+holding a reference with a malformed namespace, an empty type, a `PARTY_REF`
+type outside the demographic classes, an empty `LOCATABLE_REF.path`, or an
+`ACCESS_GROUP_REF` of another type is refused when read. These were read and
+passed `validate()` before; a document carrying one no longer reads. A
+`GenericId` read on its own now needs a value and a scheme too, as one read
+inside an `ObjectId` already did (`lib:A-119`).
+
+**Breaking: `CONTRIBUTION.versions` holds references** (`lib:A-103`,
+`lib:V8.16a`). The RM types it `List<OBJECT_REF>`; it was a list of bare
+version ids, so a contribution in the canonical form every openEHR server
+writes failed to read, and one written here was not that form.
+`Contribution::new` now takes `Vec<ObjectRef>` and `versions()` returns
+`&[ObjectRef]`; `Contribution::from_version_ids` takes the old argument and
+makes a `local` reference of type `VERSION` for each id. A contribution
+serialized by 0.15.0 or earlier no longer reads. `openehr-store` projects
+each reference's id into `versions_json`, so the column's contents and the
+membership rule (`db:H5.22`) are unchanged.
+
+**Validation is stricter again.** `validate()` now applies the accuracy and
+`DV_ORDERED` checks to a date-time held as a typed attribute — `EVENT.time`,
+`HISTORY.origin`, an `EVENT_CONTEXT`'s start and end, an audit's
+`time_committed`, `EHR.time_created`, a version container's `time_created`, an
+`ACTION`'s `time` and an `INSTRUCTION`'s `expiry_time` (`lib:A-106`,
+`lib:D3.21c`), both ends of `PARTICIPATION.time`, the times of a `FEEDER_AUDIT`'s
+audits, and the `original_content` it kept, which no check reached before.
+Documents that validated before may not now.
+
+`validate()` also reports a `FEEDER_AUDIT.original_content` that is not a
+`DV_PARSABLE` or `DV_MULTIMEDIA`, which only the builder refused (`lib:A-107`,
+`lib:M5.10a`).
+
+`validate()` now repeats ten rules that only data-value constructors enforced
+(`lib:A-108`, `lib:L10.12`): a unitary proportion's denominator is 1 and a
+percentage's is 100; a proportion's parts and a scale's value are finite; a
+`DV_PARSABLE` has a value and a formalism; a `DV_IDENTIFIER` has an id; a
+`DV_PARAGRAPH` has items; `formatting` and `code_string` are not empty. A
+non-empty `DV_TEXT` value used to reach no check at all.
+
+And seven that only the constructors of structures enforced (`lib:A-109`,
+`lib:L10.13`): an `EHR`'s `directory` is the first of its folders when it has a
+folder list; a party has a uid and identities; a contact has addresses; an
+activity has an `action_archetype_id`; an action's `instruction_details` names
+its activity; an identified party's name is not empty.
+
+`Contribution`, `RevisionHistory` and `RevisionHistoryItem` now implement
+`Validate` (`lib:A-110`, `lib:L10.14`); they had no check but their
+constructors'. An empty `code_string` is reported in the `language` and
+`territory` of a composition, the `language` and `encoding` of an entry or a
+text, and the `charset`, `language` and `media_type` of an encapsulated value
+(`lib:A-111`).
+
+**A renamed violation.** A party with no name, identifier or reference is now
+reported as `PARTY_IDENTIFIED.Basic_validity`, at the path of the attribute
+holding it (`/composer`, `/committer`, `/subject`, `/provider`, `/performer`).
+It was reported as `COMPOSITION.Composer_valid`, `AUDIT_DETAILS.Committer_valid`,
+`ENTRY.Subject_valid`, `ENTRY.Provider_valid` or `PARTICIPATION.Performer_valid`,
+names openEHR does not declare (`lib:A-113`). Code that matches on those names
+needs updating.
+
+`FeederAudit` gains `feeder_system_audit()` and `feeder_system_item_ids()`,
+fields that were read and written but could not be asked for, and the builders
+`with_feeder_system_audit` and `with_feeder_item_id`.
+
+**Breaking: two accessors return `Option`.** `RevisionHistory::most_recent_version`
+and `most_recent_version_time_committed` now return `Option<&…>`. Both
+panicked on a history read from JSON with no items, and the second on a last
+item with no audits; constructors refuse those and `validate()` reports them,
+but a deserialized value has passed neither (`lib:A-116`, `lib:L10.1c`). For a
+history you built with `RevisionHistory::new`, `.expect(…)` the result.
+
+Reading an `ArchetypeHrid` from JSON now refuses a `release_version` that is
+not one to three numbers. `major_version` panicked on one (`lib:A-116`). The
+JSON form is unchanged, and a `Build` status still reads.
+
+AQL reads the node-id shorthand (`lib:A-30`, `lib:Q12.9c`): `c[at0001]` is
+`c[archetype_node_id = 'at0001']`, and `c[at0001, 'Systolic']` adds
+`AND name/value = 'Systolic'`. Both used to be refused. They parse to the tree
+of the long form, so a query renders in the long form, and a node id is never
+reported by `archetype_ids()`. `openehr-store`'s executor still requires a
+`COMPOSITION` predicated by an archetype id.
+
+## 0.15.0 — 2026-12-10
+
+All eight crates move to 0.15.0, published 2026-12-10. A minor release because input
+that used to be accepted is now refused.
+
+**Validation is stricter.** `validate()`, and so a commit, now reports an
+accuracy that breaks the `DV_AMOUNT` rules in a document, such as 500%
+(`lib:D3.21b`), and applies the reference-range checks to dates, times and
+durations, which had none (`lib:A-105`). `DvCount` gains accuracy methods.
+
+**Reading a document no longer drops attributes** (`lib:J9.17`, `lib:A-101`).
+Up to and including 0.14.0, `magnitude_status` and `accuracy` of
+`DV_PROPORTION` were not carried, so "> 5%" was written back as "5%"; nor was
+`accuracy` of `DV_DATE`, `DV_TIME`, `DV_DATE_TIME` and `DV_DURATION`, nor
+`FEEDER_AUDIT_DETAILS.other_details`. Data stored after such a read does not
+hold them. Check any proportion you received and stored through these crates.
+
+**An object naming a member twice is now refused** where the last one used to win
+(`lib:J9.16`, `lib:A-100`): identifiers, access-control settings, and the
+Archetype Model's maps. Data that read before may not read now. An access policy
+of a foreign scheme holding an integer wider than 64 bits now loads.
+
+Not published: `openehr-axa` refuses an AQL query parameter sent twice
+(`db:PR12.26`).
+
+## 0.14.0 — 2026-12-08
+
+All eight crates move to 0.14.0, published 2026-12-08. A minor release because it is
+**breaking** for anything that implements `openehr_store::Store`: a new required
+method, `commit_ehr_status_with_contribution`, which writes an `EHR_STATUS`
+version and its contribution as one change (`db:H5.25`). It has no default body,
+because two separate calls can leave a contribution declaring a version that was
+never written. `openehr-sqlite` and `openehr-postgresql` implement it, and
+`conformance::run_status_amendment` checks it.
+
+Not published: `openehr-axa` serves `PUT /ehr/{ehr_id}/ehr_status` (`db:S1.25`).
+
 ## 0.13.1 — 2026-12-07
 
-All eight crates move to 0.13.1. **Upgrade for the two crashes in
+Security advisory, published 2026-12-08:
+[`GHSA-5chv-p6p5-mmvv`](https://github.com/openehr-rust/openehr-rust/security/advisories/GHSA-5chv-p6p5-mmvv).
+RustSec declined an entry on 2026-12-08
+([advisory-db#3728](https://github.com/rustsec/advisory-db/pull/3728)), so
+`cargo audit` does not report it.
+
+All eight crates move to 0.13.1, published 2026-12-07. **Upgrade for the two crashes in
 `openehr::am::parse_definition`.** A patch release, so that `cargo update` brings
 it to anyone on 0.13, though it does refuse one thing 0.13.0 accepted: archetype
 objects nested more than 64 deep. No public signature changed.

@@ -113,7 +113,7 @@ the store's bounded AQL subset and adds nothing else in this table; see its own
 README.
 
 **Archetypes and templates are a different case: not a permanent exclusion,
-an open one.** `S1.4` — the decision to exclude the Archetype Model
+an open one.** `lib:S1.4` — the decision to exclude the Archetype Model
 outright — was withdrawn 2026-08-26, and `openehr::am` now implements the
 object model, validating an instance against an archetype already in
 memory or resolved through a repository you supply, and (`openehr::am::cadl`)
@@ -139,7 +139,7 @@ returns a plausible default.
   amendment record.
 - [`openehr/spec/index.md`](../openehr/spec/index.md) — what this implementation
   decided, where openEHR left it open.
-- `openehr/examples/` — five runnable tutorials.
+- `openehr/examples/` — six runnable tutorials.
 - [`../openehr-skill/SKILL.md`](../openehr-skill/SKILL.md) — the same
   vocabulary as a Claude Code Skill, for a reader without a FHIR background
   to map from.

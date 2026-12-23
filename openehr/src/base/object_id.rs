@@ -44,6 +44,9 @@ use core::str::FromStr;
 pub struct HierObjectId {
     root: Uid,
     extension: Option<String>,
+    /// The lexical form, rendered once at construction so that paths can lend
+    /// it as `…/value` (`lib:A-139`); never set from anywhere else.
+    text: String,
 }
 
 impl HierObjectId {
@@ -55,6 +58,22 @@ impl HierObjectId {
     /// not the same as no extension: `x::` and `x` would print differently and
     /// compare unequal, which is a distinction with no meaning) or contains
     /// `::` (which would make the printed form re-parse into different parts).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::{HierObjectId, Uid};
+    ///
+    /// let root: Uid = "7d44b88c-4199-4bad-97dc-d78268e01398".parse()?;
+    /// let id = HierObjectId::new(root.clone(), Some("a.b".to_owned()))?;
+    /// assert_eq!(id.to_string(), "7d44b88c-4199-4bad-97dc-d78268e01398::a.b");
+    /// assert_eq!(id.to_string().parse::<HierObjectId>()?, id);
+    /// // `x::` and `x` would differ for no reason.
+    /// assert!(HierObjectId::new(root.clone(), Some(String::new())).is_err());
+    /// // Would print as three parts and re-parse as something else.
+    /// assert!(HierObjectId::new(root, Some("a::b".to_owned())).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(root: Uid, extension: Option<String>) -> Result<Self, ParseError> {
         if let Some(ext) = &extension {
             if ext.is_empty() {
@@ -68,7 +87,12 @@ impl HierObjectId {
                 ));
             }
         }
-        Ok(Self { root, extension })
+        Ok(Self {
+            root,
+            extension,
+            text: String::new(),
+        }
+        .rendered())
     }
 
     /// Convenience constructor for the common case of a bare UUID.
@@ -76,11 +100,27 @@ impl HierObjectId {
     /// # Errors
     ///
     /// Returns [`ParseError`] if the text is not a valid `UID`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::HierObjectId;
+    ///
+    /// let id = HierObjectId::from_uid_str("7d44b88c-4199-4bad-97dc-d78268e01398")?;
+    /// assert_eq!(id.extension(), None);
+    /// assert_eq!(id.to_string(), "7d44b88c-4199-4bad-97dc-d78268e01398");
+    /// // The whole text is the root: an extension is not split off here.
+    /// assert!(HierObjectId::from_uid_str("7d44b88c-4199-4bad-97dc-d78268e01398::a").is_err());
+    /// assert!(HierObjectId::from_uid_str("").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn from_uid_str(uid: &str) -> Result<Self, ParseError> {
         Ok(Self {
             root: uid.parse()?,
             extension: None,
-        })
+            text: String::new(),
+        }
+        .rendered())
     }
 
     /// The identifying part.
@@ -93,6 +133,25 @@ impl HierObjectId {
     #[must_use]
     pub fn extension(&self) -> Option<&str> {
         self.extension.as_deref()
+    }
+
+    /// The whole identifier, as it is written: `root` or `root::extension`.
+    ///
+    /// ```
+    /// use openehr::base::HierObjectId;
+    ///
+    /// let id: HierObjectId = "2.16.840.1.113883.2.1.4.3::M123456".parse()?;
+    /// assert_eq!(id.value(), "2.16.840.1.113883.2.1.4.3::M123456");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn value(&self) -> &str {
+        &self.text
+    }
+
+    fn rendered(mut self) -> Self {
+        self.text = self.to_string();
+        self
     }
 }
 
@@ -159,17 +218,39 @@ pub struct ObjectVersionId {
     object_id: Uid,
     creating_system_id: Uid,
     version_tree_id: VersionTreeId,
+    /// The lexical form, rendered once at construction so that paths can lend
+    /// it as `…/value` (`lib:A-139`); never set from anywhere else.
+    text: String,
 }
 
 impl ObjectVersionId {
     /// Builds a version identifier from its three parts.
     #[must_use]
     pub fn new(object_id: Uid, creating_system_id: Uid, version_tree_id: VersionTreeId) -> Self {
-        Self {
+        let mut id = Self {
             object_id,
             creating_system_id,
             version_tree_id,
-        }
+            text: String::new(),
+        };
+        id.text = id.to_string();
+        id
+    }
+
+    /// The whole identifier, as it is written:
+    /// `object_id::creating_system_id::version_tree_id`.
+    ///
+    /// ```
+    /// use openehr::base::ObjectVersionId;
+    ///
+    /// let text = "87284370-2d4b-4e3d-a3f3-f303d2f4f34b::example.org::1";
+    /// let id: ObjectVersionId = text.parse()?;
+    /// assert_eq!(id.value(), text);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn value(&self) -> &str {
+        &self.text
     }
 
     /// The identifier of the versioned object this version belongs to.
@@ -245,11 +326,11 @@ impl FromStr for ObjectVersionId {
                 s,
             ));
         };
-        Ok(Self {
-            object_id: object_id.parse()?,
-            creating_system_id: creating_system_id.parse()?,
-            version_tree_id: version_tree_id.parse()?,
-        })
+        Ok(Self::new(
+            object_id.parse()?,
+            creating_system_id.parse()?,
+            version_tree_id.parse()?,
+        ))
     }
 }
 
@@ -297,6 +378,17 @@ impl VersionTreeId {
     /// # Errors
     ///
     /// Returns [`ParseError`] if `trunk_version` is zero.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::VersionTreeId;
+    ///
+    /// assert_eq!(VersionTreeId::trunk(3)?.to_string(), "3");
+    /// // Versions count from 1.
+    /// assert!(VersionTreeId::trunk(0).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn trunk(trunk_version: u32) -> Result<Self, ParseError> {
         if trunk_version == 0 {
             return Err(ParseError::new(
@@ -316,6 +408,22 @@ impl VersionTreeId {
     /// # Errors
     ///
     /// Returns [`ParseError`] if any of the three numbers is zero.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::VersionTreeId;
+    ///
+    /// let v = VersionTreeId::branch(2, 1, 4)?;
+    /// assert_eq!(v.to_string(), "2.1.4");
+    /// assert!(v.is_branch());
+    /// assert_eq!((v.branch_number(), v.branch_version()), (Some(1), Some(4)));
+    /// // Every one of the three counts from 1.
+    /// assert!(VersionTreeId::branch(0, 1, 1).is_err());
+    /// assert!(VersionTreeId::branch(1, 0, 1).is_err());
+    /// assert!(VersionTreeId::branch(1, 1, 0).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn branch(
         trunk_version: u32,
         branch_number: u32,
@@ -490,24 +598,43 @@ crate::impl_string_serde!(VersionTreeId, "VERSION_TREE_ID");
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ArchetypeId {
-    rm_originator: String,
-    rm_name: String,
-    rm_entity: String,
-    domain_concept: String,
-    version_id: String,
+    /// The whole identifier, `originator-name-entity.concept.version`, which
+    /// paths lend as `…/value` (`lib:A-139`). The parts are slices of it at
+    /// the offsets below rather than five strings of their own: five copies
+    /// and this text made `RepositoryError`, which carries an id, too large to
+    /// return by value.
+    text: String,
+    /// Where `rm_originator`, `rm_name`, `rm_entity` and `domain_concept`
+    /// end; each next part starts one separator later. Set only by
+    /// `from_str`, from the text it validated.
+    ends: [usize; 4],
 }
 
 impl ArchetypeId {
+    /// The whole identifier, as it is written.
+    ///
+    /// ```
+    /// use openehr::base::ArchetypeId;
+    ///
+    /// let id: ArchetypeId = "openEHR-EHR-OBSERVATION.blood_pressure.v2".parse()?;
+    /// assert_eq!(id.value(), "openEHR-EHR-OBSERVATION.blood_pressure.v2");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn value(&self) -> &str {
+        &self.text
+    }
+
     /// The organisation that issued the reference model, usually `openEHR`.
     #[must_use]
     pub fn rm_originator(&self) -> &str {
-        &self.rm_originator
+        &self.text[..self.ends[0]]
     }
 
     /// The reference model name, such as `EHR` or `DEMOGRAPHIC`.
     #[must_use]
     pub fn rm_name(&self) -> &str {
-        &self.rm_name
+        &self.text[self.ends[0] + 1..self.ends[1]]
     }
 
     /// The RM class the archetype constrains, such as `OBSERVATION`.
@@ -518,27 +645,26 @@ impl ArchetypeId {
     /// [`crate::validation`] reports it.
     #[must_use]
     pub fn rm_entity(&self) -> &str {
-        &self.rm_entity
+        &self.text[self.ends[1] + 1..self.ends[2]]
     }
 
     /// The domain concept including any specialisations, such as
     /// `progress_note-naturopathy`.
     #[must_use]
     pub fn domain_concept(&self) -> &str {
-        &self.domain_concept
+        &self.text[self.ends[2] + 1..self.ends[3]]
     }
 
     /// The concept name without its specialisations.
     #[must_use]
     pub fn concept_name(&self) -> &str {
-        self.domain_concept
-            .split_once('-')
-            .map_or(self.domain_concept.as_str(), |(head, _)| head)
+        let concept = self.domain_concept();
+        concept.split_once('-').map_or(concept, |(head, _)| head)
     }
 
     /// The specialisation segments, outermost first.
     pub fn specialisations(&self) -> impl Iterator<Item = &str> {
-        let mut parts = self.domain_concept.split('-');
+        let mut parts = self.domain_concept().split('-');
         parts.next();
         parts
     }
@@ -546,7 +672,7 @@ impl ArchetypeId {
     /// The version part including its leading `v`, such as `v2` or `v2.1.0`.
     #[must_use]
     pub fn version_id(&self) -> &str {
-        &self.version_id
+        &self.text[self.ends[3] + 1..]
     }
 
     /// The major version number.
@@ -560,7 +686,7 @@ impl ArchetypeId {
     /// Never: the parser guarantees the major component is numeric.
     #[must_use]
     pub fn major_version(&self) -> u32 {
-        self.version_id[1..]
+        self.version_id()[1..]
             .split('.')
             .next()
             .and_then(|n| n.parse().ok())
@@ -578,17 +704,13 @@ impl ArchetypeId {
     /// ```
     #[must_use]
     pub fn constrains(&self, rm_class: &str) -> bool {
-        self.rm_entity == rm_class
+        self.rm_entity() == rm_class
     }
 }
 
 impl fmt::Display for ArchetypeId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "{}-{}-{}.{}.{}",
-            self.rm_originator, self.rm_name, self.rm_entity, self.domain_concept, self.version_id
-        )
+        f.write_str(&self.text)
     }
 }
 
@@ -680,12 +802,15 @@ impl FromStr for ArchetypeId {
             }
         }
 
+        // Every separator was checked above, so the text is exactly
+        // `o-n-e.c.v` and the parts sit at these offsets in it.
+        let originator_end = rm_originator.len();
+        let name_end = originator_end + 1 + rm_name.len();
+        let entity_end = name_end + 1 + rm_entity.len();
+        let concept_end = entity_end + 1 + domain_concept.len();
         Ok(Self {
-            rm_originator: (*rm_originator).to_owned(),
-            rm_name: (*rm_name).to_owned(),
-            rm_entity: (*rm_entity).to_owned(),
-            domain_concept: domain_concept.to_owned(),
-            version_id: version_id.to_owned(),
+            text: s.to_owned(),
+            ends: [originator_end, name_end, entity_end, concept_end],
         })
     }
 }
@@ -766,6 +891,11 @@ crate::impl_valued_serde!(TemplateId, "TEMPLATE_ID");
 pub struct TerminologyId {
     name: String,
     version_id: Option<String>,
+    /// The whole identifier, `name` or `name(version)`, kept so that
+    /// [`TerminologyId::value`] can lend it: a path ending
+    /// `terminology_id/value` yields a borrowed string (`lib:A-136`). Always
+    /// what `Display` writes, since both constructors set it.
+    text: String,
 }
 
 impl TerminologyId {
@@ -783,7 +913,24 @@ impl TerminologyId {
         Self {
             name: "openehr".to_owned(),
             version_id: None,
+            text: "openehr".to_owned(),
         }
+    }
+
+    /// The whole identifier — openEHR's `OBJECT_ID.value` — as `name` or
+    /// `name(version)`.
+    ///
+    /// ```
+    /// use openehr::base::TerminologyId;
+    ///
+    /// let snomed: TerminologyId = "SNOMED-CT(2024)".parse()?;
+    /// assert_eq!(snomed.value(), "SNOMED-CT(2024)");
+    /// assert_eq!(snomed.value(), snomed.to_string());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn value(&self) -> &str {
+        &self.text
     }
 
     /// The terminology's name.
@@ -811,10 +958,7 @@ impl TerminologyId {
 
 impl fmt::Display for TerminologyId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match &self.version_id {
-            Some(v) => write!(f, "{}({v})", self.name),
-            None => f.write_str(&self.name),
-        }
+        f.write_str(&self.text)
     }
 }
 
@@ -844,6 +988,9 @@ impl FromStr for TerminologyId {
         Ok(Self {
             name: name.to_owned(),
             version_id,
+            // `s` is exactly `name` or `name(version)`: anything else was
+            // refused above.
+            text: s.to_owned(),
         })
     }
 }
@@ -864,6 +1011,7 @@ crate::impl_valued_serde!(TerminologyId, "TERMINOLOGY_ID");
 /// assert_eq!(id.scheme(), "uk.nhs.nhs_number");
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(try_from = "GenericIdWire")]
 pub struct GenericId {
     #[serde(rename = "_type", default = "generic_id_type")]
     _type: GenericIdType,
@@ -873,6 +1021,27 @@ pub struct GenericId {
 
 fn generic_id_type() -> GenericIdType {
     GenericIdType::GenericId
+}
+
+/// A `GENERIC_ID` as written, before [`GenericId::new`] has checked it.
+/// Read inside an [`ObjectId`] it always went through the constructor; read
+/// on its own, the derived reader wrote an empty value and scheme straight in
+/// (`lib:A-119`, `lib:I2.21a`).
+#[derive(serde::Deserialize)]
+struct GenericIdWire {
+    // Read so that a payload naming another class is still refused.
+    #[serde(rename = "_type", default = "generic_id_type")]
+    _type: GenericIdType,
+    value: String,
+    scheme: String,
+}
+
+impl TryFrom<GenericIdWire> for GenericId {
+    type Error = ParseError;
+
+    fn try_from(wire: GenericIdWire) -> Result<Self, ParseError> {
+        Self::new(wire.value, wire.scheme)
+    }
 }
 
 /// The `_type` discriminator of [`GenericId`], as a type so that a payload
@@ -892,6 +1061,19 @@ impl GenericId {
     /// # Errors
     ///
     /// Returns [`ParseError`] if either part is empty.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::GenericId;
+    ///
+    /// let nhs = GenericId::new("9434765919", "uk.nhs.nhs_number")?;
+    /// assert_eq!((nhs.value(), nhs.scheme()), ("9434765919", "uk.nhs.nhs_number"));
+    /// // An identifier that does not say which scheme it belongs to.
+    /// assert!(GenericId::new("9434765919", "").is_err());
+    /// assert!(GenericId::new("", "uk.nhs.nhs_number").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(value: impl Into<String>, scheme: impl Into<String>) -> Result<Self, ParseError> {
         let value = value.into();
         let scheme = scheme.into();
@@ -1036,6 +1218,17 @@ impl UidBasedId {
     }
 }
 
+impl UidBasedId {
+    /// The whole identifier, as it is written (`lib:A-139`).
+    #[must_use]
+    pub fn value(&self) -> &str {
+        match self {
+            Self::HierObjectId(v) => v.value(),
+            Self::ObjectVersionId(v) => v.value(),
+        }
+    }
+}
+
 impl fmt::Display for UidBasedId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -1074,6 +1267,7 @@ impl From<ObjectVersionId> for UidBasedId {
 
 mod uid_based_id_serde {
     use super::{HierObjectId, ObjectVersionId, UidBasedId};
+    use crate::base::serde_support::set_once;
     use serde::de::{Error as _, MapAccess, Visitor};
     use serde::ser::SerializeStruct as _;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -1107,8 +1301,8 @@ mod uid_based_id_serde {
                     let mut value: Option<String> = None;
                     while let Some(key) = map.next_key::<String>()? {
                         match key.as_str() {
-                            "_type" => ty = Some(map.next_value()?),
-                            "value" => value = Some(map.next_value()?),
+                            "_type" => set_once(&mut ty, map.next_value()?, "_type")?,
+                            "value" => set_once(&mut value, map.next_value()?, "value")?,
                             _ => {
                                 map.next_value::<serde::de::IgnoredAny>()?;
                             }
@@ -1140,6 +1334,7 @@ mod object_id_serde {
         ArchetypeId, GenericId, HierObjectId, ObjectId, ObjectVersionId, TemplateId, TerminologyId,
         UidBasedId,
     };
+    use crate::base::serde_support::set_once;
     use serde::de::{Error as _, MapAccess, Visitor};
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -1177,9 +1372,9 @@ mod object_id_serde {
                     let mut scheme: Option<String> = None;
                     while let Some(key) = map.next_key::<String>()? {
                         match key.as_str() {
-                            "_type" => ty = Some(map.next_value()?),
-                            "value" => value = Some(map.next_value()?),
-                            "scheme" => scheme = Some(map.next_value()?),
+                            "_type" => set_once(&mut ty, map.next_value()?, "_type")?,
+                            "value" => set_once(&mut value, map.next_value()?, "value")?,
+                            "scheme" => set_once(&mut scheme, map.next_value()?, "scheme")?,
                             _ => {
                                 map.next_value::<serde::de::IgnoredAny>()?;
                             }
@@ -1288,6 +1483,36 @@ mod tests {
         assert!(serde_json::from_str::<UidBasedId>("\"\"").is_err());
         assert!(serde_json::from_str::<ObjectId>("1").is_err());
         assert!(serde_json::from_str::<UidBasedId>("1").is_err());
+        // The refusal of a wrong JSON type says what was expected, which is
+        // the only thing a caller sending `1` can act on.
+        let wrong = serde_json::from_str::<ObjectId>("1")
+            .unwrap_err()
+            .to_string();
+        assert!(
+            wrong.contains("an OBJECT_ID as a string or a typed object"),
+            "{wrong}"
+        );
+        let wrong = serde_json::from_str::<UidBasedId>("1")
+            .unwrap_err()
+            .to_string();
+        assert!(
+            wrong.contains("a UID_BASED_ID as a string or a typed object"),
+            "{wrong}"
+        );
+    }
+
+    /// A version component that is not a number is refused as that, not as a
+    /// number too large for `u32`: the reason names the defect.
+    #[test]
+    fn an_archetype_id_version_component_names_why_it_was_refused() {
+        let reason = |text: &str| text.parse::<ArchetypeId>().unwrap_err().reason;
+        let not_a_number = "version component is not a number";
+        assert_eq!(reason("openEHR-EHR-OBSERVATION.x.v1.x"), not_a_number);
+        assert_eq!(reason("openEHR-EHR-OBSERVATION.x.v1..2"), not_a_number);
+        assert_eq!(
+            reason("openEHR-EHR-OBSERVATION.x.v99999999999"),
+            "version component does not fit in u32"
+        );
     }
 
     #[test]
@@ -1474,6 +1699,23 @@ mod tests {
     /// id is what an AQL query filters on (`db:P6.12`) and what an
     /// authorisation check reads (`Q12.13`), so an accessor answering the wrong
     /// string is a permission decision about the wrong archetype.
+    /// `lib:A-139`: both kinds of `UID_BASED_ID` lend their whole text.
+    #[test]
+    fn a_uid_based_id_lends_its_whole_text() {
+        for text in [
+            "2.16.840.1.113883.2.1.4.3::M123456",
+            "87284370-2d4b-4e3d-a3f3-f303d2f4f34b",
+        ] {
+            let id = UidBasedId::HierObjectId(text.parse().unwrap());
+            assert_eq!(id.value(), text);
+        }
+        let text = "87284370-2d4b-4e3d-a3f3-f303d2f4f34b::example.org::2";
+        let id = UidBasedId::ObjectVersionId(text.parse().unwrap());
+        assert_eq!(id.value(), text);
+        let built = HierObjectId::from_uid_str("87284370-2d4b-4e3d-a3f3-f303d2f4f34b").unwrap();
+        assert_eq!(built.value(), "87284370-2d4b-4e3d-a3f3-f303d2f4f34b");
+    }
+
     #[test]
     fn an_archetype_id_is_read_in_full_and_refuses_each_malformation() {
         let id: ArchetypeId = "openEHR-EHR-OBSERVATION.blood_pressure.v2".parse().unwrap();
@@ -1483,6 +1725,22 @@ mod tests {
         assert_eq!(id.domain_concept(), "blood_pressure");
         assert_eq!(id.concept_name(), "blood_pressure");
         assert_eq!(id.to_string(), "openEHR-EHR-OBSERVATION.blood_pressure.v2");
+        assert_eq!(id.version_id(), "v2");
+        assert_eq!(id.value(), "openEHR-EHR-OBSERVATION.blood_pressure.v2");
+        // The parts are slices at stored offsets (`A-139`): parts of unequal
+        // lengths catch an offset that is off by one or counts the wrong part.
+        let uneven: ArchetypeId = "o-EHRX-CLUSTER.a_b-c.v10.2".parse().unwrap();
+        assert_eq!(
+            [
+                uneven.rm_originator(),
+                uneven.rm_name(),
+                uneven.rm_entity(),
+                uneven.domain_concept(),
+                uneven.version_id()
+            ],
+            ["o", "EHRX", "CLUSTER", "a_b-c", "v10.2"]
+        );
+        assert_eq!(uneven.major_version(), 10);
 
         // A specialised concept: `domain_concept` keeps the specialisation and
         // `concept_name` drops it. Returning a constant makes these agree when
@@ -1686,6 +1944,18 @@ mod tests {
         let id: GenericId =
             serde_json::from_str(r#"{"value":"NHS-1","scheme":"uk.nhs"}"#).expect("no _type");
         assert_eq!(id.scheme(), "uk.nhs");
+        // Read on its own, as inside an OBJECT_ID, both parts are required
+        // (`A-119`), and another class is refused.
+        for bad in [
+            r#"{"value":"","scheme":"uk.nhs"}"#,
+            r#"{"value":"NHS-1","scheme":""}"#,
+            r#"{"_type":"HIER_OBJECT_ID","value":"NHS-1","scheme":"uk.nhs"}"#,
+        ] {
+            assert!(
+                serde_json::from_str::<GenericId>(bad).is_err(),
+                "{bad} was read"
+            );
+        }
 
         let missing_uid =
             serde_json::from_str::<UidBasedId>(r#"{"_type":"HIER_OBJECT_ID"}"#).unwrap_err();

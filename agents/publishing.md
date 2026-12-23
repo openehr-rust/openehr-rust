@@ -19,12 +19,41 @@ publish a crate with an open finding against its claims (`W0.21`).
 
 ## State today
 
-**Local is 0.13.1 and NOT yet published.** It fixes `lib:A-98` and `lib:A-99`, and
-is a patch by the maintainer's choice (2026-12-07) so that `cargo update` carries
-the fix, although archetype nesting deeper than 64 is now refused.
-
-**Published 2026-12-05.** All eight publishable crates are live at **0.13.0**
+**Published 2026-12-16.** All eight publishable crates are live at **0.16.0**
 on crates.io, and local matches published. Verified against the registry API:
+`max_version` and archive checksum for all eight; docs.rs built all eight
+(`doc_status: true`, read 2026-12-16). All went out from `28a699a`
+(CI run 49678934068, 70 of 70 green on its second attempt: the first failed one
+SQLite concurrency test on an overloaded runner, see `tasks.md`) under a
+publish-age waiver ([`spec/audit.md`](../spec/audit.md), *Publish-age waivers*).
+A minor release: paths reach the whole record (`lib:A-136`–`lib:A-147`), public
+signatures changed (`lib:A-103`, `lib:A-116`), `validate()` is stricter, a
+store error no longer echoes stored content (`db:D-54`), and every crate requires
+`serde_json` 1.0.149 (`spec/audit.md` W-32).
+
+**Published 2026-12-10.** All eight publishable crates went live at 0.15.0. Verified against the registry API:
+`max_version` and archive checksum for all eight. All went out from `1411e3e`
+(CI run 48276075468, green) under a publish-age waiver
+([`spec/audit.md`](../spec/audit.md), *Publish-age waivers*). A minor release:
+an object naming a member twice is refused (`lib:J9.16`), reading a document
+keeps attributes it used to drop (`lib:A-101`), and `validate()` is stricter
+(`lib:A-102`, `lib:A-105`).
+
+**Published 2026-12-08.** All eight publishable crates are live at **0.14.0**
+on crates.io. Verified against the registry API:
+`max_version` and archive checksum for all eight. All went out from `16943fc`
+(CI run 47979453304, 62 of 62 green) under a publish-age waiver
+([`spec/audit.md`](../spec/audit.md), *Publish-age waivers*). A minor release:
+`openehr_store::Store` gained a required method (`db:H5.25`).
+
+**Published 2026-12-07.** All eight publishable crates went live at 0.13.1. Verified against the registry API:
+`max_version` and archive checksum for all eight. All went out from `1ed479c`
+(CI run 47885936775, 62 of 62 green) under a publish-age waiver
+([`spec/audit.md`](../spec/audit.md), *Publish-age waivers*). It fixes `lib:A-98`
+and `lib:A-99`, and is a patch by the maintainer's choice so that `cargo update`
+carries the fix, although archetype nesting deeper than 64 is now refused.
+
+**Published 2026-12-05.** All eight publishable crates went live at 0.13.0. Verified against the registry API:
 `max_version` and archive checksum for all eight. All went out from `44bec6e`
 (CI run 47520668772, 62 of 62 green) under a publish-age waiver
 ([`spec/audit.md`](../spec/audit.md), *Publish-age waivers*). 0.13.0 carries the
@@ -146,18 +175,18 @@ formality: the run before 0.4.0's was **red**, and reading it is what produced
 
 | Crate | crates.io | Local |
 | --- | --- | --- |
-| `openehr` | 0.1.0, 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.11.0**, **0.12.0**, **0.13.0** | 0.13.1 |
-| `openehr-store` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0** | 0.13.1 |
-| `openehr-sqlite` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0** | 0.13.1 |
-| `openehr-postgresql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0** | 0.13.1 |
-| `openehr-mysql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0** | 0.13.1 |
-| `openehr-mariadb` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0** | 0.13.1 |
-| `openehr-mssql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0** | 0.13.1 |
-| `openehr-oracle` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0** | 0.13.1 |
+| `openehr` | 0.1.0, 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.11.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0** | 0.16.0 |
+| `openehr-store` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0** | 0.16.0 |
+| `openehr-sqlite` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0** | 0.16.0 |
+| `openehr-postgresql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0** | 0.16.0 |
+| `openehr-mysql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0** | 0.16.0 |
+| `openehr-mariadb` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0** | 0.16.0 |
+| `openehr-mssql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0** | 0.16.0 |
+| `openehr-oracle` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0** | 0.16.0 |
 
 `openehr-axa`, `openehr-assets`, and the eight fuzz crates are `publish = false`
 and are not on crates.io. `openehr-axa`'s own version moves in lockstep with
-the published crates for consistency (0.13.1 locally) even though it is never
+the published crates for consistency (0.16.0 locally) even though it is never
 itself published.
 
 This table was wrong until 2026-08-02, and again briefly during the 0.3.0

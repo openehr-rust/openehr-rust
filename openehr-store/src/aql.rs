@@ -139,6 +139,31 @@ where
 /// [`StoreError::AqlUnsupported`] when the query has no single-`EHR`
 /// containment or its `EHR` predicate is not `ehr_id/value = <string>`, which
 /// are the same refusals [`execute`] makes first.
+///
+/// # Examples
+///
+/// ```
+/// use std::collections::HashMap;
+///
+/// use openehr::aql::{AqlQuery, Literal};
+/// use openehr_store::aql::scoped_ehr;
+///
+/// let query: AqlQuery = "SELECT c/name/value FROM EHR e[ehr_id/value = $ehr] \
+///      CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] LIMIT 10"
+///     .parse()?;
+/// let params = HashMap::from([(
+///     "ehr".to_owned(),
+///     Literal::String("7d44b88c-4199-4bad-97dc-d78268e01398".to_owned()),
+/// )]);
+/// assert_eq!(scoped_ehr(&query, &params)?, "7d44b88c-4199-4bad-97dc-d78268e01398");
+///
+/// // A query over every EHR names no record, and is refused before any read.
+/// let unscoped: AqlQuery = "SELECT c/name/value FROM EHR e \
+///      CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] LIMIT 10"
+///     .parse()?;
+/// assert!(scoped_ehr(&unscoped, &params).is_err());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 // Same reason as `execute` below: a caller's own map.
 #[allow(clippy::implicit_hasher)]
 pub fn scoped_ehr(query: &AqlQuery, params: &HashMap<String, Literal>) -> Result<String> {
@@ -501,6 +526,17 @@ fn ehr_id_from_predicate(
 /// against — it has a [`Composition`] in hand, never the `EHR` the other
 /// bound alias names.
 fn require_root(path: &IdentifiedPath, alias: &str) -> Result<()> {
+    // A predicate on the alias itself (`c[openEHR-…]/uid`, `lib:Q12.9h`)
+    // narrows which COMPOSITION the path reads. This executor resolves a
+    // path against the one COMPOSITION in hand and has no way to apply such
+    // a predicate, so it refuses rather than read the path as if the
+    // predicate were not there.
+    if path.predicate.is_some() {
+        return Err(unsupported(format!(
+            "path `{}` has a predicate on its root alias — this executor does not apply one",
+            named(path)
+        )));
+    }
     if path.root == alias {
         Ok(())
     } else {
@@ -633,6 +669,22 @@ fn resolve_scalar(
         0 => Ok(Cell::Null),
         1 => match matches[0] {
             openehr::path::Node::Scalar(s) => scalar_to_cell(s, version_uid),
+            // A path ending at a `CODE_PHRASE` (`…/defining_code`) reads as its
+            // code string, as it did when paths yielded the code itself
+            // (before `lib:A-136`). openEHR's own spelling,
+            // `…/defining_code/code_string`, reaches the same scalar.
+            openehr::path::Node::CodePhrase(code) => {
+                scalar_to_cell(openehr::path::Scalar::Str(code.code_string()), version_uid)
+            }
+            // Likewise a typed date-time (`…/time`) reads as its text, as it
+            // did before `lib:A-137`; `…/time/value` reaches the same scalar.
+            openehr::path::Node::DateTime(time) => {
+                scalar_to_cell(openehr::path::Scalar::Str(time.as_str()), version_uid)
+            }
+            // And a typed duration (`…/width`, `lib:A-140`).
+            openehr::path::Node::Duration(width) => {
+                scalar_to_cell(openehr::path::Scalar::Str(width.as_str()), version_uid)
+            }
             _ => Err(unsupported(format!(
                 "path `{}` on version {version_uid} names a whole structure, \
                  not a scalar — this executor compares and projects scalar leaves only",
@@ -857,6 +909,15 @@ mod tests {
             _: &Version<EhrStatus>,
         ) -> Result<CommitOutcome> {
             unreachable!("the AQL executor does not create an EHR")
+        }
+
+        fn commit_ehr_status_with_contribution(
+            &mut self,
+            _: &HierObjectId,
+            _: &Contribution,
+            _: &Version<EhrStatus>,
+        ) -> Result<CommitOutcome> {
+            unreachable!("the AQL executor does not commit")
         }
 
         fn get_version(&self, _: &ObjectVersionId) -> Result<VersionRow> {
@@ -1146,6 +1207,34 @@ mod tests {
                 "SELECT o/name/value FROM EHR e[ehr_id/value=$ehrUid] CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.test.v1] LIMIT 10",
                 "bare COMPOSITION class",
             ),
+            // `lib:Q12.9h`: a predicate on the root alias, in each clause that
+            // reads a path. Refused, never read as if it were not there.
+            (
+                "SELECT c[openEHR-EHR-COMPOSITION.other.v1]/name/value FROM EHR e[ehr_id/value=$ehrUid] CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] LIMIT 10",
+                "predicate on its root alias",
+            ),
+            (
+                "SELECT c/name/value FROM EHR e[ehr_id/value=$ehrUid] CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] WHERE c[at0001]/name/value = 'x' LIMIT 10",
+                "predicate on its root alias",
+            ),
+            (
+                "SELECT c/name/value FROM EHR e[ehr_id/value=$ehrUid] CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] ORDER BY c[at0001]/name/value LIMIT 10",
+                "predicate on its root alias",
+            ),
+            (
+                "SELECT c/name/value FROM EHR e[ehr_id[at0001]/value=$ehrUid] CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] LIMIT 10",
+                "must name ehr_id/value",
+            ),
+            // `lib:Q12.9g`: a VERSION class parses, and this executor reads
+            // only EHR CONTAINS COMPOSITION.
+            (
+                "SELECT c/name/value FROM EHR e[ehr_id/value=$ehrUid] CONTAINS VERSION v[LATEST_VERSION] CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] LIMIT 10",
+                "bare COMPOSITION class",
+            ),
+            (
+                "SELECT c/name/value FROM VERSION v[LATEST_VERSION] CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] LIMIT 10",
+                "FROM must start from EHR",
+            ),
         ];
 
         for (text, expected) in cases {
@@ -1169,6 +1258,13 @@ mod tests {
             ),
             (
                 "SELECT c/name/value FROM EHR e[ehr_id/value=$ehrUid] CONTAINS COMPOSITION c LIMIT 10",
+                "must be predicated by a bare archetype id",
+            ),
+            // A node id parses since `lib:A-30`, as a condition on
+            // `archetype_node_id`. It names no archetype, so the executor must
+            // still refuse it rather than run the query over every composition.
+            (
+                "SELECT c/name/value FROM EHR e[ehr_id/value=$ehrUid] CONTAINS COMPOSITION c[at0001] LIMIT 10",
                 "must be predicated by a bare archetype id",
             ),
             (
@@ -1512,6 +1608,7 @@ mod tests {
         let composition = conformance::sample_composition("Encounter");
         let structure = IdentifiedPath {
             root: "c".to_owned(),
+            predicate: None,
             path: Some("name".to_owned()),
         };
         assert!(
@@ -1522,6 +1619,7 @@ mod tests {
         );
         let malformed = IdentifiedPath {
             root: "c".to_owned(),
+            predicate: None,
             path: Some("[".to_owned()),
         };
         assert!(resolve_scalar(&composition, &malformed, "uid").is_err());
@@ -1544,6 +1642,7 @@ mod tests {
             );
         let many = IdentifiedPath {
             root: "c".to_owned(),
+            predicate: None,
             path: Some("/content/name/value".to_owned()),
         };
         assert!(
@@ -1578,6 +1677,132 @@ mod tests {
             crate::StoreError::from(parse_error),
             crate::StoreError::AqlUnsupported(_)
         ));
+    }
+
+    /// `lib:A-137`: a composition's own attributes are reachable, and a typed
+    /// date-time at the end of a path reads as its text, as it did before.
+    #[test]
+    fn a_compositions_context_composer_and_code_phrases_are_reachable() {
+        let composition = conformance::sample_composition("Encounter");
+        let started = composition
+            .clone()
+            .with_context(
+                openehr::rm::ehr::EventContext::new(
+                    openehr::rm::data_types::DvDateTime::new("2026-07-31T09:00:00Z").expect("time"),
+                    openehr::terminology::setting::PRIMARY_MEDICAL_CARE,
+                )
+                .expect("context"),
+            )
+            .expect("event composition");
+        for (path, want) in [
+            ("composer/name", "Dr A Nurse"),
+            ("language/code_string", "en"),
+            ("territory/terminology_id/value", "ISO_3166-1"),
+            ("context/start_time/value", "2026-07-31T09:00:00Z"),
+            ("context/start_time", "2026-07-31T09:00:00Z"),
+        ] {
+            let at = IdentifiedPath {
+                root: "c".to_owned(),
+                predicate: None,
+                path: Some(path.to_owned()),
+            };
+            assert_eq!(
+                resolve_scalar(&started, &at, "uid").expect(path),
+                Cell::Str(want.to_owned()),
+                "{path}"
+            );
+        }
+        // A path that stops at a structure other than a code phrase, a
+        // date-time or a duration is refused by name, not answered with
+        // nothing (the README says so).
+        for path in ["composer", "context"] {
+            let at = IdentifiedPath {
+                root: "c".to_owned(),
+                predicate: None,
+                path: Some(path.to_owned()),
+            };
+            let refused = resolve_scalar(&started, &at, "uid").expect_err(path);
+            assert!(
+                refused.to_string().contains("whole structure"),
+                "{path}: {refused}"
+            );
+        }
+    }
+
+    /// `lib:A-140`: an interval event's `width` reads as its text at the end of
+    /// a path, and `…/width/value` reaches the same.
+    #[test]
+    fn an_interval_events_width_reads_as_its_text() {
+        use openehr::rm::common::LocatableAttrs;
+        use openehr::rm::data_structures::{History, IntervalEvent, ItemTree};
+        use openehr::rm::data_types::{CodePhrase, DvDateTime, DvDuration};
+        use openehr::rm::ehr::{EntryAttrs, Observation};
+
+        let at = |n: &str, id: &str| LocatableAttrs::named(n, id).expect("attrs");
+        let event = IntervalEvent::new(
+            at("24 hour mean", "at0002"),
+            DvDateTime::new("2026-07-31T08:00:00Z").expect("time"),
+            ItemTree::new(at("tree", "at0003"), vec![]).into(),
+            DvDuration::new("PT24H").expect("width"),
+            openehr::terminology::event_math_function::MEAN,
+        )
+        .expect("interval event");
+        let observation = Observation::new(
+            at(
+                "Blood pressure",
+                "openEHR-EHR-OBSERVATION.blood_pressure.v2",
+            ),
+            EntryAttrs::about_subject(
+                CodePhrase::new("ISO_639-1", "en").expect("language"),
+                CodePhrase::new("IANA_character-sets", "UTF-8").expect("encoding"),
+            ),
+            History::new(
+                at("history", "at0001"),
+                DvDateTime::new("2026-07-31T08:00:00Z").expect("origin"),
+                vec![event.into()],
+                None,
+            )
+            .expect("history"),
+        );
+        let composition =
+            conformance::sample_composition("Encounter").with_content(observation.into());
+        for path in [
+            "content/data/events/width",
+            "content/data/events/width/value",
+        ] {
+            let at = IdentifiedPath {
+                root: "c".to_owned(),
+                predicate: None,
+                path: Some(path.to_owned()),
+            };
+            assert_eq!(
+                resolve_scalar(&composition, &at, "uid").expect(path),
+                Cell::Str("PT24H".to_owned()),
+                "{path}"
+            );
+        }
+    }
+
+    /// `lib:A-136`: a path ending at a `CODE_PHRASE` reads as its code string,
+    /// and openEHR's own `…/code_string` reaches the same value.
+    #[test]
+    fn a_code_phrase_at_the_end_of_a_path_reads_as_its_code() {
+        let composition = conformance::sample_composition("Encounter");
+        for path in [
+            "category/defining_code",
+            "category/defining_code/code_string",
+        ] {
+            let at = IdentifiedPath {
+                root: "c".to_owned(),
+                predicate: None,
+                path: Some(path.to_owned()),
+            };
+            assert_eq!(
+                resolve_scalar(&composition, &at, "uid").expect(path),
+                Cell::Str("433".to_owned()),
+                "{path}"
+            );
+        }
     }
 
     #[test]

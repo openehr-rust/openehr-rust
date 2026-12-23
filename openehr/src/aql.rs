@@ -42,12 +42,23 @@
 //! function calls, `FROM` with `CONTAINS` / `NOT CONTAINS` / `AND` / `OR` and
 //! parentheses, archetype and standard predicates, `WHERE` with the comparison
 //! operators, `AND` / `OR` / `NOT` / `EXISTS` / `MATCHES` / `LIKE`, parameters,
-//! `ORDER BY` with `ASC` / `DESC`, and `LIMIT` / `OFFSET`.
+//! `ORDER BY` with `ASC` / `DESC`, and `LIMIT` / `OFFSET`. The `VERSION`
+//! class with `[LATEST_VERSION]`, `[ALL_VERSIONS]` or a condition
+//! (`Q12.9g`), and a predicate on a path's root alias,
+//! `c[openEHR-EHR-COMPOSITION.x.v1]/uid` (`Q12.9h`), are parsed too; an
+//! archetype named there is in [`AqlQuery::archetype_ids`].
 //!
-//! Not supported, and reported as a parse error rather than silently ignored:
-//! `SELECT *`, `VERSION` and `TOP … FORWARD/BACKWARD` extensions, and
-//! terminology-function subqueries. `spec/12-paths-and-query.md` `Q12.9`
-//! records the list.
+//! Comments (`-- …` to the end of the line) are read and dropped
+//! (`lib:A-154`); a rendering does not carry them.
+//!
+//! Not supported, and reported as a parse error naming `Q12.9a` rather than
+//! silently ignored: `SELECT *`, `TOP … FORWARD/BACKWARD`, the `TERMINOLOGY`
+//! function, `COUNT(*)` and `COUNT(DISTINCT …)`, a URI or terminology code
+//! outside a string, an archetype predicate with a name, a parameter as a
+//! whole predicate, and the `NULL` literal.
+//! `spec/12-paths-and-query.md` `Q12.9a` records the list. Until
+//! `lib:A-155` this paragraph also named terminology-function subqueries,
+//! which in fact parsed as an ordinary function call.
 
 use core::fmt;
 use core::fmt::Write as _;
@@ -61,6 +72,10 @@ enum Token {
     Word(String),
     /// A path written after an alias: `o/data[at0001]/value`.
     Path(String),
+    /// The rest of a path after a predicate on its root alias, without the
+    /// `/`: the `content[at0002]` of `c[openEHR-…]/content[at0002]`
+    /// (`Q12.9h`).
+    PathTail(String),
     String(String),
     Number(f64),
     /// Unsigned digits. The parser applies the sign before checking the operand range.
@@ -122,6 +137,220 @@ fn path_predicate_end(bytes: &[u8], open: usize) -> Result<usize, AqlError> {
 }
 
 #[allow(clippy::too_many_lines)]
+/// How long the comment starting at `i` is, if one starts there.
+///
+/// AQL's lexer (`AqlLexer.g4`, `COMMENT`) sends to a hidden channel
+/// `'--' ' ' ~[\r\n]* ('\r'? '\n' | EOF)` and `'--' ('\r'? '\n' | EOF)`:
+/// two dashes followed by a space, a line break, or the end of the query.
+/// Nothing else is a comment — `--5` is two signs and a number, and is
+/// refused by `Parser::operand` as it always was (`Q12.9b`). The spec's own
+/// examples write comments (`master02-overview.adoc`), and before this every
+/// one of them was refused, as "expected SELECT" or "expected FROM"
+/// (`lib:A-154`).
+fn comment_len(bytes: &[u8], i: usize) -> Option<usize> {
+    if !bytes[i..].starts_with(b"--") {
+        return None;
+    }
+    // The comment ends *at* its line break, which the caller then skips as
+    // whitespace, so no branch below has to step over it.
+    let rest = &bytes[i + 2..];
+    match rest.first() {
+        None | Some(b'\n') => Some(2),
+        Some(b'\r') if rest.get(1) == Some(&b'\n') => Some(2),
+        Some(b' ') => Some(2 + rest.iter().position(|&b| b == b'\n').unwrap_or(rest.len())),
+        Some(_) => None,
+    }
+}
+
+/// The quoted string literal whose opening quote is at `start`: its value,
+/// and how many bytes it spans, both quotes included.
+///
+/// Copied as **slices of the input**, not byte by byte. This read
+/// `value.push(bytes[i] as char)`, which takes one UTF-8 byte and widens it to
+/// a `char` — so every non-ASCII character in a string literal came out as
+/// Latin-1 mojibake. `'Müller'` lexed to `'MÃ¼ller'`, and a `WHERE name = …`
+/// against it matched nobody. See `A-37`. `segment` is the start of the
+/// current run, so each run is appended whole.
+///
+/// Driven by the iterator rather than an index the body advances, so that no
+/// change to the arithmetic here can stop the scan from reaching the end of
+/// the input (`agents/auditing.md`).
+fn string_at(input: &str, start: usize) -> Result<(String, usize), AqlError> {
+    let quote = char::from(input.as_bytes()[start]);
+    let body = &input[start + 1..];
+    let mut value = String::new();
+    let mut segment = 0;
+    let mut chars = body.char_indices();
+    while let Some((k, ch)) = chars.next() {
+        if ch == '\\' {
+            // A backslash with nothing after it escapes nothing, and the
+            // literal is unterminated.
+            let Some((_, escaped)) = chars.next() else {
+                break;
+            };
+            value.push_str(&body[segment..k]);
+            value.push(
+                unescape(escaped, &mut chars)
+                    .map_err(|reason| AqlError::new(start + 1 + k, reason))?,
+            );
+            segment = chars.offset();
+        } else if ch == quote {
+            value.push_str(&body[segment..k]);
+            return Ok((value, k + 2));
+        }
+    }
+    Err(AqlError::new(start, "unterminated string literal"))
+}
+
+/// The character an escape in a string literal stands for, given the
+/// character after the backslash; `rest` is the input after that character,
+/// from which a hex or octal escape takes its further digits.
+///
+/// AQL's lexer (`AqlLexer.g4`, `STRING`) admits three kinds and no others:
+/// `ESCAPE_SEQ`, a backslash and one of `' " ? a b f n r t v` or a
+/// backslash, with C's meanings; `UTF8CHAR`, a backslash, `u` and four hex
+/// digits, a code point; and `OCTAL_ESC`, one to three octal digits, three
+/// only when the first is `0`–`3`, so at most `0o377`. Every escape used
+/// to be read as the character after the backslash, so a newline escape
+/// `n` read as the letter `n` and a euro sign written as hex read as `u20AC`:
+/// a condition comparing against either matched nothing, with no error
+/// (`lib:A-157`). Anything else after a backslash is not a string the
+/// grammar can lex, and is refused rather than guessed at.
+fn unescape(escaped: char, rest: &mut core::str::CharIndices<'_>) -> Result<char, String> {
+    Ok(match escaped {
+        '\'' | '"' | '?' | '\\' => escaped,
+        'a' => '\x07',
+        'b' => '\x08',
+        'f' => '\x0c',
+        'n' => '\n',
+        'r' => '\r',
+        't' => '\t',
+        'v' => '\x0b',
+        'u' => {
+            let mut code = 0;
+            for _ in 0..4 {
+                let digit = rest
+                    .next()
+                    .and_then(|(_, c)| c.to_digit(16))
+                    .ok_or("a hex escape must have four hex digits after its `u`")?;
+                code = code * 16 + digit;
+            }
+            char::from_u32(code)
+                .ok_or("a hex escape names a surrogate, which is not a character")?
+        }
+        '0'..='7' => {
+            let longest = if escaped <= '3' { 3 } else { 2 };
+            let mut code = escaped.to_digit(8).unwrap_or_default();
+            for _ in 1..longest {
+                match rest.clone().next().and_then(|(_, c)| c.to_digit(8)) {
+                    Some(digit) => {
+                        rest.next();
+                        code = code * 8 + digit;
+                    }
+                    None => break,
+                }
+            }
+            // At most 0o377: a Latin-1 code point, always a character.
+            char::from_u32(code).unwrap_or_default()
+        }
+        other => return Err(format!("`\\{other}` is not an AQL escape")),
+    })
+}
+
+/// Whether the `-` at `i` begins two dashes that no word character follows,
+/// which a word must stop before (`lib:A-154`; see the word branch of [`lex`]).
+fn dashes_end_a_word(bytes: &[u8], i: usize) -> bool {
+    bytes[i..].starts_with(b"--")
+        && !bytes
+            .get(i + 2)
+            .is_some_and(|&b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// How many bytes, from `from`, the word or path that continues there
+/// takes, and whether it contains a `/` (so is a path).
+///
+/// A word may continue into a path (`o/data[at0001]/value`), and scanning the
+/// two together keeps `/` out of the operator table.
+///
+/// The subtlety is `[`. In a path it is a node predicate and belongs to the
+/// token; after a bare alias (`COMPOSITION c[openEHR-…]`, `c[openEHR-…]/uid`)
+/// it opens a predicate the parser must see. The rule is therefore: absorb
+/// `[` only once a `/` has been seen, because such a predicate never follows
+/// a slash and a node predicate always does. `seen_slash` starts `true` for
+/// the tail of a path after a root predicate, which is all steps.
+///
+/// Advances with `saturating_add`, and reports a length rather than an
+/// offset, so no change to this arithmetic can stop the scan, or [`lex`]'s,
+/// from moving (`agents/auditing.md`).
+fn word_end(bytes: &[u8], from: usize, mut seen_slash: bool) -> Result<(usize, bool), AqlError> {
+    let mut i = from;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'[' if seen_slash => {
+                i = path_predicate_end(bytes, i)?;
+                continue;
+            }
+            b'/' => seen_slash = true,
+            // A word absorbs hyphens for archetype ids, but never ends in
+            // `--`: it stops before two dashes that no word character
+            // follows. So `c/uid/value-- note` is a path and a comment, as in
+            // the grammar, where no identifier contains `--` (`lib:A-154`).
+            // Stopping only before a *comment* was not enough: in
+            // `EHR e--\r x` the dashes are not one (a lone `\r`), the word
+            // became `e--`, and its rendering `e-- x` read back as a comment
+            // (found by `fuzz / openehr`).
+            b'-' if dashes_end_a_word(bytes, i) => break,
+            b if b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.') => {}
+            _ => break,
+        }
+        i = i.saturating_add(1);
+    }
+    Ok((i - from, seen_slash))
+}
+
+/// The steps after the `/` at `slash`, which follows a predicate on a path's
+/// root alias (`Q12.9h`), and how many bytes the `/` and they take.
+fn path_tail_at(input: &str, slash: usize) -> Result<(String, usize), AqlError> {
+    let bytes = input.as_bytes();
+    let from = slash.saturating_add(1);
+    if !bytes
+        .get(from)
+        .is_some_and(|b| b.is_ascii_alphabetic() || *b == b'_')
+    {
+        return Err(AqlError::new(slash, "expected a path step after `/`"));
+    }
+    let (len, _) = word_end(bytes, from, true)?;
+    Ok((input[from..from + len].to_owned(), len + 1))
+}
+
+/// The symbol starting at byte `i`, or a refusal naming why there is none.
+///
+/// `-` is here and **not** in the number scanner, which is the whole of the
+/// `Q12.9b` decision. An archetype id such as
+/// `openEHR-EHR-COMPOSITION.encounter.v1` begins with a letter, so it is
+/// scanned as a *word* that absorbs its own hyphens and never reaches this
+/// function. A `-` only ever arrives here when no word claimed it, and the
+/// parser decides at that point whether it is a sign (`Parser::operand`).
+fn symbol_at(input: &str, i: usize) -> Result<&'static str, AqlError> {
+    const SYMBOLS: [&str; 15] = [
+        ">=", "<=", "!=", "(", ")", "{", "}", ",", "=", ">", "<", "[", "]", "*", "-",
+    ];
+    if let Some(sym) = SYMBOLS.iter().find(|s| input[i..].starts_with(**s)) {
+        return Ok(sym);
+    }
+    // Outside a string and a path predicate, the grammar has a `:` only in
+    // a `URI` (`MATCHES {terminology://…}`) and a `TERM_CODE`
+    // (`SNOMED-CT::…`) — neither of which this parser models, so it says so
+    // (`Q12.9a`, `lib:A-155`) rather than "unexpected character".
+    if input.as_bytes()[i] == b':' {
+        return Err(AqlError::new(
+            i,
+            "a URI or a terminology code (`:`) outside a string is not supported (Q12.9a)",
+        ));
+    }
+    Err(AqlError::new(i, "unexpected character"))
+}
+
 fn lex(input: &str) -> Result<Vec<Lexed>, AqlError> {
     let bytes = input.as_bytes();
     let mut out = Vec::new();
@@ -129,54 +358,26 @@ fn lex(input: &str) -> Result<Vec<Lexed>, AqlError> {
     while i < bytes.len() {
         let c = bytes[i];
         if c.is_ascii_whitespace() {
-            i += 1;
+            // `saturating_add`, as every advance in this loop: `i -= 1` here
+            // or in either scan below looped forever, which `cargo mutants`
+            // reports as a timeout, not a miss (`agents/auditing.md`).
+            i = i.saturating_add(1);
+            continue;
+        }
+        // Every helper below reports how many bytes it consumed, and the
+        // loop moves by at least one whatever it says, so that no change to a
+        // helper's arithmetic can turn this loop into one that never ends
+        // (`agents/auditing.md`: a parser loop must end on any mutation of
+        // its body).
+        if let Some(len) = comment_len(bytes, i) {
+            i = i.saturating_add(len.max(1));
             continue;
         }
         let start = i;
         match c {
             b'\'' | b'"' => {
-                let quote = c;
-                i += 1;
-                let mut value = String::new();
-                // Copied as **slices of the input**, not byte by byte.
-                //
-                // This read `value.push(bytes[i] as char)`, which takes one
-                // UTF-8 byte and widens it to a `char` — so every non-ASCII
-                // character in a string literal came out as Latin-1 mojibake.
-                // `'Müller'` lexed to `'MÃ¼ller'`, and a `WHERE name = …`
-                // against it matched nobody. See `A-37`.
-                //
-                // Scanning by byte is still correct: the only bytes examined
-                // are `\\` and the quote, both ASCII, and an ASCII byte never
-                // occurs inside a multi-byte UTF-8 sequence. What was wrong was
-                // *copying* by byte. `segment` tracks the start of the current
-                // run so each run is appended whole.
-                let mut segment = i;
-                loop {
-                    if i >= bytes.len() {
-                        return Err(AqlError::new(start, "unterminated string literal"));
-                    }
-                    if bytes[i] == b'\\' && i + 1 < bytes.len() {
-                        value.push_str(&input[segment..i]);
-                        // The escaped character may itself be multi-byte, so
-                        // step over all of it. `i + 1` is a character boundary
-                        // because a backslash is one byte.
-                        let escaped = input[i + 1..]
-                            .chars()
-                            .next()
-                            .expect("a character starts here: i + 1 < bytes.len()");
-                        value.push(escaped);
-                        i += 1 + escaped.len_utf8();
-                        segment = i;
-                        continue;
-                    }
-                    if bytes[i] == quote {
-                        value.push_str(&input[segment..i]);
-                        i += 1;
-                        break;
-                    }
-                    i += 1;
-                }
+                let (value, len) = string_at(input, start)?;
+                i = start.saturating_add(len.max(1));
                 out.push(Lexed {
                     token: Token::String(value),
                     offset: start,
@@ -186,7 +387,7 @@ fn lex(input: &str) -> Result<Vec<Lexed>, AqlError> {
                 i += 1;
                 let from = i;
                 while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
-                    i += 1;
+                    i = i.saturating_add(1);
                 }
                 if i == from {
                     return Err(AqlError::new(start, "`$` with no parameter name"));
@@ -198,7 +399,7 @@ fn lex(input: &str) -> Result<Vec<Lexed>, AqlError> {
             }
             b'0'..=b'9' => {
                 while i < bytes.len() && (bytes[i].is_ascii_digit() || bytes[i] == b'.') {
-                    i += 1;
+                    i = i.saturating_add(1);
                 }
                 let text = &input[start..i];
                 let token = if text.contains('.') {
@@ -221,31 +422,9 @@ fn lex(input: &str) -> Result<Vec<Lexed>, AqlError> {
                 });
             }
             c if c.is_ascii_alphabetic() || c == b'_' => {
-                // A word may continue into a path (`o/data[at0001]/value`), and
-                // scanning the two together keeps `/` out of the operator table.
-                //
-                // The subtlety is `[`. In a path it is a node predicate and
-                // belongs to the token; after a bare alias in FROM
-                // (`COMPOSITION c[openEHR-…]`) it opens a *class* predicate that
-                // the parser must see. The rule below is therefore: absorb `[`
-                // only once a `/` has been seen, because a class predicate never
-                // follows a slash and a node predicate always does.
-                let mut seen_slash = false;
-                // The first byte is already known to start a word. Taking it
-                // here means every pass of the outer loop makes progress.
-                i = start.saturating_add(1);
-                while i < bytes.len() {
-                    match bytes[i] {
-                        b'[' if seen_slash => {
-                            i = path_predicate_end(bytes, i)?;
-                            continue;
-                        }
-                        b'/' => seen_slash = true,
-                        b if b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.') => {}
-                        _ => break,
-                    }
-                    i += 1;
-                }
+                // The first byte is already known to start a word.
+                let (len, seen_slash) = word_end(bytes, start.saturating_add(1), false)?;
+                i = start.saturating_add(1).saturating_add(len);
                 let text = &input[start..i];
                 let token = if seen_slash {
                     Token::Path(text.to_owned())
@@ -257,21 +436,20 @@ fn lex(input: &str) -> Result<Vec<Lexed>, AqlError> {
                     offset: start,
                 });
             }
+            // `/` after the `]` of a predicate on a path's root alias:
+            // `c[openEHR-…]/content[at0002]` (`Q12.9h`). Nothing else puts a
+            // `]` before a `/`, since a word absorbs a path's own predicates.
+            b'/' if input[..start].trim_end().ends_with(']') => {
+                let (tail, len) = path_tail_at(input, start)?;
+                i = start.saturating_add(len.max(1));
+                out.push(Lexed {
+                    token: Token::PathTail(tail),
+                    offset: start,
+                });
+            }
             _ => {
-                // `-` is here and **not** in the number scanner, which is the
-                // whole of the `Q12.9b` decision. An archetype id such as
-                // `openEHR-EHR-COMPOSITION.encounter.v1` begins with a letter,
-                // so it is scanned as a *word* that absorbs its own hyphens and
-                // never reaches this branch. A `-` only ever arrives here when
-                // no word claimed it, and the parser decides at that point
-                // whether it is a sign (`Parser::operand`).
-                const SYMBOLS: [&str; 15] = [
-                    ">=", "<=", "!=", "(", ")", "{", "}", ",", "=", ">", "<", "[", "]", "*", "-",
-                ];
-                let Some(sym) = SYMBOLS.iter().find(|s| input[i..].starts_with(**s)) else {
-                    return Err(AqlError::new(i, "unexpected character"));
-                };
-                i += sym.len();
+                let sym = symbol_at(input, i)?;
+                i = start.saturating_add(sym.len().max(1));
                 out.push(Lexed {
                     token: Token::Symbol(sym),
                     offset: start,
@@ -348,19 +526,33 @@ impl fmt::Display for Literal {
 }
 
 /// A path rooted at a `FROM` alias: `o/data[at0001]/value/magnitude`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// AQL's `identifiedPath: IDENTIFIER pathPredicate? (SYM_SLASH objectPath)?`
+/// lets the alias itself carry a predicate, `c[openEHR-EHR-COMPOSITION.x.v1]/uid`
+/// (`Q12.9h`). That predicate is [`Self::predicate`]; one written after a
+/// later step stays inside [`Self::path`]'s text, as it always has.
+///
+/// Not `Eq`: a predicate can hold a condition, and a condition a number.
+/// (`Eq` was dropped when the field was added, 2026-12-18.)
+#[derive(Debug, Clone, PartialEq)]
 pub struct IdentifiedPath {
     /// The alias the path is rooted at.
     pub root: String,
+    /// The predicate on the alias itself, if any.
+    pub predicate: Option<Predicate>,
     /// The path within it, without a leading `/`.
     pub path: Option<String>,
 }
 
 impl fmt::Display for IdentifiedPath {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.root)?;
+        if let Some(predicate) = &self.predicate {
+            write!(f, "{predicate}")?;
+        }
         match &self.path {
-            Some(p) => write!(f, "{}/{p}", self.root),
-            None => f.write_str(&self.root),
+            Some(p) => write!(f, "/{p}"),
+            None => Ok(()),
         }
     }
 }
@@ -484,20 +676,72 @@ impl fmt::Display for Expr {
                 write!(f, "}}")
             }
             Self::Exists(p) => write!(f, "EXISTS {p}"),
-            Self::And(a, b) => write!(f, "({a} AND {b})"),
-            Self::Or(a, b) => write!(f, "({a} OR {b})"),
-            Self::Not(a) => write!(f, "NOT ({a})"),
+            // Parentheses only where the parser needs them (`A-05`): `OR`
+            // binds loosest, then `AND`, then `NOT` and the comparisons, and
+            // `expr`/`expr_and` associate to the left. So a left operand is
+            // wrapped only when it binds looser than its operator, and a right
+            // operand when it binds no tighter: `a OR (b OR c)` keeps its
+            // parentheses, because without them it reparses as `(a OR b) OR c`,
+            // a different tree (`Q12.15` asks for an equal one).
+            Self::And(a, b) => {
+                a.operand(f, Self::AND)?;
+                write!(f, " AND ")?;
+                b.operand(f, Self::UNARY)
+            }
+            Self::Or(a, b) => {
+                a.operand(f, Self::OR)?;
+                write!(f, " OR ")?;
+                b.operand(f, Self::AND)
+            }
+            Self::Not(a) => {
+                write!(f, "NOT ")?;
+                a.operand(f, Self::UNARY)
+            }
         }
     }
 }
 
-/// A predicate attached to a class in `FROM`.
+impl Expr {
+    const OR: u8 = 0;
+    const AND: u8 = 1;
+    const UNARY: u8 = 2;
+
+    /// How tightly this expression binds, in the parser's terms.
+    fn precedence(&self) -> u8 {
+        match self {
+            Self::Or(..) => Self::OR,
+            Self::And(..) => Self::AND,
+            Self::Compare { .. } | Self::MatchesSet { .. } | Self::Exists(_) | Self::Not(_) => {
+                Self::UNARY
+            }
+        }
+    }
+
+    /// Renders an operand, parenthesised when it binds looser than `at_least`.
+    fn operand(&self, f: &mut fmt::Formatter<'_>, at_least: u8) -> fmt::Result {
+        if self.precedence() < at_least {
+            write!(f, "({self})")
+        } else {
+            write!(f, "{self}")
+        }
+    }
+}
+
+/// A predicate attached to a class in `FROM`, or to the alias a path starts
+/// from (`Q12.9h`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Predicate {
     /// The `[openEHR-EHR-OBSERVATION.x.v2]` shorthand.
     Archetype(String),
     /// A full condition, such as `[ehr_id/value=$ehrUid]`.
     Standard(Box<Expr>),
+    /// `VERSION v[LATEST_VERSION]`: only the latest version of each
+    /// versioned object (`versionPredicate`, `Q12.9g`). The parser accepts
+    /// it only on `VERSION`.
+    LatestVersion,
+    /// `VERSION v[ALL_VERSIONS]`: every version (`Q12.9g`). The parser
+    /// accepts it only on `VERSION`.
+    AllVersions,
 }
 
 impl fmt::Display for Predicate {
@@ -505,6 +749,8 @@ impl fmt::Display for Predicate {
         match self {
             Self::Archetype(id) => write!(f, "[{id}]"),
             Self::Standard(e) => write!(f, "[{e}]"),
+            Self::LatestVersion => f.write_str("[LATEST_VERSION]"),
+            Self::AllVersions => f.write_str("[ALL_VERSIONS]"),
         }
     }
 }
@@ -588,6 +834,13 @@ impl From {
     ///
     /// A bare class is left unwrapped so the common query renders unchanged:
     /// `EHR e CONTAINS COMPOSITION c`, not `(EHR e) CONTAINS (COMPOSITION c)`.
+    ///
+    /// Only a **left** operand needs this. The right operand of every
+    /// operator is parsed by `containment` itself, which runs to the end of
+    /// the clause (or the enclosing parenthesis), so whatever the right side
+    /// renders as is read back whole. Wrapping it as well rendered
+    /// `EHR e CONTAINS (COMPOSITION c CONTAINS OBSERVATION o)` for the
+    /// everyday query (`A-05`).
     fn operand(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Class(c) => write!(f, "{c}"),
@@ -606,18 +859,15 @@ impl fmt::Display for From {
                 right,
             } => {
                 left.operand(f)?;
-                write!(f, " {}CONTAINS ", if *negated { "NOT " } else { "" })?;
-                right.operand(f)
+                write!(f, " {}CONTAINS {right}", if *negated { "NOT " } else { "" })
             }
             Self::And(a, b) => {
                 a.operand(f)?;
-                write!(f, " AND ")?;
-                b.operand(f)
+                write!(f, " AND {b}")
             }
             Self::Or(a, b) => {
                 a.operand(f)?;
-                write!(f, " OR ")?;
-                b.operand(f)
+                write!(f, " OR {b}")
             }
         }
     }
@@ -652,7 +902,7 @@ pub enum Direction {
 }
 
 /// One `ORDER BY` term.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct OrderBy {
     /// The path to sort on.
     pub path: IdentifiedPath,
@@ -720,20 +970,67 @@ impl AqlQuery {
             .collect()
     }
 
-    /// Every archetype id named by an archetype predicate, in order.
+    /// Every archetype id named by an archetype predicate: those on `FROM`
+    /// classes first, then those on a path's root alias (`Q12.9h`), each in
+    /// the order written. Not deduplicated.
     ///
     /// This is what an authorisation check wants before the query runs: which
     /// archetypes the caller is asking to read.
+    ///
+    /// ```
+    /// use openehr::aql::AqlQuery;
+    ///
+    /// let q: AqlQuery = "SELECT c[openEHR-EHR-COMPOSITION.report.v1]/uid \
+    ///                    FROM COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]"
+    ///     .parse()
+    ///     .unwrap();
+    /// assert_eq!(
+    ///     q.archetype_ids(),
+    ///     ["openEHR-EHR-COMPOSITION.encounter.v1", "openEHR-EHR-COMPOSITION.report.v1"]
+    /// );
+    /// ```
     #[must_use]
     pub fn archetype_ids(&self) -> Vec<&str> {
-        self.from
+        let mut out: Vec<&str> = self
+            .from
             .classes()
             .into_iter()
             .filter_map(|c| match &c.predicate {
                 Some(Predicate::Archetype(id)) => Some(id.as_str()),
                 _ => None,
             })
-            .collect()
+            .collect();
+        // A path's root predicate names an archetype as surely as a class
+        // predicate does (`c[openEHR-…]/uid`, `Q12.9h`), and this list is
+        // what an authorisation check reads before the query runs
+        // (`Q12.13`), so it is never left out. Appended after the classes,
+        // in the order written.
+        self.for_each_root_predicate(&mut |predicate| {
+            if let Predicate::Archetype(id) = predicate {
+                out.push(id);
+            }
+        });
+        out
+    }
+
+    /// Calls `f` with every predicate on a path's root alias, anywhere in
+    /// the query: columns, `WHERE`, `ORDER BY`, and inside the conditions of
+    /// class predicates and of other root predicates.
+    fn for_each_root_predicate<'a>(&'a self, f: &mut impl FnMut(&'a Predicate)) {
+        for column in &self.columns {
+            operand_root_predicates(&column.expr, f);
+        }
+        for class in self.from.classes() {
+            if let Some(Predicate::Standard(condition)) = &class.predicate {
+                expr_root_predicates(condition, f);
+            }
+        }
+        if let Some(condition) = &self.where_clause {
+            expr_root_predicates(condition, f);
+        }
+        for term in &self.order_by {
+            path_root_predicates(&term.path, f);
+        }
     }
 
     /// Every `$parameter` the query uses, deduplicated, in first-use order.
@@ -750,6 +1047,9 @@ impl AqlQuery {
         }
         if let Some(w) = &self.where_clause {
             walk_expr_parameters(w, &mut out);
+        }
+        for term in &self.order_by {
+            walk_path_parameters(&term.path, &mut out);
         }
         out
     }
@@ -774,15 +1074,25 @@ impl AqlQuery {
     /// assert!(q.check().is_err());
     /// ```
     pub fn check(&self) -> Result<(), AqlError> {
-        let aliases = self.aliases();
+        let from = self.aliases();
+        let select: Vec<&str> = self
+            .columns
+            .iter()
+            .filter_map(|column| column.alias.as_deref())
+            .collect();
+        let aliases = Scope {
+            from: &from,
+            select: &select,
+        };
+        let aliases = &aliases;
         for column in &self.columns {
-            check_operand_aliases(&column.expr, &aliases)?;
+            check_operand_aliases(&column.expr, aliases)?;
         }
         for term in &self.order_by {
-            check_path_alias(&term.path, &aliases)?;
+            check_path_alias(&term.path, aliases)?;
         }
         if let Some(condition) = &self.where_clause {
-            check_expr_aliases(condition, &aliases)?;
+            check_expr_aliases(condition, aliases)?;
         }
         Ok(())
     }
@@ -804,7 +1114,59 @@ fn walk_operand_parameters<'a>(op: &'a Operand, out: &mut Vec<&'a str>) {
                 walk_operand_parameters(a, out);
             }
         }
-        Operand::Path(_) | Operand::Literal(_) => {}
+        Operand::Path(path) => walk_path_parameters(path, out),
+        Operand::Literal(_) => {}
+    }
+}
+
+/// Collects `$parameter` names from a path's root predicate (`Q12.9h`).
+fn walk_path_parameters<'a>(path: &'a IdentifiedPath, out: &mut Vec<&'a str>) {
+    if let Some(Predicate::Standard(condition)) = &path.predicate {
+        walk_expr_parameters(condition, out);
+    }
+}
+
+/// Calls `f` with the root predicate of every path in `operand`, and of
+/// every path inside those predicates' own conditions.
+fn operand_root_predicates<'a>(operand: &'a Operand, f: &mut impl FnMut(&'a Predicate)) {
+    match operand {
+        Operand::Path(path) => path_root_predicates(path, f),
+        Operand::Function { args, .. } => {
+            for arg in args {
+                operand_root_predicates(arg, f);
+            }
+        }
+        Operand::Literal(_) | Operand::Parameter(_) => {}
+    }
+}
+
+fn path_root_predicates<'a>(path: &'a IdentifiedPath, f: &mut impl FnMut(&'a Predicate)) {
+    if let Some(predicate) = &path.predicate {
+        f(predicate);
+        if let Predicate::Standard(condition) = predicate {
+            expr_root_predicates(condition, f);
+        }
+    }
+}
+
+fn expr_root_predicates<'a>(expr: &'a Expr, f: &mut impl FnMut(&'a Predicate)) {
+    match expr {
+        Expr::Compare { lhs, rhs, .. } => {
+            operand_root_predicates(lhs, f);
+            operand_root_predicates(rhs, f);
+        }
+        Expr::MatchesSet { lhs, values } => {
+            operand_root_predicates(lhs, f);
+            for value in values {
+                operand_root_predicates(value, f);
+            }
+        }
+        Expr::And(a, b) | Expr::Or(a, b) => {
+            expr_root_predicates(a, f);
+            expr_root_predicates(b, f);
+        }
+        Expr::Not(a) => expr_root_predicates(a, f),
+        Expr::Exists(path) => path_root_predicates(path, f),
     }
 }
 
@@ -826,27 +1188,44 @@ fn walk_expr_parameters<'a>(expr: &'a Expr, out: &mut Vec<&'a str>) {
             walk_expr_parameters(b, out);
         }
         Expr::Not(a) => walk_expr_parameters(a, out),
-        Expr::Exists(_) => {}
+        Expr::Exists(path) => walk_path_parameters(path, out),
     }
 }
 
-fn check_path_alias(path: &IdentifiedPath, aliases: &[&str]) -> Result<(), AqlError> {
-    if aliases.contains(&path.root.as_str()) {
-        Ok(())
+/// The names a path may be rooted at, and the ones it may not but a reader
+/// might expect it could.
+struct Scope<'a> {
+    /// The class aliases `FROM` binds: the only valid roots.
+    from: &'a [&'a str],
+    /// The `AS` names of `SELECT` columns. AQL's identified path is rooted at
+    /// a class alias only, so one of these as a root is still unbound; it is
+    /// kept to say so (`Q12.14`, `lib:A-163`).
+    select: &'a [&'a str],
+}
+
+fn check_path_alias(path: &IdentifiedPath, aliases: &Scope<'_>) -> Result<(), AqlError> {
+    if aliases.from.contains(&path.root.as_str()) {
+        return Ok(());
+    }
+    // Named so it can be fixed, truncated so that a document pasted where an
+    // alias belongs is not logged (`X11.7a`).
+    let root = crate::ParseError::new("AQL", "unbound alias", &path.root).input;
+    // `SELECT e/ehr_id/value AS uid … WHERE uid = '…'` is the SQL habit this
+    // catches: an `AS` name labels a result column and is not a path root.
+    // Without this the message says only that FROM does not bind it, which
+    // reads as wrong to someone looking at the `AS uid` they wrote.
+    let message = if aliases.select.contains(&path.root.as_str()) {
+        format!(
+            "path is rooted at `{root}`, which FROM does not bind: it is a SELECT \
+             column's `AS` name, which labels a result column and cannot root a path (Q12.14)"
+        )
     } else {
-        Err(AqlError::new(
-            0,
-            format!(
-                "path is rooted at `{}`, which FROM does not bind",
-                // Named so it can be fixed, truncated so that a document
-                // pasted where an alias belongs is not logged (`X11.7a`).
-                crate::ParseError::new("AQL", "unbound alias", &path.root).input
-            ),
-        ))
-    }
+        format!("path is rooted at `{root}`, which FROM does not bind")
+    };
+    Err(AqlError::new(0, message))
 }
 
-fn check_operand_aliases(operand: &Operand, aliases: &[&str]) -> Result<(), AqlError> {
+fn check_operand_aliases(operand: &Operand, aliases: &Scope<'_>) -> Result<(), AqlError> {
     match operand {
         Operand::Path(path) => check_path_alias(path, aliases),
         Operand::Function { args, .. } => args
@@ -856,7 +1235,7 @@ fn check_operand_aliases(operand: &Operand, aliases: &[&str]) -> Result<(), AqlE
     }
 }
 
-fn check_expr_aliases(expr: &Expr, aliases: &[&str]) -> Result<(), AqlError> {
+fn check_expr_aliases(expr: &Expr, aliases: &Scope<'_>) -> Result<(), AqlError> {
     match expr {
         Expr::Compare { lhs, rhs, .. } => {
             check_operand_aliases(lhs, aliases)?;
@@ -946,6 +1325,10 @@ struct Parser {
     end: usize,
     depth: usize,
     parens: usize,
+    /// Whether the condition being read is a predicate's, where a bare node
+    /// id abbreviates a condition (`nodePredicate`, `Q12.9c`). In `WHERE`
+    /// it does not: there `at0001` is a path.
+    in_predicate: bool,
 }
 
 impl Parser {
@@ -956,6 +1339,7 @@ impl Parser {
             end,
             depth: 0,
             parens: 0,
+            in_predicate: false,
         }
     }
 
@@ -1039,7 +1423,10 @@ impl Parser {
 
     fn eat_symbol(&mut self, sym: &str) -> bool {
         if matches!(self.peek(), Some(Token::Symbol(s)) if *s == sym) {
-            self.pos += 1;
+            // `saturating_add`, not `+= 1`: under `-= 1` a comma-separated
+            // list went back over its last item and its comma forever (a
+            // `cargo mutants` timeout, `agents/auditing.md`).
+            self.pos = self.pos.saturating_add(1);
             true
         } else {
             false
@@ -1058,14 +1445,16 @@ impl Parser {
         self.expect_keyword("SELECT")?;
         let distinct = self.eat_keyword("DISTINCT");
         let top = if self.eat_keyword("TOP") {
-            Some(self.integer()?)
+            let count = self.integer()?;
+            self.refuse_top_direction()?;
+            Some(count)
         } else {
             None
         };
         if self.eat_symbol("*") {
             return Err(AqlError::new(
                 self.offset(),
-                "`SELECT *` is not supported: AQL projections must name paths (Q12.9)",
+                "`SELECT *` is not supported: AQL projections must name paths (Q12.9a)",
             ));
         }
         let mut columns = vec![self.select_column()?];
@@ -1087,10 +1476,14 @@ impl Parser {
             self.expect_keyword("BY")?;
             loop {
                 let path = self.identified_path()?;
-                let direction = if self.eat_keyword("DESC") {
+                // `orderByExpr: identifiedPath order=(DESCENDING|DESC|ASCENDING|ASC)?`.
+                // Only the short forms were read, so `ORDER BY x DESCENDING`
+                // was refused as "unexpected trailing input" (`lib:A-160`).
+                // Rendering writes the short form.
+                let direction = if self.eat_keyword("DESC") || self.eat_keyword("DESCENDING") {
                     Direction::Descending
                 } else {
-                    let _ = self.eat_keyword("ASC");
+                    let _ = self.eat_keyword("ASC") || self.eat_keyword("ASCENDING");
                     Direction::Ascending
                 };
                 order_by.push(OrderBy { path, direction });
@@ -1112,7 +1505,21 @@ impl Parser {
         };
 
         if self.pos < self.tokens.len() {
-            return Err(AqlError::new(self.offset(), "unexpected trailing input"));
+            // Two misplacements are named rather than left as "unexpected
+            // trailing input", which points at the right offset and says
+            // nothing about why (`Q12.9j`, `lib:A-163`). Both occur in
+            // EHRbase's integration-test queries: `LIMIT 5 ORDER BY …`,
+            // which AQL's fixed clause order refuses, and `TIMEWINDOW`, which
+            // SPECQUERY-20 removed from the language.
+            let message = if self.peek_keyword("ORDER") && (limit.is_some() || offset.is_some()) {
+                "`ORDER BY` must come before `LIMIT` and `OFFSET`: AQL's clauses \
+                 occur in the order SELECT, FROM, WHERE, ORDER BY, LIMIT (Q12.9j)"
+            } else if self.peek_keyword("TIMEWINDOW") {
+                "`TIMEWINDOW` was removed from AQL (SPECQUERY-20) and is not supported (Q12.9j)"
+            } else {
+                "unexpected trailing input"
+            };
+            return Err(AqlError::new(self.offset(), message));
         }
 
         Ok(AqlQuery {
@@ -1125,6 +1532,32 @@ impl Parser {
             limit,
             offset,
         })
+    }
+
+    /// Refuses `TOP n FORWARD` and `TOP n BACKWARD` by name (`Q12.9a`).
+    ///
+    /// The grammar's deprecated `top: TOP INTEGER direction=(FORWARD|BACKWARD)?`
+    /// has a direction this crate does not model. It was refused, but as
+    /// "expected `FROM`" several tokens later, after `FORWARD` had been read
+    /// as a column (`lib:A-155`). A column that is an alias *named*
+    /// `forward` is still a column: the word is refused only when another
+    /// column follows it, not `FROM`, `AS` or a comma.
+    fn refuse_top_direction(&self) -> Result<(), AqlError> {
+        let direction = ["FORWARD", "BACKWARD"]
+            .into_iter()
+            .any(|word| self.peek_keyword(word));
+        let ends_a_column = match self.tokens.get(self.pos + 1).map(|t| &t.token) {
+            Some(Token::Word(w)) => w.eq_ignore_ascii_case("FROM") || w.eq_ignore_ascii_case("AS"),
+            Some(Token::Symbol(",")) => true,
+            _ => false,
+        };
+        if direction && !ends_a_column {
+            return Err(AqlError::new(
+                self.offset(),
+                "`TOP … FORWARD` and `TOP … BACKWARD` are not supported (Q12.9a)",
+            ));
+        }
+        Ok(())
     }
 
     /// A count for `TOP`, `LIMIT` or `OFFSET`.
@@ -1190,7 +1623,45 @@ impl Parser {
                 if w.eq_ignore_ascii_case("false") {
                     return Ok(Operand::Literal(Literal::Boolean(false)));
                 }
+                // `primitive: … | NULL`: the grammar's `NULL` is a keyword,
+                // never an alias, and `Literal` has no variant for it. It
+                // was read as a path rooted at `NULL` and refused as an
+                // unbound alias, a reason that misnames the query
+                // (`Q12.9a`, `lib:A-160`).
+                if w.eq_ignore_ascii_case("NULL") {
+                    return Err(AqlError::new(
+                        offset,
+                        "the NULL literal is not supported (Q12.9a)",
+                    ));
+                }
                 if self.eat_symbol("(") {
+                    // `TERMINOLOGY('expand', …)` is a terminology-function
+                    // subquery (`terminologyFunction`), and `COUNT(*)` /
+                    // `COUNT(DISTINCT …)` are aggregate forms
+                    // (`aggregateFunctionCall`) whose arguments are not
+                    // operands. `TERMINOLOGY` parsed as an ordinary function
+                    // and `openehr-aql check` called the query clean — the
+                    // "parsed-and-ignored" `Q12.9a` forbids; the other two
+                    // were refused as "expected a value or a path" and
+                    // "expected `)`" (`lib:A-155`).
+                    if w.eq_ignore_ascii_case("TERMINOLOGY") {
+                        return Err(AqlError::new(
+                            offset,
+                            "the TERMINOLOGY function is not supported (Q12.9a)",
+                        ));
+                    }
+                    if matches!(self.peek(), Some(Token::Symbol("*"))) {
+                        return Err(AqlError::new(
+                            self.offset(),
+                            "`*` as a function argument (`COUNT(*)`) is not supported (Q12.9a)",
+                        ));
+                    }
+                    if self.peek_keyword("DISTINCT") {
+                        return Err(AqlError::new(
+                            self.offset(),
+                            "`DISTINCT` inside a function call (`COUNT(DISTINCT …)`) is not supported (Q12.9a)",
+                        ));
+                    }
                     let mut args = Vec::new();
                     if !self.eat_symbol(")") {
                         loop {
@@ -1206,10 +1677,7 @@ impl Parser {
                         args,
                     });
                 }
-                Ok(Operand::Path(IdentifiedPath {
-                    root: w,
-                    path: None,
-                }))
+                Ok(Operand::Path(self.rooted_path(w)?))
             }
             _ => Err(AqlError::new(offset, "expected a value or a path")),
         }
@@ -1218,9 +1686,39 @@ impl Parser {
     fn identified_path(&mut self) -> Result<IdentifiedPath, AqlError> {
         let offset = self.offset();
         match self.next_token() {
-            Some(Token::Path(text) | Token::Word(text)) => Ok(split_path(&text)),
+            Some(Token::Path(text)) => Ok(split_path(&text)),
+            Some(Token::Word(root)) => self.rooted_path(root),
             _ => Err(AqlError::new(offset, "expected a path")),
         }
+    }
+
+    /// The rest of a path whose alias, `root`, has been read as a bare word:
+    /// an optional predicate on the alias, then the steps after it
+    /// (`Q12.9h`). Without a predicate the alias is the whole path, as
+    /// before; a word followed by `/` was already lexed as one path token.
+    fn rooted_path(&mut self, root: String) -> Result<IdentifiedPath, AqlError> {
+        if !self.eat_symbol("[") {
+            return Ok(IdentifiedPath {
+                root,
+                predicate: None,
+                path: None,
+            });
+        }
+        let predicate = self.nested(Self::predicate)?;
+        self.expect_symbol("]")?;
+        let path = match self.peek() {
+            Some(Token::PathTail(tail)) => {
+                let tail = tail.clone();
+                self.pos += 1;
+                Some(tail)
+            }
+            _ => None,
+        };
+        Ok(IdentifiedPath {
+            root,
+            predicate: Some(predicate),
+            path,
+        })
     }
 
     fn containment(&mut self) -> Result<(From, usize), AqlError> {
@@ -1271,12 +1769,6 @@ impl Parser {
         let Some(Token::Word(rm_type)) = self.next_token() else {
             return Err(AqlError::new(offset, "expected an RM class name"));
         };
-        if rm_type.eq_ignore_ascii_case("VERSION") {
-            return Err(AqlError::new(
-                offset,
-                "the VERSION class extension is not supported (Q12.9)",
-            ));
-        }
         // An alias is a bare word that is not one of the words that continue
         // the FROM clause. Checking the keyword list here is what lets
         // `CONTAINS COMPOSITION c CONTAINS OBSERVATION o` parse without
@@ -1295,7 +1787,11 @@ impl Parser {
             _ => None,
         };
         let predicate = if self.eat_symbol("[") {
-            let p = self.predicate()?;
+            let p = if rm_type.eq_ignore_ascii_case("VERSION") {
+                self.version_predicate()?
+            } else {
+                self.predicate()?
+            };
             self.expect_symbol("]")?;
             Some(p)
         } else {
@@ -1309,27 +1805,144 @@ impl Parser {
         Ok((class, 1))
     }
 
+    /// `versionPredicate: LATEST_VERSION | ALL_VERSIONS | standardPredicate`
+    /// (`Q12.9g`). An archetype id is not one of the three: a `VERSION` is
+    /// not archetyped, its content is, and the grammar says so.
+    fn version_predicate(&mut self) -> Result<Predicate, AqlError> {
+        let closes = matches!(
+            self.tokens.get(self.pos + 1).map(|t| &t.token),
+            Some(Token::Symbol("]"))
+        );
+        if closes && self.eat_keyword("LATEST_VERSION") {
+            return Ok(Predicate::LatestVersion);
+        }
+        if closes && self.eat_keyword("ALL_VERSIONS") {
+            return Ok(Predicate::AllVersions);
+        }
+        let offset = self.offset();
+        match self.predicate()? {
+            Predicate::Archetype(_) => Err(AqlError::new(
+                offset,
+                "a VERSION predicate is LATEST_VERSION, ALL_VERSIONS, or a condition, not an archetype id",
+            )),
+            other => Ok(other),
+        }
+    }
+
     fn predicate(&mut self) -> Result<Predicate, AqlError> {
         // An archetype shorthand is a single bare word containing `-` and `.`
-        // followed immediately by `]`. Anything else is a condition.
+        // followed immediately by `]`. A node-id shorthand is a bare `at` or
+        // `id` code, alone or followed by `, <name>`. Anything else is a
+        // condition.
         if let Some(Token::Word(w) | Token::Path(w)) = self.peek() {
             let looks_archetype = w.contains('-') && w.contains('.');
-            let next_is_close = matches!(
-                self.tokens.get(self.pos + 1).map(|t| &t.token),
-                Some(Token::Symbol("]"))
-            );
+            let next = self.tokens.get(self.pos + 1).map(|t| &t.token);
+            let next_is_close = matches!(next, Some(Token::Symbol("]")));
             if looks_archetype && next_is_close {
                 let id = w.clone();
                 self.pos += 1;
                 return Ok(Predicate::Archetype(id));
             }
+            // `nodePredicate: ARCHETYPE_HRID (SYM_COMMA …)?` — an archetype
+            // id and a name. Read as a condition it would hide the archetype
+            // from `archetype_ids()`, which authorisation reads (`Q12.13`),
+            // so it is refused by name (`Q12.9a`, `lib:A-156`), not as
+            // "expected a comparison operator".
+            if looks_archetype && matches!(next, Some(Token::Symbol(","))) {
+                return Err(AqlError::new(
+                    self.offset(),
+                    "an archetype predicate with a name (`[archetype-id, 'name']`) is not supported (Q12.9a)",
+                ));
+            }
+        }
+        // `archetypePredicate: PARAMETER` — an archetype named only when the
+        // query is bound, which `archetype_ids()` cannot report (`lib:A-156`).
+        if matches!(self.peek(), Some(Token::Parameter(_)))
+            && matches!(
+                self.tokens.get(self.pos + 1).map(|t| &t.token),
+                Some(Token::Symbol("]"))
+            )
+        {
+            return Err(AqlError::new(
+                self.offset(),
+                "a parameter as the whole predicate (`[$archetype]`) is not supported (Q12.9a)",
+            ));
         }
         // A predicate's condition is rendered inside `[…]` on its own, so its
         // parentheses are counted on their own too.
         let outer = std::mem::take(&mut self.parens);
+        let was_in_predicate = std::mem::replace(&mut self.in_predicate, true);
         let condition = self.expr();
         self.parens = outer;
+        self.in_predicate = was_in_predicate;
         Ok(Predicate::Standard(Box::new(condition?.0)))
+    }
+
+    /// The node-id shorthand of AQL's `nodePredicate` (`Q12.9c`):
+    /// `[at0001]` is `[archetype_node_id = 'at0001']`, and
+    /// `[at0001, 'Systolic']` adds `AND name/value = 'Systolic'`.
+    ///
+    /// It is read as the condition it abbreviates, a `Predicate::Standard`,
+    /// and never as a `Predicate::Archetype`: `archetype_ids()` is what an
+    /// authorisation check reads before a query runs (`Q12.13`), and a node
+    /// id is not an archetype. Rendering writes the long form, which parses
+    /// back to the same tree.
+    ///
+    /// The grammar also combines them, `nodePredicate AND nodePredicate` and
+    /// `OR` (`[at0001 or at0002, 'x']`, `[at0001 and name/value = $n]`), so
+    /// a node id is read here wherever a predicate's condition has an operand
+    /// that is one, alone before `]`, `,`, `)`, `AND` or `OR`. Only the
+    /// shorthand standing first was read until `lib:A-158`; the rest were
+    /// refused as "expected a comparison operator". Returns the condition
+    /// and its height.
+    fn node_condition(&mut self, code: String) -> Result<(Expr, usize), AqlError> {
+        let attribute = |root: &str, path: Option<&str>| {
+            Operand::Path(IdentifiedPath {
+                root: root.to_owned(),
+                predicate: None,
+                path: path.map(str::to_owned),
+            })
+        };
+        let mut condition = Expr::Compare {
+            lhs: attribute("archetype_node_id", None),
+            op: CompareOp::Equal,
+            rhs: Operand::Literal(Literal::String(code)),
+        };
+        if self.eat_symbol(",") {
+            let offset = self.offset();
+            let name = match self.next_token() {
+                Some(Token::String(v)) => Operand::Literal(Literal::String(v)),
+                Some(Token::Parameter(p)) => Operand::Parameter(p),
+                _ => {
+                    return Err(AqlError::new(
+                        offset,
+                        "expected a quoted name or a parameter after the node id",
+                    ));
+                }
+            };
+            condition = Expr::And(
+                Box::new(condition),
+                Box::new(Expr::Compare {
+                    lhs: attribute("name", Some("value")),
+                    op: CompareOp::Equal,
+                    rhs: name,
+                }),
+            );
+            return Ok((condition, 2));
+        }
+        Ok((condition, 1))
+    }
+
+    /// The node id the next token is, if it stands alone as a predicate's
+    /// operand: see [`Self::node_condition`].
+    fn node_shorthand(&self) -> Option<String> {
+        let Some(Token::Word(w)) = self.peek() else {
+            return None;
+        };
+        let next = self.tokens.get(self.pos + 1).map(|t| &t.token);
+        let ends_operand = matches!(next, Some(Token::Symbol("]" | "," | ")")))
+            || matches!(next, Some(Token::Word(k)) if k.eq_ignore_ascii_case("AND") || k.eq_ignore_ascii_case("OR"));
+        (self.in_predicate && is_node_id(w) && ends_operand).then(|| w.clone())
     }
 
     fn expr(&mut self) -> Result<(Expr, usize), AqlError> {
@@ -1366,6 +1979,10 @@ impl Parser {
             self.expect_symbol(")")?;
             return Ok(inner);
         }
+        if let Some(code) = self.node_shorthand() {
+            self.pos += 1;
+            return self.node_condition(code);
+        }
         let lhs = self.operand()?;
         if self.eat_keyword("MATCHES") {
             // openEHR writes value sets in braces; real queries in the wild
@@ -1376,6 +1993,12 @@ impl Parser {
                 "}"
             } else if self.eat_symbol("(") {
                 ")"
+            } else if self.peek_keyword("TERMINOLOGY") {
+                // `matchesOperand: … | terminologyFunction` (`lib:A-155`).
+                return Err(AqlError::new(
+                    self.offset(),
+                    "the TERMINOLOGY function is not supported (Q12.9a)",
+                ));
             } else {
                 return Err(AqlError::new(
                     self.offset(),
@@ -1413,16 +2036,29 @@ impl Parser {
     }
 }
 
+/// An `at` or `id` code, such as `at0001`, `at0001.1` or `id5`: AQL's
+/// `AT_CODE` and `ID_CODE`, lower case as the grammar writes them.
+fn is_node_id(word: &str) -> bool {
+    word.strip_prefix("at")
+        .or_else(|| word.strip_prefix("id"))
+        .is_some_and(|digits| {
+            digits
+                .split('.')
+                .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+        })
+}
+
+/// A `Token::Path`, which always holds a `/` (the lexer makes one only on
+/// seeing it), split at its first. A bare alias is a `Token::Word` and goes
+/// through `Parser::rooted_path` instead, since it may carry a predicate.
 fn split_path(text: &str) -> IdentifiedPath {
-    match text.split_once('/') {
-        Some((root, path)) => IdentifiedPath {
-            root: root.to_owned(),
-            path: Some(path.to_owned()),
-        },
-        None => IdentifiedPath {
-            root: text.to_owned(),
-            path: None,
-        },
+    let (root, path) = text
+        .split_once('/')
+        .map_or((text, None), |(root, path)| (root, Some(path)));
+    IdentifiedPath {
+        root: root.to_owned(),
+        predicate: None,
+        path: path.map(str::to_owned),
     }
 }
 
@@ -1542,6 +2178,89 @@ mod tests {
         q.check().unwrap();
     }
 
+    /// A rendering carries the parentheses the parser needs and no others
+    /// (`A-05`), and reparses to the same tree. Each case is written the way
+    /// its tree renders; the second column is what it was written as, where
+    /// that differs, so the redundant parentheses are seen to drop.
+    #[test]
+    fn a_rendering_parenthesises_only_where_the_grammar_needs_it() {
+        let cases = [
+            // WHERE: OR loosest, then AND, then NOT; both associate left.
+            (
+                "c/a = 1 OR c/b = 2 OR c/c = 3",
+                "(c/a = 1 OR c/b = 2) OR c/c = 3",
+            ),
+            ("c/a = 1 OR (c/b = 2 OR c/c = 3)", ""),
+            (
+                "c/a = 1 AND c/b = 2 OR c/c = 3",
+                "(c/a = 1 AND c/b = 2) OR c/c = 3",
+            ),
+            (
+                "c/a = 1 OR c/b = 2 AND c/c = 3",
+                "c/a = 1 OR (c/b = 2 AND c/c = 3)",
+            ),
+            ("c/a = 1 AND (c/b = 2 OR c/c = 3)", ""),
+            ("(c/a = 1 OR c/b = 2) AND c/c = 3", ""),
+            (
+                "c/a = 1 AND c/b = 2 AND c/c = 3",
+                "(c/a = 1 AND c/b = 2) AND c/c = 3",
+            ),
+            ("c/a = 1 AND (c/b = 2 AND c/c = 3)", ""),
+            ("NOT c/a = 1", "NOT (c/a = 1)"),
+            ("NOT (c/a = 1 AND c/b = 2)", ""),
+            ("NOT NOT EXISTS c/x", ""),
+            ("NOT c/a = 1 AND c/b = 2", "(NOT c/a = 1) AND c/b = 2"),
+        ];
+        for (rendered, written) in cases {
+            let text = if written.is_empty() {
+                rendered
+            } else {
+                written
+            };
+            let q: AqlQuery =
+                format!("SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c WHERE {text}")
+                    .parse()
+                    .unwrap_or_else(|e| panic!("{text}: {e}"));
+            let out = q.to_string();
+            assert!(
+                out.ends_with(&format!("WHERE {rendered}")),
+                "{text} rendered {out}"
+            );
+            assert_eq!(out.parse::<AqlQuery>().unwrap(), q, "{text}");
+        }
+
+        let from = [
+            ("EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o", ""),
+            (
+                "EHR e CONTAINS COMPOSITION c OR SECTION s",
+                "EHR e CONTAINS (COMPOSITION c OR SECTION s)",
+            ),
+            ("(EHR e CONTAINS COMPOSITION c) OR OBSERVATION o", ""),
+            ("(EHR e CONTAINS COMPOSITION c) AND OBSERVATION o", ""),
+            (
+                "EHR e NOT CONTAINS COMPOSITION c AND SECTION s",
+                "EHR e NOT CONTAINS (COMPOSITION c AND SECTION s)",
+            ),
+        ];
+        for (rendered, written) in from {
+            let text = if written.is_empty() {
+                rendered
+            } else {
+                written
+            };
+            let q: AqlQuery = format!("SELECT e/ehr_id/value FROM {text}")
+                .parse()
+                .unwrap_or_else(|e| panic!("{text}: {e}"));
+            let out = q.to_string();
+            assert_eq!(
+                out,
+                format!("SELECT e/ehr_id/value FROM {rendered}"),
+                "{text}"
+            );
+            assert_eq!(out.parse::<AqlQuery>().unwrap(), q, "{text}");
+        }
+    }
+
     #[test]
     fn a_parsed_query_reparses_from_its_own_rendering() {
         let q: AqlQuery = BLOOD_PRESSURE.parse().unwrap();
@@ -1550,8 +2269,8 @@ mod tests {
             panic!("re-parse failed: {e}\nrendered: {rendered}");
         });
         // Full structural equality, not a spot check: the rendering normalises
-        // whitespace and adds parentheses (see spec/audit.md A-05), and the
-        // point of the requirement is that none of that changes the query.
+        // whitespace (see spec/audit.md A-05), and the point of the
+        // requirement is that none of that changes the query.
         assert_eq!(again, q);
     }
 
@@ -1625,12 +2344,464 @@ mod tests {
     fn unsupported_constructs_are_refused_and_say_so() {
         for (text, needle) in [
             ("SELECT * FROM COMPOSITION c", "SELECT *"),
-            ("SELECT c/uid FROM VERSION v", "VERSION"),
+            ("SELECT c/uid FROM COMPOSITION c[$archetype]", "parameter"),
         ] {
             let err = text.parse::<AqlQuery>().unwrap_err();
             assert!(err.reason.contains(needle), "{err}");
             // And the refusal points at the spec section that records it.
             assert!(err.reason.contains("Q12.9"), "{err}");
+        }
+    }
+
+    /// `lib:A-155`: every construct `Q12.9a` lists is refused by name, at
+    /// the token that starts it.
+    #[test]
+    fn every_unmodelled_construct_is_refused_naming_q12_9a() {
+        for (text, needle, at) in [
+            ("SELECT COUNT(*) FROM COMPOSITION c", "COUNT(*)", "*"),
+            (
+                "SELECT COUNT(DISTINCT c/uid/value) FROM COMPOSITION c",
+                "DISTINCT",
+                "DISTINCT",
+            ),
+            (
+                "SELECT TERMINOLOGY('expand', 'hl7.org/fhir/4.0', 'url=x') FROM EHR e",
+                "TERMINOLOGY",
+                "TERMINOLOGY",
+            ),
+            (
+                "SELECT c FROM COMPOSITION c WHERE c/x MATCHES TERMINOLOGY('a', 'b', 'c')",
+                "TERMINOLOGY",
+                "TERMINOLOGY",
+            ),
+            (
+                "SELECT c FROM COMPOSITION c WHERE c/x MATCHES {terminology('a', 'b', 'c')}",
+                "TERMINOLOGY",
+                "terminology",
+            ),
+            (
+                "SELECT c FROM COMPOSITION c WHERE c/x MATCHES {terminology://snomed-ct/x}",
+                "URI",
+                "://",
+            ),
+            (
+                "SELECT c FROM COMPOSITION c[at0001, SNOMED::123]",
+                "terminology code",
+                "::",
+            ),
+            (
+                "SELECT TOP 5 FORWARD c FROM COMPOSITION c",
+                "FORWARD",
+                "FORWARD",
+            ),
+            (
+                "SELECT f FROM FOLDER f[openEHR-EHR-FOLDER.generic.v1, 'root']",
+                "with a name",
+                "openEHR-EHR-FOLDER",
+            ),
+            (
+                "SELECT d FROM COMPOSITION d[$archetype]",
+                "parameter",
+                "$archetype",
+            ),
+            (
+                "SELECT c[openEHR-EHR-COMPOSITION.x.v1, 'n']/uid FROM COMPOSITION c",
+                "with a name",
+                "openEHR-EHR-COMPOSITION",
+            ),
+            (
+                "SELECT TOP 5 FORWARD c/uid/value FROM COMPOSITION c",
+                "FORWARD",
+                "FORWARD",
+            ),
+            (
+                "SELECT TOP 5 backward c FROM COMPOSITION c",
+                "BACKWARD",
+                "backward",
+            ),
+            ("SELECT NULL FROM EHR e", "NULL", "NULL"),
+            (
+                "SELECT e/ehr_id/value FROM EHR e WHERE e/x = null",
+                "NULL",
+                "null",
+            ),
+            (
+                "SELECT e/ehr_id/value FROM EHR e[ehr_id/value = Null]",
+                "NULL",
+                "Null",
+            ),
+        ] {
+            let err = text.parse::<AqlQuery>().unwrap_err();
+            assert!(err.reason.contains(needle), "{text}: {err}");
+            assert!(err.reason.contains("(Q12.9a)"), "{text}: {err}");
+            assert_eq!(err.offset, text.find(at).unwrap(), "{text}: {err}");
+        }
+    }
+
+    /// `lib:A-160`: `ORDER BY` takes the long direction words as well as
+    /// the short ones, and renders the short form.
+    #[test]
+    fn a_misplaced_clause_and_timewindow_are_refused_by_name() {
+        // `lib:A-163`: both were "unexpected trailing input". The offset
+        // still points at the word that is out of place.
+        for (text, at, needle) in [
+            (
+                "SELECT c FROM COMPOSITION c LIMIT 5 ORDER BY c/name/value",
+                36,
+                "`ORDER BY` must come before",
+            ),
+            (
+                "SELECT c FROM COMPOSITION c LIMIT 5 OFFSET 2 ORDER BY c/name/value DESC",
+                45,
+                "`ORDER BY` must come before",
+            ),
+            (
+                "SELECT c FROM COMPOSITION c TIMEWINDOW PT12H/2019-10-24",
+                28,
+                "`TIMEWINDOW` was removed from AQL (SPECQUERY-20)",
+            ),
+            (
+                "SELECT c FROM COMPOSITION c WHERE c/name/value = 'x' timewindow PT1H",
+                53,
+                "`TIMEWINDOW` was removed",
+            ),
+        ] {
+            let err = text.parse::<AqlQuery>().expect_err(text);
+            assert_eq!(err.offset, at, "{text}: {err}");
+            assert!(err.reason.contains(needle), "{text}: {err}");
+            assert!(err.reason.contains("(Q12.9j)"), "{text}: {err}");
+        }
+        // Anything else after a complete query is still trailing input,
+        // including an `ORDER BY` repeated with no `LIMIT` before it.
+        for text in [
+            "SELECT c FROM COMPOSITION c ORDER BY c/name/value ORDER BY c/uid/value",
+            "SELECT c FROM COMPOSITION c LIMIT 5 WHERE c/name/value = 'x'",
+            "SELECT c FROM COMPOSITION c LIMIT 5 TIMEWINDOWS",
+        ] {
+            let err = text.parse::<AqlQuery>().expect_err(text);
+            assert_eq!(err.reason, "unexpected trailing input", "{text}");
+        }
+    }
+
+    #[test]
+    fn a_select_alias_used_as_a_path_root_is_named_as_one() {
+        // `lib:A-163`: `AS uid` labels a result column. Rooting a path at
+        // it is still unbound (`Q12.14`), and the message now says why.
+        for text in [
+            "SELECT e/ehr_id/value AS uid FROM EHR e WHERE uid = 'x'",
+            "SELECT e/ehr_id/value AS uid FROM EHR e WHERE uid MATCHES {'x'}",
+            "SELECT e/ehr_id/value AS uid FROM EHR e ORDER BY uid",
+            "SELECT e/ehr_id/value AS uid, uid/value FROM EHR e",
+        ] {
+            let q: AqlQuery = text.parse().unwrap_or_else(|e| panic!("{text}: {e}"));
+            let err = q.check().expect_err(text);
+            assert!(
+                err.reason.contains("it is a SELECT column's `AS` name"),
+                "{text}: {err}"
+            );
+            assert!(err.reason.contains("(Q12.14)"), "{text}: {err}");
+        }
+        // An alias no column declares keeps the plain message.
+        let q: AqlQuery = "SELECT e/ehr_id/value AS uid FROM EHR e WHERE x = 'y'"
+            .parse()
+            .unwrap();
+        assert_eq!(
+            q.check().unwrap_err().reason,
+            "path is rooted at `x`, which FROM does not bind"
+        );
+        // And a FROM alias that a column also uses as its name is bound.
+        let q: AqlQuery = "SELECT e/ehr_id/value AS e FROM EHR e WHERE e/ehr_id/value = 'y'"
+            .parse()
+            .unwrap();
+        assert!(q.check().is_ok());
+    }
+
+    #[test]
+    fn order_by_reads_ascending_and_descending_in_full() {
+        for (word, direction) in [
+            ("DESCENDING", Direction::Descending),
+            ("descending", Direction::Descending),
+            ("DESC", Direction::Descending),
+            ("ASCENDING", Direction::Ascending),
+            ("Ascending", Direction::Ascending),
+            ("ASC", Direction::Ascending),
+        ] {
+            let text = format!(
+                "SELECT c/name/value FROM COMPOSITION c ORDER BY c/name/value {word}, c/uid/value"
+            );
+            let q: AqlQuery = text.parse().unwrap_or_else(|e| panic!("{text}: {e}"));
+            assert_eq!(q.order_by.len(), 2, "{text}");
+            assert_eq!(q.order_by[0].direction, direction, "{text}");
+            assert_eq!(q.order_by[1].direction, Direction::Ascending, "{text}");
+            let short = if direction == Direction::Descending {
+                " DESC"
+            } else {
+                ""
+            };
+            assert!(
+                q.to_string()
+                    .ends_with(&format!("ORDER BY c/name/value{short}, c/uid/value")),
+                "{q}"
+            );
+        }
+    }
+
+    /// `Q12.9h`: a predicate on a path's root alias is read, rendered, and
+    /// reported — its archetype by `archetype_ids()`, which authorisation
+    /// reads (`Q12.13`), and its parameters by `parameters()`.
+    #[test]
+    fn a_predicate_on_a_paths_root_alias_is_part_of_the_path() {
+        let text = "SELECT c[openEHR-EHR-COMPOSITION.report.v1]/content[at0002]/name/value, \
+                    o[name/value = $name] \
+                    FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o \
+                    WHERE EXISTS c[openEHR-EHR-COMPOSITION.other.v1]/uid \
+                    AND o[at0001]/data/x > $low \
+                    ORDER BY c [ name/value = $order ] /uid/value LIMIT 1";
+        let query: AqlQuery = text.parse().unwrap_or_else(|e| panic!("{e}"));
+        let Operand::Path(first) = &query.columns[0].expr else {
+            panic!("a path")
+        };
+        assert_eq!(first.root, "c");
+        assert_eq!(
+            first.predicate,
+            Some(Predicate::Archetype(
+                "openEHR-EHR-COMPOSITION.report.v1".into()
+            ))
+        );
+        assert_eq!(first.path.as_deref(), Some("content[at0002]/name/value"));
+        let Operand::Path(second) = &query.columns[1].expr else {
+            panic!("a path")
+        };
+        assert!(matches!(second.predicate, Some(Predicate::Standard(_))));
+        assert_eq!(second.path, None);
+        assert_eq!(
+            query.archetype_ids(),
+            [
+                "openEHR-EHR-COMPOSITION.report.v1",
+                "openEHR-EHR-COMPOSITION.other.v1"
+            ]
+        );
+        assert_eq!(query.parameters(), ["name", "low", "order"]);
+        assert_eq!(query.order_by[0].path.path.as_deref(), Some("uid/value"));
+        query.check().unwrap();
+        let rendered = query.to_string();
+        assert!(
+            rendered.contains("SELECT c[openEHR-EHR-COMPOSITION.report.v1]/content[at0002]/name/value, o[name/value = $name]"),
+            "{rendered}"
+        );
+        let again: AqlQuery = rendered.parse().unwrap();
+        assert_eq!(again, query);
+        assert_eq!(again.to_string(), rendered);
+        // The node-id shorthand on the root is the condition it abbreviates.
+        let Some(Expr::And(_, rhs)) = &query.where_clause else {
+            panic!("an AND")
+        };
+        let Expr::Compare {
+            lhs: Operand::Path(node),
+            ..
+        } = rhs.as_ref()
+        else {
+            panic!("a comparison")
+        };
+        assert!(
+            matches!(node.predicate, Some(Predicate::Standard(_))),
+            "{node}"
+        );
+        // An archetype nested in a predicate's own condition is reported too.
+        let nested: AqlQuery = "SELECT c FROM EHR e[x[openEHR-EHR-CLUSTER.a.v1]/y = 1] \
+                                CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.b.v1] \
+                                WHERE c[p[openEHR-EHR-CLUSTER.c.v1]/q = $v]/uid = 'u'"
+            .parse()
+            .unwrap();
+        assert_eq!(
+            nested.archetype_ids(),
+            [
+                "openEHR-EHR-COMPOSITION.b.v1",
+                "openEHR-EHR-CLUSTER.a.v1",
+                "openEHR-EHR-CLUSTER.c.v1"
+            ]
+        );
+        assert_eq!(nested.parameters(), ["v"]);
+    }
+
+    /// The tail after a root predicate is a path, and `/` with no step after
+    /// it is refused where it stands.
+    #[test]
+    fn a_root_predicate_must_be_followed_by_a_step_or_nothing() {
+        for (text, at) in [
+            ("SELECT c[at0001]/ FROM COMPOSITION c", "/ "),
+            ("SELECT c[at0001]/[at0002] FROM COMPOSITION c", "/["),
+            ("SELECT c[at0001]/9 FROM COMPOSITION c", "/9"),
+        ] {
+            let err = text.parse::<AqlQuery>().unwrap_err();
+            assert_eq!(err.reason, "expected a path step after `/`", "{text}");
+            assert_eq!(err.offset, text.find(at).unwrap(), "{text}");
+        }
+        // A tail anywhere but after a root predicate is not a value.
+        for text in [
+            "SELECT c FROM COMPOSITION c[openEHR-EHR-COMPOSITION.x.v1]/uid",
+            "SELECT c FROM COMPOSITION c WHERE (c/x = 1)/y = 2",
+        ] {
+            assert!(text.parse::<AqlQuery>().is_err(), "{text}");
+        }
+        // And the tail is scanned as steps: its own predicates and hyphens
+        // stay in it, and it stops before a comment.
+        let query: AqlQuery = "SELECT c[at0001]/a-b[at0002, 'x y']/c -- note\nFROM COMPOSITION c"
+            .parse()
+            .unwrap();
+        let Operand::Path(path) = &query.columns[0].expr else {
+            panic!("a path")
+        };
+        assert_eq!(path.path.as_deref(), Some("a-b[at0002, 'x y']/c"));
+    }
+
+    /// `Q12.9g`: `VERSION` is a class in `FROM`, with its own three
+    /// predicates, and an archetype id is not one of them.
+    #[test]
+    fn the_version_class_and_its_predicates_round_trip() {
+        for (text, predicate) in [
+            (
+                "SELECT v/commit_audit/time_committed/value FROM EHR e CONTAINS VERSION v[LATEST_VERSION] CONTAINS COMPOSITION c",
+                Some(Predicate::LatestVersion),
+            ),
+            (
+                "SELECT v/uid/value FROM VERSION v[all_versions] CONTAINS COMPOSITION c",
+                Some(Predicate::AllVersions),
+            ),
+            (
+                "SELECT c FROM EHR e CONTAINS (VERSION CONTAINS COMPOSITION c)",
+                None,
+            ),
+        ] {
+            let query: AqlQuery = text.parse().unwrap_or_else(|e| panic!("{text}: {e}"));
+            let version = query
+                .from
+                .classes()
+                .into_iter()
+                .find(|c| c.rm_type.eq_ignore_ascii_case("VERSION"))
+                .expect("a VERSION class");
+            assert_eq!(version.predicate, predicate, "{text}");
+            query.check().unwrap();
+            let again: AqlQuery = query.to_string().parse().unwrap();
+            assert_eq!(again, query, "{text}");
+        }
+        let condition: AqlQuery =
+            "SELECT v FROM VERSION v[commit_audit/time_committed/value > $since]"
+                .parse()
+                .unwrap();
+        assert!(matches!(
+            condition.from.classes()[0].predicate,
+            Some(Predicate::Standard(_))
+        ));
+        assert_eq!(condition.parameters(), ["since"]);
+        assert_eq!(
+            "SELECT v FROM VERSION v[LATEST_VERSION]"
+                .parse::<AqlQuery>()
+                .unwrap()
+                .to_string(),
+            "SELECT v FROM VERSION v[LATEST_VERSION]"
+        );
+        for (text, reason) in [
+            (
+                "SELECT v FROM VERSION v[openEHR-EHR-COMPOSITION.x.v1]",
+                "a VERSION predicate is LATEST_VERSION, ALL_VERSIONS, or a condition, not an archetype id",
+            ),
+            (
+                "SELECT c FROM COMPOSITION c[LATEST_VERSION]",
+                "expected a comparison operator",
+            ),
+        ] {
+            let err = text.parse::<AqlQuery>().unwrap_err();
+            assert_eq!(err.reason, reason, "{text}");
+        }
+        assert_eq!(Predicate::AllVersions.to_string(), "[ALL_VERSIONS]");
+    }
+
+    /// `lib:A-156`'s refusals are as narrow as the constructs they name: a
+    /// parameter that begins a condition is a condition, and a stray `/`
+    /// after no predicate is still just an unexpected character.
+    #[test]
+    fn the_a156_refusals_reach_no_further_than_their_construct() {
+        let query: AqlQuery = "SELECT c FROM EHR e[$id = ehr_id/value] CONTAINS COMPOSITION c"
+            .parse()
+            .unwrap();
+        assert_eq!(query.parameters(), ["id"]);
+        let err = "SELECT c FROM COMPOSITION c WHERE c/x > /5"
+            .parse::<AqlQuery>()
+            .unwrap_err();
+        assert_eq!(err.reason, "unexpected character", "{err}");
+    }
+
+    /// An alias that happens to be called `forward` is still a column after
+    /// `TOP n`: only a direction followed by another column is refused.
+    #[test]
+    fn a_column_named_forward_is_not_a_top_direction() {
+        for text in [
+            "SELECT TOP 5 forward FROM COMPOSITION forward",
+            "SELECT TOP 5 forward AS f FROM COMPOSITION forward",
+            "SELECT TOP 5 forward, c FROM COMPOSITION forward CONTAINS COMPOSITION c",
+        ] {
+            let query: AqlQuery = text.parse().unwrap_or_else(|e| panic!("{text}: {e}"));
+            assert_eq!(query.top, Some(5), "{text}");
+        }
+        // And `TOP` with no direction is untouched.
+        let query: AqlQuery = "SELECT TOP 5 c FROM COMPOSITION c".parse().unwrap();
+        assert_eq!(query.columns.len(), 1);
+    }
+
+    /// `lib:A-154`: AQL's `COMMENT` rule — two dashes, then a space, a line
+    /// break, or the end — and nothing wider.
+    #[test]
+    fn comments_are_skipped_wherever_whitespace_may_stand() {
+        let plain: AqlQuery = "SELECT c/uid/value FROM COMPOSITION c WHERE c/x > 5"
+            .parse()
+            .unwrap();
+        for text in [
+            "-- a heading\nSELECT c/uid/value FROM COMPOSITION c WHERE c/x > 5",
+            "--\nSELECT c/uid/value FROM COMPOSITION c WHERE c/x > 5",
+            "--\r\nSELECT c/uid/value FROM COMPOSITION c WHERE c/x > 5",
+            "SELECT c/uid/value -- the uid\r\nFROM COMPOSITION c WHERE c/x > 5",
+            "SELECT c/uid/value --\r\nFROM COMPOSITION c WHERE c/x > 5",
+            "SELECT c/uid/value --\nFROM COMPOSITION c WHERE c/x > 5",
+            "SELECT c/uid/value-- no space before\nFROM COMPOSITION c WHERE c/x > 5",
+            "SELECT c/uid/value FROM COMPOSITION c WHERE c/x > 5 -- to the end",
+            "SELECT c/uid/value FROM COMPOSITION c WHERE c/x > 5--",
+            "SELECT c/uid/value FROM COMPOSITION c WHERE c/x > 5 --\n-- two\n",
+        ] {
+            let query: AqlQuery = text.parse().unwrap_or_else(|e| panic!("{text:?}: {e}"));
+            assert_eq!(query, plain, "{text:?}");
+        }
+        // Inside a string, a predicate, or an archetype id, `--` is text.
+        let query: AqlQuery = "SELECT c FROM COMPOSITION c WHERE c/name/value = 'a -- b'"
+            .parse()
+            .unwrap();
+        assert!(query.to_string().contains("'a -- b'"), "{query}");
+        let query: AqlQuery =
+            "SELECT c/content[openEHR-EHR-OBSERVATION.a--b.v1] FROM COMPOSITION c"
+                .parse()
+                .unwrap();
+        assert!(query.to_string().contains("a--b"), "{query}");
+        // A word never ends in `--`, so no rendering can write one that a
+        // reparse reads as a comment (the `fuzz / openehr` input, below).
+        for text in [
+            "SELECT c FROM EHRSSELE--\r Cc-ELE--c",
+            "SELECT c FROM EHR e--\tCONTAINS COMPOSITION c",
+            "SELECT c FROM EHR e---x CONTAINS COMPOSITION c",
+        ] {
+            assert!(text.parse::<AqlQuery>().is_err(), "{text:?}");
+        }
+        let query: AqlQuery = "SELECT c FROM COMPOSITION c[openEHR-EHR-COMPOSITION.a--b_c.v1]"
+            .parse()
+            .unwrap();
+        assert_eq!(query.to_string().parse::<AqlQuery>().unwrap(), query);
+        // Not a comment: two dashes then anything else, and one lone `\r`.
+        for text in [
+            "SELECT c FROM COMPOSITION c WHERE c/x > --5",
+            "SELECT c FROM COMPOSITION c WHERE c/x > 5 --\rx",
+            "SELECT c FROM COMPOSITION c WHERE c/x > 5 --\r",
+            "SELECT c FROM COMPOSITION c WHERE c/x > 5 --\tx",
+        ] {
+            assert!(text.parse::<AqlQuery>().is_err(), "{text:?}");
         }
     }
 
@@ -1712,6 +2883,127 @@ mod tests {
                 .is_err(),
             "a literal ending in a dangling backslash is unterminated"
         );
+    }
+
+    /// `lib:A-158`: node ids combined by `AND` and `OR` inside a predicate,
+    /// as `nodePredicate` allows, each read as the condition it abbreviates.
+    #[test]
+    fn node_ids_combine_inside_a_predicate() {
+        for (text, long) in [
+            (
+                "SELECT c[at001 or at002] FROM COMPOSITION c",
+                "SELECT c[archetype_node_id = 'at001' OR archetype_node_id = 'at002'] FROM COMPOSITION c",
+            ),
+            (
+                "SELECT c[at001, 'Name' OR at002, $same] FROM COMPOSITION c",
+                "SELECT c[archetype_node_id = 'at001' AND name/value = 'Name' OR archetype_node_id = 'at002' AND name/value = $same] FROM COMPOSITION c",
+            ),
+            (
+                "SELECT c[at001 and archetype_node_id = name/value] FROM COMPOSITION c",
+                "SELECT c[archetype_node_id = 'at001' AND archetype_node_id = name/value] FROM COMPOSITION c",
+            ),
+            (
+                "SELECT c FROM COMPOSITION c[(at001 or id2) and data = 1]",
+                "SELECT c FROM COMPOSITION c[(archetype_node_id = 'at001' OR archetype_node_id = 'id2') AND data = 1]",
+            ),
+            (
+                "SELECT c[at001 or at002 or data=1] FROM COMPOSITION c",
+                "SELECT c[archetype_node_id = 'at001' OR archetype_node_id = 'at002' OR data = 1] FROM COMPOSITION c",
+            ),
+        ] {
+            let query: AqlQuery = text.parse().unwrap_or_else(|e| panic!("{text}: {e}"));
+            let expected: AqlQuery = long.parse().unwrap();
+            assert_eq!(query, expected, "{text}");
+            assert_eq!(query.to_string(), long);
+        }
+        // In `WHERE` a node id is a path, as it always was; so is one that a
+        // comparison follows inside a predicate.
+        let query: AqlQuery = "SELECT c FROM COMPOSITION c WHERE at0001 = 1 AND c/x = 2"
+            .parse()
+            .unwrap();
+        assert!(query.to_string().contains("WHERE at0001 = 1"), "{query}");
+        assert!(
+            "SELECT c FROM COMPOSITION c WHERE at0001 AND c/x = 2"
+                .parse::<AqlQuery>()
+                .is_err()
+        );
+        let query: AqlQuery = "SELECT c FROM COMPOSITION c[at0001 = 'x']".parse().unwrap();
+        assert_eq!(
+            query.to_string(),
+            "SELECT c FROM COMPOSITION c[at0001 = 'x']"
+        );
+        // A WHERE inside a predicate's own operand path is still a predicate.
+        let query: AqlQuery = "SELECT c FROM COMPOSITION c WHERE c[at1 or at2]/x = 1"
+            .parse()
+            .unwrap();
+        assert!(
+            query.to_string().contains("archetype_node_id = 'at2'"),
+            "{query}"
+        );
+    }
+
+    /// `lib:A-157`: every escape the grammar defines means what it says, and
+    /// a backslash before anything else is refused where it stands.
+    #[test]
+    fn a_string_escape_means_what_the_grammar_says() {
+        let value = |text: &str| -> Result<String, AqlError> {
+            let q: AqlQuery =
+                format!("SELECT c/uid FROM COMPOSITION c WHERE c/name/value = {text}").parse()?;
+            match q.where_clause {
+                Some(Expr::Compare {
+                    rhs: Operand::Literal(Literal::String(v)),
+                    ..
+                }) => Ok(v),
+                other => panic!("{text} did not parse to a string literal: {other:?}"),
+            }
+        };
+        for (text, expected) in [
+            (r"'a\nb'", "a\nb"),
+            (r"'\t\r\a\b\f\v'", "\t\r\x07\x08\x0c\x0b"),
+            (r#"'\?\"\'\\'"#, "?\"'\\"),
+            (r"'\u20AC 1'", "\u{20ac} 1"),
+            (r"'\u00e9x'", "\u{e9}x"),
+            (r"'\101'", "A"),
+            (r"'\0'", "\0"),
+            (r"'\7'", "\x07"),
+            (r"'\12x'", "\nx"),
+            (r"'\477'", "'7"),
+            (r"'\3777'", "\u{ff}7"),
+            (r"'\08'", "\08"),
+        ] {
+            assert_eq!(
+                value(text).unwrap_or_else(|e| panic!("{text}: {e}")),
+                expected,
+                "{text}"
+            );
+        }
+        for (text, reason) in [
+            (r"'a\x41'", "`\\x` is not an AQL escape"),
+            (r"'a\8'", "`\\8` is not an AQL escape"),
+            (
+                r"'a\u12'",
+                "a hex escape must have four hex digits after its `u`",
+            ),
+            (
+                r"'a\u12G4'",
+                "a hex escape must have four hex digits after its `u`",
+            ),
+            (
+                r"'a\uD800'",
+                "a hex escape names a surrogate, which is not a character",
+            ),
+        ] {
+            let err = value(text).unwrap_err();
+            assert_eq!(err.reason, reason, "{text}");
+            // At the backslash: the query's prefix, the quote, and `a`.
+            assert_eq!(err.offset, 55, "{text}");
+        }
+        // What an escape produced renders as itself and reads back the same.
+        let q: AqlQuery = r"SELECT c FROM COMPOSITION c WHERE c/x = 'a\n\t\'\\\u20AC'"
+            .parse()
+            .unwrap();
+        let again: AqlQuery = q.to_string().parse().unwrap();
+        assert_eq!(again, q);
     }
 
     /// A parameter name that runs to the end of the input.
@@ -2142,24 +3434,33 @@ mod tests {
             ids("SELECT c/uid FROM COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]"),
             vec!["openEHR-EHR-COMPOSITION.encounter.v1"]
         );
-        // Everything else in brackets must be a *condition*. A bare word is
-        // refused, whether it has a dot, a dash, or neither — this parser has
-        // no node-id shorthand, so `c[at0001]` is an error rather than
-        // `archetype_node_id = 'at0001'` (`lib:A-30`).
+        // Everything else in brackets must be a *condition*. A bare word that
+        // is not a node id is refused, whether it has a dot, a dash, or
+        // neither; a node id is read as the condition it abbreviates
+        // (`Q12.9c`, `lib:A-30`) — never as an archetype id.
         //
-        // Refusal is what makes these cases evidence: widening either `&&` to
-        // `||` accepts them *as archetype ids*, and `archetype_ids()` is what
-        // an authorisation check reads before a query runs (`Q12.13`). A word
+        // These cases are evidence because widening either `&&` to `||`
+        // accepts them *as archetype ids*, and `archetype_ids()` is what an
+        // authorisation check reads before a query runs (`Q12.13`). A word
         // promoted to an archetype id there is a permission decision made
         // about something that does not exist.
         for text in [
-            "SELECT c/uid FROM COMPOSITION c[at0001.1]", // a dot, no dash
+            "SELECT c/uid FROM COMPOSITION c[some.word]", // a dot, no dash
             "SELECT c/uid FROM COMPOSITION c[some-word]", // a dash, no dot
-            "SELECT c/uid FROM COMPOSITION c[at0001]",   // neither
+            "SELECT c/uid FROM COMPOSITION c[someword]",  // neither
         ] {
             assert!(
                 text.parse::<AqlQuery>().is_err(),
                 "{text} was accepted, and its predicate read as an archetype id"
+            );
+        }
+        for text in [
+            "SELECT c/uid FROM COMPOSITION c[at0001.1]", // a dot, no dash
+            "SELECT c/uid FROM COMPOSITION c[at0001]",   // neither
+        ] {
+            assert!(
+                ids(text).is_empty(),
+                "{text}: a node id became an archetype id"
             );
         }
 
@@ -2168,6 +3469,72 @@ mod tests {
             "SELECT c/uid FROM COMPOSITION c[archetype_node_id = 'openEHR-EHR-COMPOSITION.encounter.v1']"
         )
         .is_empty());
+    }
+
+    /// The node-id shorthand of `Q12.9c` (`lib:A-30`): `[at0001]` and
+    /// `[at0001, 'name']` parse to exactly the tree their long forms do, and
+    /// render as the long form.
+    #[test]
+    fn a_node_id_predicate_is_the_condition_it_abbreviates() {
+        let tree = |text: &str| {
+            text.parse::<AqlQuery>()
+                .unwrap_or_else(|e| panic!("{text}: {e}"))
+        };
+        for (short, long) in [
+            (
+                "SELECT o FROM EHR e CONTAINS OBSERVATION o[at0001]",
+                "SELECT o FROM EHR e CONTAINS OBSERVATION o[archetype_node_id = 'at0001']",
+            ),
+            (
+                "SELECT o FROM EHR e CONTAINS ELEMENT o[id5.1.2]",
+                "SELECT o FROM EHR e CONTAINS ELEMENT o[archetype_node_id = 'id5.1.2']",
+            ),
+            (
+                "SELECT o FROM EHR e CONTAINS ELEMENT o[at0004, 'Systolic']",
+                "SELECT o FROM EHR e CONTAINS ELEMENT o[archetype_node_id = 'at0004' AND name/value = 'Systolic']",
+            ),
+            (
+                "SELECT o FROM EHR e CONTAINS ELEMENT o[at0004, $name]",
+                "SELECT o FROM EHR e CONTAINS ELEMENT o[archetype_node_id = 'at0004' AND name/value = $name]",
+            ),
+        ] {
+            let parsed = tree(short);
+            assert_eq!(parsed, tree(long), "{short}");
+            assert_eq!(parsed.to_string(), tree(long).to_string(), "{short}");
+            assert_eq!(
+                tree(&parsed.to_string()),
+                parsed,
+                "{short} did not round-trip"
+            );
+            assert!(parsed.archetype_ids().is_empty(), "{short}");
+        }
+        assert_eq!(
+            tree("SELECT o FROM EHR e CONTAINS ELEMENT o[at0004, $name]").parameters(),
+            vec!["name"]
+        );
+
+        // Not node ids, or not a node id alone: each is refused.
+        for text in [
+            "SELECT o FROM EHR e CONTAINS ELEMENT o[AT0001]",
+            "SELECT o FROM EHR e CONTAINS ELEMENT o[at]",
+            "SELECT o FROM EHR e CONTAINS ELEMENT o[at0001.]",
+            "SELECT o FROM EHR e CONTAINS ELEMENT o[at.1]",
+            "SELECT o FROM EHR e CONTAINS ELEMENT o[ac0001]",
+            "SELECT o FROM EHR e CONTAINS ELEMENT o[at0001,]",
+            "SELECT o FROM EHR e CONTAINS ELEMENT o[at0001, 5]",
+            "SELECT o FROM EHR e CONTAINS ELEMENT o[at0001, 'a', 'b']",
+            "SELECT o FROM EHR e CONTAINS ELEMENT o[at0001 'a']",
+            "SELECT o FROM EHR e CONTAINS ELEMENT o[atx1]",
+        ] {
+            assert!(text.parse::<AqlQuery>().is_err(), "{text} was accepted");
+        }
+
+        // A code followed by anything but `]` or `,` starts a condition, as
+        // it did before the shorthand existed.
+        assert_eq!(
+            tree("SELECT o FROM EHR e CONTAINS ELEMENT o[at0001 = 'x']").to_string(),
+            "SELECT o FROM EHR e CONTAINS ELEMENT o[at0001 = 'x']"
+        );
     }
 
     /// A count that is negative, and a number that is not one, are refused by

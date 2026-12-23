@@ -30,6 +30,7 @@ the site builds standalone in CI without checking out the crate repository.
 | `/crates/<engine>/` | `<engine>/README.md` |
 | `/crates/openehr-store/conformance/` | `openehr-store/spec/conformance.md` |
 | `/spec/`, `/spec/<page>/` | `openehr/spec/*.md` |
+| `/changelog/` | `CHANGELOG.md` |
 
 Every path above is relative to the monorepo root: `openehr`, `openehr-store`,
 and the six `openehr-<engine>` crates are sibling directories there, this site
@@ -77,7 +78,11 @@ where it would mean nothing.
 
 `bin/sync-lily.mjs` vendors the Lily components, helpers, and themes the site
 uses, and records the source commit in `src/lib/lily/VENDOR.md`. Those files
-are copies: change them upstream in Lily, then re-run the sync.
+are copies: change them upstream in Lily, then re-run the sync. The one file it
+writes rather than copies is `src/lib/lily/headless.js`: Lily's pickers import
+`IconButton` and `Listbox` from the npm package `@lilydesignsystem/svelte-headless`,
+and `vite.config.js` points that name at the vendored copies instead of adding
+the package as a dependency.
 
 ```sh
 npm run sync:lily                        # from ~/git/lilydesignsystem/lily-design-system

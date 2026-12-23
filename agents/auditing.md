@@ -75,7 +75,7 @@ found **W-13** and **W-14** the same way, where two more guards listed nine
 crates of seventeen. **Any list of names inside a guard is a finding waiting to
 happen**; the fix is always to derive the list from the tree and assert its size.
 
-**A skipped job is not a passed job.** `C0.13` says a skip is
+**A skipped job is not a passed job.** `db:C0.13` says a skip is
 indistinguishable from a pass, and this repository wrote that rule for database
 jobs and then let a `mutants` job report `skipped` on nine consecutive commits
 to `main` — every one of them changing code the job exists to check (**W-18**).
@@ -239,6 +239,36 @@ Two consequences of that range, both measured on 2026-09-03 (run
   of its body (`while let` over the lexer, or a "consumed no input" guard on
   the loop), which is what `am::cadl` now does.
 
+**A whole-tree run, 2026-12-20 and 21.** Every source file of `openehr`,
+`openehr-store`, `openehr-axa`, the four focused crates and the five engine
+crates other than `openehr-postgresql` (whose store tests need a server) was
+mutated whole: about 5,000 mutants. `openehr-postgresql`'s dialect (`src/lib.rs`)
+and `openehr-assets` followed on the 21st, and its store (`src/store.rs`) on the
+22nd, under `scripts/verify-store.sh` with the ignored live-server tests
+included, as CI runs it: 84 mutants, 46 caught, 38 unviable, none missed. The
+fuzz crates were not run. Nothing CI's `--in-diff` job could see was wrong. What it
+found was in code no recent push had touched:
+
+- **Twelve hangs**, every one an advance written `+= 1`, or a length computed
+  by arithmetic, in a scan loop: in `aql::lex`, `Parser::eat_symbol`,
+  `path::parse_path` and the cADL lexer. They now advance with
+  `saturating_add`, or by taking the position from the iterator (#213, #214,
+  #215).
+- **One real defect** behind four of the timeouts: `interval_start_time`
+  walked back a day at a time, so one document width cost 395 s
+  (`lib:A-164`, #216). Run a timeout's function unmutated with a large input
+  before deciding the hang is only the mutant's.
+- **One check that passed for the wrong reason**: a conformance negative
+  control that accepted any `Invalid` (#218).
+- **Five equivalent mutants**, which `.cargo/mutants.toml` in `openehr` and
+  `openehr-store` now excludes, each with its reason. So a whole-file run that
+  reports a miss is reporting something new.
+- **`openehr-assets` was in no mutation job at all**, and 40 of its 87
+  mutants survived: its tests exercised the citation scanner and nothing
+  compared what `build` produces with what is committed. Closing them found
+  the scanner reading `'"'` as a string's opening quote (`lib:A-165`). It is in
+  the `mutants` matrix now, `--in-place` like `openehr-sqlite`.
+
 Read the result as a question, not a score. The first run over
 `security/audit_chain.rs` missed 40 of 67 viable mutants, and the answer was not
 "the tests are bad" — it was that **nothing had ever put a `Chain` through
@@ -308,7 +338,8 @@ Two things to know before believing a number:
   could be replaced with `true` and nothing failed — because the lexer starts a
   number only at a digit and never emits a negative one, so the guard is
   unreachable. The finding was not a missing test; it was that **AQL cannot
-  express a negative literal at all** (`lib:A-27`). Before writing a test for a
+  express a negative literal at all** (`lib:A-27`, since fixed by signing at
+  operand position in the parser, `Q12.9b`). Before writing a test for a
   survivor, check whether the mutant is equivalent, and if it is, ask what the
   code was defending against and whether that thing can happen.
 - **A survivor in the safe direction is not always worth chasing.** `Debug for

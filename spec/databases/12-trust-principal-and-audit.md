@@ -280,6 +280,11 @@ of this.
   quoting what it said is a second copy of the data under weaker protection than
   the first.
 
+- **PR12.26** *(added 2026-12-08, `lib:A-100`)* A service MUST refuse a request
+  object that names a member it reads, or a query parameter, more than once
+  (`lib:J9.16`). What is authorised, recorded, and run has to be what any other
+  reader of the same request would see.
+
 - **PR12.25** *(added 2026-11-26, `D-22`, `D-25`)* The committer of every
   version and every contribution MUST be stored **whole**, as canonical JSON
   of its `PARTY_PROXY`: its external reference, its identifiers, and its

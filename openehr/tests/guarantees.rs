@@ -350,9 +350,14 @@ fn the_four_null_flavours_remain_four() {
 /// would make a partially-understood query look fully understood.
 #[test]
 fn aql_refuses_what_it_does_not_model_and_says_where_that_is_recorded() {
-    for text in ["SELECT * FROM COMPOSITION c", "SELECT c/uid FROM VERSION v"] {
+    // `VERSION` was the second example until `Q12.9g` (2026-12-18) gave it a
+    // representation; a terminology function has none.
+    for text in [
+        "SELECT * FROM COMPOSITION c",
+        "SELECT c FROM COMPOSITION c WHERE c/x MATCHES TERMINOLOGY('a', 'b', 'c')",
+    ] {
         let err = text.parse::<AqlQuery>().unwrap_err();
-        assert!(err.reason.contains("Q12.9"), "{err}");
+        assert!(err.reason.contains("Q12.9a"), "{err}");
     }
 }
 
@@ -762,6 +767,90 @@ fn a_uri_that_never_saw_a_constructor_is_reported_rather_than_panicking() {
         named.contains(&("DV_URI", "Uri_well_formed")),
         "a malformed URI must be reported, got {named:?}"
     );
+}
+
+/// A revision history read from JSON answers its two queries without
+/// panicking, however empty it is (`L10.1c`, `A-116`).
+///
+/// **Failure mode.** Both accessors said "# Panics — Never" because the
+/// constructor refuses an empty history and an item with no audits. The derived
+/// `Deserialize` calls no constructor, so `{"items":[]}` read cleanly and
+/// `most_recent_version` panicked on it; `audits()[0]` did the same for an
+/// item with no audits. `validate()` already reported both, which is the
+/// point: it reports, and the accessors must still answer.
+#[test]
+fn a_revision_history_that_never_saw_a_constructor_answers_rather_than_panicking() {
+    use openehr::rm::common::RevisionHistory;
+    use openehr::validation::Validate as _;
+
+    let empty: RevisionHistory =
+        serde_json::from_str(r#"{"items":[]}"#).expect("serde writes the field in");
+    assert_eq!(empty.most_recent_version(), None);
+    assert_eq!(empty.most_recent_version_time_committed(), None);
+    assert!(
+        empty
+            .validate()
+            .violations()
+            .iter()
+            .any(|v| (v.class, v.invariant) == ("REVISION_HISTORY", "Items_valid")),
+        "an empty history must still be reported"
+    );
+
+    let unaudited: RevisionHistory = serde_json::from_value(serde_json::json!({
+        "items": [{
+            "version_id": {"value": "87284370-2D4B-4E3D-A3F3-F303D2F4F34B::example.org::1"},
+            "audits": []
+        }]
+    }))
+    .expect("serde writes the fields in");
+    assert!(unaudited.most_recent_version().is_some());
+    assert_eq!(unaudited.most_recent_version_time_committed(), None);
+}
+
+/// An `ARCHETYPE_HRID` read from JSON has a `release_version` its accessors can
+/// read, or it is not read at all (`L10.1c`, `A-116`).
+///
+/// **Failure mode.** `major_version` said "# Panics — Never: the parser
+/// guarantees …", and the derived `Deserialize` wrote any text into
+/// `release_version`; `"x"` read cleanly and panicked. Deserialization now
+/// applies the parser's own version rule to that field. The rest of the wire
+/// form is unchanged, including `Build`, which only deserialization reaches.
+#[test]
+fn an_archetype_hrid_with_an_unreadable_release_version_is_refused_on_the_way_in() {
+    use openehr::am::{ArchetypeHrid, VersionStatus};
+
+    let with = |release_version: &str, version_status: &str| {
+        serde_json::from_value::<ArchetypeHrid>(serde_json::json!({
+            "namespace": null,
+            "rm_publisher": "openEHR",
+            "rm_package": "EHR",
+            "rm_class": "OBSERVATION",
+            "concept_id": "blood_pressure",
+            "release_version": release_version,
+            "version_status": version_status,
+            "build_count": ""
+        }))
+    };
+
+    // What the parser itself writes reads back, and round-trips.
+    let parsed: ArchetypeHrid = "openEHR-EHR-OBSERVATION.blood_pressure.v1.8.2"
+        .parse()
+        .unwrap();
+    let json = serde_json::to_value(&parsed).unwrap();
+    assert_eq!(
+        serde_json::from_value::<ArchetypeHrid>(json).unwrap(),
+        parsed
+    );
+    assert_eq!(with("2", "Released").unwrap().major_version(), 2);
+    // A build status is reachable only this way, and still is.
+    assert_eq!(
+        with("1.0.0", "Build").unwrap().version_status(),
+        VersionStatus::Build
+    );
+
+    for bad in ["x", "", "1.2.3.4", "99999999999", "1.2-rc.4", "v1"] {
+        assert!(with(bad, "Released").is_err(), "{bad:?} was accepted");
+    }
 }
 
 /// An empty `DV_URI` is openEHR's own `Value_valid`, not the crate's addition.

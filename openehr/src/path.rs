@@ -30,6 +30,50 @@
 //! ambiguous path and [`Pathable::items_at_path`] returns all of them, so
 //! choosing is something a caller does deliberately.
 //!
+//! # A path ends at a value or at a structure
+//!
+//! Navigation follows the Reference Model's own attributes, as openEHR spells
+//! them, so a path stops where the model stops. A coded text's `defining_code`
+//! is a `CODE_PHRASE`, not a string: the code is one step further, at
+//! `defining_code/code_string`. A typed date-time is a `DV_DATE_TIME`, read at
+//! `…/value`; an identifier, at `…/value` again.
+//!
+//! ```
+//! use openehr::path::{Node, Pathable, Scalar};
+//! use openehr::rm::common::{LocatableAttrs, PartyIdentified};
+//! use openehr::rm::data_types::CodePhrase;
+//! use openehr::rm::ehr::Composition;
+//! use openehr::terminology::composition_category;
+//!
+//! let composition = Composition::new(
+//!     LocatableAttrs::named("Encounter", "openEHR-EHR-COMPOSITION.encounter.v1")?,
+//!     composition_category::EVENT,
+//!     PartyIdentified::named("Dr A Nurse")?.into(),
+//!     CodePhrase::new("ISO_639-1", "en")?,
+//!     CodePhrase::new("ISO_3166-1", "GB")?,
+//! )?;
+//! // A structure: the code phrase itself.
+//! assert_eq!(composition.item_at_path("/category/defining_code")?.type_name(), "CODE_PHRASE");
+//! // A value: its code, and its terminology.
+//! assert_eq!(
+//!     composition.item_at_path("/category/defining_code/code_string")?,
+//!     Node::Scalar(Scalar::Str("433")),
+//! );
+//! assert_eq!(
+//!     composition.item_at_path("/category/defining_code/terminology_id/value")?,
+//!     Node::Scalar(Scalar::Str("openehr")),
+//! );
+//! assert_eq!(composition.item_at_path("/composer/name")?, Node::Scalar(Scalar::Str("Dr A Nurse")));
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+//!
+//! `openehr-store`'s AQL executor reads a path that stops at a code phrase, a
+//! date-time or a duration as its code or text, so a query written the shorter
+//! way still runs; navigation here does not guess. An attribute no arm of
+//! [`Node::children`] answers resolves to nothing, deliberately (`Q12.6`), so
+//! `tests/navigation_reach.rs` fails when a navigable class gains an accessor
+//! no path reaches (`Q12.7k`).
+//!
 //! # Index predicates are zero-based here
 //!
 //! openEHR's own examples are inconsistent and AQL implementations differ. This
@@ -38,13 +82,27 @@
 //! errors that read as correct code. `spec/12-paths-and-query.md` `Q12.4`
 //! records the choice.
 
+use crate::base::TerminologyId;
+use crate::base::object_id::ObjectId;
+use crate::base::object_ref::{LocatableRef, ObjectRef, PartyRef};
+use crate::base::{ArchetypeId, TemplateId, UidBasedId};
 use crate::error::PathError;
-use crate::rm::common::{Archetyped, Locatable as _};
+use crate::rm::common::{
+    Archetyped, FeederAudit, FeederAuditDetails, Link, Locatable as _, LocatableAttrs,
+    Participation, PartyIdentified, PartyProxy,
+};
 use crate::rm::data_structures::{Cluster, Element, Event, History, Item, ItemStructure};
 use crate::rm::data_types::{
-    DataValue, DvCodedText, DvInterval, DvOrdered as _, DvText, OrderedAttrs, ReferenceRange, Text,
+    CodePhrase, DataValue, DvCodedText, DvInterval, DvOrdered as _, DvText, MappingMatch,
+    OrderedAttrs, ReferenceRange, TermMapping, Text,
 };
-use crate::rm::ehr::{Composition, ContentItem, Entry, Section};
+use crate::rm::data_types::{
+    DvDateTime, DvDuration, DvEhrUri, DvIdentifier, DvMultimedia, DvParsable, DvUri,
+};
+use crate::rm::ehr::{
+    Activity, Composition, ContentItem, Entry, EventContext, InstructionDetails, IsmTransition,
+    Section,
+};
 use core::fmt;
 
 /// One condition inside a predicate.
@@ -173,11 +231,9 @@ impl core::str::FromStr for Path {
 fn parse_path(input: &str) -> Result<Path, PathError> {
     let without_trailing_space = input.trim_end();
     let trimmed = without_trailing_space.trim_start();
-    if trimmed.is_empty() || trimmed == "/" {
-        return Ok(Path {
-            segments: Vec::new(),
-        });
-    }
+    // No special case for `""` or `"/"`: both leave an empty body, the loop
+    // below never runs, and the result is the empty path. An early return for
+    // them was dead code, which a mutation run showed (`||` → `&&` survived).
     let body = trimmed.strip_prefix('/').unwrap_or(trimmed);
     let base = without_trailing_space.len() - body.len();
 
@@ -186,8 +242,12 @@ fn parse_path(input: &str) -> Result<Path, PathError> {
     let mut i = 0usize;
     while i < bytes.len() {
         let start = i;
+        // Every advance in this function is `saturating_add`: as `+= 1`, a
+        // `*=` here or in the predicate scan, or a `-=` after the `/`, left
+        // the loop where it was, which `cargo mutants` reports as a timeout
+        // (`agents/auditing.md`: a parser loop must end on any mutation).
         while i < bytes.len() && bytes[i] != b'[' && bytes[i] != b'/' {
-            i += 1;
+            i = i.saturating_add(1);
         }
         let attribute = &body[start..i];
         if attribute.is_empty() {
@@ -201,8 +261,10 @@ fn parse_path(input: &str) -> Result<Path, PathError> {
             // Find the matching `]`, respecting quotes so that a name
             // containing `]` — rare but legal — does not truncate the
             // predicate.
+            // The scan starts on the `[` itself, which is neither a quote nor
+            // `]`, so it steps over it. A separate `i += 1` before it was
+            // redundant, and survived mutation for that reason.
             let open = i;
-            i += 1;
             let mut quote: Option<u8> = None;
             loop {
                 if i >= bytes.len() {
@@ -214,7 +276,7 @@ fn parse_path(input: &str) -> Result<Path, PathError> {
                 if outside_quotes(bytes[i], &mut quote) && bytes[i] == b']' {
                     break;
                 }
-                i += 1;
+                i = i.saturating_add(1);
             }
             conditions = parse_predicate(&body[open + 1..i], base + open + 1)?;
             i += 1;
@@ -230,7 +292,7 @@ fn parse_path(input: &str) -> Result<Path, PathError> {
                     reason: "expected `/` after a segment",
                 });
             }
-            i += 1;
+            i = i.saturating_add(1);
             if i == bytes.len() {
                 return Err(PathError::Malformed {
                     offset: base + i,
@@ -386,6 +448,82 @@ pub enum Node<'a> {
     Interval(&'a DvInterval),
     /// A `REFERENCE_RANGE` from `DV_ORDERED.other_reference_ranges`.
     ReferenceRange(&'a ReferenceRange),
+    /// An `ACTIVITY` of an `INSTRUCTION`. Until `lib:A-133` an instruction's
+    /// `activities` led straight to each activity's `description`, so the
+    /// path openEHR tooling writes, `activities[at0001]/description[…]`,
+    /// matched nothing.
+    Activity(&'a Activity),
+    /// An `ACTION`'s `ISM_TRANSITION` (`lib:A-133`).
+    IsmTransition(&'a IsmTransition),
+    /// An `ACTION`'s `INSTRUCTION_DETAILS` (`lib:A-133`).
+    InstructionDetails(&'a InstructionDetails),
+    /// A `CODE_PHRASE`: a coded text's `defining_code`, a value's
+    /// `normal_status`. Until `lib:A-136` these yielded the code string
+    /// itself, so the path openEHR's own examples write,
+    /// `defining_code/code_string`, matched nothing.
+    CodePhrase(&'a CodePhrase),
+    /// A `TERMINOLOGY_ID`, reached as a code phrase's `terminology_id`.
+    TerminologyId(&'a TerminologyId),
+    /// A `DV_DATE_TIME` held as a typed attribute: an event's `time`, a
+    /// history's `origin`, a context's `start_time`. These yielded the text
+    /// itself until `lib:A-137`, so `…/time/value`, the spelling openEHR
+    /// writes, matched nothing.
+    DateTime(&'a DvDateTime),
+    /// A `DV_DURATION` held as a typed attribute: an interval event's
+    /// `width` (`lib:A-140`). Read at the end of a path as its text, as a
+    /// [`Node::DateTime`] is.
+    Duration(&'a DvDuration),
+    /// A composition's `EVENT_CONTEXT` (`lib:A-137`).
+    EventContext(&'a EventContext),
+    /// A `PARTY_PROXY`: a composition's `composer`, an entry's `subject` or
+    /// `provider` (`lib:A-137`).
+    PartyProxy(&'a PartyProxy),
+    /// A `LOCATABLE`'s `links` (`lib:A-141`).
+    Link(&'a Link),
+    /// A link's `target` (`lib:A-141`).
+    EhrUri(&'a DvEhrUri),
+    /// A `DV_MULTIMEDIA` held as one: a multimedia value's `thumbnail`
+    /// (`lib:A-147`).
+    Multimedia(&'a DvMultimedia),
+    /// A `TERM_MAPPING`: a text's `mappings` (`lib:A-146`).
+    TermMapping(&'a TermMapping),
+    /// A participation's `time`: an interval of date-times (`lib:A-145`).
+    TimeInterval(&'a crate::base::Interval<DvDateTime>),
+    /// A `DV_URI` held as one: a multimedia value's `uri` (`lib:A-144`).
+    Uri(&'a DvUri),
+    /// A `LOCATABLE`'s `feeder_audit` (`lib:A-141`).
+    FeederAudit(&'a FeederAudit),
+    /// A feeder audit's `originating_system_audit` or `feeder_system_audit`
+    /// (`lib:A-141`).
+    FeederAuditDetails(&'a FeederAuditDetails),
+    /// A `PARTY_IDENTIFIED` held as one: a feeder audit's `location` or
+    /// `provider` (`lib:A-141`).
+    PartyIdentified(&'a PartyIdentified),
+    /// A `DV_IDENTIFIER` held as one: a feeder audit's item ids (`lib:A-141`).
+    Identifier(&'a DvIdentifier),
+    /// A `PARTICIPATION`: a context's `participations`, an entry's
+    /// `other_participations` (`lib:A-144`).
+    Participation(&'a Participation),
+    /// An `OBJECT_REF`: an entry's `workflow_id`, a care entry's
+    /// `guideline_id` (`lib:A-144`).
+    ObjectRef(&'a ObjectRef),
+    /// A `PARTY_REF`: a party's `external_ref` (`lib:A-144`).
+    PartyRef(&'a PartyRef),
+    /// A `LOCATABLE_REF`: instruction details' `instruction_id` (`lib:A-144`).
+    LocatableRef(&'a LocatableRef),
+    /// An `OBJECT_ID` held by a reference (`lib:A-144`).
+    ObjectId(&'a ObjectId),
+    /// A `DV_PARSABLE` held as one: an activity's `timing`, an instruction's
+    /// `wf_definition` (`lib:A-144`).
+    Parsable(&'a DvParsable),
+    /// A `LOCATABLE`'s `uid` (`lib:A-139`).
+    Uid(&'a UidBasedId),
+    /// A `LOCATABLE`'s `archetype_details` (`lib:A-139`).
+    Archetyped(&'a Archetyped),
+    /// An `ARCHETYPED`'s `archetype_id` (`lib:A-139`).
+    ArchetypeId(&'a ArchetypeId),
+    /// An `ARCHETYPED`'s `template_id` (`lib:A-139`).
+    TemplateId(&'a TemplateId),
     /// A primitive reached inside a data value, such as `value/magnitude`.
     Scalar(Scalar<'a>),
 }
@@ -434,9 +572,57 @@ impl<'a> Node<'a> {
             Self::Text(t) => t.type_name(),
             Self::CodedText(_) => "DV_CODED_TEXT",
             Self::PlainText(_) => "DV_TEXT",
-            Self::Interval(_) => "DV_INTERVAL",
+            Self::Interval(_) | Self::TimeInterval(_) => "DV_INTERVAL",
             Self::ReferenceRange(_) => "REFERENCE_RANGE",
+            Self::Activity(_) => "ACTIVITY",
+            Self::IsmTransition(_) => "ISM_TRANSITION",
+            Self::InstructionDetails(_) => "INSTRUCTION_DETAILS",
+            Self::CodePhrase(_) => "CODE_PHRASE",
+            Self::TerminologyId(_) => "TERMINOLOGY_ID",
+            Self::DateTime(_) => "DV_DATE_TIME",
+            Self::Duration(_) => "DV_DURATION",
+            Self::EventContext(_) => "EVENT_CONTEXT",
+            Self::PartyProxy(p) => match p {
+                PartyProxy::SelfParty(_) => "PARTY_SELF",
+                PartyProxy::Identified(_) => "PARTY_IDENTIFIED",
+                PartyProxy::Related(_) => "PARTY_RELATED",
+            },
+            Self::Participation(_) => "PARTICIPATION",
+            Self::ObjectRef(_) => "OBJECT_REF",
+            Self::PartyRef(_) => "PARTY_REF",
+            Self::LocatableRef(_) => "LOCATABLE_REF",
+            Self::ObjectId(id) => id.type_name(),
+            Self::Parsable(_) => "DV_PARSABLE",
+            Self::Link(_) => "LINK",
+            Self::EhrUri(_) => "DV_EHR_URI",
+            Self::Uri(_) => "DV_URI",
+            Self::TermMapping(_) => "TERM_MAPPING",
+            Self::Multimedia(_) => "DV_MULTIMEDIA",
+            Self::FeederAudit(_) => "FEEDER_AUDIT",
+            Self::FeederAuditDetails(_) => "FEEDER_AUDIT_DETAILS",
+            Self::PartyIdentified(_) => "PARTY_IDENTIFIED",
+            Self::Identifier(_) => "DV_IDENTIFIER",
+            Self::Uid(u) => u.type_name(),
+            Self::Archetyped(_) => "ARCHETYPED",
+            Self::ArchetypeId(_) => "ARCHETYPE_ID",
+            Self::TemplateId(_) => "TEMPLATE_ID",
             Self::Scalar(_) => "primitive",
+        }
+    }
+
+    /// The `LOCATABLE` attributes of a node that is one.
+    fn locatable(&self) -> Option<&'a LocatableAttrs> {
+        match self {
+            Self::Composition(c) => Some(c.locatable()),
+            Self::Section(s) => Some(s.locatable()),
+            Self::Entry(e) => Some(e.locatable()),
+            Self::ItemStructure(s) => Some(s.locatable()),
+            Self::Cluster(c) => Some(c.locatable()),
+            Self::Element(e) => Some(e.locatable()),
+            Self::History(h) => Some(h.locatable()),
+            Self::Event(e) => Some(e.locatable()),
+            Self::Activity(a) => Some(a.locatable()),
+            _ => None,
         }
     }
 
@@ -452,12 +638,41 @@ impl<'a> Node<'a> {
             Self::Element(e) => e.archetype_node_id(),
             Self::History(h) => h.archetype_node_id(),
             Self::Event(e) => e.locatable().archetype_node_id(),
+            Self::Activity(a) => a.archetype_node_id(),
             Self::DataValue(_)
             | Self::Text(_)
             | Self::CodedText(_)
             | Self::PlainText(_)
             | Self::Interval(_)
             | Self::ReferenceRange(_)
+            | Self::IsmTransition(_)
+            | Self::InstructionDetails(_)
+            | Self::CodePhrase(_)
+            | Self::TerminologyId(_)
+            | Self::DateTime(_)
+            | Self::Duration(_)
+            | Self::EventContext(_)
+            | Self::PartyProxy(_)
+            | Self::Participation(_)
+            | Self::ObjectRef(_)
+            | Self::PartyRef(_)
+            | Self::LocatableRef(_)
+            | Self::ObjectId(_)
+            | Self::Parsable(_)
+            | Self::Link(_)
+            | Self::EhrUri(_)
+            | Self::Uri(_)
+            | Self::TermMapping(_)
+            | Self::Multimedia(_)
+            | Self::TimeInterval(_)
+            | Self::FeederAudit(_)
+            | Self::FeederAuditDetails(_)
+            | Self::PartyIdentified(_)
+            | Self::Identifier(_)
+            | Self::Uid(_)
+            | Self::Archetyped(_)
+            | Self::ArchetypeId(_)
+            | Self::TemplateId(_)
             | Self::Scalar(_) => return None,
         })
     }
@@ -488,12 +703,41 @@ impl<'a> Node<'a> {
             Self::Element(e) => e.archetype_details(),
             Self::History(h) => h.archetype_details(),
             Self::Event(e) => e.archetype_details(),
+            Self::Activity(a) => a.archetype_details(),
             Self::DataValue(_)
             | Self::Text(_)
             | Self::CodedText(_)
             | Self::PlainText(_)
             | Self::Interval(_)
             | Self::ReferenceRange(_)
+            | Self::IsmTransition(_)
+            | Self::InstructionDetails(_)
+            | Self::CodePhrase(_)
+            | Self::TerminologyId(_)
+            | Self::DateTime(_)
+            | Self::Duration(_)
+            | Self::EventContext(_)
+            | Self::PartyProxy(_)
+            | Self::Participation(_)
+            | Self::ObjectRef(_)
+            | Self::PartyRef(_)
+            | Self::LocatableRef(_)
+            | Self::ObjectId(_)
+            | Self::Parsable(_)
+            | Self::Link(_)
+            | Self::EhrUri(_)
+            | Self::Uri(_)
+            | Self::TermMapping(_)
+            | Self::Multimedia(_)
+            | Self::TimeInterval(_)
+            | Self::FeederAudit(_)
+            | Self::FeederAuditDetails(_)
+            | Self::PartyIdentified(_)
+            | Self::Identifier(_)
+            | Self::Uid(_)
+            | Self::Archetyped(_)
+            | Self::ArchetypeId(_)
+            | Self::TemplateId(_)
             | Self::Scalar(_) => None,
         }
     }
@@ -510,12 +754,41 @@ impl<'a> Node<'a> {
             Self::Element(e) => e.name().value(),
             Self::History(h) => h.name().value(),
             Self::Event(e) => e.locatable().name().value(),
+            Self::Activity(a) => a.name().value(),
             Self::DataValue(_)
             | Self::Text(_)
             | Self::CodedText(_)
             | Self::PlainText(_)
             | Self::Interval(_)
             | Self::ReferenceRange(_)
+            | Self::IsmTransition(_)
+            | Self::InstructionDetails(_)
+            | Self::CodePhrase(_)
+            | Self::TerminologyId(_)
+            | Self::DateTime(_)
+            | Self::Duration(_)
+            | Self::EventContext(_)
+            | Self::PartyProxy(_)
+            | Self::Participation(_)
+            | Self::ObjectRef(_)
+            | Self::PartyRef(_)
+            | Self::LocatableRef(_)
+            | Self::ObjectId(_)
+            | Self::Parsable(_)
+            | Self::Link(_)
+            | Self::EhrUri(_)
+            | Self::Uri(_)
+            | Self::TermMapping(_)
+            | Self::Multimedia(_)
+            | Self::TimeInterval(_)
+            | Self::FeederAudit(_)
+            | Self::FeederAuditDetails(_)
+            | Self::PartyIdentified(_)
+            | Self::Identifier(_)
+            | Self::Uid(_)
+            | Self::Archetyped(_)
+            | Self::ArchetypeId(_)
+            | Self::TemplateId(_)
             | Self::Scalar(_) => return None,
         })
     }
@@ -529,11 +802,44 @@ impl<'a> Node<'a> {
     #[must_use]
     #[allow(clippy::too_many_lines)]
     pub fn children(&self, attribute: &str) -> Vec<Node<'a>> {
+        // `lib:A-139`: the attributes every LOCATABLE carries, answered once
+        // here rather than in each arm below. `c/uid/value` and
+        // `…/archetype_details/template_id/value` matched nothing before.
+        if let Some(locatable) = self.locatable() {
+            match attribute {
+                "uid" => return locatable.uid().map(Node::Uid).into_iter().collect(),
+                "archetype_node_id" => {
+                    return vec![Node::Scalar(Scalar::Str(locatable.archetype_node_id()))];
+                }
+                "links" => return locatable.links().iter().map(Node::Link).collect(),
+                "feeder_audit" => {
+                    return locatable
+                        .feeder_audit()
+                        .map(Node::FeederAudit)
+                        .into_iter()
+                        .collect();
+                }
+                "archetype_details" => {
+                    return self
+                        .archetype_details()
+                        .map(Node::Archetyped)
+                        .into_iter()
+                        .collect();
+                }
+                _ => {}
+            }
+        }
         match self {
             Self::Composition(c) => match attribute {
                 "content" => c.content().iter().map(content_item_node).collect(),
                 "name" => vec![Node::Text(c.name())],
                 "category" => vec![Node::CodedText(c.category())],
+                // `lib:A-137`: `c/context/start_time/value` and `c/composer/name`
+                // are among the commonest AQL paths, and matched nothing.
+                "context" => c.context().map(Node::EventContext).into_iter().collect(),
+                "composer" => vec![Node::PartyProxy(c.composer())],
+                "language" => vec![Node::CodePhrase(c.language())],
+                "territory" => vec![Node::CodePhrase(c.territory())],
                 _ => Vec::new(),
             },
             Self::Section(s) => match attribute {
@@ -550,50 +856,280 @@ impl<'a> Node<'a> {
             },
             Self::Element(e) => match attribute {
                 "value" => e.value().map(Node::DataValue).into_iter().collect(),
-                "null_flavour" => e
-                    .null_flavour()
-                    .map(|f| Node::Scalar(Scalar::Str(f.defining_code().code_string())))
-                    .into_iter()
-                    .collect(),
+                // A DV_CODED_TEXT, as openEHR defines it (`lib:A-138`): it
+                // yielded the code string until then, so
+                // `null_flavour/defining_code/code_string` matched nothing.
+                "null_flavour" => e.null_flavour().map(Node::CodedText).into_iter().collect(),
+                "null_reason" => e.null_reason().map(Node::Text).into_iter().collect(),
                 "name" => vec![Node::Text(e.name())],
                 _ => Vec::new(),
             },
             Self::History(h) => match attribute {
                 "events" => h.events().iter().map(Node::Event).collect(),
                 "summary" => h.summary().map(Node::ItemStructure).into_iter().collect(),
-                "origin" => vec![Node::Scalar(Scalar::Str(h.origin().as_str()))],
+                "origin" => vec![Node::DateTime(h.origin())],
+                // `lib:A-143`: a periodic series' period and its span.
+                "period" => h.period().map(Node::Duration).into_iter().collect(),
+                "duration" => h.duration().map(Node::Duration).into_iter().collect(),
                 "name" => vec![Node::Text(h.name())],
                 _ => Vec::new(),
             },
             Self::Event(e) => match attribute {
                 "data" => vec![Node::ItemStructure(e.data())],
                 "state" => e.state().map(Node::ItemStructure).into_iter().collect(),
-                "time" => vec![Node::Scalar(Scalar::Str(e.time().as_str()))],
+                "time" => vec![Node::DateTime(e.time())],
                 "name" => vec![Node::Text(e.locatable().name())],
+                // `lib:A-140`: what an INTERVAL_EVENT summarises, and over
+                // how long. A POINT_EVENT has none of the three.
+                "width" | "math_function" | "sample_count" => match e {
+                    Event::Interval(i) => match attribute {
+                        "width" => vec![Node::Duration(i.width())],
+                        "math_function" => vec![Node::CodedText(i.math_function())],
+                        _ => i
+                            .sample_count()
+                            .map(|n| Node::Scalar(Scalar::Integer(n)))
+                            .into_iter()
+                            .collect(),
+                    },
+                    Event::Point(_) => Vec::new(),
+                },
                 _ => Vec::new(),
             },
             Self::DataValue(v) => data_value_children(v, attribute),
             Self::Text(t) => match attribute {
-                "value" => vec![Node::Scalar(Scalar::Str(t.value()))],
                 "defining_code" => t
                     .defining_code()
-                    .map(|c| Node::Scalar(Scalar::Str(c.code_string())))
+                    .map(Node::CodePhrase)
+                    .into_iter()
+                    .collect(),
+                // Every other attribute is the DV_TEXT's (`lib:A-146`).
+                _ => plain_text_children(t.as_text(), attribute),
+            },
+            Self::CodedText(t) => match attribute {
+                "defining_code" => vec![Node::CodePhrase(t.defining_code())],
+                _ => plain_text_children(t.as_text(), attribute),
+            },
+            Self::PlainText(t) => plain_text_children(t, attribute),
+            Self::Interval(i) => interval_children(i, attribute, Node::DataValue),
+            Self::Activity(a) => match attribute {
+                "description" => vec![Node::ItemStructure(a.description())],
+                "action_archetype_id" => vec![Node::Scalar(Scalar::Str(a.action_archetype_id()))],
+                "timing" => a.timing().map(Node::Parsable).into_iter().collect(),
+                "name" => vec![Node::Text(a.name())],
+                _ => Vec::new(),
+            },
+            Self::IsmTransition(t) => match attribute {
+                "current_state" => vec![Node::CodedText(t.current_state())],
+                "transition" => t.transition().map(Node::CodedText).into_iter().collect(),
+                "careflow_step" => t.careflow_step().map(Node::CodedText).into_iter().collect(),
+                // `lib:A-143`: why the transition happened.
+                "reason" => t.reason().iter().map(Node::Text).collect(),
+                _ => Vec::new(),
+            },
+            Self::InstructionDetails(d) => match attribute {
+                "activity_id" => vec![Node::Scalar(Scalar::Str(d.activity_id()))],
+                "instruction_id" => vec![Node::LocatableRef(d.instruction_id())],
+                "wf_details" => d
+                    .wf_details()
+                    .map(Node::ItemStructure)
                     .into_iter()
                     .collect(),
                 _ => Vec::new(),
             },
-            Self::CodedText(t) => match attribute {
+            Self::CodePhrase(c) => match attribute {
+                "code_string" => vec![Node::Scalar(Scalar::Str(c.code_string()))],
+                "terminology_id" => vec![Node::TerminologyId(c.terminology_id())],
+                "preferred_term" => c
+                    .preferred_term()
+                    .map(|t| Node::Scalar(Scalar::Str(t)))
+                    .into_iter()
+                    .collect(),
+                _ => Vec::new(),
+            },
+            Self::TerminologyId(t) => match attribute {
                 "value" => vec![Node::Scalar(Scalar::Str(t.value()))],
-                "defining_code" => {
-                    vec![Node::Scalar(Scalar::Str(t.defining_code().code_string()))]
+                _ => Vec::new(),
+            },
+            Self::Participation(p) => match attribute {
+                "function" => vec![Node::Text(p.function())],
+                "mode" => p.mode().map(Node::CodedText).into_iter().collect(),
+                "performer" => vec![Node::PartyProxy(p.performer())],
+                "time" => p.time().map(Node::TimeInterval).into_iter().collect(),
+                _ => Vec::new(),
+            },
+            Self::ObjectRef(r) => reference_children(r.namespace(), r.type_name(), attribute)
+                .unwrap_or_else(|| match attribute {
+                    "id" => vec![Node::ObjectId(r.id())],
+                    _ => Vec::new(),
+                }),
+            Self::PartyRef(r) => reference_children(r.namespace(), r.type_name(), attribute)
+                .unwrap_or_else(|| match attribute {
+                    "id" => vec![Node::ObjectId(r.id())],
+                    _ => Vec::new(),
+                }),
+            Self::LocatableRef(r) => reference_children(r.namespace(), r.type_name(), attribute)
+                .unwrap_or_else(|| match attribute {
+                    "id" => vec![Node::Uid(r.id())],
+                    "path" => r
+                        .path()
+                        .map(|p| Node::Scalar(Scalar::Str(p)))
+                        .into_iter()
+                        .collect(),
+                    _ => Vec::new(),
+                }),
+            Self::ObjectId(id) => match attribute {
+                "value" => vec![Node::Scalar(Scalar::Str(object_id_text(id)))],
+                _ => Vec::new(),
+            },
+            Self::Parsable(p) => match attribute {
+                "value" => vec![Node::Scalar(Scalar::Str(p.value()))],
+                "formalism" => vec![Node::Scalar(Scalar::Str(p.formalism()))],
+                _ => Vec::new(),
+            },
+            Self::Link(l) => match attribute {
+                "meaning" => vec![Node::Text(l.meaning())],
+                "type" => vec![Node::Text(l.link_type())],
+                "target" => vec![Node::EhrUri(l.target())],
+                _ => Vec::new(),
+            },
+            Self::EhrUri(u) => match attribute {
+                "value" => vec![Node::Scalar(Scalar::Str(u.value()))],
+                _ => Vec::new(),
+            },
+            Self::TimeInterval(i) => interval_children(i, attribute, Node::DateTime),
+            Self::Multimedia(m) => multimedia_children(m, attribute),
+            Self::TermMapping(m) => match attribute {
+                "target" => vec![Node::CodePhrase(m.target())],
+                "match" => vec![Node::Scalar(Scalar::Str(match m.match_kind() {
+                    MappingMatch::Broader => ">",
+                    MappingMatch::Equivalent => "=",
+                    MappingMatch::Narrower => "<",
+                    MappingMatch::Unknown => "?",
+                }))],
+                "purpose" => m.purpose().map(Node::CodedText).into_iter().collect(),
+                _ => Vec::new(),
+            },
+            Self::Uri(u) => match attribute {
+                "value" => vec![Node::Scalar(Scalar::Str(u.value()))],
+                _ => Vec::new(),
+            },
+            Self::FeederAudit(f) => match attribute {
+                "originating_system_audit" => {
+                    vec![Node::FeederAuditDetails(f.originating_system_audit())]
                 }
+                "feeder_system_audit" => f
+                    .feeder_system_audit()
+                    .map(Node::FeederAuditDetails)
+                    .into_iter()
+                    .collect(),
+                "originating_system_item_ids" => f
+                    .originating_system_item_ids()
+                    .iter()
+                    .map(Node::Identifier)
+                    .collect(),
+                "feeder_system_item_ids" => f
+                    .feeder_system_item_ids()
+                    .iter()
+                    .map(Node::Identifier)
+                    .collect(),
+                "original_content" => f
+                    .original_content()
+                    .map(Node::DataValue)
+                    .into_iter()
+                    .collect(),
                 _ => Vec::new(),
             },
-            Self::PlainText(t) => match attribute {
-                "value" => vec![Node::Scalar(Scalar::Str(t.value()))],
+            Self::FeederAuditDetails(d) => match attribute {
+                "system_id" => vec![Node::Scalar(Scalar::Str(d.system_id()))],
+                "time" => d.time().map(Node::DateTime).into_iter().collect(),
+                "version_id" => d
+                    .version_id()
+                    .map(|v| Node::Scalar(Scalar::Str(v)))
+                    .into_iter()
+                    .collect(),
+                "location" => d
+                    .location()
+                    .map(Node::PartyIdentified)
+                    .into_iter()
+                    .collect(),
+                "provider" => d
+                    .provider()
+                    .map(Node::PartyIdentified)
+                    .into_iter()
+                    .collect(),
+                "subject" => d.subject().map(Node::PartyProxy).into_iter().collect(),
+                "other_details" => d
+                    .other_details()
+                    .map(Node::ItemStructure)
+                    .into_iter()
+                    .collect(),
                 _ => Vec::new(),
             },
-            Self::Interval(i) => interval_children(i, attribute),
+            Self::PartyIdentified(p) => match attribute {
+                "external_ref" => p.external_ref().map(Node::PartyRef).into_iter().collect(),
+                "identifiers" => p.identifiers().iter().map(Node::Identifier).collect(),
+                "name" => p
+                    .name()
+                    .map(|n| Node::Scalar(Scalar::Str(n)))
+                    .into_iter()
+                    .collect(),
+                _ => Vec::new(),
+            },
+            Self::Identifier(i) => identifier_children(i, attribute),
+            Self::Uid(u) => match attribute {
+                "value" => vec![Node::Scalar(Scalar::Str(u.value()))],
+                _ => Vec::new(),
+            },
+            Self::Archetyped(a) => match attribute {
+                "archetype_id" => vec![Node::ArchetypeId(a.archetype_id())],
+                "template_id" => a.template_id().map(Node::TemplateId).into_iter().collect(),
+                "rm_version" => vec![Node::Scalar(Scalar::Str(a.rm_version()))],
+                _ => Vec::new(),
+            },
+            Self::ArchetypeId(id) => match attribute {
+                "value" => vec![Node::Scalar(Scalar::Str(id.value()))],
+                _ => Vec::new(),
+            },
+            Self::TemplateId(id) => match attribute {
+                "value" => vec![Node::Scalar(Scalar::Str(id.as_str()))],
+                _ => Vec::new(),
+            },
+            Self::DateTime(t) => match attribute {
+                "value" => vec![Node::Scalar(Scalar::Str(t.as_str()))],
+                _ => Vec::new(),
+            },
+            Self::Duration(d) => match attribute {
+                "value" => vec![Node::Scalar(Scalar::Str(d.as_str()))],
+                _ => Vec::new(),
+            },
+            Self::EventContext(c) => match attribute {
+                "start_time" => vec![Node::DateTime(c.start_time())],
+                "end_time" => c.end_time().map(Node::DateTime).into_iter().collect(),
+                "setting" => vec![Node::CodedText(c.setting())],
+                "participations" => c.participations().iter().map(Node::Participation).collect(),
+                "location" => c
+                    .location()
+                    .map(|l| Node::Scalar(Scalar::Str(l)))
+                    .into_iter()
+                    .collect(),
+                "other_context" => c
+                    .other_context()
+                    .map(Node::ItemStructure)
+                    .into_iter()
+                    .collect(),
+                _ => Vec::new(),
+            },
+            Self::PartyProxy(p) => match (p, attribute) {
+                (_, "external_ref") => p.external_ref().map(Node::PartyRef).into_iter().collect(),
+                (_, "identifiers") => p.identifiers().iter().map(Node::Identifier).collect(),
+                (_, "name") => p
+                    .name()
+                    .map(|n| Node::Scalar(Scalar::Str(n)))
+                    .into_iter()
+                    .collect(),
+                (PartyProxy::Related(r), "relationship") => vec![Node::CodedText(r.relationship())],
+                _ => Vec::new(),
+            },
             Self::ReferenceRange(r) => match attribute {
                 "meaning" => vec![Node::PlainText(r.meaning())],
                 "range" => vec![Node::Interval(r.range())],
@@ -622,22 +1158,62 @@ fn entry_children<'a>(entry: &'a Entry, attribute: &str) -> Vec<Node<'a>> {
     match (entry, attribute) {
         (Entry::Observation(o), "data") => vec![Node::History(o.data())],
         (Entry::Observation(o), "state") => o.state().map(Node::History).into_iter().collect(),
-        (Entry::Observation(o), "protocol") => o
+        // Every care entry, not only an observation (`lib:A-133`, `lib:A-134`).
+        (_, "protocol") => entry
             .care_entry()
-            .protocol()
+            .and_then(|c| c.protocol())
             .map(Node::ItemStructure)
             .into_iter()
             .collect(),
         (Entry::Evaluation(e), "data") => vec![Node::ItemStructure(e.data())],
         (Entry::AdminEntry(a), "data") => vec![Node::ItemStructure(a.data())],
         (Entry::Instruction(i), "narrative") => vec![Node::Text(i.narrative())],
-        (Entry::Instruction(i), "activities") => i
-            .activities()
-            .iter()
-            .map(|a| Node::ItemStructure(a.description()))
-            .collect(),
+        (Entry::Instruction(i), "activities") => {
+            i.activities().iter().map(Node::Activity).collect()
+        }
+        (Entry::Instruction(i), "expiry_time") => {
+            i.expiry_time().map(Node::DateTime).into_iter().collect()
+        }
         (Entry::Action(a), "description") => vec![Node::ItemStructure(a.description())],
-        (Entry::Action(a), "time") => vec![Node::Scalar(Scalar::Str(a.time().as_str()))],
+        (Entry::Action(a), "time") => vec![Node::DateTime(a.time())],
+        // `lib:A-137`: whom the entry is about and who provided it, and the
+        // two code phrases every entry carries.
+        (_, "subject") => vec![Node::PartyProxy(entry.subject())],
+        (_, "provider") => entry
+            .entry_attrs()
+            .provider()
+            .map(Node::PartyProxy)
+            .into_iter()
+            .collect(),
+        (_, "other_participations") => entry
+            .entry_attrs()
+            .other_participations()
+            .iter()
+            .map(Node::Participation)
+            .collect(),
+        (_, "workflow_id") => entry
+            .entry_attrs()
+            .workflow_id()
+            .map(Node::ObjectRef)
+            .into_iter()
+            .collect(),
+        (_, "guideline_id") => entry
+            .care_entry()
+            .and_then(|c| c.guideline_id())
+            .map(Node::ObjectRef)
+            .into_iter()
+            .collect(),
+        (Entry::Instruction(i), "wf_definition") => {
+            i.wf_definition().map(Node::Parsable).into_iter().collect()
+        }
+        (_, "language") => vec![Node::CodePhrase(entry.entry_attrs().language())],
+        (_, "encoding") => vec![Node::CodePhrase(entry.entry_attrs().encoding())],
+        (Entry::Action(a), "ism_transition") => vec![Node::IsmTransition(a.ism_transition())],
+        (Entry::Action(a), "instruction_details") => a
+            .instruction_details()
+            .map(Node::InstructionDetails)
+            .into_iter()
+            .collect(),
         (_, "name") => vec![Node::Text(entry.locatable().name())],
         _ => Vec::new(),
     }
@@ -664,10 +1240,18 @@ fn item_structure_children<'a>(structure: &'a ItemStructure, attribute: &str) ->
 /// legitimately ask whether a range is open at one end, and the fact that the
 /// answer is computed rather than looked up is not something a path should have
 /// to know.
-fn interval_children<'a>(interval: &'a DvInterval, attribute: &str) -> Vec<Node<'a>> {
+///
+/// Generic over the bound so that an interval of data values and a
+/// participation's interval of date-times (`lib:A-145`) answer alike; `bound`
+/// makes a bound a node.
+fn interval_children<'a, T: crate::base::SemanticOrd>(
+    interval: &'a crate::base::Interval<T>,
+    attribute: &str,
+    bound: fn(&'a T) -> Node<'a>,
+) -> Vec<Node<'a>> {
     match attribute {
-        "lower" => interval.lower().map(Node::DataValue).into_iter().collect(),
-        "upper" => interval.upper().map(Node::DataValue).into_iter().collect(),
+        "lower" => interval.lower().map(bound).into_iter().collect(),
+        "upper" => interval.upper().map(bound).into_iter().collect(),
         "lower_unbounded" => vec![Node::Scalar(Scalar::Boolean(interval.lower_unbounded()))],
         "upper_unbounded" => vec![Node::Scalar(Scalar::Boolean(interval.upper_unbounded()))],
         "lower_included" => interval
@@ -700,7 +1284,7 @@ fn ordered_children<'a>(attrs: &'a OrderedAttrs, attribute: &str) -> Vec<Node<'a
             .collect(),
         "normal_status" => attrs
             .normal_status()
-            .map(|c| Node::Scalar(Scalar::Str(c.code_string())))
+            .map(Node::CodePhrase)
             .into_iter()
             .collect(),
         _ => Vec::new(),
@@ -717,10 +1301,26 @@ fn data_value_children<'a>(value: &'a DataValue, attribute: &str) -> Vec<Node<'a
         }
     }
     if let DataValue::Interval(i) = value {
-        return interval_children(i, attribute);
+        return interval_children(i, attribute, Node::DataValue);
+    }
+    if let Some(found) = quantified_children(value, attribute) {
+        return found;
     }
     let scalar = match (value, attribute) {
         (DataValue::Quantity(q), "magnitude") => Scalar::Number(q.magnitude()),
+        // `lib:A-143`.
+        (DataValue::Quantity(q), "units_system") => match q.units_system() {
+            Some(s) => Scalar::Str(s),
+            None => return Vec::new(),
+        },
+        (DataValue::Quantity(q), "units_display_name") => match q.units_display_name() {
+            Some(s) => Scalar::Str(s),
+            None => return Vec::new(),
+        },
+        (DataValue::Quantity(q), "accuracy") => match q.accuracy() {
+            Some(a) => Scalar::Number(a),
+            None => return Vec::new(),
+        },
         (DataValue::Quantity(q), "units") => Scalar::Str(q.units()),
         (DataValue::Quantity(q), "precision") => match q.precision() {
             Some(p) => Scalar::Integer(i64::from(p)),
@@ -733,26 +1333,177 @@ fn data_value_children<'a>(value: &'a DataValue, attribute: &str) -> Vec<Node<'a
         (DataValue::Scale(s), "value") => Scalar::Number(s.value()),
         (DataValue::Proportion(p), "numerator") => Scalar::Number(p.numerator()),
         (DataValue::Proportion(p), "denominator") => Scalar::Number(p.denominator()),
+        // `lib:A-142`: which kind of proportion, and to how many places.
+        (DataValue::Proportion(p), "type") => Scalar::Integer(i64::from(p.kind().as_i32())),
+        (DataValue::Proportion(p), "precision") => match p.precision() {
+            Some(n) => Scalar::Integer(i64::from(n)),
+            None => return Vec::new(),
+        },
+        (DataValue::State(s), "value") => return vec![Node::CodedText(s.value())],
+        (DataValue::State(s), "is_terminal") => Scalar::Boolean(s.is_terminal()),
+        (DataValue::Parsable(p), "value") => Scalar::Str(p.value()),
+        (DataValue::Parsable(p), "formalism") => Scalar::Str(p.formalism()),
+        (DataValue::Multimedia(m), _) => return multimedia_children(m, attribute),
+        (DataValue::Paragraph(p), "items") => {
+            return p.items().iter().map(Node::PlainText).collect();
+        }
+        (DataValue::Text(t), _) => return plain_text_children(t, attribute),
         (DataValue::Boolean(b), "value") => Scalar::Boolean(b.value()),
-        (DataValue::Text(t), "value") => Scalar::Str(t.value()),
-        (DataValue::CodedText(t), "value") => Scalar::Str(t.value()),
-        (DataValue::CodedText(t), "defining_code") => Scalar::Str(t.defining_code().code_string()),
+        (DataValue::CodedText(t), "defining_code") => {
+            return vec![Node::CodePhrase(t.defining_code())];
+        }
+        (DataValue::CodedText(t), _) => return plain_text_children(t.as_text(), attribute),
         (DataValue::Date(d), "value") => Scalar::Str(d.as_str()),
         (DataValue::Time(t), "value") => Scalar::Str(t.as_str()),
         (DataValue::DateTime(t), "value") => Scalar::Str(t.as_str()),
         (DataValue::Duration(d), "value") => Scalar::Str(d.as_str()),
         (DataValue::Uri(u), "value") => Scalar::Str(u.value()),
         (DataValue::EhrUri(u), "value") => Scalar::Str(u.value()),
-        (DataValue::Identifier(i), "id") => Scalar::Str(i.id()),
+        (DataValue::Identifier(i), _) => return identifier_children(i, attribute),
         _ => return Vec::new(),
     };
     vec![Node::Scalar(scalar)]
 }
 
+/// A `DV_MULTIMEDIA`'s attributes, whether it is a data value or a thumbnail
+/// (`lib:A-147`). Its `data` and `integrity_check` are bytes, which a path
+/// cannot yield as a scalar.
+fn multimedia_children<'a>(m: &'a DvMultimedia, attribute: &str) -> Vec<Node<'a>> {
+    match attribute {
+        "media_type" => vec![Node::CodePhrase(m.media_type())],
+        "uri" => m.uri().map(Node::Uri).into_iter().collect(),
+        "compression_algorithm" => m
+            .compression_algorithm()
+            .map(Node::CodePhrase)
+            .into_iter()
+            .collect(),
+        "integrity_check_algorithm" => m
+            .integrity_check_algorithm()
+            .map(Node::CodePhrase)
+            .into_iter()
+            .collect(),
+        "alternate_text" => m
+            .alternate_text()
+            .map(|t| Node::Scalar(Scalar::Str(t)))
+            .into_iter()
+            .collect(),
+        "size" => m
+            .size()
+            .map(|n| Node::Scalar(Scalar::Integer(n)))
+            .into_iter()
+            .collect(),
+        "thumbnail" => m.thumbnail().map(Node::Multimedia).into_iter().collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The `DV_QUANTIFIED` attributes read alike on every class that carries
+/// them, or `None` for any other attribute.
+fn quantified_children<'a>(value: &'a DataValue, attribute: &str) -> Option<Vec<Node<'a>>> {
+    if attribute == "accuracy_is_percent" {
+        // `lib:A-144`: whether an accuracy is a percentage of the magnitude.
+        let percent = match value {
+            DataValue::Quantity(q) => q.accuracy_is_percent(),
+            DataValue::Count(c) => c.accuracy_is_percent(),
+            DataValue::Proportion(p) => p.accuracy_is_percent(),
+            DataValue::Duration(d) => d.accuracy_is_percent(),
+            _ => None,
+        };
+        return Some(
+            percent
+                .map(|p| Node::Scalar(Scalar::Boolean(p)))
+                .into_iter()
+                .collect(),
+        );
+    }
+    if attribute == "magnitude_status" {
+        // `lib:A-143`: whether a quantified value is exact, a bound, or an
+        // approximation, on every class that carries it.
+        let status = match value {
+            DataValue::Quantity(q) => q.magnitude_status(),
+            DataValue::Count(c) => c.magnitude_status(),
+            DataValue::Proportion(p) => p.magnitude_status(),
+            DataValue::Date(d) => d.magnitude_status(),
+            DataValue::Time(t) => t.magnitude_status(),
+            DataValue::DateTime(t) => t.magnitude_status(),
+            DataValue::Duration(d) => d.magnitude_status(),
+            _ => None,
+        };
+        return Some(
+            status
+                .map(|s| Node::Scalar(Scalar::Str(s.as_str())))
+                .into_iter()
+                .collect(),
+        );
+    }
+    None
+}
+
+/// The two attributes every `OBJECT_REF` kind shares, or `None` for the
+/// caller's own.
+fn reference_children<'a>(
+    namespace: &'a str,
+    kind: &'a str,
+    attribute: &str,
+) -> Option<Vec<Node<'a>>> {
+    match attribute {
+        "namespace" => Some(vec![Node::Scalar(Scalar::Str(namespace))]),
+        "type" => Some(vec![Node::Scalar(Scalar::Str(kind))]),
+        _ => None,
+    }
+}
+
+/// An `OBJECT_ID`'s whole text, borrowed (`ObjectId::value` renders it).
+fn object_id_text(id: &ObjectId) -> &str {
+    match id {
+        ObjectId::HierObjectId(i) => i.value(),
+        ObjectId::ObjectVersionId(i) => i.value(),
+        ObjectId::ArchetypeId(i) => i.value(),
+        ObjectId::TemplateId(i) => i.as_str(),
+        ObjectId::TerminologyId(i) => i.value(),
+        ObjectId::GenericId(i) => i.value(),
+    }
+}
+
+/// A `DV_TEXT`'s attributes, whether it is a data value or a paragraph's
+/// item. Only `value` was navigable until `lib:A-142`.
+fn plain_text_children<'a>(t: &'a DvText, attribute: &str) -> Vec<Node<'a>> {
+    match attribute {
+        "value" => vec![Node::Scalar(Scalar::Str(t.value()))],
+        "language" => t.language().map(Node::CodePhrase).into_iter().collect(),
+        "encoding" => t.encoding().map(Node::CodePhrase).into_iter().collect(),
+        "formatting" => t
+            .formatting()
+            .map(|f| Node::Scalar(Scalar::Str(f)))
+            .into_iter()
+            .collect(),
+        // `lib:A-146`.
+        "hyperlink" => t.hyperlink().map(Node::Uri).into_iter().collect(),
+        "mappings" => t.mappings().iter().map(Node::TermMapping).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// A `DV_IDENTIFIER`'s attributes, whether it is a data value or held as one.
+/// Only `id` was navigable until `lib:A-141`.
+fn identifier_children<'a>(i: &'a DvIdentifier, attribute: &str) -> Vec<Node<'a>> {
+    let value = match attribute {
+        "id" => Some(i.id()),
+        "issuer" => i.issuer(),
+        "assigner" => i.assigner(),
+        "type" => i.id_type(),
+        _ => None,
+    };
+    value
+        .map(|v| Node::Scalar(Scalar::Str(v)))
+        .into_iter()
+        .collect()
+}
+
 /// The `DV_ORDERED` attributes of a value, for the nine classes that have them.
 ///
 /// The four temporal types were missing here until `lib:A-29`. They implement
-/// [`DvOrdered`] and carry the attributes like any other, so a `DV_DATE` could
+/// [`DvOrdered`](crate::rm::data_types::DvOrdered) and carry the attributes like any other, so a `DV_DATE` could
 /// hold a normal range that no path could reach — and `Q12.7a` requires
 /// navigation to reach them. "Results outside their own normal range" is the
 /// query that requirement exists for, and a due date or a gestational age is
@@ -1255,10 +2006,19 @@ mod tests {
                 .unwrap(),
             Node::Scalar(Scalar::Number(5.0))
         );
-        // And the abnormal flag.
+        // And the abnormal flag: a CODE_PHRASE, reached through its own
+        // attributes as openEHR writes them (`A-136`).
         assert_eq!(
-            element.item_at_path("/item/value/normal_status").unwrap(),
+            element
+                .item_at_path("/item/value/normal_status/code_string")
+                .unwrap(),
             Node::Scalar(Scalar::Str("HHH"))
+        );
+        assert_eq!(
+            element
+                .item_at_path("/item/value/normal_status/terminology_id/value")
+                .unwrap(),
+            Node::Scalar(Scalar::Str("openehr"))
         );
     }
 
@@ -1403,6 +2163,42 @@ mod tests {
             "symbol":{"value":"often","defining_code":{"terminology_id":{"value":"local"},"code_string":"at0004"}}}"#;
         const CODED: &str = r#"{"_type":"DV_CODED_TEXT","value":"female",
             "defining_code":{"terminology_id":{"value":"local"},"code_string":"at0022"}}"#;
+        const QUANTIFIED_QUANTITY: &str = r#"{"_type":"DV_QUANTITY","magnitude":140.0,"units":"mm[Hg]",
+            "units_system":"UCUM","units_display_name":"millimetres of mercury",
+            "accuracy":0.5,"accuracy_is_percent":false,"magnitude_status":"~"}"#;
+        const PROPORTION: &str =
+            r#"{"_type":"DV_PROPORTION","numerator":1.0,"denominator":4.0,"type":3,"precision":2}"#;
+        const STATE: &str = r#"{"_type":"DV_STATE","is_terminal":true,
+            "value":{"value":"completed","defining_code":{"terminology_id":{"value":"local"},"code_string":"at0009"}}}"#;
+        const PARSABLE: &str = r#"{"_type":"DV_PARSABLE","value":"OBX|1","formalism":"HL7v2"}"#;
+        const MULTIMEDIA: &str = r#"{"_type":"DV_MULTIMEDIA","alternate_text":"chest X-ray","size":42,
+            "compression_algorithm":{"terminology_id":{"value":"openEHR_compression_algorithms"},"code_string":"gzip"},
+            "thumbnail":{"_type":"DV_MULTIMEDIA","alternate_text":"small",
+                         "uri":{"value":"https://example.org/x-small.png"},
+                         "media_type":{"terminology_id":{"value":"IANA_media-types"},"code_string":"image/png"}},
+            "integrity_check_algorithm":{"terminology_id":{"value":"openEHR_integrity_check_algorithms"},"code_string":"SHA-256"},
+            "uri":{"value":"https://example.org/x.png"},
+            "media_type":{"terminology_id":{"value":"IANA_media-types"},"code_string":"image/png"}}"#;
+        const BARE_MULTIMEDIA: &str = r#"{"_type":"DV_MULTIMEDIA",
+            "uri":{"value":"https://example.org/x.png"},
+            "media_type":{"terminology_id":{"value":"IANA_media-types"},"code_string":"image/png"}}"#;
+        const MAPPED: &str = r#"{"_type":"DV_TEXT","value":"BP","hyperlink":{"value":"https://example.org/bp"},
+            "mappings":[
+              {"match":">","target":{"terminology_id":{"value":"SNOMED-CT"},"code_string":"75367002"}},
+              {"match":"=","target":{"terminology_id":{"value":"SNOMED-CT"},"code_string":"75367002"}},
+              {"match":"<","target":{"terminology_id":{"value":"SNOMED-CT"},"code_string":"75367002"}},
+              {"match":"?","target":{"terminology_id":{"value":"SNOMED-CT"},"code_string":"75367002"},
+               "purpose":{"value":"research study",
+                          "defining_code":{"terminology_id":{"value":"openehr"},"code_string":"671"}}}]}"#;
+        const MAPPED_CODED: &str = r#"{"_type":"DV_CODED_TEXT","value":"Blood pressure",
+            "defining_code":{"terminology_id":{"value":"local"},"code_string":"at0000"},
+            "language":{"terminology_id":{"value":"ISO_639-1"},"code_string":"en"},
+            "mappings":[{"match":"=","target":{"terminology_id":{"value":"SNOMED-CT"},"code_string":"75367002"}}]}"#;
+        const PARAGRAPH: &str =
+            r#"{"_type":"DV_PARAGRAPH","items":[{"value":"one"},{"value":"two"}]}"#;
+        const TEXT: &str = r#"{"_type":"DV_TEXT","value":"x","formatting":"plain",
+            "language":{"terminology_id":{"value":"ISO_639-1"},"code_string":"en"},
+            "encoding":{"terminology_id":{"value":"IANA_character-sets"},"code_string":"UTF-8"}}"#;
         // Unbounded above, and `upper_included` therefore absent rather than
         // false — the two are different facts (`crate::base::interval`).
         const INTERVAL: &str = r#"{"_type":"DV_INTERVAL",
@@ -1446,7 +2242,7 @@ mod tests {
             (QUANTITY, "units", "mm[Hg]"),
             (QUANTITY, "precision", "1"),
             (QUANTITY, "normal_range", "DV_INTERVAL"),
-            (QUANTITY, "normal_status", "H"),
+            (QUANTITY, "normal_status", "CODE_PHRASE"),
             (QUANTITY, "other_reference_ranges", "REFERENCE_RANGE"),
             (QUANTITY, "nonesuch", ""),
             // The other four classes that carry the `DV_ORDERED` attributes.
@@ -1454,17 +2250,17 @@ mod tests {
             // deleted arm silently removes a class's reference ranges — the
             // thing that tells a clinician whether a value is normal
             // (`Q12.7a`). Testing only DV_QUANTITY left four unguarded.
-            (ranged_ordinal, "normal_status", "L"),
-            (ranged_scale, "normal_status", "L"),
-            (ranged_count, "normal_status", "L"),
-            (ranged_proportion, "normal_status", "L"),
+            (ranged_ordinal, "normal_status", "CODE_PHRASE"),
+            (ranged_scale, "normal_status", "CODE_PHRASE"),
+            (ranged_count, "normal_status", "CODE_PHRASE"),
+            (ranged_proportion, "normal_status", "CODE_PHRASE"),
             // The four temporal types. They are `DV_ORDERED` too, and until
             // `lib:A-29` a normal range on one of them was unreachable
             // although the model carried it.
-            (ranged_date, "normal_status", "L"),
-            (ranged_time, "normal_status", "L"),
-            (ranged_date_time, "normal_status", "L"),
-            (ranged_duration, "normal_status", "L"),
+            (ranged_date, "normal_status", "CODE_PHRASE"),
+            (ranged_time, "normal_status", "CODE_PHRASE"),
+            (ranged_date_time, "normal_status", "CODE_PHRASE"),
+            (ranged_duration, "normal_status", "CODE_PHRASE"),
             // DV_COUNT, DV_ORDINAL, DV_SCALE, DV_PROPORTION.
             (r#"{"_type":"DV_COUNT","magnitude":7}"#, "magnitude", "7"),
             (ORDINAL, "value", "2"),
@@ -1481,6 +2277,126 @@ mod tests {
                 "denominator",
                 "4",
             ),
+            // `lib:A-142`: what was unreachable on six value classes.
+            // `lib:A-143`: a quantity's unit system and display name and its
+            // accuracy, and the magnitude status of every class that has one.
+            (QUANTIFIED_QUANTITY, "units_system", "UCUM"),
+            (
+                QUANTIFIED_QUANTITY,
+                "units_display_name",
+                "millimetres of mercury",
+            ),
+            (QUANTIFIED_QUANTITY, "accuracy", "0.5"),
+            (QUANTIFIED_QUANTITY, "magnitude_status", "~"),
+            (QUANTITY, "units_system", ""),
+            (QUANTITY, "units_display_name", ""),
+            (QUANTITY, "accuracy", ""),
+            (QUANTITY, "magnitude_status", ""),
+            (
+                r#"{"_type":"DV_COUNT","magnitude":7,"magnitude_status":"<"}"#,
+                "magnitude_status",
+                "<",
+            ),
+            (
+                r#"{"_type":"DV_PROPORTION","numerator":1.0,"denominator":4.0,"type":0,"magnitude_status":">"}"#,
+                "magnitude_status",
+                ">",
+            ),
+            (
+                r#"{"_type":"DV_DATE","value":"2019","magnitude_status":"~"}"#,
+                "magnitude_status",
+                "~",
+            ),
+            (
+                r#"{"_type":"DV_TIME","value":"09:30:00","magnitude_status":"<="}"#,
+                "magnitude_status",
+                "<=",
+            ),
+            (
+                r#"{"_type":"DV_DATE_TIME","value":"2026-08-03T09:30:00Z","magnitude_status":">="}"#,
+                "magnitude_status",
+                ">=",
+            ),
+            (
+                r#"{"_type":"DV_DURATION","value":"P1D","magnitude_status":"="}"#,
+                "magnitude_status",
+                "=",
+            ),
+            (
+                r#"{"_type":"DV_BOOLEAN","value":true}"#,
+                "magnitude_status",
+                "",
+            ),
+            (PROPORTION, "type", "3"),
+            (PROPORTION, "precision", "2"),
+            (
+                r#"{"_type":"DV_PROPORTION","numerator":1.0,"denominator":4.0,"type":0}"#,
+                "precision",
+                "",
+            ),
+            (STATE, "value", "DV_CODED_TEXT"),
+            (STATE, "is_terminal", "true"),
+            (PARSABLE, "value", "OBX|1"),
+            (PARSABLE, "formalism", "HL7v2"),
+            (MULTIMEDIA, "media_type", "CODE_PHRASE"),
+            (MULTIMEDIA, "uri", "DV_URI"),
+            (
+                r#"{"_type":"DV_QUANTITY","magnitude":1.0,"units":"g","accuracy":5.0,"accuracy_is_percent":true}"#,
+                "accuracy_is_percent",
+                "true",
+            ),
+            (
+                r#"{"_type":"DV_COUNT","magnitude":7,"accuracy":1.0,"accuracy_is_percent":false}"#,
+                "accuracy_is_percent",
+                "false",
+            ),
+            (
+                r#"{"_type":"DV_PROPORTION","numerator":1.0,"denominator":4.0,"type":0,"accuracy":2.0,"accuracy_is_percent":true}"#,
+                "accuracy_is_percent",
+                "true",
+            ),
+            (
+                r#"{"_type":"DV_DURATION","value":"P1D","accuracy":2.0,"accuracy_is_percent":false}"#,
+                "accuracy_is_percent",
+                "false",
+            ),
+            (QUANTITY, "accuracy_is_percent", ""),
+            (
+                r#"{"_type":"DV_BOOLEAN","value":true}"#,
+                "accuracy_is_percent",
+                "",
+            ),
+            (MULTIMEDIA, "alternate_text", "chest X-ray"),
+            (MULTIMEDIA, "size", "42"),
+            (BARE_MULTIMEDIA, "alternate_text", ""),
+            (BARE_MULTIMEDIA, "size", ""),
+            (PARAGRAPH, "items", "DV_TEXT, DV_TEXT"),
+            (TEXT, "language", "CODE_PHRASE"),
+            (TEXT, "encoding", "CODE_PHRASE"),
+            (TEXT, "formatting", "plain"),
+            // `lib:A-146`: a text's hyperlink and mappings; a coded text
+            // answers them too, through its text.
+            (MAPPED, "hyperlink", "DV_URI"),
+            (
+                MAPPED,
+                "mappings",
+                "TERM_MAPPING, TERM_MAPPING, TERM_MAPPING, TERM_MAPPING",
+            ),
+            (MAPPED_CODED, "mappings", "TERM_MAPPING"),
+            (MAPPED_CODED, "language", "CODE_PHRASE"),
+            (MAPPED_CODED, "value", "Blood pressure"),
+            (r#"{"_type":"DV_TEXT","value":"x"}"#, "hyperlink", ""),
+            (MULTIMEDIA, "compression_algorithm", "CODE_PHRASE"),
+            (MULTIMEDIA, "integrity_check_algorithm", "CODE_PHRASE"),
+            (BARE_MULTIMEDIA, "compression_algorithm", ""),
+            // `lib:A-147`: a thumbnail is a multimedia value of its own.
+            (MULTIMEDIA, "thumbnail", "DV_MULTIMEDIA"),
+            (BARE_MULTIMEDIA, "thumbnail", ""),
+            (BARE_MULTIMEDIA, "integrity_check_algorithm", ""),
+            (r#"{"_type":"DV_TEXT","value":"x"}"#, "language", ""),
+            (r#"{"_type":"DV_TEXT","value":"x"}"#, "encoding", ""),
+            (r#"{"_type":"DV_TEXT","value":"x"}"#, "formatting", ""),
+            (r#"{"_type":"DV_TEXT","value":"x"}"#, "nonesuch", ""),
             // The text and scalar values.
             (r#"{"_type":"DV_BOOLEAN","value":true}"#, "value", "true"),
             (
@@ -1489,7 +2405,7 @@ mod tests {
                 "free text",
             ),
             (CODED, "value", "female"),
-            (CODED, "defining_code", "at0022"),
+            (CODED, "defining_code", "CODE_PHRASE"),
             (
                 r#"{"_type":"DV_DATE","value":"2026-08-03"}"#,
                 "value",
@@ -1591,6 +2507,93 @@ mod tests {
 
         // --- COMPOSITION, SECTION -------------------------------------------
         let composition = blood_pressure();
+        // A code phrase that carries a preferred term; the category's has none, so
+        // without this the `preferred_term` arm answers nothing either way.
+        let termed = crate::rm::data_types::CodePhrase::new("SNOMED-CT", "271649006")
+            .unwrap()
+            .with_preferred_term("Systolic blood pressure");
+        // A section that carries every LOCATABLE attribute (`A-139`).
+        let located = Section::new(
+            attrs("Findings", "openEHR-EHR-SECTION.findings.v1")
+                .with_uid(
+                    "8849182c-82ad-4088-a07f-48ead4180515::example.org::1"
+                        .parse::<crate::base::ObjectVersionId>()
+                        .unwrap()
+                        .into(),
+                )
+                .with_archetype_details(
+                    Archetyped::new("openEHR-EHR-SECTION.findings.v1", "1.1.0")
+                        .unwrap()
+                        .with_template("findings.en.v1")
+                        .unwrap(),
+                ),
+            vec![],
+        );
+        // A section with a link and a feeder audit (`A-141`). `version_id`
+        // has no builder, so the details arrive as JSON, as a feed's would.
+        let details: crate::rm::common::FeederAuditDetails = serde_json::from_str(
+            r#"{"system_id":"lab-feed","version_id":"3","time":{"value":"2026-07-31T07:00:00Z"}}"#,
+        )
+        .unwrap();
+        let party = PartyIdentified::named("Ward 4").unwrap();
+        let item_id = crate::rm::data_types::DvIdentifier::new("A-123")
+            .unwrap()
+            .with_issuer("Lab")
+            .with_assigner("Hospital")
+            .with_type("accession");
+        let audit = crate::rm::common::FeederAudit::new(
+            details
+                .with_location(party.clone())
+                .with_provider(party.clone())
+                .with_subject(crate::rm::common::PartySelf::anonymous().into())
+                .with_other_details(single("feed details").into()),
+        )
+        .with_feeder_system_audit(crate::rm::common::FeederAuditDetails::new("broker").unwrap())
+        .with_originating_item_id(item_id.clone())
+        .with_feeder_item_id(item_id.clone())
+        .with_original_content(DataValue::Parsable(
+            crate::rm::data_types::DvParsable::new("OBX|1|NM|8480-6", "HL7v2").unwrap(),
+        ))
+        .unwrap();
+        let bare_audit = crate::rm::common::FeederAudit::new(
+            crate::rm::common::FeederAuditDetails::new("lab-feed").unwrap(),
+        );
+        let link = crate::rm::common::Link::new(
+            Text::Plain(DvText::new("follow up").unwrap()),
+            Text::Plain(DvText::new("problem").unwrap()),
+            crate::rm::data_types::DvEhrUri::new("ehr://example/123").unwrap(),
+        );
+        let linked = Section::new(
+            attrs("Linked", "at0202")
+                .with_link(link.clone())
+                .with_feeder_audit(audit.clone()),
+            vec![],
+        );
+        let bare_identifier = crate::rm::data_types::DvIdentifier::new("B-1").unwrap();
+        let untemplated = Archetyped::new("openEHR-EHR-SECTION.findings.v1", "1.1.0").unwrap();
+        let context_end = DvDateTime::new("2026-07-31T10:00:00Z").unwrap();
+        let bare_context = crate::rm::ehr::EventContext::new(
+            DvDateTime::new("2026-07-31T09:00:00Z").unwrap(),
+            terminology::setting::PRIMARY_MEDICAL_CARE,
+        )
+        .unwrap();
+        let context = bare_context
+            .clone()
+            .with_end_time(context_end.clone())
+            .unwrap()
+            .with_location("Ward 4")
+            .unwrap()
+            .with_other_context(single("other context").into());
+        let with_context = composition.clone().with_context(context.clone()).unwrap();
+        let self_party =
+            crate::rm::common::PartyProxy::from(crate::rm::common::PartySelf::anonymous());
+        let related = crate::rm::common::PartyProxy::from(
+            crate::rm::common::PartyRelated::new(
+                crate::rm::common::PartyIdentified::named("A Mother").unwrap(),
+                terminology::subject_relationship::MOTHER,
+            )
+            .unwrap(),
+        );
         let coded_name = Text::Coded(
             DvCodedText::new("Systolic", CodePhrase::new("local", "at0004").unwrap()).unwrap(),
         );
@@ -1642,11 +2645,16 @@ mod tests {
         )
         .with_state(state)
         .with_care_entry(CareEntryAttrs::default().with_protocol(single("protocol").into()));
+        // Every care entry carries a protocol here, so that `protocol` is
+        // shown reachable on all four, not only on an OBSERVATION (`A-133`).
+        let protocol =
+            || crate::rm::ehr::CareEntryAttrs::default().with_protocol(single("protocol").into());
         let evaluation = Evaluation::new(
             attrs("Problem", "openEHR-EHR-EVALUATION.problem_diagnosis.v1"),
             entry_attrs(),
             single("evaluation data").into(),
-        );
+        )
+        .with_care_entry(protocol());
         let admin = AdminEntry::new(
             attrs("Admission", "openEHR-EHR-ADMIN_ENTRY.admission.v0"),
             entry_attrs(),
@@ -1665,14 +2673,41 @@ mod tests {
                 .unwrap(),
             ],
         )
+        .unwrap()
+        .with_expiry_time(DvDateTime::new("2026-08-31T10:00:00Z").unwrap())
+        .with_care_entry(protocol());
+        let reference = crate::base::LocatableRef::new(
+            "local",
+            "INSTRUCTION",
+            "87284370-2d4b-4e3d-a3f3-f303d2f4f34b::ehr1.example.org::1"
+                .parse()
+                .unwrap(),
+            Some("/content[openEHR-EHR-INSTRUCTION.medication_order.v3]".into()),
+        )
+        .unwrap();
+        let careflow_step = crate::rm::data_types::DvCodedText::new(
+            "Administered",
+            crate::rm::data_types::CodePhrase::new("local", "at0042").unwrap(),
+        )
         .unwrap();
         let action = Action::new(
             attrs("Given", "openEHR-EHR-ACTION.medication.v1"),
             entry_attrs(),
             DvDateTime::new("2026-07-31T10:00:00Z").unwrap(),
             single("action description").into(),
-            IsmTransition::new("532").unwrap(),
-        );
+            IsmTransition::new("532")
+                .unwrap()
+                .with_transition("166")
+                .unwrap()
+                .with_careflow_step(careflow_step)
+                .with_reason(Text::Plain(DvText::new("patient request").unwrap())),
+        )
+        .with_instruction_details(
+            crate::rm::ehr::InstructionDetails::new(reference, "activities[at0400]")
+                .unwrap()
+                .with_wf_details(single("workflow").into()),
+        )
+        .with_care_entry(protocol());
 
         // --- the four ITEM_STRUCTUREs, CLUSTER, ELEMENT ---------------------
         let item_single = single("single");
@@ -1701,6 +2736,10 @@ mod tests {
         // is the attribute that distinguishes "not measured" from "measured as
         // nothing", and it was reachable by no test.
         let absent = Element::new_null(attrs("absent", "at0901"), "253").unwrap();
+        let reasoned = absent
+            .clone()
+            .with_null_reason(Text::Plain(DvText::new("patient declined").unwrap()))
+            .unwrap();
 
         // --- HISTORY, EVENT --------------------------------------------------
         let history = History::new(
@@ -1717,12 +2756,39 @@ mod tests {
             Some(single("summary").into()),
         )
         .unwrap();
+        // A periodic series (`A-143`): its period and the span it covers.
+        let periodic = history
+            .clone()
+            .with_period(crate::rm::data_types::DvDuration::new("PT15M").unwrap())
+            .unwrap()
+            .with_duration(crate::rm::data_types::DvDuration::new("PT1H").unwrap());
         let event: Event = PointEvent::new(
             attrs("point", "at1100"),
             DvDateTime::new("2026-07-31T08:30:00Z").unwrap(),
             item_single.clone().into(),
         )
         .into();
+        // An INTERVAL_EVENT, with and without a sample count (`A-140`).
+        let interval: Event = crate::rm::data_structures::IntervalEvent::new(
+            attrs("24 hour mean", "at1102"),
+            DvDateTime::new("2026-07-31T08:00:00Z").unwrap(),
+            item_single.clone().into(),
+            crate::rm::data_types::DvDuration::new("PT24H").unwrap(),
+            terminology::event_math_function::MEAN,
+        )
+        .unwrap()
+        .with_sample_count(24)
+        .into();
+        let unsampled: Event = crate::rm::data_structures::IntervalEvent::new(
+            attrs("24 hour mean", "at1103"),
+            DvDateTime::new("2026-07-31T08:00:00Z").unwrap(),
+            item_single.clone().into(),
+            crate::rm::data_types::DvDuration::new("PT24H").unwrap(),
+            terminology::event_math_function::MEAN,
+        )
+        .unwrap()
+        .into();
+        let width = crate::rm::data_types::DvDuration::new("PT24H").unwrap();
         let event_with_state = PointEvent::new(
             attrs("point", "at1101"),
             DvDateTime::new("2026-07-31T08:35:00Z").unwrap(),
@@ -1730,11 +2796,27 @@ mod tests {
         )
         .with_state(single("event state").into());
 
+        let provided_entry = Entry::AdminEntry(AdminEntry::new(
+            attrs("Admission", "openEHR-EHR-ADMIN_ENTRY.admission.v0"),
+            entry_attrs().with_provider(
+                crate::rm::common::PartyIdentified::named("Dr B Clerk")
+                    .unwrap()
+                    .into(),
+            ),
+            single("admin data").into(),
+        ));
         let observation_entry = Entry::Observation(observation);
         let evaluation_entry = Entry::Evaluation(evaluation);
         let admin_entry = Entry::AdminEntry(admin);
         let instruction_entry = Entry::Instruction(instruction);
         let action_entry = Entry::Action(action);
+        let (Entry::Instruction(order), Entry::Action(given)) = (&instruction_entry, &action_entry)
+        else {
+            unreachable!("built just above")
+        };
+        let activity = &order.activities()[0];
+        let transition = given.ism_transition();
+        let details = given.instruction_details().expect("built with details");
         let single_structure: ItemStructure = item_single.clone().into();
         let list_structure: ItemStructure = item_list.into();
         let table_structure: ItemStructure = item_table.into();
@@ -1756,12 +2838,48 @@ mod tests {
             // arm of `Node::Text` is reached at all — the plain case above
             // yields nothing whether the arm is there or not.
             (Node::Text(&coded_name), "value", "Systolic"),
-            (Node::Text(&coded_name), "defining_code", "at0004"),
+            (Node::Text(&coded_name), "defining_code", "CODE_PHRASE"),
             (Node::CodedText(composition.category()), "value", "event"),
             (
                 Node::CodedText(composition.category()),
                 "defining_code",
+                "CODE_PHRASE",
+            ),
+            // A CODE_PHRASE and its TERMINOLOGY_ID, one step at a time (`A-136`).
+            (
+                Node::CodePhrase(composition.category().defining_code()),
+                "code_string",
                 "433",
+            ),
+            (
+                Node::CodePhrase(composition.category().defining_code()),
+                "terminology_id",
+                "TERMINOLOGY_ID",
+            ),
+            (
+                Node::CodePhrase(composition.category().defining_code()),
+                "preferred_term",
+                "",
+            ),
+            (
+                Node::CodePhrase(&termed),
+                "preferred_term",
+                "Systolic blood pressure",
+            ),
+            (
+                Node::CodePhrase(composition.category().defining_code()),
+                "nonesuch",
+                "",
+            ),
+            (
+                Node::TerminologyId(composition.category().defining_code().terminology_id()),
+                "value",
+                "openehr",
+            ),
+            (
+                Node::TerminologyId(composition.category().defining_code().terminology_id()),
+                "nonesuch",
+                "",
             ),
             (Node::Section(&section), "items", "SECTION"),
             (Node::Section(&section), "name", "DV_TEXT"),
@@ -1776,10 +2894,274 @@ mod tests {
             (Node::Entry(&admin_entry), "data", "ITEM_SINGLE"),
             (Node::Entry(&admin_entry), "name", "DV_TEXT"),
             (Node::Entry(&instruction_entry), "narrative", "DV_TEXT"),
-            (Node::Entry(&instruction_entry), "activities", "ITEM_SINGLE"),
+            (Node::Entry(&evaluation_entry), "protocol", "ITEM_SINGLE"),
+            (Node::Entry(&instruction_entry), "protocol", "ITEM_SINGLE"),
+            (Node::Entry(&action_entry), "protocol", "ITEM_SINGLE"),
+            // An ADMIN_ENTRY is not a CARE_ENTRY and has no protocol.
+            (Node::Entry(&admin_entry), "protocol", ""),
+            (Node::Entry(&instruction_entry), "activities", "ACTIVITY"),
+            (
+                Node::Entry(&instruction_entry),
+                "expiry_time",
+                "DV_DATE_TIME",
+            ),
+            (Node::Activity(activity), "description", "ITEM_SINGLE"),
+            (
+                Node::Activity(activity),
+                "action_archetype_id",
+                "openEHR-EHR-ACTION.medication.v1",
+            ),
+            (Node::Activity(activity), "name", "DV_TEXT"),
+            (Node::Activity(activity), "nonesuch", ""),
+            (
+                Node::Entry(&action_entry),
+                "ism_transition",
+                "ISM_TRANSITION",
+            ),
+            (
+                Node::Entry(&action_entry),
+                "instruction_details",
+                "INSTRUCTION_DETAILS",
+            ),
+            (
+                Node::IsmTransition(transition),
+                "current_state",
+                "DV_CODED_TEXT",
+            ),
+            (
+                Node::IsmTransition(transition),
+                "transition",
+                "DV_CODED_TEXT",
+            ),
+            (
+                Node::IsmTransition(transition),
+                "careflow_step",
+                "DV_CODED_TEXT",
+            ),
+            (Node::IsmTransition(transition), "reason", "DV_TEXT"),
+            (
+                Node::InstructionDetails(details),
+                "instruction_id",
+                "LOCATABLE_REF",
+            ),
+            (Node::IsmTransition(transition), "nonesuch", ""),
+            (
+                Node::InstructionDetails(details),
+                "activity_id",
+                "activities[at0400]",
+            ),
+            (
+                Node::InstructionDetails(details),
+                "wf_details",
+                "ITEM_SINGLE",
+            ),
+            (Node::InstructionDetails(details), "nonesuch", ""),
             (Node::Entry(&instruction_entry), "name", "DV_TEXT"),
             (Node::Entry(&action_entry), "description", "ITEM_SINGLE"),
-            (Node::Entry(&action_entry), "time", "2026-07-31T10:00:00Z"),
+            (Node::Entry(&action_entry), "time", "DV_DATE_TIME"),
+            (
+                Node::DateTime(&context_end),
+                "value",
+                "2026-07-31T10:00:00Z",
+            ),
+            (Node::DateTime(&context_end), "nonesuch", ""),
+            // `lib:A-141`: links and the feeder audit, and what is under them.
+            (Node::Section(&linked), "links", "LINK"),
+            (Node::Section(&section), "links", ""),
+            (Node::Section(&linked), "feeder_audit", "FEEDER_AUDIT"),
+            (Node::Section(&section), "feeder_audit", ""),
+            (Node::Link(&link), "meaning", "DV_TEXT"),
+            (Node::Link(&link), "type", "DV_TEXT"),
+            (Node::Link(&link), "target", "DV_EHR_URI"),
+            (Node::Link(&link), "nonesuch", ""),
+            (Node::EhrUri(link.target()), "value", "ehr://example/123"),
+            (Node::EhrUri(link.target()), "nonesuch", ""),
+            (
+                Node::FeederAudit(&audit),
+                "originating_system_audit",
+                "FEEDER_AUDIT_DETAILS",
+            ),
+            (
+                Node::FeederAudit(&audit),
+                "feeder_system_audit",
+                "FEEDER_AUDIT_DETAILS",
+            ),
+            (Node::FeederAudit(&bare_audit), "feeder_system_audit", ""),
+            (
+                Node::FeederAudit(&audit),
+                "originating_system_item_ids",
+                "DV_IDENTIFIER",
+            ),
+            (
+                Node::FeederAudit(&audit),
+                "feeder_system_item_ids",
+                "DV_IDENTIFIER",
+            ),
+            (Node::FeederAudit(&bare_audit), "feeder_system_item_ids", ""),
+            (Node::FeederAudit(&audit), "original_content", "DV_PARSABLE"),
+            (Node::FeederAudit(&bare_audit), "original_content", ""),
+            (Node::FeederAudit(&audit), "nonesuch", ""),
+            (
+                Node::FeederAuditDetails(audit.originating_system_audit()),
+                "system_id",
+                "lab-feed",
+            ),
+            (
+                Node::FeederAuditDetails(audit.originating_system_audit()),
+                "time",
+                "DV_DATE_TIME",
+            ),
+            (
+                Node::FeederAuditDetails(audit.originating_system_audit()),
+                "version_id",
+                "3",
+            ),
+            (
+                Node::FeederAuditDetails(audit.originating_system_audit()),
+                "location",
+                "PARTY_IDENTIFIED",
+            ),
+            (
+                Node::FeederAuditDetails(audit.originating_system_audit()),
+                "provider",
+                "PARTY_IDENTIFIED",
+            ),
+            (
+                Node::FeederAuditDetails(audit.originating_system_audit()),
+                "subject",
+                "PARTY_SELF",
+            ),
+            (
+                Node::FeederAuditDetails(audit.originating_system_audit()),
+                "other_details",
+                "ITEM_SINGLE",
+            ),
+            (
+                Node::FeederAuditDetails(audit.originating_system_audit()),
+                "nonesuch",
+                "",
+            ),
+            (
+                Node::FeederAuditDetails(bare_audit.originating_system_audit()),
+                "time",
+                "",
+            ),
+            (
+                Node::FeederAuditDetails(bare_audit.originating_system_audit()),
+                "version_id",
+                "",
+            ),
+            (
+                Node::FeederAuditDetails(bare_audit.originating_system_audit()),
+                "location",
+                "",
+            ),
+            (
+                Node::FeederAuditDetails(bare_audit.originating_system_audit()),
+                "provider",
+                "",
+            ),
+            (
+                Node::FeederAuditDetails(bare_audit.originating_system_audit()),
+                "subject",
+                "",
+            ),
+            (
+                Node::FeederAuditDetails(bare_audit.originating_system_audit()),
+                "other_details",
+                "",
+            ),
+            (Node::PartyIdentified(&party), "name", "Ward 4"),
+            (Node::PartyIdentified(&party), "nonesuch", ""),
+            (Node::Identifier(&item_id), "id", "A-123"),
+            (Node::Identifier(&item_id), "issuer", "Lab"),
+            (Node::Identifier(&item_id), "assigner", "Hospital"),
+            (Node::Identifier(&item_id), "type", "accession"),
+            (Node::Identifier(&item_id), "nonesuch", ""),
+            (Node::Identifier(&bare_identifier), "issuer", ""),
+            // `lib:A-139`: the LOCATABLE attributes, and the ids under them.
+            (Node::Section(&located), "uid", "OBJECT_VERSION_ID"),
+            (Node::Section(&section), "uid", ""),
+            (
+                Node::Section(&located),
+                "archetype_node_id",
+                "openEHR-EHR-SECTION.findings.v1",
+            ),
+            (Node::Section(&located), "archetype_details", "ARCHETYPED"),
+            (Node::Section(&section), "archetype_details", ""),
+            (
+                Node::Uid(located.uid().unwrap()),
+                "value",
+                "8849182c-82ad-4088-a07f-48ead4180515::example.org::1",
+            ),
+            (Node::Uid(located.uid().unwrap()), "nonesuch", ""),
+            (
+                Node::Archetyped(&untemplated),
+                "archetype_id",
+                "ARCHETYPE_ID",
+            ),
+            (Node::Archetyped(&untemplated), "template_id", ""),
+            (Node::Archetyped(&untemplated), "rm_version", "1.1.0"),
+            (Node::Archetyped(&untemplated), "nonesuch", ""),
+            (
+                Node::Archetyped(located.archetype_details().unwrap()),
+                "template_id",
+                "TEMPLATE_ID",
+            ),
+            (
+                Node::ArchetypeId(untemplated.archetype_id()),
+                "value",
+                "openEHR-EHR-SECTION.findings.v1",
+            ),
+            (
+                Node::ArchetypeId(untemplated.archetype_id()),
+                "nonesuch",
+                "",
+            ),
+            (
+                Node::TemplateId(located.archetype_details().unwrap().template_id().unwrap()),
+                "value",
+                "findings.en.v1",
+            ),
+            (
+                Node::TemplateId(located.archetype_details().unwrap().template_id().unwrap()),
+                "nonesuch",
+                "",
+            ),
+            // `lib:A-137`: the composition's own attributes, its context, its
+            // composer, and an entry's subject, provider and code phrases.
+            (Node::Composition(&composition), "context", ""),
+            (Node::Composition(&with_context), "context", "EVENT_CONTEXT"),
+            (
+                Node::Composition(&composition),
+                "composer",
+                "PARTY_IDENTIFIED",
+            ),
+            (Node::Composition(&composition), "language", "CODE_PHRASE"),
+            (Node::Composition(&composition), "territory", "CODE_PHRASE"),
+            (Node::EventContext(&context), "start_time", "DV_DATE_TIME"),
+            (Node::EventContext(&context), "end_time", "DV_DATE_TIME"),
+            (Node::EventContext(&context), "setting", "DV_CODED_TEXT"),
+            (Node::EventContext(&context), "location", "Ward 4"),
+            (Node::EventContext(&context), "other_context", "ITEM_SINGLE"),
+            (Node::EventContext(&context), "nonesuch", ""),
+            (Node::EventContext(&bare_context), "end_time", ""),
+            (Node::EventContext(&bare_context), "location", ""),
+            (Node::EventContext(&bare_context), "other_context", ""),
+            (
+                Node::PartyProxy(composition.composer()),
+                "name",
+                "Dr A Nurse",
+            ),
+            (Node::PartyProxy(composition.composer()), "relationship", ""),
+            (Node::PartyProxy(&self_party), "name", ""),
+            (Node::PartyProxy(&related), "relationship", "DV_CODED_TEXT"),
+            (Node::PartyProxy(&related), "name", "A Mother"),
+            (Node::Entry(&observation_entry), "subject", "PARTY_SELF"),
+            (Node::Entry(&observation_entry), "provider", ""),
+            (Node::Entry(&provided_entry), "provider", "PARTY_IDENTIFIED"),
+            (Node::Entry(&observation_entry), "language", "CODE_PHRASE"),
+            (Node::Entry(&observation_entry), "encoding", "CODE_PHRASE"),
             (Node::Entry(&action_entry), "name", "DV_TEXT"),
             // An OBSERVATION has no `narrative`; an INSTRUCTION has no `data`.
             // Both must be no-match, not a wrong node.
@@ -1806,15 +3188,30 @@ mod tests {
             (Node::Element(&valued), "name", "DV_TEXT"),
             (Node::Element(&valued), "null_flavour", ""),
             (Node::Element(&absent), "value", ""),
-            (Node::Element(&absent), "null_flavour", "253"),
+            (Node::Element(&absent), "null_flavour", "DV_CODED_TEXT"),
+            (Node::Element(&absent), "null_reason", ""),
+            (Node::Element(&reasoned), "null_reason", "DV_TEXT"),
             (Node::History(&history), "events", "POINT_EVENT"),
             (Node::History(&history), "summary", "ITEM_SINGLE"),
-            (Node::History(&history), "origin", "2026-07-31T08:00:00Z"),
+            (Node::History(&history), "origin", "DV_DATE_TIME"),
+            (Node::History(&history), "period", ""),
+            (Node::History(&history), "duration", ""),
+            (Node::History(&periodic), "period", "DV_DURATION"),
+            (Node::History(&periodic), "duration", "DV_DURATION"),
             (Node::History(&history), "name", "DV_TEXT"),
             (Node::Event(&event), "data", "ITEM_SINGLE"),
-            (Node::Event(&event), "time", "2026-07-31T08:30:00Z"),
+            (Node::Event(&event), "time", "DV_DATE_TIME"),
             (Node::Event(&event), "name", "DV_TEXT"),
             (Node::Event(&event), "state", ""),
+            (Node::Event(&event), "width", ""),
+            (Node::Event(&event), "math_function", ""),
+            (Node::Event(&event), "sample_count", ""),
+            (Node::Event(&interval), "width", "DV_DURATION"),
+            (Node::Event(&interval), "math_function", "DV_CODED_TEXT"),
+            (Node::Event(&interval), "sample_count", "24"),
+            (Node::Event(&unsampled), "sample_count", ""),
+            (Node::Duration(&width), "value", "PT24H"),
+            (Node::Duration(&width), "nonesuch", ""),
             (Node::Event(&event_state), "state", "ITEM_SINGLE"),
         ];
 
@@ -1827,6 +3224,229 @@ mod tests {
                 node.type_name()
             );
         }
+        // Every LOCATABLE kind answers `archetype_node_id` through the one
+        // generic arm (`A-139`): dropping a kind from `Node::locatable` would
+        // otherwise go unseen, since the rows above ask it of a section.
+        for node in [
+            Node::Composition(&composition),
+            Node::Section(&section),
+            Node::Entry(&observation_entry),
+            Node::ItemStructure(&single_structure),
+            Node::Cluster(&cluster),
+            Node::Element(&valued),
+            Node::History(&history),
+            Node::Event(&event),
+            Node::Activity(activity),
+        ] {
+            let id = node.archetype_node_id().expect("a locatable node");
+            assert_eq!(
+                node.children("archetype_node_id"),
+                vec![Node::Scalar(Scalar::Str(id))],
+                "{}",
+                node.type_name()
+            );
+        }
+        // No row reaches a PARTY_RELATED as a child, so its name is asked
+        // directly (`A-137`).
+        assert_eq!(Node::PartyProxy(&related).type_name(), "PARTY_RELATED");
+    }
+
+    /// Every kind of `OBJECT_ID` a reference can hold lends its whole text
+    /// (`lib:A-144`), and every reference kind answers `namespace`, `type`
+    /// and `id`.
+    /// A `TERM_MAPPING` answers its target, its match in the specification's
+    /// one-character form, and its purpose (`lib:A-146`).
+    #[test]
+    fn a_term_mapping_answers_its_target_match_and_purpose() {
+        let text: DvText = serde_json::from_str(
+            r#"{"value":"BP","mappings":[
+              {"match":">","target":{"terminology_id":{"value":"SNOMED-CT"},"code_string":"1"}},
+              {"match":"=","target":{"terminology_id":{"value":"SNOMED-CT"},"code_string":"2"}},
+              {"match":"<","target":{"terminology_id":{"value":"SNOMED-CT"},"code_string":"3"}},
+              {"match":"?","target":{"terminology_id":{"value":"SNOMED-CT"},"code_string":"4"},
+               "purpose":{"value":"research study",
+                          "defining_code":{"terminology_id":{"value":"openehr"},"code_string":"671"}}}]}"#,
+        )
+        .unwrap();
+        for (mapping, (kind, code)) in
+            text.mappings()
+                .iter()
+                .zip([(">", "1"), ("=", "2"), ("<", "3"), ("?", "4")])
+        {
+            let node = Node::TermMapping(mapping);
+            assert_eq!(node.type_name(), "TERM_MAPPING");
+            assert_eq!(
+                node.children("match"),
+                vec![Node::Scalar(Scalar::Str(kind))]
+            );
+            assert_eq!(
+                node.children("target")[0].children("code_string"),
+                vec![Node::Scalar(Scalar::Str(code))]
+            );
+            assert!(node.children("nonesuch").is_empty());
+        }
+        assert!(
+            Node::TermMapping(&text.mappings()[0])
+                .children("purpose")
+                .is_empty()
+        );
+        assert_eq!(
+            rendered(&Node::TermMapping(&text.mappings()[3]).children("purpose")),
+            "DV_CODED_TEXT"
+        );
+    }
+
+    /// A participation, a held parsable value and a held `PARTY_IDENTIFIED`,
+    /// asked directly (`lib:A-144`).
+    #[test]
+    fn participations_parsables_and_held_parties_are_navigable() {
+        // A participation and a held parsable value, asked directly, with an
+        // attribute neither has.
+        let participation = crate::rm::common::Participation::new(
+            Text::Plain(DvText::new("prescriber").unwrap()),
+            crate::rm::common::PartySelf::anonymous().into(),
+        );
+        let node = Node::Participation(&participation);
+        assert_eq!(node.type_name(), "PARTICIPATION");
+        assert!(node.children("mode").is_empty());
+        assert!(node.children("time").is_empty());
+        let span = crate::base::Interval::closed(
+            DvDateTime::new("2026-08-01T09:00:00Z").unwrap(),
+            DvDateTime::new("2026-08-01T09:20:00Z").unwrap(),
+        )
+        .unwrap();
+        let timed = participation.clone().with_time(span);
+        let time = Node::Participation(&timed).children("time");
+        assert_eq!(rendered(&time), "DV_INTERVAL");
+        assert_eq!(rendered(&time[0].children("lower")), "DV_DATE_TIME");
+        assert!(time[0].children("nonesuch").is_empty());
+        assert!(node.children("nonesuch").is_empty());
+        let timing = crate::rm::data_types::DvParsable::new("R3/PT8H", "ISO8601").unwrap();
+        let node = Node::Parsable(&timing);
+        assert_eq!(node.type_name(), "DV_PARSABLE");
+        assert!(node.children("nonesuch").is_empty());
+        // A thumbnail answers as a multimedia value does (`lib:A-147`).
+        let image: crate::rm::data_types::DvMultimedia = serde_json::from_str(
+            r#"{"alternate_text":"small","uri":{"value":"https://example.org/x-small.png"},
+                "media_type":{"terminology_id":{"value":"IANA_media-types"},"code_string":"image/png"}}"#,
+        )
+        .unwrap();
+        let node = Node::Multimedia(&image);
+        assert_eq!(node.type_name(), "DV_MULTIMEDIA");
+        assert_eq!(rendered(&node.children("media_type")), "CODE_PHRASE");
+        assert_eq!(
+            node.children("alternate_text"),
+            vec![Node::Scalar(Scalar::Str("small"))]
+        );
+        assert!(node.children("thumbnail").is_empty());
+        assert!(node.children("nonesuch").is_empty());
+        let uri = crate::rm::data_types::DvUri::new("https://example.org/x.png").unwrap();
+        let node = Node::Uri(&uri);
+        assert_eq!(node.type_name(), "DV_URI");
+        assert_eq!(
+            node.children("value"),
+            vec![Node::Scalar(Scalar::Str("https://example.org/x.png"))]
+        );
+        assert!(node.children("nonesuch").is_empty());
+
+        // A PARTY_IDENTIFIED held as one (a feeder audit's location) answers
+        // its references and identifiers too, not only one behind a proxy.
+        let party: crate::rm::common::PartyIdentified = serde_json::from_str(
+            r#"{"name":"Ward 4",
+                "external_ref":{"namespace":"sites","type":"ORGANISATION",
+                                "id":{"_type":"GENERIC_ID","value":"W4","scheme":"site"}},
+                "identifiers":[{"id":"W4","issuer":"Trust"}]}"#,
+        )
+        .unwrap();
+        let node = Node::PartyIdentified(&party);
+        assert_eq!(rendered(&node.children("external_ref")), "PARTY_REF");
+        assert_eq!(rendered(&node.children("identifiers")), "DV_IDENTIFIER");
+    }
+
+    #[test]
+    fn every_reference_and_object_id_kind_is_navigable() {
+        use crate::base::object_id::{GenericId, ObjectId};
+        use crate::base::object_ref::{LocatableRef, ObjectRef, PartyRef};
+        let ids = [
+            (
+                ObjectId::HierObjectId("2.16.840.1::M1".parse().unwrap()),
+                "2.16.840.1::M1",
+            ),
+            (
+                ObjectId::ObjectVersionId(
+                    "87284370-2d4b-4e3d-a3f3-f303d2f4f34b::example.org::1"
+                        .parse()
+                        .unwrap(),
+                ),
+                "87284370-2d4b-4e3d-a3f3-f303d2f4f34b::example.org::1",
+            ),
+            (
+                ObjectId::ArchetypeId("openEHR-EHR-OBSERVATION.bp.v2".parse().unwrap()),
+                "openEHR-EHR-OBSERVATION.bp.v2",
+            ),
+            (
+                ObjectId::TemplateId("vital_signs.v1".parse().unwrap()),
+                "vital_signs.v1",
+            ),
+            (
+                ObjectId::TerminologyId("SNOMED-CT(2024)".parse().unwrap()),
+                "SNOMED-CT(2024)",
+            ),
+            (
+                ObjectId::GenericId(GenericId::new("4417", "staff").unwrap()),
+                "4417",
+            ),
+        ];
+        for (id, text) in &ids {
+            let node = Node::ObjectId(id);
+            assert_eq!(
+                node.children("value"),
+                vec![Node::Scalar(Scalar::Str(text))]
+            );
+            assert!(node.children("nonesuch").is_empty());
+            assert_eq!(node.type_name(), id.type_name());
+        }
+
+        let object = ObjectRef::new("local", "WORKFLOW", ids[0].0.clone()).unwrap();
+        let party = PartyRef::new("staff", "PERSON", ids[5].0.clone()).unwrap();
+        let located = LocatableRef::new(
+            "local",
+            "INSTRUCTION",
+            "87284370-2d4b-4e3d-a3f3-f303d2f4f34b::example.org::1"
+                .parse()
+                .unwrap(),
+            Some("/content[openEHR-EHR-INSTRUCTION.x.v1]".to_owned()),
+        )
+        .unwrap();
+        for (node, kind) in [
+            (Node::ObjectRef(&object), "OBJECT_REF"),
+            (Node::PartyRef(&party), "PARTY_REF"),
+            (Node::LocatableRef(&located), "LOCATABLE_REF"),
+        ] {
+            assert_eq!(node.type_name(), kind);
+            assert_eq!(node.children("namespace").len(), 1, "{kind}");
+            assert_eq!(node.children("type").len(), 1, "{kind}");
+            assert_eq!(node.children("id").len(), 1, "{kind}");
+            assert!(node.children("nonesuch").is_empty(), "{kind}");
+        }
+        assert_eq!(
+            Node::ObjectRef(&object).children("namespace"),
+            vec![Node::Scalar(Scalar::Str("local"))]
+        );
+        assert_eq!(
+            Node::PartyRef(&party).children("type"),
+            vec![Node::Scalar(Scalar::Str("PERSON"))]
+        );
+        assert_eq!(
+            Node::LocatableRef(&located).children("id")[0].type_name(),
+            "OBJECT_VERSION_ID"
+        );
+        assert_eq!(
+            Node::LocatableRef(&located).children("path"),
+            vec![Node::Scalar(Scalar::Str(
+                "/content[openEHR-EHR-INSTRUCTION.x.v1]"
+            ))]
+        );
     }
 
     #[test]
@@ -1883,6 +3503,18 @@ mod tests {
         assert_eq!(
             p.segments()[0].conditions,
             vec![Condition::Name("a]b".into())]
+        );
+        // The quote scan starts *after* the `[`. A quote in the attribute name
+        // is not inside a predicate and must not open one: started a byte early,
+        // the scan read this `'` as opening a string and reported an unclosed
+        // `[` (a mutation run, `i += 1` → `i -= 1`, survived until this case).
+        // The quote is the attribute's last byte, the one a scan starting a
+        // byte early would read first.
+        let p: Path = "/its'[at0001]".parse().unwrap();
+        assert_eq!(p.segments()[0].attribute, "its'");
+        assert_eq!(
+            p.segments()[0].conditions,
+            vec![Condition::NodeId("at0001".into())]
         );
 
         // Offsets. `base` is the length of the leading `/` the parser strips,

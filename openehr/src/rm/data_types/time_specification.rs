@@ -74,6 +74,20 @@ impl DvPeriodicTimeSpecification {
     ///
     /// Always [`Error::Unsupported`]. Extracting the period means parsing
     /// `PIVL`, which this crate does not do; see the module header.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::{DvParsable, DvPeriodicTimeSpecification};
+    ///
+    /// let twice_daily = DvPeriodicTimeSpecification::new(DvParsable::new(
+    ///     "[200001010800;200001010900]/(12 h)",
+    ///     "HL7:PIVL",
+    /// )?)?;
+    /// // Refused rather than guessed: there is no PIVL parser here.
+    /// assert!(twice_daily.period().is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn period(&self) -> Result<super::DvDuration, Error> {
         Err(Error::Unsupported {
             what: "DV_PERIODIC_TIME_SPECIFICATION.period (HL7 PIVL parsing)",
@@ -83,6 +97,19 @@ impl DvPeriodicTimeSpecification {
 }
 
 /// A schedule expressed as an HL7 `GTS` or `EIVL`.
+///
+/// ```
+/// use openehr::rm::data_types::{DvGeneralTimeSpecification, DvParsable};
+///
+/// let with_meals = DvParsable::new("ACM", "HL7:EIVL")?;
+/// let schedule = DvGeneralTimeSpecification::new(with_meals)?;
+/// // Carried, not interpreted: no HL7 engine here, so no guessed schedule.
+/// assert!(schedule.calendar_alignment().is_err());
+///
+/// let pivl = DvParsable::new("[200001010800;200001010900]/(12 h)", "HL7:PIVL")?;
+/// assert!(DvGeneralTimeSpecification::new(pivl).is_err());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DvGeneralTimeSpecification {
     value: DvParsable,
@@ -116,6 +143,17 @@ impl DvGeneralTimeSpecification {
     /// # Errors
     ///
     /// Always [`Error::Unsupported`]; see the module header.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::Error;
+    /// use openehr::rm::data_types::{DvGeneralTimeSpecification, DvParsable};
+    ///
+    /// let with_meals = DvGeneralTimeSpecification::new(DvParsable::new("ACM", "HL7:EIVL")?)?;
+    /// assert!(matches!(with_meals.calendar_alignment(), Err(Error::Unsupported { .. })));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn calendar_alignment(&self) -> Result<String, Error> {
         Err(Error::Unsupported {
             what: "DV_GENERAL_TIME_SPECIFICATION.calendar_alignment (HL7 GTS parsing)",

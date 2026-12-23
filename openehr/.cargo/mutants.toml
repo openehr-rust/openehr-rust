@@ -7,3 +7,14 @@ profile = "mutants"
 # counterexample, which can outlast the derived timeout and be reported as a
 # hang rather than as caught. A real hang still ends here.
 minimum_test_timeout = 120
+
+# Equivalent mutants: each computes exactly what the original does, so no test
+# can tell them apart. Listed so a whole-file run reports nothing to act on.
+# - `PartySelf::anonymous` is `Self::default()` by definition.
+# - In `base64::encode` and `base64::decode`, each `|` joins bit fields that
+#   do not overlap (`(first & 0x03) << 4` and `second >> 4`; `acc << 6` and a
+#   6-bit `v`), so `^` computes the same value.
+exclude_re = [
+    "replace PartySelf::anonymous -> Self with Default::default\\(\\)",
+    "replace \\| with \\^ in base64::(encode|decode)",
+]

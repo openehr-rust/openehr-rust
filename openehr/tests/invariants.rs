@@ -863,10 +863,12 @@ fn an_empty_history_has_no_revision_history_at_all() {
     // contradicts it. See `RevisionHistory`'s documentation for the resolution.
     assert_eq!(history.items()[0].version_id(), &version_id(1));
     assert_eq!(history.items()[1].version_id(), &version_id(2));
-    assert_eq!(history.most_recent_version(), &version_id(2));
+    assert_eq!(history.most_recent_version(), Some(&version_id(2)));
     assert_eq!(
-        history.most_recent_version_time_committed().as_str(),
-        "2026-07-31T09:10:00Z"
+        history
+            .most_recent_version_time_committed()
+            .map(openehr::rm::data_types::DvDateTime::as_str),
+        Some("2026-07-31T09:10:00Z")
     );
 }
 
@@ -1435,6 +1437,15 @@ fn multimedia_invariants_fire_under_openehrs_own_names() {
     assert!(
         negative.contains(&"Size_valid".to_owned()),
         "a negative size must be reported: {negative:?}"
+    );
+    // Zero is the boundary and is valid: openEHR's `Size_valid` is
+    // `size >= 0`, and an empty document has size 0.
+    let zero = element(serde_json::json!({
+        "_type": "DV_MULTIMEDIA", "media_type": media, "data": "cG5n", "size": 0,
+    }));
+    assert!(
+        !zero.contains(&"Size_valid".to_owned()),
+        "a size of zero must not be reported: {zero:?}"
     );
 
     // An integrity check with no algorithm naming how it was made. This is

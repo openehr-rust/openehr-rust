@@ -51,6 +51,21 @@ pub const DEFAULT_SYSTEM_ID: &str = "openehr-axa.local";
 ///
 /// When it is not Unicode, or cannot be both a `HIER_OBJECT_ID` (`EHR.system_id`)
 /// and the creating-system part of an `OBJECT_VERSION_ID`.
+///
+/// # Examples
+///
+/// ```
+/// use std::ffi::OsString;
+///
+/// use openehr_axa::controllers::ehr::{DEFAULT_SYSTEM_ID, SYSTEM_ID_VAR, system_id_from};
+///
+/// let set = |value: &'static str| move |name: &str| (name == SYSTEM_ID_VAR).then(|| OsString::from(value));
+/// assert_eq!(system_id_from(&set("ehr.example.org"))?.0, "ehr.example.org");
+/// assert_eq!(system_id_from(&|_: &str| None)?.0, DEFAULT_SYSTEM_ID);
+/// // `::` would split an OBJECT_VERSION_ID into the wrong parts.
+/// assert!(system_id_from(&set("ehr::example")).is_err());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn system_id_from(
     lookup: &impl Fn(&str) -> Option<std::ffi::OsString>,
 ) -> Result<SystemId, String> {
@@ -69,7 +84,7 @@ pub fn system_id_from(
     }
 }
 
-fn system_id(ctx: &AppContext) -> String {
+pub(crate) fn system_id(ctx: &AppContext) -> String {
     ctx.shared_store
         .get::<SystemId>()
         .map_or_else(|| DEFAULT_SYSTEM_ID.to_owned(), |s| s.0.clone())
@@ -109,8 +124,20 @@ async fn create_named(
     create_record(&ctx, &principal, &id, &body)
 }
 
+/// The verified caller as a committer: its identifier is the token subject, so
+/// what is stored is what `PR12.19` would have demanded anyway.
+pub(crate) fn caller_party(principal: &Principal) -> Result<PartyProxy, (StatusCode, String)> {
+    Ok(PartyIdentified::new(
+        principal.name.clone(),
+        vec![DvIdentifier::new(&principal.subject).map_err(internal)?],
+        None,
+    )
+    .map_err(internal)?
+    .into())
+}
+
 /// A fresh `HIER_OBJECT_ID` from a random UUID.
-fn mint() -> Result<HierObjectId, (StatusCode, String)> {
+pub(crate) fn mint() -> Result<HierObjectId, (StatusCode, String)> {
     HierObjectId::from_uid_str(&Uuid::new_v4().to_string()).map_err(internal)
 }
 
@@ -168,17 +195,14 @@ fn create_record(
     )
     .map_err(internal)?;
 
-    // The verified caller commits it: its identifier is the token subject, so
-    // the stored committer is the one `PR12.19` would have demanded anyway.
-    let committer: PartyProxy = PartyIdentified::new(
-        principal.name.clone(),
-        vec![DvIdentifier::new(&principal.subject).map_err(internal)?],
-        None,
+    // The verified caller commits it.
+    let audit = AuditDetails::new(
+        &system,
+        now,
+        audit_change_type::CREATION,
+        caller_party(principal)?,
     )
-    .map_err(internal)?
-    .into();
-    let audit = AuditDetails::new(&system, now, audit_change_type::CREATION, committer)
-        .map_err(internal)?;
+    .map_err(internal)?;
     let version_uid: openehr::base::ObjectVersionId = format!("{status_container}::{system}::1")
         .parse()
         .map_err(internal)?;
@@ -200,8 +224,8 @@ fn create_record(
     )
     .map_err(internal)?
     .into();
-    let contribution =
-        Contribution::new(contribution_uid, vec![version_uid], audit).map_err(internal)?;
+    let contribution = Contribution::from_version_ids(contribution_uid, vec![version_uid], audit)
+        .map_err(internal)?;
 
     // Everything checked before the first write: a status that is not valid
     // RM is refused with nothing created (`db:S1.22`).

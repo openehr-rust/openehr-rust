@@ -69,6 +69,16 @@ impl PostgresqlStore {
     /// platform trust store and the certificate must cover the configured
     /// server name. Negotiation failure never falls back to plaintext
     /// (`db:O10.7`, `db:O10.18`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr_postgresql::PostgresqlStore;
+    ///
+    /// // A port that is not a number: refused while parsing, before any network.
+    /// let refused = PostgresqlStore::connect("host=localhost port=five dbname=openehr");
+    /// assert!(refused.is_err());
+    /// ```
     pub fn connect(params: &str) -> Result<Self> {
         // Loaded here, not by `MakeRustlsConnect::with_native_certs`: that
         // takes the process-default crypto provider, which this crate does
@@ -88,6 +98,16 @@ impl PostgresqlStore {
     ///
     /// Returns [`StoreError::Engine`] if the bundle is empty or malformed, or
     /// if a verified TLS connection cannot be established.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr_postgresql::PostgresqlStore;
+    ///
+    /// // No certificate is no trust anchor: refused before any connection is tried,
+    /// // never read as "verify nothing".
+    /// assert!(PostgresqlStore::connect_with_ca("host=localhost dbname=openehr", b"").is_err());
+    /// ```
     pub fn connect_with_ca(params: &str, ca_pem: &[u8]) -> Result<Self> {
         let certificates = CertificateDer::pem_slice_iter(ca_pem)
             .collect::<std::result::Result<Vec<_>, _>>()
@@ -223,7 +243,7 @@ impl PostgresqlStore {
             .map_err(|e| engine(&e))
     }
 
-    /// Runs `f` inside a single write transaction unless `create_ehr_with_status`
+    /// Runs `f` inside a single write transaction unless `as_one_change`
     /// already holds one open (`db:H5.4`, `db:H5.23`). Every refusal or error
     /// rolls back before returning.
     fn with_write_tx<T>(&self, f: impl FnOnce(&Self) -> Result<T>) -> Result<T> {
@@ -235,6 +255,34 @@ impl PostgresqlStore {
             .batch_execute("BEGIN")
             .map_err(|e| engine(&e))?;
         let outcome = f(self);
+        let end = if outcome.is_ok() {
+            "COMMIT"
+        } else {
+            "ROLLBACK"
+        };
+        let ended = self
+            .client
+            .borrow_mut()
+            .batch_execute(end)
+            .map_err(|e| engine(&e));
+        // The step's own refusal outranks a failure to roll it back.
+        let outcome = outcome?;
+        ended?;
+        Ok(outcome)
+    }
+
+    /// Runs `steps` inside one transaction: a refusal or an engine failure at
+    /// any of them rolls all back (`db:H5.23`, `db:H5.25`). `create_ehr` and
+    /// `create_contribution` write on the client directly, so they join it; the
+    /// status commit is told to (`creating`).
+    fn as_one_change<T>(&mut self, steps: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
+        self.client
+            .borrow_mut()
+            .batch_execute("BEGIN")
+            .map_err(|e| engine(&e))?;
+        self.creating.set(true);
+        let outcome = steps(self);
+        self.creating.set(false);
         let end = if outcome.is_ok() {
             "COMMIT"
         } else {
@@ -854,42 +902,37 @@ impl Store for PostgresqlStore {
         })
     }
 
-    // `db:H5.23`: one transaction around the three steps. `create_ehr` and
-    // `create_contribution` write on the client directly, so they join it;
-    // the status commit is told to (`creating`). Any error rolls all back.
+    // `db:H5.23`: the record, its contribution and its first status, or none.
     fn create_ehr_with_status(
         &mut self,
         ehr: &Ehr,
         contribution: &Contribution,
         status: &Version<EhrStatus>,
     ) -> Result<CommitOutcome> {
-        self.client
-            .borrow_mut()
-            .batch_execute("BEGIN")
-            .map_err(|e| engine(&e))?;
-        self.creating.set(true);
         let ehr_id = ehr.ehr_id().clone();
-        let outcome = self
-            .create_ehr(ehr)
-            .and_then(|()| self.create_contribution(&ehr_id, contribution))
-            .and_then(|()| {
-                self.commit_ehr_status(&ehr_id, status, &contribution.uid().to_string())
-            });
-        self.creating.set(false);
-        let end = if outcome.is_ok() {
-            "COMMIT"
-        } else {
-            "ROLLBACK"
-        };
-        let ended = self
-            .client
-            .borrow_mut()
-            .batch_execute(end)
-            .map_err(|e| engine(&e));
-        // The step's own refusal outranks a failure to roll it back.
-        let outcome = outcome?;
-        ended?;
-        Ok(outcome)
+        self.as_one_change(|store| {
+            store.create_ehr(ehr)?;
+            store.create_contribution(&ehr_id, contribution)?;
+            store.commit_ehr_status(&ehr_id, status, &contribution.uid().to_string())
+        })
+    }
+
+    // `db:H5.25`: the contribution and the status version, or neither.
+    fn commit_ehr_status_with_contribution(
+        &mut self,
+        ehr_id: &HierObjectId,
+        contribution: &Contribution,
+        status: &Version<EhrStatus>,
+    ) -> Result<CommitOutcome> {
+        self.as_one_change(|store| {
+            // The row lock comes first. Inserting the contribution takes a
+            // shared key lock on the `EHR` row, so two writers that inserted
+            // first and locked second would deadlock.
+            store.lock_ehr(ehr_id)?;
+            store.get_ehr(ehr_id)?;
+            store.create_contribution(ehr_id, contribution)?;
+            store.commit_ehr_status(ehr_id, status, &contribution.uid().to_string())
+        })
     }
 
     fn get_version(&self, uid: &ObjectVersionId) -> Result<VersionRow> {
@@ -1300,5 +1343,160 @@ mod tls_tests {
             .collect();
         assert_eq!(groups.first(), Some(&NamedGroup::X25519MLKEM768));
         assert!(groups.contains(&NamedGroup::X25519));
+    }
+}
+
+/// The two error classifiers, against errors a real server raises.
+///
+/// `commit_conflict` cannot be reached through `Store` today: a commit takes
+/// the container's lock before it checks the rules, so a racing loser is
+/// refused by the rules (`Commit`) and never reaches the unique index whose
+/// violation this maps. `tests/concurrency.rs` was written to close the gap
+/// and does not: a full mutation run on 2026-12-16 found every mutant of
+/// `commit_conflict` still `MISSED` with the ignored suite running. The
+/// mapping is the second line of `db:H5.4`/`db:H5.10`, so it is tested here
+/// directly: a temporary table carries a constraint of the same name, and the
+/// server's own error is classified.
+#[cfg(test)]
+mod classifier_tests {
+    use super::{PostgresqlStore, absent_if_undefined_table, commit_conflict, engine};
+    use openehr::rm::common::CommitError;
+    use openehr_store::StoreError;
+
+    fn connect() -> PostgresqlStore {
+        let params = std::env::var("OPENEHR_POSTGRESQL_URL")
+            .expect("set OPENEHR_POSTGRESQL_URL or run scripts/verify-store.sh");
+        let ca = std::fs::read(
+            std::env::var("OPENEHR_POSTGRESQL_CA")
+                .expect("set OPENEHR_POSTGRESQL_CA or run scripts/verify-store.sh"),
+        )
+        .expect("read test CA");
+        PostgresqlStore::connect_with_ca(&params, &ca).expect("verified TLS connect")
+    }
+
+    #[test]
+    #[ignore = "needs a real PostgreSQL server: run scripts/verify-store.sh"]
+    fn a_unique_violation_is_classified_by_the_constraint_it_names() {
+        let mut store = connect();
+        let client = store.client();
+        // Temporary tables live in `pg_temp`, so these names cannot collide
+        // with the installed schema's.
+        client
+            .batch_execute(
+                "CREATE TEMP TABLE cc_pkey (id int CONSTRAINT openehr_version_pkey PRIMARY KEY); \
+                 CREATE TEMP TABLE cc_trunk (id int); \
+                 CREATE UNIQUE INDEX ix_version_container_trunk ON cc_trunk (id); \
+                 CREATE TEMP TABLE cc_other (id int CONSTRAINT cc_other_key UNIQUE); \
+                 CREATE TEMP TABLE cc_check (id int CONSTRAINT openehr_version_pkey CHECK (id > 0)); \
+                 INSERT INTO cc_pkey VALUES (1); INSERT INTO cc_trunk VALUES (1); \
+                 INSERT INTO cc_other VALUES (1);",
+            )
+            .expect("fixtures");
+        let mut refused = |sql: &str| client.batch_execute(sql).expect_err(sql);
+
+        let duplicate = refused("INSERT INTO cc_pkey VALUES (1)");
+        assert!(matches!(
+            commit_conflict(&duplicate),
+            Some(StoreError::Commit(CommitError::DuplicateVersion))
+        ));
+        // `engine` is the path every driver error takes, so it must agree.
+        assert!(matches!(
+            engine(&duplicate),
+            StoreError::Commit(CommitError::DuplicateVersion)
+        ));
+
+        let position = refused("INSERT INTO cc_trunk VALUES (1)");
+        assert!(matches!(
+            commit_conflict(&position),
+            Some(StoreError::Commit(CommitError::NotLatest))
+        ));
+
+        // A unique violation on any other constraint is not a commit conflict.
+        let other = refused("INSERT INTO cc_other VALUES (1)");
+        assert!(commit_conflict(&other).is_none());
+        assert!(matches!(engine(&other), StoreError::Engine { .. }));
+
+        // Nor is a different error that happens to name the same constraint:
+        // the SQLSTATE is checked, not only the name.
+        let check = refused("INSERT INTO cc_check VALUES (-1)");
+        assert!(commit_conflict(&check).is_none());
+    }
+
+    #[test]
+    #[ignore = "needs a real PostgreSQL server: run scripts/verify-store.sh"]
+    fn only_a_missing_table_reads_as_absent() {
+        let mut store = connect();
+        let client = store.client();
+        let missing = client
+            .batch_execute("SELECT * FROM openehr_no_such_table")
+            .expect_err("no such table");
+        assert!(matches!(
+            absent_if_undefined_table::<()>(&missing),
+            Ok(None)
+        ));
+        // Any other failure is an error, never "absent" (RCA-IN-6).
+        let other = client
+            .batch_execute("SELECT 1 / 0")
+            .expect_err("division by zero");
+        assert!(absent_if_undefined_table::<()>(&other).is_err());
+    }
+
+    /// A stored digest that is not 32 bytes did not come from SHA-256. Reading
+    /// one must fail, not pad or clip it into a value that compares cleanly
+    /// against nothing. The append-only triggers keep a real row from being
+    /// rewritten, so the row here is a literal.
+    #[test]
+    #[ignore = "needs a real PostgreSQL server: run scripts/verify-store.sh"]
+    fn a_digest_of_the_wrong_length_is_refused_on_read() {
+        let mut store = connect();
+        let row = store
+            .client()
+            .query_one(
+                "SELECT '\\x0102'::bytea AS chain_digest, \
+                 '\\x0102'::bytea AS chain_tag_mac, NULL::bytea AS absent",
+                &[],
+            )
+            .expect("literal row");
+        let short = PostgresqlStore::digest_column(&row, "chain_digest")
+            .expect_err("two bytes are not a digest");
+        assert!(
+            short.to_string().contains("chain_digest is not 32 bytes"),
+            "{short}"
+        );
+        let optional = PostgresqlStore::optional_digest_column(&row, "chain_tag_mac")
+            .expect_err("nor when the column is optional");
+        assert!(
+            optional
+                .to_string()
+                .contains("chain_tag_mac is not 32 bytes"),
+            "{optional}"
+        );
+        assert!(matches!(
+            PostgresqlStore::optional_digest_column(&row, "absent"),
+            Ok(None)
+        ));
+    }
+}
+
+#[cfg(test)]
+mod conversion_tests {
+    use super::PostgresqlStore;
+    use openehr_store::StoreError;
+
+    /// `timestamptz` cannot hold every `i64` second. One it cannot hold is an
+    /// engine error naming the value, never a clamped or wrapped instant.
+    #[test]
+    fn an_instant_beyond_timestamptz_is_refused_not_clamped() {
+        let error =
+            PostgresqlStore::utc_seconds_to_timestamptz(Some(i64::MAX)).expect_err("out of range");
+        assert!(matches!(error, StoreError::Engine { .. }), "{error:?}");
+        assert!(
+            error.to_string().contains("not a representable instant"),
+            "{error}"
+        );
+        assert!(matches!(
+            PostgresqlStore::utc_seconds_to_timestamptz(None),
+            Ok(None)
+        ));
     }
 }

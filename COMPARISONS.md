@@ -20,7 +20,7 @@ this afternoon, one of the projects below is the better answer.
 
 | Project | Language | Licence | What it is | Activity (2026-08-26) |
 | --- | --- | --- | --- | --- |
-| **openehr-rust** (this) | Rust | MIT / Apache-2.0 / BSD-3-Clause / GPL-2.0 / GPL-3.0 / OGL-UK-3.0 / CC-BY-SA-4.0, your choice | RM library + SQL persistence layer + six dialects + embedded SQLite store | public history from 2026-08-01; eight crates on crates.io at 0.13.0 |
+| **openehr-rust** (this) | Rust | MIT / Apache-2.0 / BSD-3-Clause / GPL-2.0 / GPL-3.0 / OGL-UK-3.0 / CC-BY-SA-4.0, your choice | RM library + SQL persistence layer + six dialects + embedded SQLite store | public history from 2026-08-01; eight crates on crates.io at 0.16.0 |
 | [**EHRbase**](https://github.com/ehrbase/ehrbase) | Java | Apache-2.0 | the reference open-source **CDR**: REST API, AQL, templates, PostgreSQL | 380 stars, actively developed |
 | [**FerroEHR**](https://github.com/rubentalstra/FerroEHR) | Rust | MIT | a **CDR** in Rust: ITS-REST 1.1.0, AQL 1.1, ADL 2.4 templates, PostgreSQL 18, with a published conformance catalogue of roughly 1,100 cases | announced 2026-08-24, actively developed |
 | [**Archie**](https://github.com/openEHR/archie) | Java | Apache-2.0 | the reference **library** for archetypes: ADL and AOM parsing, plus RM classes | 67 stars, actively developed |
@@ -40,8 +40,8 @@ this afternoon, one of the projects below is the better answer.
   in memory (`openehr::am::validate`), and a reader for an archetype's
   `definition` section (`openehr::am::cadl`) — and nothing above those. Until
   2026-08-26 the Archetype Model was excluded by decision (`lib:S1.4`); it is
-  now specified by `lib:S1.21` and `openehr/spec/15-archetypes.md`, and 16 of
-  those 33 requirements have no code (`lib:A-40`): no parser for a whole ADL
+  now specified by `lib:S1.21` and `openehr/spec/15-archetypes.md`, and
+  15 of the 34 archetype requirements are unbuilt (`lib:A-40`): no parser for a whole ADL
   archetype, no ADL 1.4, no OPT, no flattening, no template expansion. The
   `definition` reader parses 969 of the 1,379 ADL 2 files in
   `openEHR/adl-archetypes` as of 2026-09-04 and refuses the rest by name

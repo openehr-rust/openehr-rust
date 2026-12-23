@@ -604,7 +604,7 @@ fn bind_predecessor(
 /// tag would fail on two byte-different serialisations of one version, which
 /// are the same clinical fact — so strong comparison here would reject correct
 /// requests to protect against nothing.
-fn if_match(headers: &HeaderMap) -> Result<String, (StatusCode, String)> {
+pub(crate) fn if_match(headers: &HeaderMap) -> Result<String, (StatusCode, String)> {
     let raw = headers
         .get(header::IF_MATCH)
         .ok_or((

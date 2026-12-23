@@ -175,13 +175,6 @@ fn build(root: &Path) -> Vec<Asset> {
 /// Hand-rolled rather than a regex crate: the shape is fixed and adding a
 /// dependency to a repository tool to match one literal would be the wrong
 /// trade.
-/// Whether a character can appear inside a Rust identifier.
-///
-/// Used to tell the `r` of a raw string from the `r` ending `char` or `for`.
-const fn is_ident(c: char) -> bool {
-    c.is_ascii_alphanumeric() || c == '_'
-}
-
 /// Consumes a raw string body and its closing delimiter.
 fn skip_raw_string(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, hashes: usize) {
     while let Some(c) = chars.next() {
@@ -189,13 +182,37 @@ fn skip_raw_string(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, hashes:
             continue;
         }
         let mut seen = 0usize;
-        while seen < hashes && chars.peek() == Some(&'#') {
-            chars.next();
+        while seen < hashes && chars.next_if_eq(&'#').is_some() {
             seen += 1;
         }
         if seen == hashes {
             return;
         }
+    }
+}
+
+/// Consumes the rest of a character literal whose opening `'` has been read,
+/// and nothing when the `'` begins a lifetime or a label instead.
+fn skip_char_literal(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+    let mut ahead = chars.clone();
+    match (ahead.next(), ahead.next()) {
+        // `'\''`, `'\n'`, `'\u{1F600}'`: everything up to the closing quote.
+        (Some('\\'), _) => {
+            chars.next();
+            chars.next();
+            for c in chars.by_ref() {
+                if c == '\'' {
+                    break;
+                }
+            }
+        }
+        // `'x'`.
+        (Some(_), Some('\'')) => {
+            chars.next();
+            chars.next();
+        }
+        // `'a`, `'static`, `'outer:`.
+        _ => {}
     }
 }
 
@@ -238,27 +255,38 @@ fn regex_citations(source: &str) -> Vec<(String, String)> {
     // string holding an *odd* number of quotes would put the rest of the file
     // out of phase, which is the bug this scanner exists to have stopped
     // having.
-    let mut previous = ' ';
-    #[allow(unused_assignments)]
     while let Some(c) = chars.next() {
-        if current.is_none() && c == 'r' && !is_ident(previous) {
+        // Outside a literal, an `r` opens a raw string only when a quote follows
+        // it, after any hashes. In Rust that can never be an identifier's last
+        // letter, `char` or `for` (`for"x"` is a reserved-prefix error), so
+        // this needs no look-behind. It also takes `br"…"` and `cr"…"`, which a
+        // look-behind for an identifier character used to refuse.
+        if current.is_none() && c == 'r' {
+            // `next_if_eq`, not `peek` then `next`: the loop consumes exactly
+            // what it tests, so no mutation of its condition can leave it
+            // spinning on an exhausted iterator (`agents/auditing.md`).
             let mut hashes = 0usize;
-            while chars.peek() == Some(&'#') {
-                chars.next();
+            while chars.next_if_eq(&'#').is_some() {
                 hashes += 1;
             }
             if chars.peek() == Some(&'"') {
                 chars.next();
                 skip_raw_string(&mut chars, hashes);
-                previous = ' ';
                 continue;
             }
             // `r` began an identifier after all; nothing was consumed but the
             // hashes, which cannot start a literal.
-            previous = 'r';
             continue;
         }
-        previous = c;
+        // A character literal is skipped whole: `'"'` is not a string's opening
+        // quote. `openehr/src` holds several (the cADL and AQL lexers), and
+        // reading one as a quote puts every literal after it out of phase until
+        // another stray quote happens to put it back. A `'` that is not a
+        // character literal is a lifetime or a label, and is left alone.
+        if current.is_none() && c == '\'' {
+            skip_char_literal(&mut chars);
+            continue;
+        }
         match (&mut current, c) {
             // Inside a literal: only an unescaped quote ends it.
             (Some(buffer), '\\') => {
@@ -305,6 +333,12 @@ fn regex_citations(source: &str) -> Vec<(String, String)> {
         // phantoms reached the committed register before anyone looked
         // (`lib:A-31`).
         if pair[1].1.trim() != "," {
+            continue;
+        }
+        // A class literal after a colon is a JSON value, not an argument:
+        // `json!({"_type": "DV_PARSABLE", "value": …})` in a test put
+        // `DV_PARSABLE.value` in the register as a rule the crate reports.
+        if pair[0].1.trim_end().ends_with(':') {
             continue;
         }
         if !class.is_empty()
@@ -522,18 +556,6 @@ const DISPOSITIONS: &[(&str, &str, Disposition, &str)] = &[
     ),
     // --- out of scope: classes this crate does not carry ---------------------
     (
-        "ITEM_TAG",
-        "Inv_key_valid",
-        Disposition::Excluded,
-        "ITEM_TAG is an RM 1.1.0 addition this crate does not model",
-    ),
-    (
-        "ITEM_TAG",
-        "Inv_value_valid",
-        Disposition::Excluded,
-        "ITEM_TAG is an RM 1.1.0 addition this crate does not model",
-    ),
-    (
         "VERSIONED_COMPOSITION",
         "Persistent_validity",
         Disposition::Excluded,
@@ -650,6 +672,12 @@ const DISPOSITIONS: &[(&str, &str, Disposition, &str)] = &[
         "Is_merged_validity",
         Disposition::Vacuous,
         "is_merged() returns !other_input_version_uids.is_empty()",
+    ),
+    (
+        "DV_PROPORTION",
+        "Is_integral_validity",
+        Disposition::Vacuous,
+        "is_integral() is computed from the parts' fractional parts (lib:A-123)",
     ),
     (
         "VERSIONED_OBJECT",
@@ -951,12 +979,7 @@ fn invariant_coverage(root: &Path) -> Asset {
             // when it fails.
             //
             // The BMM has stray spaces in a few names ("Lifecycle_state_ valid").
-            let squashed = name.replace(' ', "");
-            let underscored = name.replace(' ', "_");
-            if cited
-                .iter()
-                .any(|(c, n)| c == class && (n == name || *n == squashed || *n == underscored))
-            {
+            if is_named(&cited, class, name) {
                 named += 1;
             } else {
                 unnamed.push((class.clone(), name.clone()));
@@ -989,11 +1012,7 @@ fn invariant_coverage(root: &Path) -> Asset {
          a pass (`W0.4`).",
         missing.join(", ")
     );
-    let stale: Vec<String> = dispositioned
-        .keys()
-        .filter(|(c, n)| !unnamed.iter().any(|(uc, un)| uc == c && un == n))
-        .map(|(c, n)| format!("{c}.{n}"))
-        .collect();
+    let stale = stale_dispositions(dispositioned.keys().copied(), &unnamed);
     assert!(
         stale.is_empty(),
         "dispositions for invariants the crate now names: {}\n\
@@ -1055,18 +1074,7 @@ fn invariant_coverage(root: &Path) -> Asset {
     // not in the register; a rule quietly enforced appears in the register and
     // not here. Either way the two documents disagree, and the one a reader
     // trusts is whichever they opened.
-    let registered: BTreeSet<(String, String)> = declared
-        .lines()
-        .skip_while(|line| !line.starts_with("### Unenforced openEHR checks"))
-        .take_while(|line| !line.starts_with("### Crate-added checks"))
-        .filter_map(|line| {
-            let mut cells = line.split('|').map(str::trim);
-            let (class, invariant) = (cells.nth(1)?, cells.next()?);
-            let unquote = |c: &str| c.trim_matches('`').to_owned();
-            (class.starts_with('`') && invariant.starts_with('`'))
-                .then(|| (unquote(class), unquote(invariant)))
-        })
-        .collect();
+    let registered = unenforced_register(&declared);
     let found: BTreeSet<(String, String)> = unnamed
         .iter()
         .filter(|(c, n)| dispositioned[&(c.as_str(), n.as_str())].0 == Disposition::Unenforced)
@@ -1117,6 +1125,50 @@ fn invariant_coverage(root: &Path) -> Asset {
     }
 }
 
+/// Whether `class`'s invariant `name` is among the citations.
+///
+/// The BMM has stray spaces in a few names (`"Lifecycle_state_ valid"`), so a
+/// citation that drops the space or writes it as `_` counts too.
+fn is_named(cited: &[(String, String)], class: &str, name: &str) -> bool {
+    let squashed = name.replace(' ', "");
+    let underscored = name.replace(' ', "_");
+    cited
+        .iter()
+        .any(|(c, n)| c == class && (n == name || *n == squashed || *n == underscored))
+}
+
+/// Each disposition whose invariant is no longer among the unnamed, as
+/// `CLASS.Name`. Class **and** name: a disposition is stale even when another
+/// of its class's invariants is still unnamed.
+fn stale_dispositions<'a>(
+    dispositioned: impl Iterator<Item = (&'a str, &'a str)>,
+    unnamed: &[(String, String)],
+) -> Vec<String> {
+    dispositioned
+        .filter(|(c, n)| !unnamed.iter().any(|(uc, un)| uc == c && un == n))
+        .map(|(c, n)| format!("{c}.{n}"))
+        .collect()
+}
+
+/// The `(class, invariant)` rows of `lib:L10.11`'s register: the table under
+/// "### Unenforced openEHR checks" in `10-validation.md`, up to "### Crate-added
+/// checks". A row counts only when both cells are code spans, which is what
+/// keeps the header and separator rows out.
+fn unenforced_register(declared: &str) -> BTreeSet<(String, String)> {
+    declared
+        .lines()
+        .skip_while(|line| !line.starts_with("### Unenforced openEHR checks"))
+        .take_while(|line| !line.starts_with("### Crate-added checks"))
+        .filter_map(|line| {
+            let mut cells = line.split('|').map(str::trim);
+            let (class, invariant) = (cells.nth(1)?, cells.next()?);
+            let unquote = |c: &str| c.trim_matches('`').to_owned();
+            (class.starts_with('`') && invariant.starts_with('`'))
+                .then(|| (unquote(class), unquote(invariant)))
+        })
+        .collect()
+}
+
 /// The `L10.4` section of the coverage report.
 fn write_divergences(
     body: &mut String,
@@ -1159,6 +1211,19 @@ fn write_divergences(
     }
 }
 
+/// The assets whose committed file differs from what was just built, by path.
+///
+/// A file that does not exist reads as empty, so a new asset nobody wrote is
+/// stale too. Separate from `main` so the comparison `check` rests on is
+/// tested, not only run by CI.
+fn stale(assets: &[Asset]) -> Vec<String> {
+    assets
+        .iter()
+        .filter(|asset| std::fs::read_to_string(&asset.path).unwrap_or_default() != asset.body)
+        .map(|asset| asset.path.display().to_string())
+        .collect()
+}
+
 fn main() -> std::process::ExitCode {
     let mode = std::env::args()
         .nth(1)
@@ -1181,13 +1246,7 @@ fn main() -> std::process::ExitCode {
             std::process::ExitCode::SUCCESS
         }
         "check" => {
-            let mut stale = Vec::new();
-            for asset in &assets {
-                let current = std::fs::read_to_string(&asset.path).unwrap_or_default();
-                if current != asset.body {
-                    stale.push(asset.path.display().to_string());
-                }
-            }
+            let stale = stale(&assets);
             if stale.is_empty() {
                 println!("assets are current ({} files)", assets.len());
                 std::process::ExitCode::SUCCESS
@@ -1208,7 +1267,58 @@ fn main() -> std::process::ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{DISPOSITIONS, regex_citations};
+    use super::{
+        Asset, DISPOSITIONS, build, is_named, regex_citations, stale, stale_dispositions,
+        unenforced_register,
+    };
+    use std::path::{Path, PathBuf};
+
+    fn root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("repository root")
+            .to_path_buf()
+    }
+
+    /// `check` run as a test. CI runs `cargo run -- check` too, but a test is
+    /// what `cargo mutants` scores against: without this one, 40 of this
+    /// crate's 87 mutants survived (2026-12-21), among them every change to the
+    /// invariant accounting that decides whether the build fails (`lib:A-24`).
+    #[test]
+    fn every_committed_asset_is_what_build_produces() {
+        let assets = build(&root());
+        // schema.json, six DDL scripts, the type matrix, invariant coverage.
+        assert_eq!(
+            assets.len(),
+            9,
+            "{:?}",
+            assets.iter().map(|a| &a.path).collect::<Vec<_>>()
+        );
+        let stale = stale(&assets);
+        assert!(stale.is_empty(), "stale assets: {stale:?}");
+    }
+
+    /// The other half: a body that differs from the committed file is reported,
+    /// and so is a file that does not exist.
+    #[test]
+    fn a_differing_or_missing_asset_is_stale() {
+        let root = root();
+        let changed = Asset {
+            path: root.join("assets/schema.json"),
+            body: "{}\n".to_owned(),
+        };
+        let missing = Asset {
+            path: root.join("assets/no-such-asset.md"),
+            body: "x".to_owned(),
+        };
+        assert_eq!(
+            stale(&[changed, missing]),
+            vec![
+                root.join("assets/schema.json").display().to_string(),
+                root.join("assets/no-such-asset.md").display().to_string(),
+            ]
+        );
+    }
 
     /// Every failure mode this function has actually had.
     ///
@@ -1237,6 +1347,25 @@ mod tests {
                 "{expected:?} not cited in {cited:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_json_member_never_counts_as_a_citation() {
+        // `"_type": "DV_PARSABLE", "value"` is a class followed by a comma and an
+        // identifier-shaped literal, so it looked like a citation and four
+        // phantoms reached the register (`lib:A-112`).
+        let source = r#"
+            let a = serde_json::json!({"_type": "DV_PARSABLE", "value": "x"});
+            let b = serde_json::json!({
+                "_type": "CODE_PHRASE",
+                "terminology_id": {"value": "openehr"},
+            });
+            ctx.violation("DV_TEXT", "Valid_value", "value is empty");
+        "#;
+        assert_eq!(
+            regex_citations(source),
+            [("DV_TEXT".to_owned(), "Valid_value".to_owned())]
+        );
     }
 
     #[test]
@@ -1396,6 +1525,127 @@ mod tests {
             regex_citations(macros).is_empty(),
             "{:?}",
             regex_citations(macros)
+        );
+    }
+
+    /// `'"'` is a character, not a string's opening quote. Read as one, it put
+    /// every literal after it out of phase, and the citation below was missed.
+    #[test]
+    fn a_character_literal_is_not_a_quote() {
+        for prefix in [
+            "let q = '\"';",
+            "let q = b'\"';",
+            "let q = '\\\"';",
+            "let q = '\\'';",
+            // The closing quote, not the first character after the escape,
+            // ends an escaped literal: `','` here is not one.
+            "let q = ['\\u{22}','\"'];",
+        ] {
+            let source = format!("{prefix}\nctx.violation(\"EHR\", \"Ehr_status_valid\", \"d\");");
+            assert_eq!(
+                regex_citations(&source),
+                vec![("EHR".to_owned(), "Ehr_status_valid".to_owned())],
+                "{source}"
+            );
+        }
+        // A lifetime and a label are not character literals, and the literal
+        // that follows one is still read.
+        let source = "fn f<'a>(x: &'a str) -> &'static str { 'outer: loop {} }\n\
+                      ctx.violation(\"EHR\", \"Ehr_status_valid\", \"d\");";
+        assert_eq!(
+            regex_citations(source),
+            vec![("EHR".to_owned(), "Ehr_status_valid".to_owned())]
+        );
+    }
+
+    /// A byte or C raw string is skipped like any other raw string, and a
+    /// raw string ends at its first closing quote even when a `#` follows it.
+    #[test]
+    fn every_raw_string_ends_where_it_closes() {
+        for source in [
+            "let j = br#\"{\"EHR\": \"x\"}\"#;\nctx.violation(\"EHR\", \"Ehr_status_valid\", \"d\");",
+            "let j = cr\"a\"; ctx.violation(\"EHR\", \"Ehr_status_valid\", \"d\");",
+            "let j = r\"a\"#[x]; ctx.violation(\"EHR\", \"Ehr_status_valid\", \"d\");",
+        ] {
+            assert_eq!(
+                regex_citations(source),
+                vec![("EHR".to_owned(), "Ehr_status_valid".to_owned())],
+                "{source}"
+            );
+        }
+    }
+
+    /// A block comment ends at `*/`, not at the first `/` inside it.
+    #[test]
+    fn a_slash_inside_a_block_comment_does_not_end_it() {
+        let source = "/* see a/b: invariant(\"EHR\", \"Ehr_status_valid\") */";
+        assert!(
+            regex_citations(source).is_empty(),
+            "{:?}",
+            regex_citations(source)
+        );
+    }
+
+    #[test]
+    fn an_invariant_is_named_in_any_of_its_three_spellings() {
+        let cited = |n: &str| vec![("C".to_owned(), n.to_owned())];
+        assert!(is_named(
+            &cited("Lifecycle_state_ valid"),
+            "C",
+            "Lifecycle_state_ valid"
+        ));
+        assert!(is_named(
+            &cited("Lifecycle_state_valid"),
+            "C",
+            "Lifecycle_state_ valid"
+        ));
+        assert!(is_named(
+            &cited("Lifecycle_state__valid"),
+            "C",
+            "Lifecycle_state_ valid"
+        ));
+        assert!(!is_named(
+            &cited("Lifecycle_state_valid"),
+            "D",
+            "Lifecycle_state_ valid"
+        ));
+        assert!(!is_named(
+            &cited("Other_valid"),
+            "C",
+            "Lifecycle_state_ valid"
+        ));
+    }
+
+    #[test]
+    fn a_disposition_is_stale_unless_its_own_invariant_is_unnamed() {
+        let unnamed = vec![("A".to_owned(), "X_valid".to_owned())];
+        assert_eq!(
+            stale_dispositions(
+                [("A", "X_valid"), ("A", "Y_valid"), ("B", "X_valid")].into_iter(),
+                &unnamed
+            ),
+            vec!["A.Y_valid".to_owned(), "B.X_valid".to_owned()]
+        );
+    }
+
+    #[test]
+    fn the_register_is_read_from_its_own_table_only() {
+        let declared = "\
+| `EARLIER` | `Not_this_valid` | before the heading |
+### Unenforced openEHR checks
+| Class | Invariant | Why |
+| --- | --- | --- |
+| `EHR_ACCESS` | `Scheme_valid` | a departure |
+| `HALF` | plain | not a code span |
+| plain | `Half_valid` | not a code span |
+### Crate-added checks
+| `LATER` | `Nor_this_valid` | after it |
+";
+        assert_eq!(
+            unenforced_register(declared),
+            [("EHR_ACCESS".to_owned(), "Scheme_valid".to_owned())]
+                .into_iter()
+                .collect()
         );
     }
 }

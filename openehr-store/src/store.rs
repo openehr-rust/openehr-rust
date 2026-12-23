@@ -69,6 +69,22 @@ impl<T> RowPage<T> {
     /// What the default paged lookups use. Correct for any engine, and
     /// **unbounded**: the whole result is read to produce one page
     /// (`db:P6.25`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr_store::store::RowPage;
+    ///
+    /// // The last page of five rows, two at a time: one row, out of five.
+    /// let page = RowPage::of(vec!["a", "b", "c", "d", "e"], 4, 2);
+    /// assert_eq!(page.rows, ["e"]);
+    /// assert_eq!(page.total, 5);
+    ///
+    /// // Past the end: no rows, and the total still says why.
+    /// let past = RowPage::of(vec![1, 2], 10, 2);
+    /// assert!(past.rows.is_empty());
+    /// assert_eq!(past.total, 2);
+    /// ```
     #[must_use]
     pub fn of(all: Vec<T>, offset: usize, count: usize) -> Self {
         let total = all.len();
@@ -109,6 +125,38 @@ pub fn ehr_status_container(ehr: &Ehr) -> Option<HierObjectId> {
 /// # Errors
 ///
 /// Returns [`StoreError::Unsupported`], naming what could not be kept.
+///
+/// # Examples
+///
+/// ```
+/// use openehr_store::{StoreError, require_storable_ehr};
+/// # use openehr::base::{HierObjectId, ObjectId, ObjectRef};
+/// # use openehr::rm::data_types::DvDateTime;
+/// # use openehr::rm::ehr::Ehr;
+/// # let reference = |kind: &str, id: &str| -> Result<ObjectRef, Box<dyn std::error::Error>> {
+/// #     Ok(ObjectRef::new("local", kind, ObjectId::HierObjectId(id.parse()?))?)
+/// # };
+/// # let ehr = Ehr::new(
+/// #     "example.org".parse::<HierObjectId>()?,
+/// #     "7d44b88c-4199-4bad-97dc-d78268e01398".parse()?,
+/// #     reference("VERSIONED_EHR_STATUS", "0d6e2a2c-5a54-4d6b-9a0e-6c1f4b8d9e01")?,
+/// #     reference("VERSIONED_EHR_ACCESS", "8849182c-82ad-4088-a07f-48ead4180515")?,
+/// #     DvDateTime::new("2024-05-17T09:00:00Z")?,
+/// # )?;
+///
+/// // A freshly created EHR, its two references in the `local` namespace.
+/// require_storable_ehr("example", &ehr)?;
+/// // A composition reference has no column; storing it would drop it.
+/// let with_content = ehr.with_composition(reference(
+///     "VERSIONED_COMPOSITION",
+///     "3f1c2b4a-1d2e-4f50-8a6b-7c8d9e0f1a2b",
+/// )?);
+/// assert!(matches!(
+///     require_storable_ehr("example", &with_content),
+///     Err(StoreError::Unsupported { .. })
+/// ));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn require_storable_ehr(engine: &'static str, ehr: &Ehr) -> Result<()> {
     let kept =
         |r: &ObjectRef| r.namespace() == "local" && matches!(r.id(), ObjectId::HierObjectId(_));
@@ -149,6 +197,34 @@ pub fn require_storable_ehr(engine: &'static str, ehr: &Ehr) -> Result<()> {
 ///
 /// Returns [`StoreError::Conflict`] (`ehr_status`) when `ehr.ehr_status()`
 /// does not name a `HierObjectId` matching `container_uid`.
+///
+/// # Examples
+///
+/// ```
+/// use openehr_store::{StoreError, require_ehr_status_container};
+/// # use openehr::base::{HierObjectId, ObjectId, ObjectRef};
+/// # use openehr::rm::data_types::DvDateTime;
+/// # use openehr::rm::ehr::Ehr;
+/// # let reference = |kind: &str, id: &str| -> Result<ObjectRef, Box<dyn std::error::Error>> {
+/// #     Ok(ObjectRef::new("local", kind, ObjectId::HierObjectId(id.parse()?))?)
+/// # };
+/// # let ehr = Ehr::new(
+/// #     "example.org".parse::<HierObjectId>()?,
+/// #     "7d44b88c-4199-4bad-97dc-d78268e01398".parse()?,
+/// #     reference("VERSIONED_EHR_STATUS", "0d6e2a2c-5a54-4d6b-9a0e-6c1f4b8d9e01")?,
+/// #     reference("VERSIONED_EHR_ACCESS", "8849182c-82ad-4088-a07f-48ead4180515")?,
+/// #     DvDateTime::new("2024-05-17T09:00:00Z")?,
+/// # )?;
+///
+/// // The container the EHR's own `ehr_status` reference names.
+/// require_ehr_status_container(&ehr, "0d6e2a2c-5a54-4d6b-9a0e-6c1f4b8d9e01")?;
+/// // Any other container would be an orphan status no read consults.
+/// assert!(matches!(
+///     require_ehr_status_container(&ehr, "3f1c2b4a-1d2e-4f50-8a6b-7c8d9e0f1a2b"),
+///     Err(StoreError::Conflict { .. })
+/// ));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn require_ehr_status_container(ehr: &Ehr, container_uid: &str) -> Result<()> {
     match ehr_status_container(ehr) {
         Some(expected) if expected.to_string() == container_uid => Ok(()),
@@ -233,6 +309,30 @@ pub fn version_at_time_candidates_sql(placeholder: crate::Placeholder) -> String
 /// # Errors
 ///
 /// Returns a driver error or a parsing error for malformed stored metadata.
+///
+/// # Examples
+///
+/// ```
+/// use openehr::rm::data_types::DvDateTime;
+/// use openehr_store::store::version_uid_at_time;
+///
+/// let uid = |n: u32| format!("87284370-2d4b-4e3d-a3f3-f303d2f4f34b::example.org::{n}");
+/// let candidates = || {
+///     [
+///         Ok((uid(1), "2024-05-17T09:00:00Z".to_owned(), 1)),
+///         Ok((uid(2), "2024-05-17T10:00:00Z".to_owned(), 2)),
+///     ]
+/// };
+/// let at = |t: &str| DvDateTime::new(t);
+/// // The cutoff is inclusive, and a time before every commit finds nothing.
+/// assert_eq!(version_uid_at_time(&at("2024-05-17T09:30:00Z")?, candidates())?.map(|v| v.to_string()), Some(uid(1)));
+/// assert_eq!(version_uid_at_time(&at("2024-05-17T10:00:00Z")?, candidates())?.map(|v| v.to_string()), Some(uid(2)));
+/// assert_eq!(version_uid_at_time(&at("2024-05-17T08:00:00Z")?, candidates())?, None);
+/// // A stored uid that is not a version id is refused, not skipped.
+/// let broken = [Ok(("not-a-version".to_owned(), "2024-05-17T09:00:00Z".to_owned(), 1))];
+/// assert!(version_uid_at_time(&at("2024-05-17T09:30:00Z")?, broken).is_err());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn version_uid_at_time(
     at: &DvDateTime,
     candidates: impl IntoIterator<Item = Result<(String, String, i64)>>,
@@ -308,6 +408,49 @@ pub struct CommitOutcome {
 /// # Errors
 ///
 /// Returns [`StoreError::Commit`] naming which rule was broken.
+///
+/// # Examples
+///
+/// ```
+/// use openehr::base::ObjectVersionId;
+/// use openehr::rm::common::CommitError;
+/// use openehr_store::{StoreError, check_commit_rules};
+///
+/// let v = |n: &str| -> Result<ObjectVersionId, Box<dyn std::error::Error>> {
+///     Ok(format!("87284370-2D4B-4E3D-A3F3-F303D2F4F34B::example.org::{n}").parse()?)
+/// };
+/// let rule = |r: openehr_store::Result<()>| match r {
+///     Err(StoreError::Commit(e)) => Some(e),
+///     _ => None,
+/// };
+/// let head = (v("2")?.to_string(), 2);
+///
+/// // An empty container takes a version that names no predecessor.
+/// check_commit_rules(None, false, &v("1")?, None)?;
+/// // The next version names the head and comes after it.
+/// check_commit_rules(Some(&head), false, &v("3")?, Some(&v("2")?))?;
+///
+/// assert_eq!(
+///     rule(check_commit_rules(Some(&head), true, &v("3")?, Some(&v("2")?))),
+///     Some(CommitError::DuplicateVersion)
+/// );
+/// // Written against version 1 after someone else committed version 2.
+/// assert_eq!(
+///     rule(check_commit_rules(Some(&head), false, &v("2.1.1")?, Some(&v("1")?))),
+///     Some(CommitError::NotLatest)
+/// );
+/// // A successor that would not become the head.
+/// assert_eq!(
+///     rule(check_commit_rules(Some(&head), false, &v("1.1.1")?, Some(&v("2")?))),
+///     Some(CommitError::NotAfterLatest)
+/// );
+/// // A container with a head takes no version that claims none.
+/// assert_eq!(
+///     rule(check_commit_rules(Some(&head), false, &v("3")?, None)),
+///     Some(CommitError::PrecedingVersionMismatch)
+/// );
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn check_commit_rules(
     head: Option<&(String, i64)>,
     already_exists: bool,
@@ -471,6 +614,30 @@ pub trait Store {
     fn create_ehr_with_status(
         &mut self,
         ehr: &Ehr,
+        contribution: &Contribution,
+        status: &Version<EhrStatus>,
+    ) -> Result<CommitOutcome>;
+
+    /// Commits an `EHR_STATUS` version together with the contribution that
+    /// declares it, as **one change** (`db:H5.25`): both are written, or
+    /// neither is.
+    ///
+    /// Each part refuses exactly as its own method does
+    /// ([`Store::create_contribution`], [`Store::commit_ehr_status`] under
+    /// `contribution.uid()`). Two separate calls are not equivalent: a refused
+    /// or failed status commit would leave a contribution declaring a version
+    /// that does not exist.
+    ///
+    /// No default body, for the reason [`Store::create_ehr_with_status`] has
+    /// none.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::StoreError::NotFound`] if the EHR does not exist, otherwise the
+    /// first error of the two steps, with nothing written.
+    fn commit_ehr_status_with_contribution(
+        &mut self,
+        ehr_id: &HierObjectId,
         contribution: &Contribution,
         status: &Version<EhrStatus>,
     ) -> Result<CommitOutcome>;

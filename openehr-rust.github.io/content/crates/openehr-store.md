@@ -34,8 +34,8 @@ fixed; the lesson kept is that a guard is only as wide as its input list. See
 
 ```toml
 [dependencies]
-openehr-store = "0.13"
-openehr = "0.13"
+openehr-store = "0.16"
+openehr = "0.16"
 ```
 
 Requires Rust 1.98+ (edition 2024). This crate emits DDL and defines the traits;
@@ -90,6 +90,13 @@ The runnable demonstration therefore lives one crate over:
 cd ../openehr-sqlite && cargo run --example 01_store_a_record
 ```
 
+What this crate can show on its own is the model those engines implement: the
+tables, their columns in engine-neutral types, and each index.
+
+```sh
+cargo run --example 01_storage_model
+```
+
 ## AQL, bounded
 
 `Store` is not an archetype engine, and general AQL execution still needs
@@ -116,17 +123,30 @@ fn run_it(store: &impl openehr_store::Store, ehr_id: &str) -> openehr_store::Res
         FROM EHR e[ehr_id/value=$ehrUid]
             CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]
         LIMIT 10
-    ".parse()?;
+    "
+    .parse()?;
     let mut params = HashMap::new();
-    params.insert("ehrUid".to_owned(), openehr::aql::Literal::String(ehr_id.to_owned()));
+    params.insert(
+        "ehrUid".to_owned(),
+        openehr::aql::Literal::String(ehr_id.to_owned()),
+    );
     let result = execute(store, &query, &params)?;
     println!("{} row(s)", result.rows.len());
     Ok(())
 }
 ```
 
+A path in `SELECT`, `WHERE` or `ORDER BY` must end at a value, and is written as
+openEHR writes it: a code at `…/defining_code/code_string`, a time at
+`…/context/start_time/value`, a template at `…/archetype_details/template_id/value`.
+For compatibility, a path that stops one step short — at a code phrase, a
+date-time or a duration — reads as that code or text. A path that ends at any
+other structure (`c/composer`, `c/context`) is refused as naming a whole
+structure, not answered with nothing.
+
 `conformance::run_aql` is the shared test, run against every engine that has
-a `Store` — `SQLite` and `PostgreSQL` today, both passing.
+a `Store` — `SQLite` and `PostgreSQL` today, both passing. `conformance::run_aql_paths`
+runs the paths openEHR's own examples write through the same executor.
 
 ## The conformance suite
 

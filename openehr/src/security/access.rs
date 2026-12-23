@@ -238,7 +238,10 @@ impl GroupSettings {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OpaqueSettings {
     scheme: String,
-    #[serde(flatten)]
+    #[serde(
+        flatten,
+        deserialize_with = "crate::base::serde_support::unique_object"
+    )]
     settings: serde_json::Map<String, serde_json::Value>,
 }
 
@@ -300,7 +303,8 @@ impl<'de> Deserialize<'de> for AccessControlSettings {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         use serde::de::Error as _;
 
-        let mut map = serde_json::Map::<String, serde_json::Value>::deserialize(d)?;
+        // Not `Map::deserialize`, which keeps the last of a repeated key (`J9.16`).
+        let mut map = crate::base::serde_support::unique_object(d)?;
         let scheme = match map.get("scheme") {
             None => None,
             Some(serde_json::Value::String(s)) => Some(s.clone()),
@@ -313,9 +317,15 @@ impl<'de> Deserialize<'de> for AccessControlSettings {
                     .map(Self::Groups)
                     .map_err(D::Error::custom)
             }
-            Some(_) => serde_json::from_value(serde_json::Value::Object(map))
-                .map(Self::Opaque)
-                .map_err(D::Error::custom),
+            // Built directly: going back through serde's `flatten` buffers the
+            // values, and the buffer cannot hold an integer wider than 64 bits.
+            Some(scheme) => {
+                map.shift_remove("scheme");
+                Ok(Self::Opaque(OpaqueSettings {
+                    scheme: scheme.to_owned(),
+                    settings: map,
+                }))
+            }
         }
     }
 }

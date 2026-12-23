@@ -67,6 +67,18 @@ impl MagnitudeStatus {
     /// # Errors
     ///
     /// Returns [`ParseError`] for anything outside the six permitted values.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::MagnitudeStatus;
+    ///
+    /// assert_eq!(MagnitudeStatus::parse("<=")?, MagnitudeStatus::LessOrEqual);
+    /// assert_eq!(MagnitudeStatus::parse("~")?.as_str(), "~");
+    /// assert!(MagnitudeStatus::parse("=<").is_err());
+    /// assert!(MagnitudeStatus::parse("").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn parse(s: &str) -> Result<Self, ParseError> {
         Ok(match s {
             "=" => Self::Equal,
@@ -362,6 +374,50 @@ pub(crate) fn position_in(
     }
 }
 
+/// The `DV_AMOUNT` accuracy rule an accuracy breaks, if any: class, invariant,
+/// and what is wrong. One copy, for the builders and for `validate()`.
+pub(crate) fn accuracy_violation(
+    accuracy: f64,
+    is_percent: bool,
+) -> Option<(&'static str, &'static str, &'static str)> {
+    if !accuracy.is_finite() {
+        return Some(("DV_AMOUNT", "Accuracy_finite", "accuracy is not finite"));
+    }
+    // Exact comparison against zero, deliberately: openEHR's rule is about the
+    // value 0 and not about a neighbourhood of it, and an accuracy of 1e-15 is a
+    // measurement rather than a claim of perfection.
+    #[allow(clippy::float_cmp)]
+    let is_zero = accuracy == 0.0;
+    if is_zero && is_percent {
+        return Some((
+            "DV_AMOUNT",
+            "Accuracy_is_percent_validity",
+            "an accuracy of zero is flagged as a percentage",
+        ));
+    }
+    if is_percent && !(0.0..=100.0).contains(&accuracy) {
+        return Some((
+            "DV_AMOUNT",
+            "Accuracy_validity",
+            "a percentage accuracy is outside 0 to 100",
+        ));
+    }
+    None
+}
+
+/// The `DV_AMOUNT` accuracy rules, for every class that inherits them.
+///
+/// # Errors
+///
+/// Returns [`ParseError`] if the accuracy is not finite, if zero is flagged as a
+/// percentage, or if a percentage is outside 0 to 100.
+pub(super) fn amount_accuracy(accuracy: f64, is_percent: bool) -> Result<Real, ParseError> {
+    if let Some((class, invariant, _)) = accuracy_violation(accuracy, is_percent) {
+        return Err(ParseError::invariant(class, invariant));
+    }
+    Real::from_f64(accuracy)
+}
+
 /// Generates the `DV_ORDERED` builders for a concrete descendant.
 ///
 /// The five ordered classes carry the same three reference-range attributes, so
@@ -517,6 +573,20 @@ impl DvScale {
     /// Returns [`ParseError`] if the value is NaN or infinite. Neither has a
     /// position on a scale, and NaN in particular compares unequal to itself,
     /// which would break every ordering built on top of it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::{CodePhrase, DvCodedText, DvScale};
+    ///
+    /// let symbol = || -> Result<DvCodedText, Box<dyn std::error::Error>> {
+    ///     Ok(DvCodedText::new("Mild pain", CodePhrase::new("local", "at0012")?)?)
+    /// };
+    /// // Unlike an ordinal, a scale value need not be a whole number.
+    /// assert_eq!(DvScale::new(2.5, symbol()?)?.value(), 2.5);
+    /// assert!(DvScale::new(f64::NAN, symbol()?).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(value: f64, symbol: DvCodedText) -> Result<Self, ParseError> {
         if !value.is_finite() {
             return Err(ParseError::invariant("DV_SCALE", "Value_finite"));
@@ -631,6 +701,18 @@ impl DvQuantity {
     /// Returns [`ParseError`] if the magnitude is not finite, or if the units
     /// string is empty (`Units_valid`). A quantity with no units is a number,
     /// and openEHR has `DV_COUNT` for numbers.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::DvQuantity;
+    ///
+    /// let bp = DvQuantity::new(120.0, "mm[Hg]")?;
+    /// assert_eq!((bp.magnitude(), bp.units()), (120.0, "mm[Hg]"));
+    /// assert!(DvQuantity::new(120.0, "").is_err()); // Units_valid
+    /// assert!(DvQuantity::new(f64::INFINITY, "mg").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(magnitude: f64, units: impl Into<String>) -> Result<Self, ParseError> {
         let units = units.into();
         if !magnitude.is_finite() {
@@ -663,6 +745,19 @@ impl DvQuantity {
     ///
     /// Returns [`ParseError`] if `precision < -1`
     /// (`DV_QUANTITY.Precision_valid`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::DvQuantity;
+    ///
+    /// let q = DvQuantity::new(1.5, "mg")?;
+    /// assert_eq!(q.clone().with_precision(1)?.precision(), Some(1));
+    /// // "No limit", not "unknown": conformant, and kept.
+    /// assert_eq!(q.clone().with_precision(-1)?.precision(), Some(-1));
+    /// assert!(q.with_precision(-2).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_precision(mut self, precision: i32) -> Result<Self, ParseError> {
         if precision < Self::UNLIMITED_PRECISION {
             return Err(ParseError::invariant("DV_QUANTITY", "Precision_valid"));
@@ -710,25 +805,22 @@ impl DvQuantity {
     ///
     /// Returns [`ParseError`] if the accuracy is not finite, or if either rule
     /// above is broken.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::DvQuantity;
+    ///
+    /// let weight = || DvQuantity::new(72.4, "kg");
+    /// assert!(weight()?.with_accuracy(0.5, false).is_ok()); // ±0.5 kg
+    /// assert!(weight()?.with_accuracy(2.0, true).is_ok()); // ±2%
+    /// assert!(weight()?.with_accuracy(150.0, true).is_err()); // not a percentage
+    /// assert!(weight()?.with_accuracy(0.0, true).is_err()); // "0%" reads as wrong
+    /// assert!(weight()?.with_accuracy(DvQuantity::UNKNOWN_ACCURACY, false).is_ok());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_accuracy(mut self, accuracy: f64, is_percent: bool) -> Result<Self, ParseError> {
-        if !accuracy.is_finite() {
-            return Err(ParseError::invariant("DV_AMOUNT", "Accuracy_finite"));
-        }
-        // Exact comparison against zero, deliberately: openEHR's rule is about
-        // the value 0 and not about a neighbourhood of it, and an accuracy of
-        // 1e-15 is a measurement rather than a claim of perfection.
-        #[allow(clippy::float_cmp)]
-        let is_zero = accuracy == 0.0;
-        if is_zero && is_percent {
-            return Err(ParseError::invariant(
-                "DV_AMOUNT",
-                "Accuracy_is_percent_validity",
-            ));
-        }
-        if is_percent && !(0.0..=100.0).contains(&accuracy) {
-            return Err(ParseError::invariant("DV_AMOUNT", "Accuracy_validity"));
-        }
-        self.accuracy = Some(Real::from_f64(accuracy)?);
+        self.accuracy = Some(amount_accuracy(accuracy, is_percent)?);
         self.accuracy_is_percent = Some(is_percent);
         Ok(self)
     }
@@ -894,6 +986,44 @@ impl DvCount {
         self.magnitude_status = Some(status);
         self
     }
+
+    /// The accuracy as written, if recorded.
+    #[must_use]
+    pub fn accuracy_real(&self) -> Option<&Real> {
+        self.accuracy.as_ref()
+    }
+
+    /// Whether the accuracy is a percentage.
+    #[must_use]
+    pub fn accuracy_is_percent(&self) -> Option<bool> {
+        self.accuracy_is_percent
+    }
+
+    /// Records the accuracy as a half-range, under the rules of
+    /// [`DvQuantity::with_accuracy`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ParseError`] if the accuracy is not finite or breaks a rule.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::DvCount;
+    ///
+    /// let pulses = DvCount::new(72).with_accuracy(5.0, true)?;
+    /// assert_eq!(pulses.accuracy_is_percent(), Some(true));
+    /// // A percentage past 100, and a perfect accuracy flagged as a percentage.
+    /// assert!(DvCount::new(72).with_accuracy(150.0, true).is_err());
+    /// assert!(DvCount::new(72).with_accuracy(0.0, true).is_err());
+    /// assert!(DvCount::new(72).with_accuracy(f64::NAN, false).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn with_accuracy(mut self, accuracy: f64, is_percent: bool) -> Result<Self, ParseError> {
+        self.accuracy = Some(amount_accuracy(accuracy, is_percent)?);
+        self.accuracy_is_percent = Some(is_percent);
+        Ok(self)
+    }
 }
 
 ordered!(
@@ -945,6 +1075,18 @@ impl ProportionKind {
     /// # Errors
     ///
     /// Returns [`ParseError`] for a value outside 0–4.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::ProportionKind;
+    ///
+    /// assert_eq!(ProportionKind::from_i32(2)?, ProportionKind::Percent);
+    /// assert_eq!(ProportionKind::from_i32(4)?.as_i32(), 4);
+    /// assert!(ProportionKind::from_i32(5).is_err()); // DV_PROPORTION.Type_validity
+    /// assert!(ProportionKind::from_i32(-1).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn from_i32(v: i32) -> Result<Self, ParseError> {
         Ok(match v {
             0 => Self::Ratio,
@@ -997,11 +1139,69 @@ pub struct DvProportion {
     kind: ProportionKind,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     precision: Option<i32>,
+    // `DV_QUANTIFIED` and `DV_AMOUNT` (`D3.22a`). Absent until 2026-12-08, so
+    // "> 5%" was read and written back as "5%" (`A-101`).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    magnitude_status: Option<MagnitudeStatus>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    accuracy: Option<Real>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    accuracy_is_percent: Option<bool>,
     #[serde(flatten)]
     ordered: OrderedAttrs,
 }
 
 impl DvProportion {
+    /// Whether the value is exact, bounded, or approximate.
+    #[must_use]
+    pub fn magnitude_status(&self) -> Option<MagnitudeStatus> {
+        self.magnitude_status
+    }
+
+    /// Records that the value is a bound or an approximation.
+    #[must_use]
+    pub fn with_magnitude_status(mut self, status: MagnitudeStatus) -> Self {
+        self.magnitude_status = Some(status);
+        self
+    }
+
+    /// The accuracy as written, if recorded.
+    #[must_use]
+    pub fn accuracy_real(&self) -> Option<&Real> {
+        self.accuracy.as_ref()
+    }
+
+    /// Whether the accuracy is a percentage.
+    #[must_use]
+    pub fn accuracy_is_percent(&self) -> Option<bool> {
+        self.accuracy_is_percent
+    }
+
+    /// Records the accuracy as a half-range, under the rules of
+    /// [`DvQuantity::with_accuracy`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ParseError`] if the accuracy is not finite or breaks a rule.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::{DvProportion, ProportionKind};
+    ///
+    /// let saturation = DvProportion::new(97.0, 100.0, ProportionKind::Percent)?.with_accuracy(2.0, true)?;
+    /// assert_eq!(saturation.accuracy_is_percent(), Some(true));
+    /// assert!(DvProportion::new(97.0, 100.0, ProportionKind::Percent)?
+    ///     .with_accuracy(f64::INFINITY, false)
+    ///     .is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn with_accuracy(mut self, accuracy: f64, is_percent: bool) -> Result<Self, ParseError> {
+        self.accuracy = Some(amount_accuracy(accuracy, is_percent)?);
+        self.accuracy_is_percent = Some(is_percent);
+        Ok(self)
+    }
+
     /// Builds a proportion.
     ///
     /// # Errors
@@ -1014,6 +1214,20 @@ impl DvProportion {
     /// | `Unitary` | denominator is 1 |
     /// | `Percent` | denominator is 100 |
     /// | `Fraction`, `IntegerFraction` | both parts are whole numbers |
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::{DvProportion, ProportionKind};
+    ///
+    /// assert!(DvProportion::new(37.5, 100.0, ProportionKind::Percent).is_ok());
+    /// assert!(DvProportion::new(3.0, 8.0, ProportionKind::Fraction).is_ok());
+    /// // A percentage over 50 is not a percentage.
+    /// assert!(DvProportion::new(37.5, 50.0, ProportionKind::Percent).is_err());
+    /// // Three and a half eighths is not a fraction.
+    /// assert!(DvProportion::new(3.5, 8.0, ProportionKind::Fraction).is_err());
+    /// assert!(DvProportion::new(1.0, 0.0, ProportionKind::Ratio).is_err());
+    /// ```
     pub fn new(numerator: f64, denominator: f64, kind: ProportionKind) -> Result<Self, ParseError> {
         if !numerator.is_finite() || !denominator.is_finite() {
             return Err(ParseError::invariant("DV_PROPORTION", "Parts_finite"));
@@ -1034,13 +1248,15 @@ impl DvProportion {
             ProportionKind::Percent if denominator != 100.0 => {
                 return Err(ParseError::invariant("DV_PROPORTION", "Percent_validity"));
             }
+            // `Fraction_validity`, openEHR's name for this rule and the one
+            // `validate()` reports. This cited `Is_integral_validity`, an
+            // invariant about the derived `is_integral` itself, so one rule
+            // went by two names depending on how the value arrived
+            // (`lib:A-123`, `L10.4`).
             k if k.requires_integral()
                 && (numerator.fract() != 0.0 || denominator.fract() != 0.0) =>
             {
-                return Err(ParseError::invariant(
-                    "DV_PROPORTION",
-                    "Is_integral_validity",
-                ));
+                return Err(ParseError::invariant("DV_PROPORTION", "Fraction_validity"));
             }
             _ => {}
         }
@@ -1049,6 +1265,9 @@ impl DvProportion {
             denominator: Real::from_f64(denominator)?,
             kind,
             precision: None,
+            magnitude_status: None,
+            accuracy: None,
+            accuracy_is_percent: None,
             ordered: OrderedAttrs::default(),
         })
     }
@@ -1106,6 +1325,21 @@ impl DvProportion {
     /// usually gets backwards. It does **not** say an integral *kind* forbids a
     /// non-zero precision; it says declaring precision `0` asserts that the
     /// numbers really are whole.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::{DvProportion, ProportionKind};
+    ///
+    /// let ratio = || DvProportion::new(1.5, 2.0, ProportionKind::Ratio);
+    /// assert_eq!(ratio()?.with_precision(1)?.precision(), Some(1));
+    /// // Precision 0 would claim 1.5 is whole.
+    /// assert!(ratio()?.with_precision(0).is_err());
+    /// // A ratio of whole numbers may declare it.
+    /// assert!(DvProportion::new(3.0, 4.0, ProportionKind::Ratio)?.with_precision(0).is_ok());
+    /// assert!(ratio()?.with_precision(-2).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_precision(mut self, precision: i32) -> Result<Self, ParseError> {
         if precision < DvQuantity::UNLIMITED_PRECISION {
             return Err(ParseError::invariant("DV_PROPORTION", "Precision_validity"));
@@ -1148,7 +1382,8 @@ ordered!(
             return None;
         }
         a.as_ratio().partial_cmp(&b.as_ratio())
-    }
+    },
+    |s: &DvProportion| s.magnitude_status
 );
 ordered_builders!(DvProportion, "DvProportion");
 
@@ -1813,5 +2048,54 @@ mod tests {
                 .with_precision(0)
                 .is_ok()
         );
+    }
+
+    /// `D3.22a`, `A-101`: "> 5%" must not come back as "5%", nor be placed
+    /// against its normal range as if it were exactly 5%.
+    #[test]
+    fn a_proportion_keeps_its_status_and_accuracy() {
+        let percent = |v| DvProportion::new(v, 100.0, ProportionKind::Percent).unwrap();
+        let plain = percent(5.0);
+        assert_eq!(plain.magnitude_status(), None);
+        assert_eq!(plain.accuracy_real(), None);
+        assert_eq!(plain.accuracy_is_percent(), None);
+
+        let normal = Interval::closed(
+            DataValue::Proportion(percent(10.0)),
+            DataValue::Proportion(percent(20.0)),
+        )
+        .unwrap();
+        let ranged = percent(5.0).with_normal_range(normal);
+        assert_eq!(ranged.range_position(), Some(RangePosition::Outside));
+        let more_than = ranged.with_magnitude_status(MagnitudeStatus::GreaterThan);
+        assert_eq!(
+            more_than.magnitude_status(),
+            Some(MagnitudeStatus::GreaterThan)
+        );
+        assert_eq!(
+            more_than.range_position(),
+            Some(RangePosition::Indeterminate(Indeterminate::Qualified))
+        );
+
+        for is_percent in [true, false] {
+            let known = percent(5.0).with_accuracy(0.5, is_percent).unwrap();
+            assert_eq!(known.accuracy_real().map(Real::as_f64), Some(0.5));
+            assert_eq!(known.accuracy_is_percent(), Some(is_percent));
+            let json = serde_json::to_string(&known).unwrap();
+            assert_eq!(serde_json::from_str::<DvProportion>(&json).unwrap(), known);
+        }
+        assert!(percent(5.0).with_accuracy(101.0, true).is_err());
+    }
+
+    #[test]
+    fn a_count_reports_and_checks_its_accuracy() {
+        assert_eq!(DvCount::new(5).accuracy_real(), None);
+        assert_eq!(DvCount::new(5).accuracy_is_percent(), None);
+        for is_percent in [true, false] {
+            let known = DvCount::new(5).with_accuracy(2.0, is_percent).unwrap();
+            assert_eq!(known.accuracy_real().map(Real::as_f64), Some(2.0));
+            assert_eq!(known.accuracy_is_percent(), Some(is_percent));
+        }
+        assert!(DvCount::new(5).with_accuracy(101.0, true).is_err());
     }
 }

@@ -41,6 +41,28 @@ fn declared() -> Vec<String> {
         .collect()
 }
 
+/// Whether a losing writer's error is one `db:H5.4` allows: a commit refusal,
+/// or SQLite's lock error after the busy timeout ran out.
+///
+/// The second was decided by the owner on 2026-12-16, after run 49678934068
+/// failed on an overloaded runner (a 180 s suite that takes 1 s): a writer that
+/// waits longer than `SqliteStore::open`'s five-second busy timeout never takes
+/// the write lock, so no commit rule ever ran for it. It did not lose a rule;
+/// it ran out of time. Reporting that as `Commit` would claim a rule decision
+/// that was never made. What is still refused is any other engine error: the
+/// match is on SQLite's own message, not on `Engine` as a whole, so a loser
+/// that reached the unique index and surfaced as an engine error (`db:D-06`)
+/// still fails here.
+fn allowed_loser_error(error: &StoreError) -> bool {
+    match error {
+        StoreError::Commit(_) => true,
+        StoreError::Engine { engine, message } => {
+            *engine == "SQLite" && message == "database is locked"
+        }
+        _ => false,
+    }
+}
+
 /// Installs the schema, an EHR, a contribution, and version 1.
 fn seeded(path: &std::path::Path) {
     let mut store = SqliteStore::open(path).expect("open");
@@ -67,7 +89,8 @@ fn seeded(path: &std::path::Path) {
 
 /// `H5.4`: N racing commits to one position in a version tree produce exactly
 /// one success and N−1 refusals, and the refusals are **commit refusals** —
-/// not engine errors.
+/// not engine errors — except a writer that timed out waiting for the lock
+/// (`allowed_loser_error`).
 ///
 /// The distinction matters. A caller that gets `Commit` knows another writer
 /// won and can re-read and retry against the new head. A caller that gets
@@ -120,9 +143,9 @@ fn racing_commits_to_one_position_produce_one_winner() {
     for outcome in &outcomes {
         if let Err(error) = outcome {
             assert!(
-                matches!(error, StoreError::Commit(_)),
+                allowed_loser_error(error),
                 "a losing writer must be refused by the commit rules, \
-                 not by the engine: {error}"
+                 or time out on the lock, not fail in the engine: {error}"
             );
         }
     }
@@ -319,8 +342,9 @@ fn racing_non_colliding_successors_preserve_the_hash_chain() {
         for outcome in &outcomes {
             if let Err(err) = outcome {
                 assert!(
-                    matches!(err, StoreError::Commit(_)),
-                    "round {round}: loser must fail with Commit, got {err}"
+                    allowed_loser_error(err),
+                    "round {round}: loser must fail with Commit or a lock \
+                     timeout, got {err}"
                 );
             }
         }
@@ -334,6 +358,48 @@ fn racing_non_colliding_successors_preserve_the_hash_chain() {
         );
         let _ = std::fs::remove_file(&path);
     }
+}
+
+/// The lock error `allowed_loser_error` admits is the one SQLite really
+/// gives: a writer that cannot take the write lock before its busy timeout runs
+/// out. Without this the accepted string could drift from the engine's and the
+/// widened assertion would admit nothing, or the wrong thing, unnoticed.
+#[test]
+fn a_writer_that_outwaits_the_lock_gets_the_allowed_lock_error() {
+    let path = scratch("lock-timeout");
+    seeded(&path);
+    let holder = rusqlite::Connection::open(&path).expect("holder");
+    holder
+        .execute_batch("BEGIN IMMEDIATE")
+        .expect("take the write lock");
+
+    let waiter = rusqlite::Connection::open(&path).expect("waiter");
+    waiter
+        .pragma_update(None, "busy_timeout", 0)
+        .expect("zero timeout");
+    let mut store = SqliteStore::from_connection(waiter).expect("store");
+    let error = store
+        .commit_composition(
+            &container(),
+            &openehr_store::conformance::in_contribution(
+                &conformance::sample_version(2, Some(1), 10),
+                "c1",
+            ),
+            "c1",
+        )
+        .expect_err("the write lock is held");
+    assert!(
+        allowed_loser_error(&error),
+        "SQLite's lock error is not the one H5.4 admits: {error}"
+    );
+    assert!(
+        !matches!(error, StoreError::Commit(_)),
+        "a timed-out writer ran no commit rule, so it cannot be a Commit: {error}"
+    );
+
+    holder.execute_batch("ROLLBACK").expect("release");
+    drop(store);
+    let _ = std::fs::remove_file(&path);
 }
 
 /// Deterministic proof that `commit_composition` checks `ehr_is_modifiable` and

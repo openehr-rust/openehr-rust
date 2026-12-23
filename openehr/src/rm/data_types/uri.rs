@@ -43,6 +43,20 @@ impl DvUri {
     /// has a scheme that does not match RFC 3986's
     /// `ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )`, or contains a space or
     /// control character.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::DvUri;
+    ///
+    /// let u = DvUri::new("mailto:clinic@example.org")?;
+    /// assert_eq!((u.scheme(), u.rest()), ("mailto", "clinic@example.org"));
+    /// assert!(DvUri::new("").is_err());
+    /// assert!(DvUri::new("example.org/x").is_err()); // no scheme
+    /// assert!(DvUri::new("1http://x").is_err()); // a scheme starts with a letter
+    /// assert!(DvUri::new("https://example.org/a b").is_err()); // a space
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(value: impl Into<String>) -> Result<Self, ParseError> {
         let value = value.into();
         let bad = |reason| ParseError::new("DV_URI", reason, &value);
@@ -146,6 +160,18 @@ impl DvEhrUri {
     ///
     /// Returns [`ParseError`] if the value is not a well-formed URI, or if its
     /// scheme is not `ehr` (`Scheme_valid`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::DvEhrUri;
+    ///
+    /// let u = DvEhrUri::new("ehr://87284370-2D4B-4E3D-A3F3-F303D2F4F34B/content[0]")?;
+    /// assert_eq!(u.as_uri().rest(), "//87284370-2D4B-4E3D-A3F3-F303D2F4F34B/content[0]");
+    /// assert!(DvEhrUri::new("https://example.org/x").is_err()); // Scheme_valid
+    /// assert!(DvEhrUri::new("ehr").is_err()); // not a URI at all
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(value: impl Into<String>) -> Result<Self, ParseError> {
         let uri = DvUri::new(value)?;
         if uri.scheme() != Self::SCHEME {

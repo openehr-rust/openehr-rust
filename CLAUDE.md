@@ -16,11 +16,16 @@ is a different skill: openEHR concepts, not this repository's conventions.
 
 ## Layout
 
-Eighteen crates, **each its own Cargo workspace**. There is no root workspace —
-run cargo from inside a crate directory. Eight are published at 0.13.0; the other
-ten are `publish = false`.
+Twenty-two crates, **each its own Cargo workspace**. There is no root workspace —
+run cargo from inside a crate directory. Eight are published at 0.16.0; the other
+fourteen are `publish = false`.
 
-**0.13.1 is staged locally. 0.13.0 was published on 2026-12-05.** It refuses commits 0.12.0 accepted and
+**0.16.0 was published on 2026-12-16**: paths reach the whole record (`lib:A-136`–`lib:A-147`),
+`CONTRIBUTION.versions` holds references (`lib:A-103`), and every crate requires `serde_json` 1.0.149
+(`spec/audit.md` **W-32**). **0.15.0 (2026-12-10)**: reading a document no longer drops attributes
+(`lib:A-101`) and `validate()` is stricter (`lib:A-102`, `lib:A-105`). **0.14.0 (2026-12-08)**:
+`openehr_store::Store` gained a required method (`db:H5.25`). **0.13.1 (2026-12-07)**, a patch for two crashes in
+`am::parse_definition` (`lib:A-98`, `lib:A-99`). **0.13.0 (2026-12-05)** refuses commits 0.12.0 accepted and
 changes the signature of `openehr_store::check_commit_rules`. 0.12.0
 (2026-12-03; of 0.11.0 only `openehr` reached the registry) refuses some inputs
 0.10.0 accepted. 0.10.0 is the other one to know about: three breaking changes to the Archetype Model surface (`lib:A-63`,
@@ -49,6 +54,10 @@ without tracking it (`spec/audit.md` **W-10**).
 | `openehr-oracle` | Oracle dialect | **Schema** |
 | `openehr-axa` | HTTP service: Axum, Axa, PASETO verification | not published |
 | `openehr-assets` | regenerates `assets/`; fails on a stale one | not published |
+| `openehr-aql` | AQL inventory, formatting, parameter binding; CLI | not published |
+| `openehr-json` | canonical JSON read by `_type`, validated, loss reported; CLI | not published |
+| `openehr-archetype` | whole ADL files, a verdict for every file; CLI | not published |
+| `openehr-server` | runs `openehr-axa`; preflight `check` of its configuration | not published |
 | `openehr-fuzz` | fuzz harness for the RM parsers | not published |
 | `openehr-<engine>-fuzz` × 6 | dialect fuzz harnesses | not published |
 
@@ -147,7 +156,7 @@ warnings — keep it there.**
   crates. A target is a thin call. Do not inline an assertion into six crates.
 - **Each engine crate has a dialect annex** at `spec/14-<engine>-dialect.md`.
   A departure from a core requirement goes there as a numbered `M14.x`, not in a
-  code comment — `C0.16` calls an undeclared departure a defect.
+  code comment — `db:C0.16` calls an undeclared departure a defect.
 - **Rustdoc examples are compiled and run.** Do not add `no_run` or `ignore` to
   make one pass; that turns a checked claim into an unchecked one.
 - **Times are two columns.** `…_text` is authoritative and exact; `…_utc` is
@@ -171,6 +180,17 @@ warnings — keep it there.**
   must be total for *any* field values, and `validate()` is what reports the bad
   ones. Check the `_ => {}` arm in `Validate for DataValue` when you add a
   variant: that arm is how a whole class of values reached no check at all.
+
+  **A new accessor must be read by `validate()`.** `openehr/tests/validation_reach.rs`
+  fails when a public RM accessor returning a checkable type (a structure, a
+  coded text, an interval, a multimedia value, …) is called nowhere in
+  `validation.rs`. Six findings in one day (`lib:A-127`–`lib:A-132`) were such
+  a field: a folder, a party's parts, an instruction's workflow details, an
+  attestation. Check the field in `validate()`; allowlist it in that test only
+  with the reason it needs no check. Its second test fails when a field holding
+  such a value has no accessor of its own name at all (`lib:A-135`). A reference
+  type, by contrast, is checked
+  by its *reader* (`lib:I2.21a`), not by `validate()`.
 - **Nothing may index a column an engine cannot search.** A schema test refuses
   an index over `LongText` or `Json`; searching one needs the adjuncts of
   [`spec/databases/search-adjuncts.md`](spec/databases/search-adjuncts.md), and
@@ -190,17 +210,37 @@ warnings — keep it there.**
   query returns no rows, which reads as "no such record". Fifty such arms had no
   test (`lib:A-28`). Add an attribute to `path.rs`, add a row to
   `every_navigable_attribute_of_a_*_node_reaches_its_value`.
-- **AQL here cannot parse a negative number.** `WHERE o/value/magnitude > -2.5`
-  is refused at the lexer, because `-` also separates the parts of an archetype
-  id. Declared as `Q12.9b`, open as `lib:A-27`. Do not "fix" it by adding a sign
-  to the number scanner without deciding what `[openEHR-EHR-…]` means after an
-  operator.
+
+  **An attribute with no arm at all fails the build.** `tests/navigation_reach.rs`
+  lists every public accessor of a class a path can stand on and fails when one
+  is answered by no arm of `Node::children` and not listed there with a reason
+  (`lib:Q12.7k`). Twelve findings (`lib:A-136`–`lib:A-147`) were such an
+  attribute — `c/context/start_time/value`, `…/defining_code/code_string`,
+  `c/uid/value` all matched nothing. It matches by name and reads only the code
+  before `#[cfg(test)]`, so a name answered for one class hides it on another
+  (a participation's `time` was found by hand, `lib:A-145`).
+- **A negative AQL number is signed by the parser, never the scanner.**
+  `WHERE o/value/magnitude > -2.5` parses (`Q12.9b`; `lib:A-27` is fixed): the
+  sign is resolved at operand position. Do not move it into the number scanner —
+  `-` also separates the parts of an archetype id, and a scanner that read
+  `-EHR` as a sign would break `[openEHR-EHR-…]`.
 - **The documentation's counts and versions are checked** (`W0.39`).
   `python3 scripts/check-docs.py` derives the crate count, the published
   version, the fuzz-target count, the tutorial count, the CI job list, and every
   crate's conformance level from the tree, and fails when a document disagrees.
   Run it after anything that changes those. `--fix` rewrites the marked shared
   blocks from their owner.
+
+  It also fails, since 2026-12-14, on: a finding its register closed cited
+  beside the word "open" (`W-17`); an id both spec trees define cited bare in a
+  shared document (`db:C0.7` — write `lib:` or `db:`); a requirement id
+  without `db:C0.4`'s form, or defined twice (`db:C0.5`); an engine crate below
+  Store that declares a driver, implements `Store`, or says "store" in its
+  description, or a core crate with an HTTP or async-runtime dependency
+  (`db:W16.3`, `db:W16.4`, `db:S1.7`, `db:S1.12`); an `#[ignore]`d database test the
+  matrix does not name (`db:T11.14`); and an `openehr-axa` route missing from
+  its README table. Each error names the requirement; read it before
+  silencing the check.
 - **A duplicated passage is either marked or forbidden** (`W0.38`). The
   conformance ladder appears in four documents; one is the owner and three carry
   `<!-- shared: conformance-ladder (copy) -->`, checked byte for byte. Do not

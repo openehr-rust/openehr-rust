@@ -72,6 +72,7 @@ right to; the mistake was assuming one flat namespace.
   | --- | --- |
   | `W0` | this file |
   | `RV` | [`rust-msrv-n-minus-2/index.md`](rust-msrv-n-minus-2/index.md) — the Rust MSRV |
+  | `FC` | [`focused-crates/index.md`](focused-crates/index.md) — `openehr-aql`, `openehr-json`, `openehr-archetype`, `openehr-server` |
 
 ## Cryptography inventory
 
@@ -134,9 +135,9 @@ than either alone.
 
 ## What is in this repository
 
-**Eighteen crates**, each its own Cargo workspace: eight that are published,
-and ten that are not — `openehr-axa`, `openehr-assets`, and eight fuzz
-harnesses.
+**Twenty-two crates**, each its own Cargo workspace: eight that are published,
+and fourteen that are not — `openehr-axa`, `openehr-assets`, the four focused
+crates, and eight fuzz harnesses.
 
 ### The published crates
 
@@ -154,7 +155,7 @@ harnesses.
 The [conformance matrix](databases/conformance-matrix.md) is the detailed
 version of that last column and is the one to trust.
 
-All eight are on crates.io at **0.13.0**, published 2026-12-05. [`agents/publishing.md`](../agents/publishing.md) holds the
+All eight are on crates.io at **0.16.0**, published 2026-12-16. [`agents/publishing.md`](../agents/publishing.md) holds the
 per-crate table and is the file to read before the next release.
 
 This sentence said **0.2.0** for sixteen days after 0.3.0 went out, because the
@@ -169,6 +170,20 @@ Not published, and not on the conformance ladder — see `W0.32` above.
 | --- | --- |
 | [`openehr-axa`](../openehr-axa) | HTTP API server over `openehr-sqlite`, on Axum and Axa |
 | [`openehr-assets`](../openehr-assets) | regenerates the committed schema/DDL assets; fails the build if one is stale |
+
+### The focused crates
+
+Not published yet, and not on the conformance ladder: each is a library and a
+command-line binary over one job that `openehr` or `openehr-axa` already does,
+and adds no rule of its own ([`focused-crates/index.md`](focused-crates/index.md),
+`FC1`). Publishing them is the owner's decision (`FC8`).
+
+| Crate | Role |
+| --- | --- |
+| [`openehr-aql`](../openehr-aql) | AQL inventory, canonical formatting, and parameter binding in the syntax tree |
+| [`openehr-json`](../openehr-json) | reads a canonical JSON document by its `_type`, validates it, and reports any member it would lose |
+| [`openehr-archetype`](../openehr-archetype) | reads a whole ADL file and gives every file in a tree a verdict |
+| [`openehr-server`](../openehr-server) | runs the `openehr-axa` service, and checks its configuration before it boots |
 
 ### The fuzz crates
 
@@ -484,7 +499,7 @@ is genuinely worse. The rules below keep the copies and make them mechanical.
   supported Rust version is a repository-wide requirement, not a per-crate one,
   and is specified in
   [`rust-msrv-n-minus-2/index.md`](rust-msrv-n-minus-2/index.md): **N−2**, two
-  stable releases behind current, declared identically by all eighteen crates
+  stable releases behind current, declared identically by all twenty-two crates
   and **compiled** by CI rather than asserted (`RV1`–`RV3`).
 
   It is a separate document because it is the one requirement here whose correct
@@ -494,6 +509,8 @@ is genuinely worse. The rules below keep the copies and make them mechanical.
 
 ## Status, not requirements
 
+- [`decisions.md`](decisions.md) — the standing decisions, each linked to the
+  requirement that makes it and gives its reasons.
 - [`audit.md`](audit.md) — the repository-level findings register: divergences
   that span crates or sit above either domain. Domain-local findings stay in
   [`openehr/spec/audit.md`](../openehr/spec/audit.md) and

@@ -163,3 +163,119 @@ fn the_uri_seeds_still_span_accepted_and_rejected() {
          got {accepted} accepted and {rejected} rejected"
     );
 }
+
+/// The `path` target's subject, read from the target itself so the two cannot
+/// drift apart: a seed is only meaningful against the record it is run on.
+fn path_subject() -> Option<Composition> {
+    let source = std::fs::read_to_string(fuzz_crate()?.join("fuzz_targets/path.rs"))
+        .expect("the path fuzz target is readable");
+    let start = source
+        .find("r#\"")
+        .expect("the target holds its subject as a raw string")
+        + 3;
+    let end = start + source[start..].find("\"#;").expect("the raw string ends");
+    Some(serde_json::from_str(&source[start..end]).expect("the path target's subject parses"))
+}
+
+/// Seeds of the `path` corpus that parse and are meant to match nothing.
+///
+/// A path matching nothing is `Ok` with no nodes, not an error (`lib:Q12.6`),
+/// so it is the one outcome a seed can drift into silently: delete a
+/// navigation arm, or edit the subject, and the seed that reached it still
+/// parses, still runs, and stops exercising anything past the parser. Each
+/// name here is a deliberate miss; any other seed that matches nothing fails.
+const PATH_SEEDS_MEANT_TO_MISS: &[&str] = &[
+    // A node id the subject's content does not carry.
+    "seed-6",
+];
+
+/// Every `path` seed still reaches what it was committed to reach.
+///
+/// Since 2026-12-14 the target navigates a full record so that the arms
+/// `lib:A-136`–`lib:A-147` added can be reached, and `seed-7` onward are
+/// paths into exactly those arms. A seed resolving to nothing would leave the
+/// fuzzer starting from the parser again, which is the state that change
+/// fixed. The corpus must also keep all three answers: one node, no node, and
+/// a malformed path.
+#[test]
+fn every_path_seed_resolves_against_the_fuzz_subject() {
+    use openehr::path::Pathable;
+    let Some(subject) = path_subject() else {
+        return;
+    };
+    let (mut matched, mut missed, mut malformed) = (0, 0, 0);
+    for (name, bytes) in seeds("path") {
+        let text = std::str::from_utf8(&bytes)
+            .unwrap_or_else(|e| panic!("corpus/path/{name} is not UTF-8: {e}"));
+        match subject.items_at_path(text) {
+            Err(_) => malformed += 1,
+            Ok(nodes) if nodes.is_empty() => {
+                assert!(
+                    PATH_SEEDS_MEANT_TO_MISS.contains(&name.as_str()),
+                    "corpus/path/{name} ({text}) no longer matches anything in the \
+                     target's subject, so it reaches no navigation arm"
+                );
+                missed += 1;
+            }
+            Ok(_) => matched += 1,
+        }
+    }
+    assert!(
+        matched > 0 && missed > 0 && malformed > 0,
+        "the path corpus must span a match, a miss and a malformed path; got \
+         {matched}, {missed} and {malformed}"
+    );
+}
+
+/// Each `adl` seed is what its name says, so the fuzzer starts from text that
+/// reaches the reader it was written for: `seed-definition*`,
+/// `seed-archetype-slot` and `seed-tuple` parse as a `definition`,
+/// `seed-refused*` is refused, and each header seed's header is read.
+/// The definition seeds since 2026-12-17 hold the constructs `lib:A-148`–`A-150`
+/// added; a seed that stopped parsing would leave the target starting from
+/// the refusal path instead. A seed under no prefix here fails, so a new one
+/// has to say what it is.
+#[test]
+fn every_adl_seed_is_what_its_name_says() {
+    use openehr::am::{parse_adl2_header, parse_adl14_header, parse_definition};
+    for (name, bytes) in seeds("adl") {
+        let text = std::str::from_utf8(&bytes)
+            .unwrap_or_else(|e| panic!("corpus/adl/{name} is not UTF-8: {e}"));
+        let ok = if name.starts_with("seed-definition")
+            || name == "seed-archetype-slot"
+            || name == "seed-tuple"
+        {
+            parse_definition(text).map(drop).map_err(|e| e.to_string())
+        } else if name.starts_with("seed-refused") {
+            match parse_definition(text) {
+                Ok(_) => Err("parses, though it is named as refused".to_owned()),
+                Err(_) => Ok(()),
+            }
+        } else if name == "seed-adl2-header" || name == "seed-adl14-header" {
+            // A header reader stops at the first section after the header
+            // (`K15.5`). Reaching it is the pass: an error before it means
+            // the header itself was refused.
+            let header_end = text.find("\nlanguage").or_else(|| text.find("\nconcept"));
+            let offset = if name == "seed-adl2-header" {
+                parse_adl2_header(text).err().map(|e| e.offset)
+            } else {
+                parse_adl14_header(text).err().map(|e| e.offset)
+            };
+            match (offset, header_end) {
+                (None, _) => Ok(()),
+                (Some(at), Some(end)) if at >= end => Ok(()),
+                (Some(at), _) => Err(format!("the header is refused at offset {at}")),
+            }
+        } else if name == "seed-hrid" {
+            text.trim()
+                .parse::<openehr::am::ArchetypeHrid>()
+                .map(drop)
+                .map_err(|e| e.to_string())
+        } else {
+            Err("no rule says what this seed is".to_owned())
+        };
+        if let Err(why) = ok {
+            panic!("corpus/adl/{name}: {why}");
+        }
+    }
+}

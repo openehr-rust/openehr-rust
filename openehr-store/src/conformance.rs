@@ -192,7 +192,7 @@ fn sample_version_at(
 /// Never: every input is a literal known to parse.
 #[must_use]
 pub fn sample_contribution(uid: &str, versions: &[u32]) -> Contribution {
-    Contribution::new(
+    Contribution::from_version_ids(
         HierObjectId::from_uid_str(uid).expect("literal"),
         versions
             .iter()
@@ -220,7 +220,7 @@ pub fn sample_contribution(uid: &str, versions: &[u32]) -> Contribution {
 /// If a version id does not parse, which is a fixture bug.
 #[must_use]
 pub fn sample_contribution_declaring(uid: &str, versions: &[String]) -> Contribution {
-    Contribution::new(
+    Contribution::from_version_ids(
         HierObjectId::from_uid_str(uid).expect("literal"),
         versions
             .iter()
@@ -796,7 +796,7 @@ pub fn run_language_validation<S: Store>(store: &mut S) -> Result<()> {
     };
     store.create_contribution(
         ehr.ehr_id(),
-        &Contribution::new(
+        &Contribution::from_version_ids(
             HierObjectId::from_uid_str(CONTRIBUTION).expect("fixture"),
             vec![version_id(1), version_id(2)],
             AuditDetails::new(
@@ -829,7 +829,9 @@ pub fn run_language_validation<S: Store>(store: &mut S) -> Result<()> {
     };
     let owner = ObjectRef::new("local", "EHR", ObjectId::HierObjectId(ehr.ehr_id().clone()))
         .expect("fixture");
-    let version = |n, language: &str| -> Version<Composition> {
+    // The change type is passed rather than derived from `n`: no store checks
+    // it, so a derived one was a branch no test could see change.
+    let version = |n, language: &str, change_type| -> Version<Composition> {
         OriginalVersion::new(
             version_id(n),
             (n > 1).then(|| version_id(n - 1)),
@@ -838,11 +840,7 @@ pub fn run_language_validation<S: Store>(store: &mut S) -> Result<()> {
             AuditDetails::new(
                 SYSTEM,
                 DvDateTime::new(&format!("2026-08-01T10:0{n}:00Z")).expect("fixture"),
-                if n == 1 {
-                    audit_change_type::CREATION
-                } else {
-                    audit_change_type::AMENDMENT
-                },
+                change_type,
                 PartyIdentified::named("Dra Ejemplo")
                     .expect("fixture")
                     .into(),
@@ -856,14 +854,17 @@ pub fn run_language_validation<S: Store>(store: &mut S) -> Result<()> {
 
     store.commit_composition(
         ehr.ehr_id(),
-        &in_contribution(&version(1, "es"), CONTRIBUTION),
+        &in_contribution(&version(1, "es", audit_change_type::CREATION), CONTRIBUTION),
         CONTRIBUTION,
     )?;
     assert!(
         matches!(
             store.commit_composition(
                 ehr.ehr_id(),
-                &in_contribution(&version(2, "en"), CONTRIBUTION),
+                &in_contribution(
+                    &version(2, "en", audit_change_type::AMENDMENT),
+                    CONTRIBUTION
+                ),
                 CONTRIBUTION
             ),
             Err(crate::StoreError::Invalid(_))
@@ -871,6 +872,20 @@ pub fn run_language_validation<S: Store>(store: &mut S) -> Result<()> {
         "{}: accepted Spanish rubric text explicitly declared English",
         store.engine()
     );
+    // The same version in the language its text is written in commits. So the
+    // refusal above was for the language and nothing else, and it left the
+    // container where it was. Without this, any `Invalid` passed: a mutant
+    // that gave version 2 the wrong `preceding_version_uid` was refused too,
+    // and the check could not tell the two apart (`cargo mutants`,
+    // 2026-12-21).
+    store.commit_composition(
+        ehr.ehr_id(),
+        &in_contribution(
+            &version(2, "es", audit_change_type::AMENDMENT),
+            CONTRIBUTION,
+        ),
+        CONTRIBUTION,
+    )?;
     Ok(())
 }
 
@@ -1280,6 +1295,100 @@ pub fn run_contribution_membership<S: Store>(store: &mut S) -> Result<()> {
         store.latest_version(&container)?.contribution_uid,
         act,
         "{engine}: the version records its change set"
+    );
+    Ok(())
+}
+
+/// `db:H5.25`: a status version and the contribution declaring it are one
+/// change.
+///
+/// Each part is made to refuse in turn: a contribution id already taken, a
+/// version its contribution does not declare, and a version that does not
+/// follow the head. After each the history is unchanged, and the contribution
+/// id is still free, which the successful amendment at the end proves by
+/// reusing it. A record that does not exist is `NotFound`.
+///
+/// # Errors
+///
+/// Returns the first unexpected engine error. A conformance failure panics.
+///
+/// # Panics
+///
+/// Panics when the engine fails a conformance assertion.
+pub fn run_status_amendment<S: Store>(store: &mut S) -> Result<()> {
+    let engine = store.engine();
+    store.install()?;
+    let ehr = sample_ehr();
+    let ehr_id = ehr.ehr_id().clone();
+    let status = HierObjectId::from_uid_str(EHR_STATUS_RECORD).expect("literal");
+    let first = "66666666-7777-8888-9999-000000000071";
+    let taken = "66666666-7777-8888-9999-000000000072";
+    let act = "66666666-7777-8888-9999-000000000073";
+
+    let amend = |store: &mut S, owner: &HierObjectId, uid: &str, declares: u32, n: u32| {
+        let contribution = sample_contribution_of(uid, &[], &[declares]);
+        let version = in_contribution(
+            &sample_ehr_status_version(n, Some(n - 1), 31, false),
+            &contribution.uid().to_string(),
+        );
+        store.commit_ehr_status_with_contribution(owner, &contribution, &version)
+    };
+
+    // Before the record exists.
+    let result = amend(store, &ehr_id, act, 2, 2);
+    assert!(
+        matches!(result, Err(crate::StoreError::NotFound { .. })),
+        "{engine}: amending an absent record must be NotFound, got {result:?}"
+    );
+
+    store.create_ehr_with_status(
+        &ehr,
+        &sample_contribution_of(first, &[], &[1]),
+        &in_contribution(
+            &sample_ehr_status_version(1, None, 30, true),
+            &sample_contribution_of(first, &[], &[1]).uid().to_string(),
+        ),
+    )?;
+    let other = second_ehr();
+    store.create_ehr(&other)?;
+    store.create_contribution(other.ehr_id(), &sample_contribution_of(taken, &[], &[2]))?;
+
+    let result = amend(store, &ehr_id, taken, 2, 2);
+    assert!(
+        matches!(result, Err(crate::StoreError::Conflict { .. })),
+        "{engine}: a taken contribution id must be a Conflict, got {result:?}"
+    );
+    let result = amend(store, &ehr_id, act, 3, 2);
+    assert!(
+        matches!(result, Err(crate::StoreError::NotInContribution { .. })),
+        "{engine}: an undeclared version must be NotInContribution, got {result:?}"
+    );
+    let result = amend(store, &ehr_id, act, 3, 3);
+    assert!(
+        matches!(result, Err(crate::StoreError::Commit(_))),
+        "{engine}: a version that skips the head must be refused, got {result:?}"
+    );
+    assert_eq!(
+        store.all_versions(&status)?.len(),
+        1,
+        "{engine}: a refusal wrote a version"
+    );
+    assert!(
+        crate::ehr_is_modifiable(store, &store.get_ehr(&ehr_id)?)?,
+        "{engine}"
+    );
+
+    // The same contribution id, now accepted: no refused attempt left it behind.
+    amend(store, &ehr_id, act, 2, 2)?;
+    let head = store.latest_version_in(&ehr_id, &status, "EHR_STATUS")?;
+    assert_eq!(
+        head.contribution_uid, act,
+        "{engine}: the version names its act"
+    );
+    assert_eq!(store.all_versions(&status)?.len(), 2, "{engine}");
+    assert!(
+        !crate::ehr_is_modifiable(store, &store.get_ehr(&ehr_id)?)?,
+        "{engine}: the amendment is the current status"
     );
     Ok(())
 }
@@ -2406,6 +2515,88 @@ pub fn run_ehr_scope<S: Store>(store: &mut S) -> Result<()> {
     Ok(())
 }
 
+/// The paths openEHR's AQL examples write resolve through a real engine
+/// (`lib:Q12.7`): a committed composition, read back from the store, answers
+/// `SELECT` and `WHERE` on its code phrases, identifiers and composer.
+///
+/// Each of `lib:A-136`–`lib:A-141` was such a path matching nothing, which a
+/// query reports as no rows. `openehr/tests/common_paths.rs` asks the
+/// navigation table; this asks the store, so a JSON round trip that dropped
+/// or reshaped one of these attributes fails here too.
+///
+/// # Errors
+///
+/// Returns the first unexpected engine error. A conformance failure panics.
+///
+/// # Panics
+///
+/// Panics when the engine fails a conformance assertion.
+pub fn run_aql_paths<S: Store>(store: &mut S) -> Result<()> {
+    use crate::aql::Cell;
+    use openehr::aql::{AqlQuery, Literal};
+    use std::collections::HashMap;
+
+    let engine = store.engine();
+    store.install()?;
+    let ehr = sample_ehr();
+    let ehr_id = ehr.ehr_id().clone();
+    store.create_ehr(&ehr)?;
+    let contribution_uid = "99999999-3333-4444-5555-666666666666";
+    store.create_contribution(
+        &ehr_id,
+        &sample_contribution_of(contribution_uid, &[1], &[1]),
+    )?;
+    store.commit_composition(
+        &ehr_id,
+        &in_contribution(&sample_version(1, None, 0), contribution_uid),
+        contribution_uid,
+    )?;
+    let params = HashMap::from([("ehrUid".to_owned(), Literal::String(ehr_id.to_string()))]);
+
+    let selected: AqlQuery = "
+        SELECT c/composer/name, c/language/code_string,
+               c/territory/terminology_id/value, c/category/defining_code/code_string,
+               c/archetype_details/archetype_id/value, c/archetype_details/rm_version
+        FROM EHR e[ehr_id/value=$ehrUid]
+            CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]
+        WHERE c/category/defining_code/code_string = '433'
+        LIMIT 10
+    "
+    .parse()?;
+    let result = crate::aql::execute(store, &selected, &params)?;
+    let text = |s: &str| Cell::Str(s.to_owned());
+    assert_eq!(
+        result.rows,
+        vec![vec![
+            text("Dr A Nurse"),
+            text("en"),
+            text("ISO_3166-1"),
+            text("433"),
+            text("openEHR-EHR-COMPOSITION.encounter.v1"),
+            text("1.1.0"),
+        ]],
+        "{engine}: the paths openEHR writes did not resolve on a stored composition"
+    );
+
+    // And a WHERE on the same path excludes: a filter that matched nothing
+    // either way would pass the query above.
+    let excluded: AqlQuery = "
+        SELECT c/name/value
+        FROM EHR e[ehr_id/value=$ehrUid]
+            CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]
+        WHERE c/category/defining_code/code_string = '431'
+        LIMIT 10
+    "
+    .parse()?;
+    assert!(
+        crate::aql::execute(store, &excluded, &params)?
+            .rows
+            .is_empty(),
+        "{engine}: a WHERE on defining_code/code_string did not exclude"
+    );
+    Ok(())
+}
+
 /// The bounded AQL executor (`db:P6.20`–`P6.24`, `crate::aql`): one `EHR`
 /// scope, one archetype-predicated containment, `WHERE`/`SELECT`/
 /// `ORDER BY`/`LIMIT` over scalar leaves, and refusal by name for every
@@ -3448,10 +3639,10 @@ mod store_tests {
     //! `openehr-sqlite`.
 
     use super::{
-        EHR_STATUS_RECORD, run, run_append_order, run_aql, run_atomic_creation,
+        EHR_STATUS_RECORD, run, run_append_order, run_aql, run_aql_paths, run_atomic_creation,
         run_contribution_membership, run_deletion_content, run_ehr_scope, run_ehr_status,
         run_ehr_status_binding, run_fractional_history, run_is_modifiable_gate,
-        run_language_validation, run_paging,
+        run_language_validation, run_paging, run_status_amendment,
     };
     use super::{
         in_contribution, run_contribution_identity, run_ehr_round_trip, run_historical_agreement,
@@ -3699,6 +3890,27 @@ mod store_tests {
             })
         }
 
+        // `db:H5.25`: the status commit writes nothing until its checks pass, so
+        // only the contribution can need removing.
+        fn commit_ehr_status_with_contribution(
+            &mut self,
+            ehr_id: &HierObjectId,
+            contribution: &Contribution,
+            status: &Version<EhrStatus>,
+        ) -> Result<CommitOutcome> {
+            let contribution_uid = contribution.uid().to_string();
+            self.get_ehr(ehr_id)?;
+            self.create_contribution(ehr_id, contribution)?;
+            self.commit_ehr_status(
+                ehr_id,
+                &in_contribution(status, &contribution_uid),
+                &contribution_uid,
+            )
+            .inspect_err(|_| {
+                self.contributions.remove(&contribution_uid);
+            })
+        }
+
         fn get_version(&self, uid: &ObjectVersionId) -> Result<VersionRow> {
             let id = uid.to_string();
             let mut row = self
@@ -3817,11 +4029,13 @@ mod store_tests {
             run_ehr_status,
             run_is_modifiable_gate,
             run_aql,
+            run_aql_paths,
             run_ehr_scope,
             run_ehr_status_binding,
             run_paging,
             run_contribution_membership,
             run_atomic_creation,
+            run_status_amendment,
             run_deletion_content,
             run_append_order,
             run_contribution_identity,
@@ -3902,6 +4116,7 @@ mod store_tests {
             run_contribution_identity,
             run_append_order,
             run_deletion_content,
+            run_aql_paths,
         ] {
             let mut broken = MemoryStore {
                 refuse_creation: true,
@@ -4199,6 +4414,78 @@ mod property_tests {
         fn append_only_sql(&self, table: &Table) -> Vec<String> {
             vec![format!("TRIGGER {}_append_only", table.name)]
         }
+    }
+
+    /// `Inline`'s spellings with one defect each. `check_dialect` and
+    /// `dialects_are_distinct` were only ever shown to *pass*: replacing either
+    /// body with `()` survived mutation, so nothing here showed they could
+    /// fail. These do, one requirement at a time.
+    struct Defective {
+        json: &'static str,
+        enforce_append_only: bool,
+    }
+    #[cfg_attr(coverage_nightly, coverage(off))]
+    impl Dialect for Defective {
+        fn name(&self) -> &'static str {
+            "defective-test"
+        }
+        fn col_sql(&self, ty: ColTy) -> String {
+            if ty == ColTy::Json {
+                self.json.to_owned()
+            } else {
+                Inline.col_sql(ty)
+            }
+        }
+        fn quote(&self, identifier: &str) -> String {
+            Inline.quote(identifier)
+        }
+        fn placeholder(&self) -> Placeholder {
+            Placeholder::Colon
+        }
+        fn index_idempotence(&self) -> Idempotence {
+            Idempotence::Inline
+        }
+        fn append_only_sql(&self, table: &Table) -> Vec<String> {
+            if self.enforce_append_only {
+                Inline.append_only_sql(table)
+            } else {
+                Vec::new()
+            }
+        }
+    }
+
+    #[test]
+    fn the_defective_dialect_is_sound_but_for_its_defects() {
+        // Without this, the refusals below could pass for an unrelated reason.
+        check_dialect(&Defective {
+            json: "TEXT",
+            enforce_append_only: true,
+        });
+    }
+
+    #[test]
+    #[should_panic(expected = "is append-only but the dialect enforces nothing")]
+    fn a_dialect_that_leaves_append_only_unenforced_is_refused() {
+        check_dialect(&Defective {
+            json: "TEXT",
+            enforce_append_only: false,
+        });
+    }
+
+    #[test]
+    #[should_panic(expected = "canonical JSON must round-trip")]
+    fn a_normalizing_json_column_is_refused() {
+        // `db:M3.43`, `db:D-08`: the spelling PostgreSQL and MySQL both offer.
+        check_dialect(&Defective {
+            json: "JSONB",
+            enforce_append_only: true,
+        });
+    }
+
+    #[test]
+    #[should_panic(expected = "emit identical DDL")]
+    fn two_dialects_with_the_same_ddl_are_refused() {
+        dialects_are_distinct(&[&Guarded, &Inline, &Guarded]);
     }
 
     #[test]

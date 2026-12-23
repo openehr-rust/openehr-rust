@@ -19,8 +19,8 @@ plaintext fallback. See [finding D-15](../spec/databases/audit.md#d-15--postgres
 
 The client offers the hybrid group `X25519MLKEM768` first, using the
 `aws-lc-rs` provider, and keeps classical groups for older servers
-(`db:O10.22`; building it needs a C compiler). **The server decides whether it
-is used.** PostgreSQL 18 does not offer it by default. With OpenSSL 3.5 or
+(`db:O10.22`; building it needs a C compiler, and see below). **The server
+decides whether it is used.** PostgreSQL 18 does not offer it by default. With OpenSSL 3.5 or
 later on the server, set:
 
 ```
@@ -67,12 +67,27 @@ use openehr_store::ddl_script;
 println!("{}", ddl_script(&PostgresqlDialect));
 ```
 
+
+### What building needs
+
+`aws-lc-sys` compiles native code, so a C compiler and linker are needed.
+Checked on 2026-12-07 (`aws-lc-sys` 0.47.0), CMake and NASM were not:
+
+| Target | Where | Without |
+| --- | --- | --- |
+| `aarch64-unknown-linux-gnu`, `-musl` | `rust:1.98-slim`, `rust:1.98-alpine` | CMake, NASM, `make`, `g++` (Alpine: Perl too) |
+| `aarch64-apple-darwin` | a Mac with Apple clang | CMake, NASM |
+| `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` | GitHub runners | CMake and NASM off the `PATH` |
+
+`x86_64` Linux and macOS also build, on runners that have CMake installed. This
+was a one-off check: CI builds `x86_64` Linux only.
+
 ## Install
 
 ```toml
 [dependencies]
-openehr-postgresql = "0.13"
-openehr-store = "0.13"
+openehr-postgresql = "0.16"
+openehr-store = "0.16"
 ```
 
 Requires Rust 1.98+ (edition 2024).
@@ -101,7 +116,7 @@ owns only spellings cannot do that, and
 | `text`, **not** `jsonb`, for canonical JSON | `jsonb` reorders keys and rewrites numbers — measured on PostgreSQL 18, not assumed. The chain's content digest is SHA-256 over the exact bytes committed (`M3.16`), so those bytes must be reproducible from storage; `jsonb` produces an equivalent document, not the same one (`M3.43`, `D-08`). |
 | `timestamptz` for derived instants | The authoritative instant is stored as `text` alongside it — see below. `PostgresqlStore` converts through `time::OffsetDateTime` on both sides, since `postgres-types` has no `ToSql`/`FromSql` between a raw integer and `timestamptz`. |
 | An append-only trigger | The guarantee lives in the database, not in application code, where it would end the first time somebody opened `psql`. |
-| `postgres`, blocking, with Rustls | A synchronous driver matches `Store`'s own synchronous trait — no async runtime for a caller to bring. TLS is mandatory, the certificate chain and configured server name are verified, and failed negotiation does not fall back to plaintext. |
+| `postgres`, blocking, with Rustls | A synchronous driver matches `Store`'s own synchronous trait — no async runtime for a caller to bring. The driver does run a private tokio runtime of its own, so tokio is in the dependency tree; that departure from `db:S1.7` is declared as `M14.2` in the dialect annex. TLS is mandatory, the certificate chain and configured server name are verified, and failed negotiation does not fall back to plaintext. |
 
 ## Every instant is stored twice, and that is the point
 

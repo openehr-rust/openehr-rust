@@ -16,8 +16,8 @@ use openehr::path::{Node, Pathable, Scalar};
 use openehr::rm::common::{Archetyped, LocatableAttrs, PartyIdentified};
 use openehr::rm::data_structures::{Element, History, ItemTree, PointEvent};
 use openehr::rm::data_types::{CodePhrase, DataValue, DvDateTime, DvQuantity};
-use openehr::rm::ehr::{Composition, EntryAttrs, Observation};
-use openehr::terminology::composition_category;
+use openehr::rm::ehr::{Composition, EntryAttrs, EventContext, Observation};
+use openehr::terminology::{composition_category, setting};
 
 const QUERY: &str = "
     SELECT
@@ -27,7 +27,7 @@ const QUERY: &str = "
         CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]
             CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2]
     WHERE o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude >= 140
-    ORDER BY c/context/start_time DESC
+    ORDER BY c/context/start_time/value DESC
     LIMIT 5
 ";
 
@@ -66,6 +66,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     );
 
+    // ---- the record's own attributes -------------------------------------
+    // The paths a query writes to filter or sort whole records. Each spelling
+    // is openEHR's own: a code is reached through its CODE_PHRASE
+    // (`defining_code/code_string`), a time through its DV_DATE_TIME
+    // (`start_time/value`), an id through its object (`template_id/value`).
+    println!("\nrecord attributes");
+    for (path, want) in [
+        ("/composer/name", "Dr A Nurse"),
+        ("/category/defining_code/code_string", "433"),
+        ("/category/defining_code/terminology_id/value", "openehr"),
+        ("/language/code_string", "en"),
+        ("/context/start_time/value", "2026-07-31T09:00:00Z"),
+        ("/context/setting/defining_code/code_string", "238"),
+        (
+            "/content[openEHR-EHR-OBSERVATION.blood_pressure.v2]/archetype_details/archetype_id/value",
+            "openEHR-EHR-OBSERVATION.blood_pressure.v2",
+        ),
+    ] {
+        let got = composition.item_at_path(path)?;
+        assert_eq!(got, Node::Scalar(Scalar::Str(want)), "{path}");
+        println!("  {path} = {want}");
+    }
+    // Stopping one step short names a structure, not a value: `defining_code`
+    // is a CODE_PHRASE, which a query cannot compare with a string.
+    let code = composition.item_at_path("/category/defining_code")?;
+    assert_eq!(code.type_name(), "CODE_PHRASE");
+    println!("  /category/defining_code is a {}", code.type_name());
+
     // ---- AQL -------------------------------------------------------------
     let query: AqlQuery = QUERY.parse()?;
     println!("\nAQL");
@@ -87,15 +115,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     );
 
+    // A node id in brackets abbreviates a condition on `archetype_node_id`
+    // (and on `name/value`, given a name). It is not an archetype, so it never
+    // reaches `archetype_ids()`, which an authorisation check reads.
+    let element: AqlQuery = "SELECT x FROM EHR e CONTAINS ELEMENT x[at0004, 'Systolic']".parse()?;
+    assert!(element.archetype_ids().is_empty());
+    println!("  shorthand  : {element}");
+
     // This crate parses and checks AQL; it does not execute it. Executing
-    // means resolving paths against a repository, and there is none here.
+    // means resolving paths against a repository, and there is none here:
+    // `openehr-store`'s bounded executor (`openehr_store::aql::execute`) runs a
+    // query like this one against a store, resolving each path as above.
     println!("\nnormalised:\n  {query}");
     Ok(())
 }
 
 fn scalar(node: &Node<'_>) -> String {
     match node {
-        Node::Scalar(s @ (Scalar::Number(_) | Scalar::Integer(_))) => s.to_display_string(),
+        Node::Scalar(s) => s.to_display_string(),
         other => format!("<{}>", other.type_name()),
     }
 }
@@ -141,6 +178,12 @@ fn blood_pressure() -> Result<Composition, Box<dyn std::error::Error>> {
         ),
         history,
     );
+    // An event composition carries its context: when and where the encounter
+    // happened, which is what the query above orders by.
+    let context = EventContext::new(
+        DvDateTime::new("2026-07-31T09:00:00Z")?,
+        setting::OTHER_CARE,
+    )?;
     Ok(Composition::new(
         at("Encounter", "openEHR-EHR-COMPOSITION.encounter.v1"),
         composition_category::EVENT,
@@ -148,5 +191,6 @@ fn blood_pressure() -> Result<Composition, Box<dyn std::error::Error>> {
         CodePhrase::new("ISO_639-1", "en")?,
         CodePhrase::new("ISO_3166-1", "GB")?,
     )?
+    .with_context(context)?
     .with_content(observation.into()))
 }

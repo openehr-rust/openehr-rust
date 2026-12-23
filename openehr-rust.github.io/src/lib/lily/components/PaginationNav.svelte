@@ -50,6 +50,8 @@
     //   - WAI-ARIA Navigation role: https://www.w3.org/TR/wai-aria-1.2/#navigation
     //   - HTML nav element: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/nav
 
+    import type { SvelteHTMLElements } from "svelte/elements";
+    import { warnMissingName } from "../dev-warning";
     import type { Snippet } from "svelte";
 
     let {
@@ -62,13 +64,21 @@
         label: string;
         /** PaginationList element. */
         children: Snippet;
-        [key: string]: unknown;
-    } = $props();
+    } & Omit<SvelteHTMLElements["nav"], "label" | "children"> = $props();
+
+    $effect(() =>
+        warnMissingName(
+            "PaginationNav",
+            label,
+            restProps["aria-label"],
+            restProps["aria-labelledby"],
+        ),
+    );
 </script>
 
 <!-- PaginationNav.svelte -->
 <nav
-    class={`pagination-nav ${className}`}
+    class={["pagination-nav", className]}
     aria-label={label}
     {...restProps}
 >

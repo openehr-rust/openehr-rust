@@ -1,0 +1,1 @@
+CLUSTER[id1] matches { items matches { DV_INTERVAL<DV_COUNT>[id2] matches { lower matches { DV_COUNT[id3] } } HASH<STRING,LIST<DV_TEXT>>[id4] } }

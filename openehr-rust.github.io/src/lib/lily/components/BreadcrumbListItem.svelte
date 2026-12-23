@@ -3,7 +3,7 @@
     //
     // A single step in a breadcrumb navigation trail. Renders as a semantic <li>
     // element designed to be placed inside a BreadcrumbList component. Supports
-    // aria-current="page" to indicate the user's current location. Typically
+    // data-current to indicate the user's current location. Typically
     // contains a link for ancestor pages, or plain text for the current page.
     //
     // Props:
@@ -27,7 +27,7 @@
     //
     // Accessibility:
     //   - Implicit listitem role from the semantic <li> element
-    //   - aria-current="page" set when current is true, indicating the user's location
+    //   - data-current set when current is true, indicating the user's location
     //
     // Internationalization:
     //   - All text comes through children snippet; no hardcoded strings
@@ -39,6 +39,7 @@
     // References:
     //   - WAI-ARIA Breadcrumb Pattern: https://www.w3.org/WAI/ARIA/apg/patterns/breadcrumb/
 
+    import type { SvelteHTMLElements } from "svelte/elements";
     import type { Snippet } from "svelte";
 
     let {
@@ -51,14 +52,13 @@
         current?: boolean;
         /** Breadcrumb content. */
         children: Snippet;
-        [key: string]: unknown;
-    } = $props();
+    } & Omit<SvelteHTMLElements["li"], "current" | "children"> = $props();
 </script>
 
 <!-- BreadcrumbListItem.svelte -->
 <li
-    class={`breadcrumb-list-item ${className}`}
-    aria-current={current ? "page" : undefined}
+    class={["breadcrumb-list-item", className]}
+    data-current={current ? "" : undefined}
     {...restProps}
 >
     {@render children?.()}

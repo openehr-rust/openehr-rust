@@ -152,6 +152,26 @@ impl CAttribute {
     /// effective upper bound depends on a target this crate does not
     /// resolve, so `VACSO` cannot be decided from the artefact alone, and
     /// is not enforced rather than guessed at.
+    ///
+    /// # Examples
+    ///
+    /// Through [`crate::am::parse_definition`], which builds an attribute with
+    /// no `cardinality` with this constructor:
+    ///
+    /// ```
+    /// use openehr::am::parse_definition;
+    ///
+    /// let element = |occurrences: &str| {
+    ///     parse_definition(&format!(
+    ///         "ELEMENT[id1] matches {{ value matches {{ DV_TEXT[id2] {occurrences} }} }}"
+    ///     ))
+    /// };
+    /// assert!(element("").is_ok());
+    /// assert!(element("occurrences matches {0..1}").is_ok());
+    /// // `value` holds one data value; a child allowed twice cannot fit (`VACSO`).
+    /// let twice = element("occurrences matches {0..2}").unwrap_err().to_string();
+    /// assert!(twice.contains("upper bound exceeds 1"), "{twice}");
+    /// ```
     pub fn single(
         rm_attribute_name: impl Into<String>,
         existence: MultiplicityInterval,
@@ -193,6 +213,41 @@ impl CAttribute {
     /// `K15.32`), so it conforms by construction — or, for a
     /// [`CComplexObjectProxy`], depends on a target this crate does not
     /// resolve, the same reason [`Self::single`] gives.
+    ///
+    /// # Examples
+    ///
+    /// Each refusal through [`crate::am::parse_definition`], which builds
+    /// container attributes with this constructor:
+    ///
+    /// ```
+    /// use openehr::am::parse_definition;
+    ///
+    /// let cluster = |items: &str| {
+    ///     parse_definition(&format!(
+    ///         "CLUSTER[id1] matches {{ items cardinality matches {{{items}}} }}"
+    ///     ))
+    /// };
+    ///
+    /// // Room for two children that are each required once.
+    /// assert!(cluster(
+    ///     "0..2; unordered} matches {
+    ///         ELEMENT[id2] occurrences matches {1}
+    ///         ELEMENT[id3] occurrences matches {1}"
+    /// )
+    /// .is_ok());
+    /// // Room for one: nothing satisfies it.
+    /// assert!(cluster(
+    ///     "0..1; unordered} matches {
+    ///         ELEMENT[id2] occurrences matches {1}
+    ///         ELEMENT[id3] occurrences matches {1}"
+    /// )
+    /// .is_err_and(|e| e.to_string().contains("more occurrences than the cardinality permits")));
+    /// // A child allowed ten times under a cardinality of two (`VACMCU`).
+    /// assert!(
+    ///     cluster("0..2; unordered} matches { ELEMENT[id2] occurrences matches {0..10}")
+    ///         .is_err_and(|e| e.to_string().contains("exceeds the cardinality upper bound"))
+    /// );
+    /// ```
     pub fn container(
         rm_attribute_name: impl Into<String>,
         existence: MultiplicityInterval,
@@ -270,6 +325,21 @@ impl CAttribute {
     /// Returns [`ParseError`] if the path is empty or ends in `/`: a
     /// differential path names a parent object, and `/data/events/` names
     /// none. `/` alone is accepted — it names the root object.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::{CAttribute, MultiplicityInterval};
+    ///
+    /// let attribute = || CAttribute::single("value", MultiplicityInterval::new(1, Some(1))?, vec![]);
+    /// let at = attribute()?.with_differential_path("/data[id2]/events[id3]")?;
+    /// assert_eq!(at.differential_path(), Some("/data[id2]/events[id3]"));
+    /// assert!(attribute()?.with_differential_path("/").is_ok());
+    /// // Neither names a parent object.
+    /// assert!(attribute()?.with_differential_path("").is_err());
+    /// assert!(attribute()?.with_differential_path("/data[id2]/").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_differential_path(mut self, path: impl Into<String>) -> Result<Self, ParseError> {
         let path = path.into();
         if path.is_empty() || (path != "/" && path.ends_with('/')) {
@@ -350,15 +420,15 @@ impl CObject {
     /// How many times this node may occur under its parent attribute, if
     /// stated locally.
     ///
-    /// `None` for every kind but `Proxy` is impossible today, not merely
-    /// unobserved: [`CComplexObject`], [`CPrimitiveObject`],
-    /// [`ArchetypeSlot`], and [`CArchetypeRoot`] each require `occurrences`
-    /// at construction and have no way to leave it unset — only
-    /// [`CComplexObjectProxy`] can, meaning `use_target_occurrences()`
-    /// (`org.openehr.am.aom2.c_complex_object_proxy.adoc`). A caller seeing
-    /// `None` here is always looking at a proxy deferring to its target,
-    /// which this crate does not resolve — see that type's own
-    /// documentation.
+    /// `None` means the archetype did not state it: AOM2's `Void`, which
+    /// every kind of node may carry (`lib:A-71`, `K15.32`). It is not a
+    /// default to fill in. Ask [`Self::effective_occurrences`] for the value
+    /// that applies; on a [`CComplexObjectProxy`], `None` instead means
+    /// `use_target_occurrences()`
+    /// (`org.openehr.am.aom2.c_complex_object_proxy.adoc`), a target this
+    /// crate does not resolve. *Corrected 2026-12-12 (`lib:A-114`): this
+    /// text still said only a proxy could answer `None`, which was true
+    /// before `A-71` made `occurrences` optional on every constructor.*
     #[must_use]
     pub const fn occurrences(&self) -> Option<&MultiplicityInterval> {
         match self {
@@ -388,6 +458,29 @@ impl CObject {
     /// occurrences: AOM2's `use_target_occurrences()` defers to a target
     /// node this crate does not resolve, so the effective value is unknown
     /// there, not inferred.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::parse_definition;
+    ///
+    /// let root = parse_definition(
+    ///     "CLUSTER[id1] matches {
+    ///         items cardinality matches {0..3; unordered} matches {
+    ///             ELEMENT[id2]
+    ///         }
+    ///     }",
+    /// )?;
+    /// let items = &root.attributes()[0];
+    /// let element = &items.children()[0];
+    ///
+    /// // The author stated no occurrences, and parsing does not invent one.
+    /// assert!(element.occurrences().is_none());
+    /// // What applies: 0, and the owning attribute's cardinality upper bound.
+    /// let effective = element.effective_occurrences(items).expect("not a proxy");
+    /// assert_eq!(effective.to_string(), "0..3");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn effective_occurrences(&self, owner: &CAttribute) -> Option<MultiplicityInterval> {
         if let Some(stated) = self.occurrences() {
@@ -463,6 +556,24 @@ impl CComplexObject {
     /// same RM attribute — AOM2's `VOKU`, keys unique among siblings. Two
     /// constraints on one attribute are not a conjunction; they are an artefact
     /// whose author meant one of them and a reader cannot tell which.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::{CAttribute, CComplexObject, MultiplicityInterval};
+    ///
+    /// let value = || CAttribute::single("value", MultiplicityInterval::new(1, Some(1))?, vec![]);
+    /// let element =
+    ///     |attributes| CComplexObject::new("ELEMENT", Some("id2".to_owned()), None, attributes);
+    ///
+    /// assert!(element(vec![value()?]).is_ok());
+    /// // `value` constrained twice: which did the author mean?
+    /// let twice = element(vec![value()?, value()?]).unwrap_err();
+    /// assert!(twice.to_string().contains("VOKU"), "{twice}");
+    /// // Not a node identifier at all.
+    /// assert!(CComplexObject::new("ELEMENT", Some("value".to_owned()), None, vec![]).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         rm_type_name: impl Into<String>,
         node_id: Option<String>,
@@ -582,6 +693,21 @@ impl CPrimitiveTuple {
     /// mandatory case is translated the same way `ArchetypeTerminology::new`
     /// already translates one: an empty vector is refused rather than
     /// silently standing in for "unset".
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::{CPrimitive, CPrimitiveObject, CPrimitiveTuple};
+    ///
+    /// let yes = CPrimitiveObject::new(
+    ///     "BOOLEAN",
+    ///     None,
+    ///     CPrimitive::Boolean { allow_true: true, allow_false: false },
+    /// );
+    /// assert_eq!(CPrimitiveTuple::new(vec![yes])?.members().len(), 1);
+    /// assert!(CPrimitiveTuple::new(vec![]).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(members: Vec<CPrimitiveObject>) -> Result<Self, ParseError> {
         if members.is_empty() {
             return Err(ParseError::invariant("C_PRIMITIVE_TUPLE", "empty members"));
@@ -629,6 +755,26 @@ impl CAttributeTuple {
     /// documentation for the AOM2 text this positional correspondence comes
     /// from — a row naming three values for a two-attribute tuple has a value
     /// with nothing to correspond to.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::{
+    ///     CAttribute, CAttributeTuple, CPrimitive, CPrimitiveObject, CPrimitiveTuple,
+    ///     MultiplicityInterval,
+    /// };
+    ///
+    /// let one = || MultiplicityInterval::new(1, Some(1));
+    /// let members = || -> Result<_, Box<dyn std::error::Error>> {
+    ///     Ok(vec![CAttribute::single("magnitude", one()?, vec![])?, CAttribute::single("units", one()?, vec![])?])
+    /// };
+    /// let any = || CPrimitiveObject::new("BOOLEAN", None, CPrimitive::Boolean { allow_true: true, allow_false: true });
+    /// // One value per co-varying attribute.
+    /// assert!(CAttributeTuple::new(members()?, vec![CPrimitiveTuple::new(vec![any(), any()])?]).is_ok());
+    /// // A row with a value that corresponds to no attribute.
+    /// assert!(CAttributeTuple::new(members()?, vec![CPrimitiveTuple::new(vec![any(), any(), any()])?]).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(members: Vec<CAttribute>, tuples: Vec<CPrimitiveTuple>) -> Result<Self, ParseError> {
         if tuples
             .iter()
@@ -753,6 +899,19 @@ impl CPrimitiveObject {
     /// ac-code nor the [`Self::PRIMITIVE_NODE_ID`] sentinel — a bare
     /// [`NodeIdSyntax::of`] check would reject the sentinel, since it is not
     /// coded-identifier syntax at all.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::{CPrimitive, CPrimitiveObject};
+    ///
+    /// let flag = || CPrimitiveObject::new("BOOLEAN", None, CPrimitive::Boolean { allow_true: true, allow_false: true });
+    /// assert_eq!(flag().with_node_id("id4")?.node_id(), Some("id4"));
+    /// // AOM2's sentinel for the inline form is accepted, though it is not a code.
+    /// assert!(flag().with_node_id(CPrimitiveObject::PRIMITIVE_NODE_ID).is_ok());
+    /// assert!(flag().with_node_id("four").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_node_id(mut self, node_id: impl Into<String>) -> Result<Self, ParseError> {
         let node_id = node_id.into();
         if node_id != Self::PRIMITIVE_NODE_ID && NodeIdSyntax::of(&node_id).is_none() {
@@ -1097,6 +1256,18 @@ impl ArchetypeSlot {
     /// Returns [`ParseError`] if the node identifier is malformed. A slot
     /// without a usable identifier cannot be filled by a template, because the
     /// filler names the slot it fills.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::{ArchetypeSlot, MultiplicityInterval};
+    ///
+    /// let slot = ArchetypeSlot::new("CLUSTER", "id5", Some(MultiplicityInterval::new(0, None)?))?;
+    /// assert_eq!(slot.node_id(), "id5");
+    /// // A filler names the slot it fills, so a slot must have a usable id.
+    /// assert!(ArchetypeSlot::new("CLUSTER", "device", None).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         rm_type_name: impl Into<String>,
         node_id: impl Into<String>,
@@ -1210,6 +1381,18 @@ impl CArchetypeRoot {
     /// checked against a repository: nothing here can reach one, and a
     /// reference that cannot be resolved must be reported at validation time as
     /// unresolved rather than assumed absent (`K15.27`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::CArchetypeRoot;
+    ///
+    /// let device = CArchetypeRoot::new("CLUSTER", "openEHR-EHR-CLUSTER.device.v1", None)?;
+    /// assert_eq!(device.archetype_ref(), "openEHR-EHR-CLUSTER.device.v1");
+    /// // Not checked against any repository, only for being present.
+    /// assert!(CArchetypeRoot::new("CLUSTER", "", None).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         rm_type_name: impl Into<String>,
         archetype_ref: impl Into<String>,
@@ -1243,6 +1426,19 @@ impl CArchetypeRoot {
     ///
     /// Returns [`ParseError`] if the identifier is not an id-, at- or
     /// ac-code.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::CArchetypeRoot;
+    ///
+    /// let filled = CArchetypeRoot::new("CLUSTER", "openEHR-EHR-CLUSTER.device.v1", None)?
+    ///     .with_node_id("id5")?;
+    /// assert_eq!(filled.node_id(), Some("id5"));
+    /// let unnamed = CArchetypeRoot::new("CLUSTER", "openEHR-EHR-CLUSTER.device.v1", None)?;
+    /// assert!(unnamed.with_node_id("device").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_node_id(mut self, node_id: impl Into<String>) -> Result<Self, ParseError> {
         let node_id = node_id.into();
         if NodeIdSyntax::of(&node_id).is_none() {
@@ -1325,6 +1521,20 @@ impl CComplexObjectProxy {
     /// empty, or if the node identifier is present and malformed. A proxy
     /// naming no target is not a reference to anything, and openEHR's own
     /// path grammar never produces an empty path.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::CComplexObjectProxy;
+    ///
+    /// let reuse = CComplexObjectProxy::new("ELEMENT", Some("id7".into()), None, "/data[id2]/items[id3]")?;
+    /// assert_eq!(reuse.target_path(), "/data[id2]/items[id3]");
+    /// // A proxy naming no target refers to nothing.
+    /// assert!(CComplexObjectProxy::new("ELEMENT", None, None, "").is_err());
+    /// assert!(CComplexObjectProxy::new("", None, None, "/data[id2]").is_err());
+    /// assert!(CComplexObjectProxy::new("ELEMENT", Some("seven".into()), None, "/data[id2]").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         rm_type_name: impl Into<String>,
         node_id: Option<String>,

@@ -74,6 +74,25 @@ impl Grants {
     /// `{"ehr", "actions"}` objects naming `"*"` or a valid `EHR` id and the
     /// actions `read`/`write`. The caller treats the whole token as invalid.
     /// A grant the service cannot read is not one it may guess at.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr_axa::authz::{Action, Grants};
+    /// use serde_json::json;
+    ///
+    /// let ehr = "7d44b88c-4199-4bad-97dc-d78268e01398";
+    /// let grants = Grants::from_claim(Some(&json!([{"ehr": ehr, "actions": ["read"]}])))?;
+    /// assert!(grants.allows(ehr, Action::Read));
+    /// assert!(!grants.allows(ehr, Action::Write));
+    /// // No claim is no access, not every access.
+    /// assert!(!Grants::from_claim(None)?.allows(ehr, Action::Read));
+    /// // A grant the service cannot read is refused whole. (`not-an-id` would
+    /// // be read: an internet-style name is a valid HIER_OBJECT_ID root.)
+    /// assert!(Grants::from_claim(Some(&json!([{"ehr": "not an id", "actions": ["read"]}]))).is_err());
+    /// assert!(Grants::from_claim(Some(&json!([{"ehr": ehr, "actions": ["delete"]}]))).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn from_claim(claim: Option<&serde_json::Value>) -> Result<Self, String> {
         let Some(value) = claim else {
             return Ok(Self::default());

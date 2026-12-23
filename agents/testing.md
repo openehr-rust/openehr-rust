@@ -5,7 +5,7 @@ specifications are.
 
 ## The one rule
 
-**A test that cannot fail proves nothing** (`C0.10`). Before you call a test
+**A test that cannot fail proves nothing** (`lib:C0.10`). Before you call a test
 evidence, break the behaviour it checks and watch it go red. Break it in a way
 that changes the value: upper-casing an identifier made of digits changes
 nothing, and the test passes for the wrong reason.
@@ -65,7 +65,9 @@ comment. Use synthetic data only.
 - Give each numeric component a distinct, non-zero value.
 - A new navigable attribute in `path.rs` needs a row in its
   `every_navigable_attribute_of_a_*_node_reaches_its_value` test, because a
-  missing arm resolves to nothing rather than failing.
+  missing arm resolves to nothing rather than failing. A new accessor on a
+  navigable class needs an arm or a reasoned entry in
+  `tests/navigation_reach.rs`, which fails the build otherwise (`lib:Q12.7k`).
 
 ## Mutation testing
 

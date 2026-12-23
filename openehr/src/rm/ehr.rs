@@ -88,6 +88,33 @@ impl Ehr {
     /// composition. openEHR states both as invariants; this crate did not check
     /// either, and its own fixture built both references with type `"EHR"` from
     /// the day it was written (`A-21`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::{HierObjectId, ObjectId, ObjectRef};
+    /// use openehr::rm::data_types::DvDateTime;
+    /// use openehr::rm::ehr::Ehr;
+    ///
+    /// let uid = |s: &str| s.parse::<HierObjectId>();
+    /// let reference = |kind: &str, id: &str| -> Result<ObjectRef, Box<dyn std::error::Error>> {
+    ///     Ok(ObjectRef::new("local", kind, ObjectId::HierObjectId(uid(id)?))?)
+    /// };
+    /// let ehr = |status_type: &str| -> Result<_, Box<dyn std::error::Error>> {
+    ///     Ok(Ehr::new(
+    ///         uid("example.org")?,
+    ///         uid("7d44b88c-4199-4bad-97dc-d78268e01398")?,
+    ///         reference(status_type, "0d6e2a2c-5a54-4d6b-9a0e-6c1f4b8d9e01")?,
+    ///         reference("VERSIONED_EHR_ACCESS", "8849182c-82ad-4088-a07f-48ead4180515")?,
+    ///         DvDateTime::new("2024-05-17T09:00:00Z")?,
+    ///     ))
+    /// };
+    ///
+    /// assert!(ehr("VERSIONED_EHR_STATUS")?.is_ok());
+    /// // A status reference whose type says it points at a composition.
+    /// assert!(ehr("VERSIONED_COMPOSITION")?.is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         system_id: HierObjectId,
         ehr_id: HierObjectId,
@@ -136,6 +163,32 @@ impl Ehr {
     /// (`Directory_in_folders`): the `directory` attribute is defined to be the
     /// first folder, and setting it from nothing would leave the two
     /// disagreeing.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::{HierObjectId, ObjectId, ObjectRef};
+    /// use openehr::rm::data_types::DvDateTime;
+    /// use openehr::rm::ehr::Ehr;
+    ///
+    /// let reference = |kind: &str, id: &str| -> Result<ObjectRef, Box<dyn std::error::Error>> {
+    ///     Ok(ObjectRef::new("local", kind, ObjectId::HierObjectId(id.parse()?))?)
+    /// };
+    /// let ehr = Ehr::new(
+    ///     "example.org".parse::<HierObjectId>()?,
+    ///     "7d44b88c-4199-4bad-97dc-d78268e01398".parse()?,
+    ///     reference("VERSIONED_EHR_STATUS", "0d6e2a2c-5a54-4d6b-9a0e-6c1f4b8d9e01")?,
+    ///     reference("VERSIONED_EHR_ACCESS", "8849182c-82ad-4088-a07f-48ead4180515")?,
+    ///     DvDateTime::new("2024-05-17T09:00:00Z")?,
+    /// )?;
+    /// let root = reference("VERSIONED_FOLDER", "3f1c2b4a-1d2e-4f50-8a6b-7c8d9e0f1a2b")?;
+    /// let filed = ehr.clone().with_folders(vec![root.clone()])?;
+    /// // `directory` is the first folder, by definition.
+    /// assert_eq!(filed.directory(), Some(&root));
+    /// assert_eq!(filed.folders().len(), 1);
+    /// assert!(ehr.with_folders(Vec::new()).is_err()); // Directory_in_folders
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_folders(mut self, folders: Vec<ObjectRef>) -> Result<Self, ParseError> {
         let Some(first) = folders.first().cloned() else {
             return Err(ParseError::invariant("EHR", "Directory_in_folders"));
@@ -413,6 +466,21 @@ impl EventContext {
     /// # Errors
     ///
     /// Returns [`ParseError`] if the code is not in the `setting` group.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::DvDateTime;
+    /// use openehr::rm::ehr::EventContext;
+    /// use openehr::terminology::setting;
+    ///
+    /// let started = DvDateTime::new("2024-05-17T09:00:00Z")?;
+    /// let visit = EventContext::new(started.clone(), setting::PRIMARY_MEDICAL_CARE)?;
+    /// assert_eq!(visit.setting().defining_code().code_string(), "228");
+    /// // A setting openEHR does not define.
+    /// assert!(EventContext::new(started, "999").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(start_time: DvDateTime, setting_code: &str) -> Result<Self, ParseError> {
         let setting = terminology::setting::GROUP
             .coded_text(setting_code)
@@ -437,6 +505,24 @@ impl EventContext {
     /// start time. Times that are not comparable — one with a UTC offset and
     /// one without — are accepted rather than guessed at, and reported by
     /// [`crate::validation`] instead.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::DvDateTime;
+    /// use openehr::rm::ehr::EventContext;
+    /// use openehr::terminology::setting;
+    ///
+    /// let started = DvDateTime::new("2024-05-17T09:00:00Z")?;
+    /// let start = || EventContext::new(started.clone(), setting::HOME);
+    ///
+    /// assert!(start()?.with_end_time(DvDateTime::new("2024-05-17T09:30:00Z")?).is_ok());
+    /// // Ended before it started.
+    /// assert!(start()?.with_end_time(DvDateTime::new("2024-05-17T08:30:00Z")?).is_err());
+    /// // No offset: not comparable with a UTC start, so not refused here.
+    /// assert!(start()?.with_end_time(DvDateTime::new("2024-05-17T08:30:00")?).is_ok());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_end_time(mut self, end_time: DvDateTime) -> Result<Self, ParseError> {
         if matches!(
             end_time.semantic_cmp(&self.start_time),
@@ -456,6 +542,21 @@ impl EventContext {
     /// (`EVENT_CONTEXT.location_valid`). A present-but-empty location is
     /// indistinguishable from an absent one to every reader, and openEHR has a
     /// way to say absent.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::DvDateTime;
+    /// use openehr::rm::ehr::EventContext;
+    /// use openehr::terminology::setting;
+    ///
+    /// let started = DvDateTime::new("2024-05-17T09:00:00Z")?;
+    /// let context = || EventContext::new(started.clone(), setting::HOME);
+    ///
+    /// assert_eq!(context()?.with_location("Ward 7")?.location(), Some("Ward 7"));
+    /// assert!(context()?.with_location("").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_location(mut self, location: impl Into<String>) -> Result<Self, ParseError> {
         let location = location.into();
         if location.is_empty() {
@@ -565,6 +666,29 @@ impl Composition {
     ///
     /// Returns [`ParseError`] if the code is not in the
     /// `composition_category` group.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::{LocatableAttrs, PartyIdentified};
+    /// use openehr::rm::data_types::CodePhrase;
+    /// use openehr::rm::ehr::Composition;
+    /// use openehr::terminology::composition_category;
+    ///
+    /// let build = |category: &str| -> Result<_, Box<dyn std::error::Error>> {
+    ///     Ok(Composition::new(
+    ///         LocatableAttrs::named("Report", "openEHR-EHR-COMPOSITION.report.v1")?,
+    ///         category,
+    ///         PartyIdentified::named("Dr A Nurse")?.into(),
+    ///         CodePhrase::new("ISO_639-1", "en")?,
+    ///         CodePhrase::new("ISO_3166-1", "GB")?,
+    ///     ))
+    /// };
+    /// assert!(build(composition_category::PERSISTENT)?.is_ok_and(|c| c.is_persistent()));
+    /// // 999 is no composition_category code (Category_validity).
+    /// assert!(build("999")?.is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         locatable: LocatableAttrs,
         category_code: &str,
@@ -592,6 +716,31 @@ impl Composition {
     /// # Errors
     ///
     /// Returns [`ParseError`] if this composition is **persistent**.
+    ///
+    /// ```
+    /// use openehr::rm::common::{LocatableAttrs, PartyIdentified};
+    /// use openehr::rm::data_types::{CodePhrase, DvDateTime};
+    /// use openehr::rm::ehr::{Composition, EventContext};
+    /// use openehr::terminology::{composition_category, setting};
+    ///
+    /// let composition = |category: &str| {
+    ///     Composition::new(
+    ///         LocatableAttrs::named("Problems", "openEHR-EHR-COMPOSITION.problem_list.v2")
+    ///             .unwrap(),
+    ///         category,
+    ///         PartyIdentified::named("Dr A Nurse").unwrap().into(),
+    ///         CodePhrase::new("ISO_639-1", "en").unwrap(),
+    ///         CodePhrase::new("ISO_3166-1", "GB").unwrap(),
+    ///     )
+    /// };
+    /// let started = DvDateTime::new("2024-05-17T09:00:00Z")?;
+    /// let context = || EventContext::new(started.clone(), setting::HOME);
+    ///
+    /// assert!(composition(composition_category::EVENT)?.with_context(context()?).is_ok());
+    /// // A problem list is not a record of an encounter.
+    /// assert!(composition(composition_category::PERSISTENT)?.with_context(context()?).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     /// openEHR's `Is_persistent_validity: is_persistent implies context = Void`
     /// is a formal invariant, and the prose is blunter still: *"Persistent
     /// Compositions do not have an Event context."*
@@ -902,6 +1051,20 @@ impl EntryAttrs {
     pub fn other_participations(&self) -> &[Participation] {
         &self.other_participations
     }
+
+    /// Records the workflow this entry belongs to: `ENTRY.workflow_id`.
+    #[must_use]
+    pub fn with_workflow_id(mut self, workflow_id: ObjectRef) -> Self {
+        self.workflow_id = Some(workflow_id);
+        self
+    }
+
+    /// The workflow this entry belongs to, if recorded. Read and written back
+    /// since the field existed, and reachable by no caller until `lib:A-135`.
+    #[must_use]
+    pub fn workflow_id(&self) -> Option<&ObjectRef> {
+        self.workflow_id.as_ref()
+    }
 }
 
 /// The attributes every `CARE_ENTRY` adds to `ENTRY`.
@@ -1084,6 +1247,21 @@ impl Evaluation {
         &self.entry
     }
 
+    /// Attaches the care-entry attributes: `protocol` and `guideline_id`.
+    #[must_use]
+    pub fn with_care_entry(mut self, care_entry: CareEntryAttrs) -> Self {
+        self.care_entry = care_entry;
+        self
+    }
+
+    /// The care-entry attributes. Read and written back for an `EVALUATION` since
+    /// the field existed, and reachable by no caller, nor by `validate()`,
+    /// until `lib:A-134`: only an `OBSERVATION` had this accessor.
+    #[must_use]
+    pub fn care_entry(&self) -> &CareEntryAttrs {
+        &self.care_entry
+    }
+
     /// The judgement.
     #[must_use]
     pub fn data(&self) -> &ItemStructure {
@@ -1118,6 +1296,24 @@ impl Activity {
     /// # Errors
     ///
     /// Returns [`ParseError`] if `action_archetype_id` is empty.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::LocatableAttrs;
+    /// use openehr::rm::data_structures::{ItemStructure, ItemTree};
+    /// use openehr::rm::ehr::Activity;
+    ///
+    /// let at = |name: &str| LocatableAttrs::named(name, "at0001");
+    /// let description = || -> Result<ItemStructure, Box<dyn std::error::Error>> {
+    ///     Ok(ItemStructure::Tree(ItemTree::new(at("Order")?, vec![])))
+    /// };
+    ///
+    /// // Any action will do: a pattern, not an archetype id, and accepted.
+    /// assert!(Activity::new(at("Dose")?, description()?, "/.*/").is_ok());
+    /// assert!(Activity::new(at("Dose")?, description()?, "").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         locatable: LocatableAttrs,
         description: ItemStructure,
@@ -1198,6 +1394,36 @@ impl Instruction {
     ///
     /// Returns [`ParseError`] if the activity list is empty
     /// (`Activities_valid`). An order with no steps orders nothing.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::LocatableAttrs;
+    /// use openehr::rm::data_structures::{ItemStructure, ItemTree};
+    /// use openehr::rm::data_types::{CodePhrase, DvText};
+    /// use openehr::rm::ehr::{Activity, EntryAttrs, Instruction};
+    ///
+    /// let at = |name: &str, node: &str| LocatableAttrs::named(name, node);
+    /// let entry = || -> Result<EntryAttrs, Box<dyn std::error::Error>> {
+    ///     Ok(EntryAttrs::about_subject(
+    ///         CodePhrase::new("ISO_639-1", "en")?,
+    ///         CodePhrase::new("IANA_character-sets", "UTF-8")?,
+    ///     ))
+    /// };
+    /// // What the prescriber wrote, kept as written.
+    /// let narrative = || DvText::new("Amoxicillin 500 mg three times daily for 5 days");
+    /// let dose = Activity::new(
+    ///     at("Dose", "at0001")?,
+    ///     ItemStructure::Tree(ItemTree::new(at("Order", "at0002")?, vec![])),
+    ///     "/.*/",
+    /// )?;
+    /// let order = || at("Medication order", "openEHR-EHR-INSTRUCTION.medication_order.v3");
+    ///
+    /// assert!(Instruction::new(order()?, entry()?, narrative()?.into(), vec![dose]).is_ok());
+    /// // An order with no steps orders nothing.
+    /// assert!(Instruction::new(order()?, entry()?, narrative()?.into(), vec![]).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         locatable: LocatableAttrs,
         entry: EntryAttrs,
@@ -1243,10 +1469,41 @@ impl Instruction {
         self.expiry_time.as_ref()
     }
 
+    /// Records the workflow the instruction is to be carried out under:
+    /// `INSTRUCTION.wf_definition`.
+    #[must_use]
+    pub fn with_wf_definition(mut self, wf_definition: DvParsable) -> Self {
+        self.wf_definition = Some(wf_definition);
+        self
+    }
+
+    /// The workflow definition, if any. Read and written back since the
+    /// field existed, and reachable by no caller, nor by `validate()`, until
+    /// `lib:A-131`.
+    #[must_use]
+    pub fn wf_definition(&self) -> Option<&DvParsable> {
+        self.wf_definition.as_ref()
+    }
+
     /// The entry attributes.
     #[must_use]
     pub fn entry(&self) -> &EntryAttrs {
         &self.entry
+    }
+
+    /// Attaches the care-entry attributes: `protocol` and `guideline_id`.
+    #[must_use]
+    pub fn with_care_entry(mut self, care_entry: CareEntryAttrs) -> Self {
+        self.care_entry = care_entry;
+        self
+    }
+
+    /// The care-entry attributes. Read and written back for an `INSTRUCTION` since
+    /// the field existed, and reachable by no caller, nor by `validate()`,
+    /// until `lib:A-134`: only an `OBSERVATION` had this accessor.
+    #[must_use]
+    pub fn care_entry(&self) -> &CareEntryAttrs {
+        &self.care_entry
     }
 }
 
@@ -1291,6 +1548,18 @@ impl IsmTransition {
     /// # Errors
     ///
     /// Returns [`ParseError`] if the code is not in the group.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::ehr::IsmTransition;
+    /// use openehr::terminology::instruction_state;
+    ///
+    /// let planned = IsmTransition::new(instruction_state::PLANNED)?;
+    /// assert_eq!(planned.current_state().value(), "planned");
+    /// assert!(IsmTransition::new("0").is_err()); // Current_state_valid
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(current_state_code: &str) -> Result<Self, ParseError> {
         let current_state = terminology::instruction_state::GROUP
             .coded_text(current_state_code)
@@ -1310,6 +1579,19 @@ impl IsmTransition {
     ///
     /// Returns [`ParseError`] if the code is not in the
     /// `instruction_transitions` group.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::ehr::IsmTransition;
+    /// use openehr::terminology::{instruction_state, instruction_transition};
+    ///
+    /// let active = || IsmTransition::new(instruction_state::ACTIVE);
+    /// assert!(active()?.with_transition(instruction_transition::START).is_ok());
+    /// // A state code is not a transition code.
+    /// assert!(active()?.with_transition(instruction_state::ACTIVE).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_transition(mut self, transition_code: &str) -> Result<Self, ParseError> {
         self.transition = Some(
             terminology::instruction_transition::GROUP
@@ -1388,6 +1670,25 @@ impl InstructionDetails {
     /// the instruction but not the activity cannot say *which* of a
     /// multi-activity order it fulfilled, and a three-times-daily order has
     /// three.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::LocatableRef;
+    /// use openehr::rm::ehr::InstructionDetails;
+    ///
+    /// let order = || -> Result<LocatableRef, Box<dyn std::error::Error>> {
+    ///     let version = "8849182c-82ad-4088-a07f-48ead4180515::example.org::1".parse()?;
+    ///     let path = "/content[openEHR-EHR-INSTRUCTION.medication_order.v3]".to_owned();
+    ///     Ok(LocatableRef::new("local", "COMPOSITION", version, Some(path))?)
+    /// };
+    ///
+    /// let given = InstructionDetails::new(order()?, "activities[at0001]")?;
+    /// assert_eq!(given.activity_id(), "activities[at0001]");
+    /// // Which of the order's activities was carried out?
+    /// assert!(InstructionDetails::new(order()?, "").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         instruction_id: LocatableRef,
         activity_id: impl Into<String>,
@@ -1417,6 +1718,22 @@ impl InstructionDetails {
     #[must_use]
     pub fn activity_id(&self) -> &str {
         &self.activity_id
+    }
+
+    /// Records workflow details the action carried for the instruction:
+    /// `INSTRUCTION_DETAILS.wf_details`.
+    #[must_use]
+    pub fn with_wf_details(mut self, wf_details: ItemStructure) -> Self {
+        self.wf_details = Some(wf_details);
+        self
+    }
+
+    /// The workflow details, if any. Read and written back since the field
+    /// existed, and reachable by no caller, nor by `validate()`, until
+    /// `lib:A-129`.
+    #[must_use]
+    pub fn wf_details(&self) -> Option<&ItemStructure> {
+        self.wf_details.as_ref()
     }
 }
 
@@ -1494,6 +1811,21 @@ impl Action {
     #[must_use]
     pub fn entry(&self) -> &EntryAttrs {
         &self.entry
+    }
+
+    /// Attaches the care-entry attributes: `protocol` and `guideline_id`.
+    #[must_use]
+    pub fn with_care_entry(mut self, care_entry: CareEntryAttrs) -> Self {
+        self.care_entry = care_entry;
+        self
+    }
+
+    /// The care-entry attributes. Read and written back for an `ACTION` since
+    /// the field existed, and reachable by no caller, nor by `validate()`,
+    /// until `lib:A-134`: only an `OBSERVATION` had this accessor.
+    #[must_use]
+    pub fn care_entry(&self) -> &CareEntryAttrs {
+        &self.care_entry
     }
 }
 
@@ -1585,6 +1917,19 @@ impl Entry {
     #[must_use]
     pub fn is_care_entry(&self) -> bool {
         !matches!(self, Self::AdminEntry(_))
+    }
+
+    /// The care-entry attributes, for an entry that is a `CARE_ENTRY`;
+    /// `None` for an `ADMIN_ENTRY`.
+    #[must_use]
+    pub fn care_entry(&self) -> Option<&CareEntryAttrs> {
+        match self {
+            Self::Observation(o) => Some(o.care_entry()),
+            Self::Evaluation(e) => Some(e.care_entry()),
+            Self::Instruction(i) => Some(i.care_entry()),
+            Self::Action(a) => Some(a.care_entry()),
+            Self::AdminEntry(_) => None,
+        }
     }
 
     /// Who the statement is about.

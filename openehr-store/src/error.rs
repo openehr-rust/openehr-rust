@@ -50,8 +50,16 @@ pub enum StoreError {
     Parse(#[from] openehr::ParseError),
 
     /// Canonical JSON could not be written or read.
-    #[error("canonical JSON: {0}")]
-    Json(#[from] serde_json::Error),
+    ///
+    /// The message says what kind of failure and where, never `serde_json`'s
+    /// own text, and the error is not exposed as `source()` (`db:M3.38`,
+    /// `db:D-54`). `serde_json` quotes the value it could not read --
+    /// `invalid type: string "…", expected a boolean` -- and this variant
+    /// carries failures reading **stored** rows back, so its text would be a
+    /// record's clinical content in a log or an HTTP response. The value
+    /// itself is still here for a caller that matches on it deliberately.
+    #[error("canonical JSON: {}", redacted_json(.0))]
+    Json(serde_json::Error),
 
     /// The engine reported an error.
     ///
@@ -171,5 +179,77 @@ impl From<openehr::aql::AqlError> for StoreError {
     }
 }
 
+/// `#[from]` would also make the `serde_json::Error` this variant's
+/// `source()`, and a caller printing the chain would print the value
+/// `redacted_json` exists to keep out (`db:D-54`).
+impl From<serde_json::Error> for StoreError {
+    fn from(error: serde_json::Error) -> Self {
+        Self::Json(error)
+    }
+}
+
+/// A `serde_json` failure as its kind and position, without the value it
+/// quotes (`db:M3.38`).
+fn redacted_json(error: &serde_json::Error) -> String {
+    let kind = match error.classify() {
+        serde_json::error::Category::Io => "an I/O error",
+        serde_json::error::Category::Syntax => "malformed JSON",
+        serde_json::error::Category::Data => "JSON that does not fit the model",
+        serde_json::error::Category::Eof => "truncated JSON",
+    };
+    format!("{kind} at line {} column {}", error.line(), error.column())
+}
+
 /// This crate's result alias.
 pub type Result<T, E = StoreError> = core::result::Result<T, E>;
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod tests {
+    use super::*;
+
+    /// `db:M3.38`, `db:D-54`: a stored row that does not read back yields an
+    /// error naming the failure and its position, and neither its message nor
+    /// any error in its chain carries the stored value.
+    #[test]
+    fn a_json_failure_never_echoes_the_stored_value() {
+        use std::error::Error as _;
+        let cases = [
+            (
+                serde_json::from_str::<std::collections::BTreeMap<String, bool>>(
+                    r#"{"is_queryable":"Mrs Smith, HIV positive"}"#,
+                )
+                .map(|_| ())
+                .unwrap_err(),
+                "does not fit the model",
+            ),
+            (
+                serde_json::from_str::<Vec<String>>(r#"["Mrs Smith, HIV positive""#)
+                    .map(|_| ())
+                    .unwrap_err(),
+                "truncated",
+            ),
+            (
+                serde_json::from_str::<Vec<String>>(r#"["Mrs Smith, HIV positive" 1]"#)
+                    .map(|_| ())
+                    .unwrap_err(),
+                "malformed",
+            ),
+        ];
+        // And an I/O failure, which a reader over a stream could raise.
+        let io = StoreError::from(serde_json::Error::io(std::io::Error::other("disk")));
+        assert!(io.to_string().contains("an I/O error"), "{io}");
+        for (inner, kind) in cases {
+            assert!(inner.to_string().contains("Mrs Smith") || kind != "does not fit the model");
+            let error = StoreError::from(inner);
+            let text = error.to_string();
+            assert!(!text.contains("Mrs Smith"), "{text}");
+            assert!(text.contains(kind), "{text}");
+            assert!(text.contains("line 1 column"), "{text}");
+            assert!(
+                error.source().is_none(),
+                "the serde error is reachable as source()"
+            );
+        }
+    }
+}

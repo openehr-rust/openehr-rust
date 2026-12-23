@@ -29,6 +29,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
+      # A page linking to nothing is not deployed (`W-31`).
+      - run: pnpm run check:links
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

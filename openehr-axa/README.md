@@ -12,7 +12,7 @@ Not published, and it sits **outside the conformance ladder** — every rung the
 is defined by DDL, a `Store` implementation, or a database server, and this
 crate is none of those. So it states evidence instead of a level (`W0.32`).
 
-**Demonstrated.** 54 tests. `tests/http.rs` serves real requests through the
+**Demonstrated.** `tests/http.rs` holds 99 tests and serves real requests through the
 service's own router (Axa's `AppRoutes::into_app`, so the standard middleware is in the path): `410` for a deleted composition against `404` for one that never
 existed, the history still readable behind that `410`, `401` on every clinical
 route without a token and an identical body whether or not the record exists,
@@ -74,6 +74,10 @@ found" stops looking (`S1.20`).
 | `POST` | `/openehr/v1/ehr` | create a record with a server-minted id and commit its first `EHR_STATUS` (optional body; needs a `"*"` write grant, `S1.22`) |
 | `PUT` | `/openehr/v1/ehr/{ehr_id}` | the same, with the id the caller names; `409` if it exists (needs `write` on that record) |
 | `GET` | `/openehr/v1/ehr/{ehr_id}` | read one |
+| `GET` | `…/ehr_status` | the current `EHR_STATUS`, or the one at `?version_at_time=…` |
+| `PUT` | `…/ehr_status` | commit its successor from an `EHR_STATUS` body — **`If-Match` required**; the server mints the version and contribution (`db:S1.25`) |
+| `GET` | `…/ehr_status/{version_uid}` | vread |
+| `GET` | `…/versioned_ehr_status/revision_history` | who changed the status, and when |
 | `POST` | `/openehr/v1/ehr/{ehr_id}/contribution` | declare a change set |
 | `POST` | `…/composition?contribution=…` | commit a first version |
 | `PUT` | `…/composition/{uid}?contribution=…` | commit a successor — **`If-Match` required** |
@@ -82,6 +86,7 @@ found" stops looking (`S1.20`).
 | `GET` | `…/composition/{uid}/_history` | every version, oldest first |
 | `GET` | `…/composition/{uid}/version/{version_uid}` | vread |
 | `DELETE` | `…/composition/{uid}` | `501` — see below |
+| `POST` | `/openehr/v1/query/aql` | an AQL query over one record: a body `{"q": "…", "query_parameters": {…}}` naming the EHR as `ehr_id/value=$ehrUid`, run by `openehr_store::aql`'s bounded executor (`db:P6.20`–`P6.24`); a construct outside it is refused by name. Needs `read` on that EHR |
 
 The `contribution` of a submitted version must be a reference of type
 `CONTRIBUTION` to the one the query parameter names, or the commit is `409`

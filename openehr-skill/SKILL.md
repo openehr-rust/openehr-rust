@@ -18,9 +18,9 @@ what this implementation decided; the specification itself is at
 
 ```toml
 [dependencies]
-openehr = "0.13"           # Reference Model, validation, paths, AQL parsing, change-control security
-openehr-store = "0.13"     # persistence core (schema, projection, commit rules, conformance suite)
-openehr-sqlite = "0.13"    # embedded Store; openehr-postgresql = "0.13" for PostgreSQL 18
+openehr = "0.16"           # Reference Model, validation, paths, AQL parsing, change-control security
+openehr-store = "0.16"     # persistence core (schema, projection, commit rules, conformance suite)
+openehr-sqlite = "0.16"    # embedded Store; openehr-postgresql = "0.16" for PostgreSQL 18
 ```
 
 Each crate is its own Cargo workspace (no repo-root workspace), so run
@@ -108,9 +108,9 @@ for what is actually verified:
   filler (a slot a template already filled, naming the archetype) can be
   *resolved* too, through a repository you supply
   (`openehr::am::repository`; this crate performs no network or filesystem
-  I/O itself) — a bare, unfilled `ARCHETYPE_SLOT` cannot, because which
-  archetype fills it is recorded on the instance itself, and this crate's
-  path machinery does not yet expose that attribute.
+  I/O itself). A filled `ARCHETYPE_SLOT` is checked against its `is_closed`
+  rule; where the slot has `include`/`exclude` assertions they are not
+  evaluated, and the filler is reported unchecked rather than passed.
 - **Reading an archetype's `definition` section** from ADL 2 text is
   implemented (`openehr::am::cadl`): 969 of the 1,379 ADL 2 files in
   `openEHR/adl-archetypes` parse as of 2026-09-04 and the rest are refused by
@@ -125,12 +125,15 @@ If a claim here and the conformance matrix disagree, trust the matrix.
 
 ## Runnable examples in this repository
 
-- [`README.md`](../README.md)'s six tutorials, in order: build a composition,
+- [`README.md`](../README.md)'s seven tutorials, in order: build a composition,
   validate what you received, paths and AQL, versioning and audit, access
-  decisions and redaction, and store a record end to end.
+  decisions and redaction, store a record end to end, and check a record
+  against an archetype.
 - [`openehr/examples/`](../openehr/examples/) — the first five as standalone,
   runnable Rust files (`cargo run --example 01_build_composition`, and so
-  on through `05_access_and_redaction`).
+  on through `05_access_and_redaction`), and a sixth,
+  `06_check_against_an_archetype`: an archetype refusing a record the Reference
+  Model accepts.
 - [`openehr-sqlite/examples/01_store_a_record.rs`](../openehr-sqlite/examples/01_store_a_record.rs)
   — a `Store` end to end on embedded SQLite. `openehr-postgresql` is also at
   **Verified** (its `examples/ddl.rs` prints the schema); the MySQL, MariaDB,

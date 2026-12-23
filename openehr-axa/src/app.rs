@@ -79,6 +79,24 @@ impl RateLimit {
     /// # Errors
     ///
     /// As [`RateLimit::from_env`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::ffi::OsString;
+    ///
+    /// use openehr_axa::app::{RATE_LIMIT_BURST_VAR, RateLimit};
+    ///
+    /// let set = |value: &'static str| {
+    ///     move |name: &str| (name == RATE_LIMIT_BURST_VAR).then(|| OsString::from(value))
+    /// };
+    /// assert_eq!(RateLimit::from_lookup(&set("100"))?.burst.get(), 100);
+    /// // Unset is the default; zero and junk refuse startup rather than guess.
+    /// assert_eq!(RateLimit::from_lookup(&|_: &str| None)?, RateLimit::default());
+    /// assert!(RateLimit::from_lookup(&set("0")).is_err());
+    /// assert!(RateLimit::from_lookup(&set("lots")).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn from_lookup(
         lookup: &impl Fn(&str) -> Option<std::ffi::OsString>,
     ) -> std::result::Result<Self, String> {
@@ -120,7 +138,7 @@ pub type SharedOpenehrStore = Arc<Mutex<SqliteStore>>;
 /// use it: they open read-only through [`open_store_read_only`], because an
 /// inspector that creates and installs turns a mistyped backup path into a new
 /// empty store (`db:O10.20`, `db:D-27`). Both read the same path setting
-/// ([`configured_path`]), so the default database cannot drift between the
+/// (`configured_path`, private), so the default database cannot drift between the
 /// server and the tools that inspect what it wrote. A task does not get
 /// `prepare` — `app::run` builds the context and runs it directly — so it
 /// opens its own store either way.
@@ -145,7 +163,17 @@ fn configured_path() -> Result<std::path::PathBuf> {
     configured_path_from(&|name| std::env::var_os(name)).map_err(axa::Error::Message)
 }
 
-fn configured_path_from(
+/// The database path the service uses, reading through `lookup` rather than
+/// the process environment (`db:PR12.24`): what [`open_store`] and
+/// [`open_store_read_only`] read, exposed so that a preflight
+/// (`openehr-server check`) can report it without opening the store through
+/// the creating opener, and without a copy of these rules that could drift.
+///
+/// # Errors
+///
+/// A message naming `OPENEHR_SQLITE_PATH` when it is not Unicode, is empty,
+/// or is `:memory:`.
+pub fn configured_path_from(
     lookup: &impl Fn(&str) -> Option<std::ffi::OsString>,
 ) -> std::result::Result<std::path::PathBuf, String> {
     match lookup("OPENEHR_SQLITE_PATH") {

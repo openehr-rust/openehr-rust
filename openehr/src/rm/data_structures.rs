@@ -105,6 +105,22 @@ impl Element {
     /// Taking a code rather than a `DV_CODED_TEXT` makes it impossible to
     /// invent a fifth null flavour, which is what happens the moment the type
     /// permits free text here.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::LocatableAttrs;
+    /// use openehr::rm::data_structures::Element;
+    /// use openehr::terminology::null_flavour;
+    ///
+    /// let smoking = LocatableAttrs::named("Smoking status", "at0002")?;
+    /// let withheld = Element::new_null(smoking.clone(), null_flavour::MASKED)?;
+    /// assert!(withheld.value().is_none());
+    /// assert_eq!(withheld.null_flavour().map(|c| c.value()), Some("masked"));
+    /// // There are four null flavours, and a fifth cannot be invented.
+    /// assert!(Element::new_null(smoking, "999").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new_null(
         locatable: LocatableAttrs,
         null_flavour_code: &str,
@@ -127,6 +143,29 @@ impl Element {
     /// Returns [`ParseError`] if the element has a value
     /// (`Null_reason_valid`): a reason for absence on a present value is a
     /// contradiction, and the value is the part a reader will act on.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::LocatableAttrs;
+    /// use openehr::rm::data_structures::Element;
+    /// use openehr::rm::data_types::{DataValue, DvQuantity, DvText};
+    /// use openehr::terminology::null_flavour;
+    ///
+    /// let at = || LocatableAttrs::named("Weight", "at0004");
+    /// let reason = || DvText::new("Patient could not stand");
+    ///
+    /// let missing =
+    ///     Element::new_null(at()?, null_flavour::UNKNOWN)?.with_null_reason(reason()?.into())?;
+    /// assert!(missing.value().is_none());
+    ///
+    /// // A fifth null flavour cannot be invented.
+    /// assert!(Element::new_null(at()?, "999").is_err());
+    /// // A reason the value is absent, on a value that is present.
+    /// let weighed = Element::new(at()?, DataValue::Quantity(DvQuantity::new(72.4, "kg")?));
+    /// assert!(weighed.with_null_reason(reason()?.into()).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_null_reason(mut self, reason: Text) -> Result<Self, ParseError> {
         if self.value.is_some() {
             return Err(ParseError::invariant("ELEMENT", "Inv_null_reason_valid"));
@@ -198,6 +237,27 @@ impl Cluster {
     /// empty cluster is a heading with nothing under it; openEHR's way to say
     /// "this section was not filled in" is a null [`Element`], which carries a
     /// reason.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::LocatableAttrs;
+    /// use openehr::rm::data_structures::{Cluster, Element};
+    /// use openehr::rm::data_types::{DataValue, DvText};
+    /// use openehr::terminology::null_flavour;
+    ///
+    /// let at = |name: &str, node: &str| LocatableAttrs::named(name, node);
+    /// let device = || at("Device", "openEHR-EHR-CLUSTER.device.v1");
+    ///
+    /// let serial = Element::new(at("Serial", "at0001")?, DataValue::Text(DvText::new("SN-1")?));
+    /// assert!(Cluster::new(device()?, vec![serial.into()]).is_ok());
+    /// // A heading with nothing under it.
+    /// assert!(Cluster::new(device()?, vec![]).is_err());
+    /// // "Not filled in" is said with a null element, which carries a reason.
+    /// let unknown = Element::new_null(at("Serial", "at0001")?, null_flavour::UNKNOWN)?;
+    /// assert!(Cluster::new(device()?, vec![unknown.into()]).is_ok());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(locatable: LocatableAttrs, items: Vec<Item>) -> Result<Self, ParseError> {
         if items.is_empty() {
             return Err(ParseError::invariant("CLUSTER", "Items_non_empty"));
@@ -674,6 +734,34 @@ impl IntervalEvent {
     /// Returns [`ParseError`] if the math-function code is not in the
     /// `event_math_function` group, or if `width` is negative. A negative width
     /// would put the interval's start after its end.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::LocatableAttrs;
+    /// use openehr::rm::data_structures::{IntervalEvent, ItemStructure, ItemTree};
+    /// use openehr::rm::data_types::{DvDateTime, DvDuration};
+    /// use openehr::terminology::event_math_function;
+    ///
+    /// let data = || -> Result<ItemStructure, Box<dyn std::error::Error>> {
+    ///     Ok(ItemTree::new(LocatableAttrs::named("Tree", "at0003")?, vec![]).into())
+    /// };
+    /// let event = |width: &str, function: &str| -> Result<_, Box<dyn std::error::Error>> {
+    ///     Ok(IntervalEvent::new(
+    ///         LocatableAttrs::named("24 hour average", "at0002")?,
+    ///         DvDateTime::new("2024-05-17T09:00:00Z")?,
+    ///         data()?,
+    ///         DvDuration::new(width)?,
+    ///         function,
+    ///     ))
+    /// };
+    /// assert!(event("PT24H", event_math_function::MEAN)?.is_ok());
+    /// // The end of the interval would come before its start.
+    /// assert!(event("-PT24H", event_math_function::MEAN)?.is_err());
+    /// // A summary that does not say what it computed.
+    /// assert!(event("PT24H", "999")?.is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         locatable: LocatableAttrs,
         time: DvDateTime,
@@ -753,24 +841,51 @@ impl IntervalEvent {
     /// — one month before 31 March is 28 February — and this crate does not
     /// carry one. Returning an approximation would place a clinical event on
     /// the wrong day, silently, in the direction nobody checks.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::LocatableAttrs;
+    /// use openehr::rm::data_structures::{IntervalEvent, ItemList, ItemStructure};
+    /// use openehr::rm::data_types::{DvDateTime, DvDuration};
+    /// use openehr::terminology::event_math_function;
+    ///
+    /// let mean_over = |width: &str| -> Result<IntervalEvent, Box<dyn std::error::Error>> {
+    ///     let at = |name: &str| LocatableAttrs::named(name, "at0002");
+    ///     Ok(IntervalEvent::new(
+    ///         at("Mean")?,
+    ///         DvDateTime::new("2024-03-31T12:00:00Z")?,
+    ///         ItemStructure::List(ItemList::new(at("readings")?, vec![])),
+    ///         DvDuration::new(width)?,
+    ///         event_math_function::MEAN,
+    ///     )?)
+    /// };
+    ///
+    /// let start = mean_over("PT2H")?.interval_start_time()?;
+    /// assert_eq!(start.as_str(), "2024-03-31T10:00:00Z");
+    /// // "One month before 31 March" needs a calendar, and is refused rather
+    /// // than approximated.
+    /// assert!(mean_over("P1M")?.interval_start_time().is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn interval_start_time(&self) -> Result<DvDateTime, crate::Error> {
         let width = self.width.value();
         if width.years() > 0 || width.months() > 0 {
             return Err(crate::Error::Unsupported {
                 what: "INTERVAL_EVENT.interval_start_time with a calendar-month or -year width",
-                spec_ref: "spec/04-data-structures.md R4.9",
+                spec_ref: "spec/04-data-structures.md R4.16",
             });
         }
         let Some(time) = self.time.value().time() else {
             return Err(crate::Error::Unsupported {
                 what: "INTERVAL_EVENT.interval_start_time on a date with no time of day",
-                spec_ref: "spec/04-data-structures.md R4.9",
+                spec_ref: "spec/04-data-structures.md R4.16",
             });
         };
         // A width whose length in seconds is unknown has no start time to derive.
         let seconds = width.approx_seconds().ok_or(crate::Error::Unsupported {
             what: "INTERVAL_EVENT.interval_start_time with a width that is not a finite number of seconds",
-            spec_ref: "spec/04-data-structures.md R4.9",
+            spec_ref: "spec/04-data-structures.md R4.16",
         })?;
         let start = subtract_seconds(self.time.value().date(), time, seconds)?;
         DvDateTime::new(&start).map_err(Into::into)
@@ -807,14 +922,14 @@ fn subtract_seconds(
     let (Some(month), Some(day)) = (date.month(), date.day()) else {
         return Err(crate::Error::Unsupported {
             what: "arithmetic on a date without a day",
-            spec_ref: "spec/04-data-structures.md R4.9",
+            spec_ref: "spec/04-data-structures.md R4.16",
         });
     };
     // No fallback is declared for a figure that overflows (RCA-DECL-5): the
     // start of the interval is refused, never placed on a guessed day.
     let out_of_range = || crate::Error::Unsupported {
         what: "INTERVAL_EVENT.interval_start_time outside the range this crate can compute",
-        spec_ref: "spec/04-data-structures.md R4.9",
+        spec_ref: "spec/04-data-structures.md R4.16",
     };
     // Fallback: 0 — a time written to the hour or the minute has no minutes or
     // seconds, so they are zero (ISO 8601 reduced precision; `hh` is `hh:00:00`).
@@ -842,6 +957,16 @@ fn subtract_seconds(
             if m == 0 {
                 m = 12;
                 y = y.checked_sub(1).ok_or_else(out_of_range)?;
+                // A `DV_DATE_TIME` year is four digits, so a start before 0000
+                // cannot be written. It is refused here, not reached a day at
+                // a time: without this, `PT9000000000000000000S` walked back
+                // about 10^12 days to `i32`'s floor, 395 s of CPU in a
+                // release build, before refusing anyway (`R4.16a`,
+                // `lib:A-164`). From year 9999 the walk is now at most
+                // 3.7 million days.
+                if y < 0 {
+                    return Err(out_of_range());
+                }
             }
             d = iso8601::days_in_month(y, m);
         }
@@ -1029,6 +1154,31 @@ impl History {
     ///
     /// Returns [`ParseError`] if the period is zero or negative. A period of
     /// zero describes an infinite number of samples at one instant.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::LocatableAttrs;
+    /// use openehr::rm::data_structures::{History, ItemList, ItemStructure, PointEvent};
+    /// use openehr::rm::data_types::{DvDateTime, DvDuration};
+    ///
+    /// let series = || -> Result<History, Box<dyn std::error::Error>> {
+    ///     let at = |name: &str, node: &str| LocatableAttrs::named(name, node);
+    ///     let reading = PointEvent::new(
+    ///         at("any event", "at0002")?,
+    ///         DvDateTime::new("2024-05-17T09:15:00Z")?,
+    ///         ItemStructure::List(ItemList::new(at("readings", "at0003")?, vec![])),
+    ///     );
+    ///     let origin = DvDateTime::new("2024-05-17T09:00:00Z")?;
+    ///     Ok(History::new(at("Series", "at0001")?, origin, vec![reading.into()], None)?)
+    /// };
+    ///
+    /// let every_quarter_hour = series()?.with_period(DvDuration::new("PT15M")?)?;
+    /// assert!(every_quarter_hour.is_periodic());
+    /// assert!(series()?.with_period(DvDuration::new("PT0S")?).is_err());
+    /// assert!(series()?.with_period(DvDuration::new("-PT15M")?).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_period(mut self, period: DvDuration) -> Result<Self, ParseError> {
         if period.value().is_negative() || period.value().is_zero() {
             return Err(ParseError::invariant("HISTORY", "Periodic_validity"));
@@ -1414,9 +1564,48 @@ mod tests {
     ///
     /// `interval_start_time` is `time - width`: when a measurement began. A
     /// borrow that steps the wrong way puts a clinical event on the wrong day,
-    /// which is the failure `R4.9` refuses to approximate for calendar widths
+    /// which is the failure `R4.16` refuses to approximate for calendar widths
     /// and must not commit for exact ones either.
     ///
+    /// `R4.16a`, `lib:A-164`: a start before year 0000 is refused when the
+    /// walk reaches it, not after walking on to `i32`'s floor. Without the
+    /// bound the first case took 395 s in a release build; this test then
+    /// never finishes rather than failing, which is the defect it guards.
+    #[test]
+    fn a_start_before_year_zero_is_refused_where_it_is_reached() {
+        let event = |time: &str, width: &str| {
+            IntervalEvent::new(
+                attrs("summary", "at0100"),
+                DvDateTime::new(time).unwrap(),
+                ItemTree::new(attrs("data", "at0101"), Vec::new()).into(),
+                crate::rm::data_types::DvDuration::new(width).unwrap(),
+                terminology::event_math_function::MEAN,
+            )
+            .unwrap()
+        };
+        let out_of_range = |time: &str, width: &str| {
+            matches!(
+                event(time, width).interval_start_time(),
+                Err(crate::Error::Unsupported { what, spec_ref })
+                    if what.contains("outside the range") && spec_ref.ends_with("R4.16")
+            )
+        };
+        assert!(out_of_range(
+            "2024-03-31T12:00:00Z",
+            "PT9000000000000000000S"
+        ));
+        // The boundary itself, each side crossing a year: into 0000 is
+        // written, out of it is not.
+        assert_eq!(
+            event("0001-01-01T00:00:00Z", "P1D")
+                .interval_start_time()
+                .unwrap()
+                .as_str(),
+            "0000-12-31T00:00:00Z"
+        );
+        assert!(out_of_range("0000-01-01T00:00:00Z", "P1D"));
+    }
+
     /// The expected values are calendar arithmetic done by hand, not by
     /// running the function.
     #[test]
@@ -1515,7 +1704,7 @@ mod tests {
             "2026-08-02T23:30:00+02:00"
         );
 
-        // A calendar width is refused rather than approximated (`R4.9`): one
+        // A calendar width is refused rather than approximated (`R4.16`): one
         // month before 31 March is 28 February, and no fixed number of seconds
         // produces that.
         assert!(

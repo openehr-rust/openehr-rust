@@ -55,7 +55,9 @@ WORDS = {
     20: "twenty", 21: "twenty-one", 22: "twenty-two", 23: "twenty-three",
     24: "twenty-four", 25: "twenty-five",
     26: "twenty-six", 27: "twenty-seven", 28: "twenty-eight", 29: "twenty-nine",
-    30: "thirty",
+    30: "thirty", 31: "thirty-one", 32: "thirty-two", 33: "thirty-three",
+    34: "thirty-four", 35: "thirty-five", 36: "thirty-six", 37: "thirty-seven",
+    38: "thirty-eight", 39: "thirty-nine", 40: "forty",
 }
 # A number word or a numeral, so a document may spell it either way. Longest
 # first, so that `twenty-one` is not matched as `one` -- and every pattern is
@@ -73,6 +75,9 @@ HISTORICAL = {
     "spec/databases/audit.md",
     "openehr/spec/audit.md",
     "CHANGELOG.md",
+    # The site's verbatim copies of two of them (`W-31`).
+    "openehr-rust.github.io/content/spec/audit.md",
+    "openehr-rust.github.io/content/changelog.md",
 }
 
 # Directory names `documents()` never descends into: build output and
@@ -89,6 +94,39 @@ def dialect_crates() -> set[str]:
     }
 
 
+def archetype_requirements() -> tuple[int, int]:
+    """How many `K15` requirements there are, and how many are marked `spec`.
+
+    Read from the library conformance matrix, where one row may cover a range.
+    Four documents restated these and gave three different answers.
+    """
+    total = unbuilt = 0
+    matrix = (ROOT / "openehr/spec/conformance-matrix.md").read_text()
+    for first, last, status in re.findall(
+        r"^\| K15\.(\d+)(?:–K15\.(\d+))? \| (\S+) \|", matrix, re.MULTILINE
+    ):
+        count = int(last or first) - int(first) + 1
+        total += count
+        unbuilt += count if status == "spec" else 0
+    return total, unbuilt
+
+
+def library_open_findings() -> int:
+    """Open findings in the library register, counted as CI's audit-summary
+    check counts them: a row is closed when its status says **fixed** or
+    **classified**. `RFC.md` said "Six are open" while nine were, because the
+    sentence was prose nobody counted.
+    """
+    open_ = 0
+    for line in (ROOT / "openehr/spec/audit.md").read_text().splitlines():
+        if not re.match(r"^\| A-\d+ \| (High|Medium|Low) \|", line):
+            continue
+        status = line.strip().strip("|").split("|")[-1]
+        if "**fixed**" not in status and "**classified**" not in status:
+            open_ += 1
+    return open_
+
+
 def facts() -> dict[str, int]:
     """Everything countable, counted from the tree rather than from prose."""
     manifests = sorted(ROOT.glob("*/Cargo.toml"))
@@ -99,7 +137,11 @@ def facts() -> dict[str, int]:
         if tomllib.loads(m.read_text()).get("package", {}).get("publish") is not False
     ]
     fuzz_crates = [c for c in crates if c.endswith("-fuzz")]
+    am_total, am_unbuilt = archetype_requirements()
     return {
+        "am_total": am_total,
+        "am_unbuilt": am_unbuilt,
+        "lib_open": library_open_findings(),
         "crates": len(crates),
         "published": len(published),
         "unpublished": len(crates) - len(published),
@@ -108,6 +150,30 @@ def facts() -> dict[str, int]:
         "fuzz_targets": sum(len(list((ROOT / c / "fuzz_targets").glob("*.rs"))) for c in fuzz_crates),
         "tutorials": len(list((ROOT / "openehr/examples").glob("[0-9]*.rs"))),
         "bench_crates": len([c for c in crates if (ROOT / c / "benches").is_dir()]),
+        **schema_shape(),
+        # `lib:A-126`: openehr-axa's README said 54 tests here when the file
+        # held 98; the number had not moved since the crate was renamed.
+        "axa_http_tests": len(re.findall(
+            r"^\s*#\[(?:tokio::)?test\b",
+            (ROOT / "openehr-axa/tests/http.rs").read_text(),
+            re.M,
+        )),
+    }
+
+
+def schema_shape() -> dict[str, int]:
+    """The tables and indexes `install()` creates: the members of
+    `openehr_store::TABLES` and every `Index` literal outside the tests.
+    Four documents said five tables after the schema-version table made six;
+    nothing derived the number (`lib:A-125`)."""
+    source = (ROOT / "openehr-store/src/schema.rs").read_text().split("#[cfg(test)]")[0]
+    body = re.search(r"pub const TABLES: &\[Table\] = &\[(.*?)\];", source, re.S)
+    if body is None:
+        sys.exit("::error::openehr-store/src/schema.rs has no TABLES array to count")
+    members = re.findall(r"^\s*([A-Z][A-Z_]+),", body.group(1), re.M)
+    return {
+        "schema_tables": len(members),
+        "schema_indexes": len(re.findall(r"(?<!struct )\bIndex \{", source)),
     }
 
 
@@ -132,7 +198,19 @@ PATTERNS: list[tuple[str, str, str]] = [
     ("fuzz_targets", rf"({NUMBER}) targets in total", "the fuzz-target count"),
     ("fuzz_targets", rf"({NUMBER}) targets across", "the fuzz-target count"),
     ("fuzz_targets", rf"({NUMBER}) targets in all, committed seed corpora", "the fuzz-target count"),
-    ("tutorials", rf"the ({NUMBER}) runnable tutorials", "the tutorial count"),
+    # "numbered" too: INSTALL.md said "five numbered tutorials" beside a list
+    # of six, and only "the N runnable tutorials" was checked (2026-12-15).
+    ("tutorials", rf"({NUMBER}) (?:runnable|numbered) tutorials", "the tutorial count"),
+    ("am_unbuilt", rf"({NUMBER}) of the \d+ archetype requirements", "the unbuilt archetype requirement count"),
+    ("am_total", rf"of the ({NUMBER}) archetype requirements", "the archetype requirement count"),
+    ("lib_open", rf"({NUMBER}) are open in the library register", "the library register's open-finding count"),
+    ("schema_tables", rf"({NUMBER}) tables and {NUMBER} indexes", "the installed table count"),
+    ("schema_indexes", rf"{NUMBER} tables and ({NUMBER}) indexes", "the installed index count"),
+    # "N-table schema" too: `agents/index.md` and both assets READMEs said
+    # "five-table schema" after `lib:A-125` fixed "five tables", and only the
+    # "N tables and N indexes" phrasing was checked (`lib:A-159`).
+    ("schema_tables", rf"({NUMBER})-table schema", "the installed table count"),
+    ("axa_http_tests", rf"`tests/http.rs` holds ({NUMBER}) tests", "the openehr-axa HTTP test count"),
 ]
 
 
@@ -433,6 +511,69 @@ def check_shared_blocks(fix: bool = False) -> int:
 
     if not bad and not edits:
         print(f"{len(copies)} shared blocks match their {len(owners)} owners")
+    return bad
+
+
+# --------------------------------------------------------------------------
+# README fragments: each one compiled somewhere, and the same text
+# --------------------------------------------------------------------------
+
+README_FRAGMENT = re.compile(r"^```rust\n(?P<body>.*?)^```", re.M | re.S)
+
+# Each README carrying Rust, and the crate whose tests compile it. The
+# repository root README's fragments use four crates, and `openehr-sqlite`'s
+# tests are the ones that can see all of them (`tests/root_readme.rs`).
+README_OWNERS = (
+    ("README.md", "openehr-sqlite"),
+    ("INSTALL.md", "openehr-sqlite"),
+    ("openehr/README.md", "openehr"),
+    ("openehr-store/README.md", "openehr-store"),
+    ("openehr-sqlite/README.md", "openehr-sqlite"),
+    ("openehr-postgresql/README.md", "openehr-postgresql"),
+    ("openehr-mysql/README.md", "openehr-mysql"),
+    ("openehr-mariadb/README.md", "openehr-mariadb"),
+    ("openehr-mssql/README.md", "openehr-mssql"),
+    ("openehr-oracle/README.md", "openehr-oracle"),
+    ("openehr-aql/README.md", "openehr-aql"),
+    ("openehr-json/README.md", "openehr-json"),
+    ("openehr-archetype/README.md", "openehr-archetype"),
+    ("openehr-server/README.md", "openehr-server"),
+)
+
+
+def squeeze(text: str) -> str:
+    """The text with every whitespace character removed, so rustfmt's
+    re-indentation and line breaking do not count as a difference."""
+    return re.sub(r"\s+", "", text)
+
+
+def check_readme_fragments() -> int:
+    """`lib:A-124`: every Rust fragment in a README appears, whitespace aside,
+    in its owning crate's tests, where it is compiled and run.
+
+    `openehr/tests/readme.rs` said "a change to either that is not made to
+    both fails here" while nothing compared the two, and the other seven
+    crates' fragments were compiled nowhere."""
+    bad = 0
+    checked = 0
+    for readme_path, crate in README_OWNERS:
+        readme = (ROOT / readme_path).read_text()
+        tests = "".join(
+            p.read_text() for p in sorted((ROOT / crate / "tests").glob("*.rs"))
+        ) if (ROOT / crate / "tests").is_dir() else ""
+        haystack = squeeze(tests)
+        for m in README_FRAGMENT.finditer(readme):
+            checked += 1
+            if squeeze(m.group("body")) not in haystack:
+                line = readme[: m.start()].count("\n") + 1
+                print(
+                    f"::error file={readme_path},line={line}::this Rust fragment "
+                    f"appears in none of {crate}/tests/*.rs, so nothing compiles it "
+                    f"(lib:A-124); copy it there, whitespace aside, with its context"
+                )
+                bad = 1
+    if not bad:
+        print(f"{checked} README Rust fragments are compiled by their crate's tests")
     return bad
 
 
@@ -824,6 +965,413 @@ def check_unverified_claims() -> int:
     return bad
 
 
+# Database client crates. A Dialect- or Schema-level crate declaring one
+# implies a capability it does not have (`db:W16.4`).
+DRIVERS = {
+    "sqlx", "postgres", "tokio-postgres", "postgres-types", "deadpool-postgres",
+    "bb8-postgres", "r2d2_postgres", "mysql", "mysql_async", "mysql_common",
+    "tiberius", "oracle", "sibyl", "rusqlite", "libsqlite3-sys", "sqlite",
+    "diesel", "sea-orm", "odbc-api", "duckdb",
+}
+
+
+def check_driver_dependencies() -> int:
+    """`db:W16.4`: a crate declares only the drivers it uses.
+
+    The matrix marked it `?` -- "true by inspection ... not asserted by a
+    dedicated check" -- and the PostgreSQL annex went on saying "no driver is
+    depended on" for three months after the crate took one on, which no check
+    would have noticed either way. A crate below Store (`Dialect`, `Schema`)
+    may declare no driver in `[dependencies]`; a store crate must name each
+    driver it declares somewhere in `src/`. Dev-dependencies are not read: a
+    test may drive a real engine without the crate claiming to.
+    """
+    bad = 0
+    checked = 0
+    for crate, level in sorted(owned_levels().items()):
+        manifest = (ROOT / crate / "Cargo.toml").read_text()
+        deps = manifest.split("\n[dependencies]\n", 1)
+        if len(deps) < 2:
+            continue
+        section = deps[1].split("\n[", 1)[0]
+        declared = {
+            m.group(1)
+            for m in re.finditer(r"^([A-Za-z0-9_-]+)\s*=", section, re.M)
+            if m.group(1) in DRIVERS
+        }
+        checked += 1
+        if level in ("Dialect", "Schema"):
+            for name in sorted(declared):
+                print(f"::error file={crate}/Cargo.toml::{crate} is at {level} and declares "
+                      f"the driver {name!r}; a crate with no Store depends on no driver (db:W16.4)")
+                bad = 1
+            continue
+        src = "\n".join(p.read_text() for p in sorted((ROOT / crate / "src").rglob("*.rs")))
+        for name in sorted(declared):
+            if f"{name.replace('-', '_')}::" not in src:
+                print(f"::error file={crate}/Cargo.toml::{crate} declares the driver "
+                      f"{name!r} and nothing in src/ uses it (db:W16.4)")
+                bad = 1
+    if not bad:
+        print(f"{checked} engine crates declare only the drivers they use")
+    return bad
+
+
+# The engine each crate's description must name (`db:W16.3`).
+ENGINE_NAMES = {
+    "openehr-sqlite": "SQLite",
+    "openehr-postgresql": "PostgreSQL",
+    "openehr-mysql": "MySQL",
+    "openehr-mariadb": "MariaDB",
+    "openehr-mssql": "SQL Server",
+    "openehr-oracle": "Oracle",
+}
+
+
+def check_crate_descriptions() -> int:
+    """`db:W16.3`: a description names its engine and does not overclaim.
+
+    The matrix marked it `?`, true by inspection. A crate's `description` is
+    what crates.io shows first, and `W-01` was a crate whose name and output
+    named different engines. Each engine crate's description must name the
+    engine this table gives it; a crate below Store (per the matrix) must say
+    "schema" and must not say "store"; a store crate must say "store".
+    """
+    bad = 0
+    levels = owned_levels()
+    if set(ENGINE_NAMES) != set(levels):
+        print(f"::error file=scripts/check-docs.py::ENGINE_NAMES covers {sorted(ENGINE_NAMES)}, "
+              f"the matrix levels {sorted(levels)}")
+        return 1
+    for crate, level in sorted(levels.items()):
+        m = re.search(r'^description\s*=\s*"([^"]*)"', (ROOT / crate / "Cargo.toml").read_text(), re.M)
+        if not m:
+            print(f"::error file={crate}/Cargo.toml::no description")
+            bad = 1
+            continue
+        claim = m.group(1).split(". ", 1)[0]
+        problems = []
+        if ENGINE_NAMES[crate] not in claim:
+            problems.append(f"does not name {ENGINE_NAMES[crate]}")
+        says_store = re.search(r"\bstore\b", claim, re.I)
+        if level in ("Dialect", "Schema"):
+            if says_store:
+                problems.append(f"says 'store' at {level}")
+            if not re.search(r"\bschema\b", claim, re.I):
+                problems.append("does not say 'schema'")
+        elif not says_store:
+            problems.append(f"does not say 'store' at {level}")
+        for p in problems:
+            print(f"::error file={crate}/Cargo.toml::description {p} (db:W16.3): {claim!r}")
+            bad = 1
+    if not bad:
+        print(f"{len(levels)} engine crate descriptions name their engine and claim no more than their level")
+    return bad
+
+
+# What `db:S1.7` keeps out of the core: a web framework, an HTTP client or
+# server, an async runtime.
+SERVICE_CRATES = {
+    "axum", "hyper", "tower", "tower-http", "actix-web", "warp", "rocket",
+    "poem", "salvo", "reqwest", "ureq", "http", "tokio", "async-std", "smol",
+}
+
+
+def check_core_has_no_service_dependencies() -> int:
+    """`db:S1.7`: the core declares no HTTP dependency and no async runtime;
+    `db:S1.12`: no engine crate below Store implements `Store`.
+
+    Both were `?` in the matrix, checked by hand. This reads **direct**
+    `[dependencies]` only: `openehr-postgresql`'s `postgres` client brings tokio
+    transitively, declared as the annex's `M14.2` (`db:D-52`, fixed), and not
+    something a manifest line shows.
+    """
+    bad = 0
+    core = ["openehr", "openehr-store", *sorted(owned_levels())]
+    for crate in core:
+        manifest = (ROOT / crate / "Cargo.toml").read_text()
+        deps = manifest.split("\n[dependencies]\n", 1)
+        section = deps[1].split("\n[", 1)[0] if len(deps) > 1 else ""
+        for m in re.finditer(r"^([A-Za-z0-9_-]+)\s*=", section, re.M):
+            if m.group(1) in SERVICE_CRATES:
+                print(f"::error file={crate}/Cargo.toml::the core crate {crate} declares "
+                      f"{m.group(1)!r}; the core has no HTTP dependency or async runtime (db:S1.7)")
+                bad = 1
+    for crate, level in sorted(owned_levels().items()):
+        if level not in ("Dialect", "Schema"):
+            continue
+        for path in sorted((ROOT / crate / "src").rglob("*.rs")):
+            if re.search(r"\bimpl\b[^{]*\bStore\s+for\b", path.read_text()):
+                print(f"::error file={path.relative_to(ROOT)}::{crate} is at {level} and "
+                      f"implements Store; below Store there is no store (db:S1.12)")
+                bad = 1
+    if not bad:
+        print(f"{len(core)} core crates declare no service dependency; no crate below Store implements Store")
+    return bad
+
+
+# Topic documents in spec/databases/ that number requirements their own way
+# (AD<n>, L<n>, U<n>). `db:D-53`, open: the first is normative and departs
+# from `C0.4`; the other two are withdrawn.
+OWN_ID_SCHEME = {
+    "spec/databases/search-adjuncts.md",
+    "spec/databases/locale-accent-folding.md",
+    "spec/databases/unbounded-string-search-must-have-bounded-adjunct-and-checksum-adjunct.md",
+}
+
+
+def check_requirement_id_form() -> int:
+    """`db:C0.4`: a requirement id is `<prefix><section>.<ordinal>[<suffix>]`.
+
+    The matrix marked it `?`: "a malformed one would not be flagged as
+    malformed -- it would simply not match the regex every other check uses",
+    and drop out of every count silently. Every bold bullet that opens like an
+    id (letters then a digit) in a numbered section or a dialect annex must
+    have the full form. The topic documents with their own scheme are named in
+    `OWN_ID_SCHEME`, and must still exist.
+    """
+    form = re.compile(r"^[A-Z]+[0-9]+\.[0-9]+[a-z]?$")
+    looks = re.compile(r"^[A-Z]{1,3}[0-9]")
+    paths = sorted((ROOT / "spec/databases").glob("*.md")) + sorted(ROOT.glob("openehr-*/spec/14-*.md"))
+    bad = 0
+    checked = 0
+    for path in paths:
+        rel = path.relative_to(ROOT).as_posix()
+        if rel in OWN_ID_SCHEME:
+            continue
+        for line_no, line in enumerate(path.read_text().splitlines(), 1):
+            m = re.match(r"^- \*\*`?([^*` ]+)", line)
+            if not m or not looks.match(m.group(1)):
+                continue
+            checked += 1
+            if not form.match(m.group(1)):
+                print(f"::error file={rel},line={line_no}::{m.group(1)!r} is not "
+                      f"<prefix><section>.<ordinal>[<suffix>] (db:C0.4)")
+                bad = 1
+    for rel in sorted(OWN_ID_SCHEME):
+        if not (ROOT / rel).exists():
+            print(f"::error file=scripts/check-docs.py::OWN_ID_SCHEME names {rel}, which is gone")
+            bad = 1
+    if not bad:
+        print(f"{checked} requirement ids have C0.4's form; {len(OWN_ID_SCHEME)} topic documents excepted (db:D-53)")
+    return bad
+
+
+def check_ignored_tests_are_tracked() -> int:
+    """`db:T11.14`: an `#[ignore]`d test has a conformance-matrix entry.
+
+    The matrix called it "vacuously true -- no test in any database crate is
+    currently `#[ignore]`d" while 44 were: `openehr-postgresql`'s live-server
+    tests, run by `scripts/verify-store.sh` in CI. Every file in an engine
+    crate or `openehr-store` holding an `#[ignore]` must be named in the
+    databases matrix, and every ignore must say why (`#[ignore = "..."]`), so
+    a new ignored test cannot arrive untracked.
+    """
+    matrix = (ROOT / "spec/databases/conformance-matrix.md").read_text()
+    bad = 0
+    files = 0
+    tests = 0
+    for crate in ["openehr-store", *sorted(owned_levels())]:
+        for path in sorted((ROOT / crate).rglob("*.rs")):
+            if "target" in path.relative_to(ROOT / crate).parts:
+                continue
+            text = path.read_text()
+            # Attribute lines only: comments here say "`#[ignore]`d" too.
+            ignores = re.findall(r"^\s*#\[ignore\b([^\]]*)\]", text, re.M)
+            if not ignores:
+                continue
+            rel = path.relative_to(ROOT).as_posix()
+            files += 1
+            tests += len(ignores)
+            if rel not in matrix:
+                print(f"::error file={rel}::{len(ignores)} #[ignore]d test(s) here and "
+                      f"spec/databases/conformance-matrix.md does not name this file (db:T11.14)")
+                bad = 1
+            if any(not re.match(r'\s*=\s*"[^"]+"', reason) for reason in ignores):
+                print(f"::error file={rel}::an #[ignore] without a reason (db:T11.14)")
+                bad = 1
+    if not bad:
+        print(f"{tests} ignored tests in {files} files, each file named in the databases matrix")
+    return bad
+
+
+def check_requirement_ids_unique() -> int:
+    """`db:C0.5`: an identifier is never reused.
+
+    The checkable half: every requirement id the database spec defines (a
+    bold bullet in `spec/databases/`) is defined once, and so is every
+    dialect departure `M14.x`, which the six annexes allocate from one
+    sequence. A dialect annex citing a core id in a bold bullet (`- **T11.2**
+    is satisfied`) cites it; it does not define it. That an id is never
+    renumbered needs history, and is not checked here.
+    """
+    seen: dict[str, str] = {}
+    bad = 0
+    # The id ends the bold run or starts a longer one: "- **M14.1 amends M3.29.**".
+    pattern = re.compile(r"^- \*\*`?([A-Z]+[0-9]+\.[0-9]+[a-z]?)`?(?:\*\*| )", re.M)
+    core = sorted((ROOT / "spec/databases").glob("*.md"))
+    annexes = sorted(ROOT.glob("openehr-*/spec/14-*.md"))
+    for path in core + annexes:
+        rel = path.relative_to(ROOT).as_posix()
+        if rel.endswith(("audit.md", "conformance-matrix.md", "index.md")):
+            continue
+        text = path.read_text()
+        for m in pattern.finditer(text):
+            ident = m.group(1)
+            if path in annexes and not ident.startswith("M14."):
+                continue
+            where = f"{rel}:{text[: m.start()].count(chr(10)) + 1}"
+            if ident in seen:
+                print(f"::error file={rel}::{ident} is defined here and at {seen[ident]}; "
+                      f"an id is never reused (db:C0.5)")
+                bad = 1
+            else:
+                seen[ident] = where
+    if not bad:
+        departures = sum(1 for i in seen if i.startswith("M14."))
+        print(f"{len(seen)} requirement ids defined once each, {departures} of them dialect departures")
+    return bad
+
+
+def check_ambiguous_ids_qualified() -> int:
+    """`db:C0.7`, `W0.5`: an id both spec trees allocate is cited qualified.
+
+    `openehr/spec/` and `spec/databases/` allocate the same prefixes with
+    different meanings -- `lib:S1.4` (no Archetype Model, withdrawn) and
+    `db:S1.4` (declare an engine floor) are unrelated. In a document shared
+    by both trees, a bare citation of an id the two both define could mean
+    either; 23 such citations were found and qualified on 2026-12-14. Inside
+    a spec tree, a bare id means that tree's, and is not read here.
+    """
+    pattern = re.compile(r"^- \*\*`?([A-Z]+[0-9]+\.[0-9]+[a-z]?)`?(?:\*\*| )", re.M)
+
+    def defined(tree: str) -> set[str]:
+        out: set[str] = set()
+        for path in (ROOT / tree).glob("*.md"):
+            if path.name not in ("audit.md", "conformance-matrix.md", "index.md"):
+                out |= set(pattern.findall(path.read_text()))
+        return out
+
+    both = defined("openehr/spec") & defined("spec/databases")
+    shared = [ROOT / name for name in ("CLAUDE.md", "AGENTS.md", "README.md", "RFC.md",
+                                       "INSTALL.md", "CONTRIBUTING.md")]
+    shared += sorted((ROOT / "agents").glob("*.md"))
+    bad = 0
+    for path in shared:
+        if not path.exists():
+            continue
+        rel = path.relative_to(ROOT).as_posix()
+        for line_no, line in enumerate(path.read_text().splitlines(), 1):
+            for m in re.finditer(r"(?<![:\w.])([A-Z]+[0-9]+\.[0-9]+[a-z]?)\b", line):
+                if m.group(1) in both:
+                    print(f"::error file={rel},line={line_no}::{m.group(1)} is defined in both "
+                          f"openehr/spec/ and spec/databases/; cite it as lib:{m.group(1)} or "
+                          f"db:{m.group(1)} (db:C0.7)")
+                    bad = 1
+    if not bad:
+        print(f"{len(both)} ids both spec trees define; every citation in the shared documents is qualified")
+    return bad
+
+
+def check_axa_route_table() -> int:
+    """`openehr-axa`'s README route table names every route the service
+    registers, and no route it does not.
+
+    `POST /openehr/v1/query/aql` was registered and missing from the table
+    until 2026-12-14, so the README never said the service runs queries. The
+    routes are read from the controllers (`.prefix(...)`, then `.add(path,
+    get(..).put(..))`); a table row's path may start with `…`, matched as a
+    suffix, and its query string is ignored.
+    """
+    registered: set[tuple[str, str]] = set()
+    for path in sorted((ROOT / "openehr-axa/src/controllers").glob("*.rs")):
+        text = path.read_text()
+        prefix = ""
+        for m in re.finditer(r'\.prefix\("([^"]+)"\)|\.add\("([^"]+)",\s*([^\n]+?)\)\s*$', text, re.M):
+            if m.group(1) is not None:
+                prefix = m.group(1)
+                continue
+            route = prefix + ("" if m.group(2) == "/" else m.group(2))
+            for method in re.findall(r"\b(get|post|put|delete|patch)\(", m.group(3)):
+                registered.add((method.upper(), route))
+    rows = re.findall(r"^\| `(GET|POST|PUT|DELETE|PATCH)` \| `([^`]+)` \|",
+                      (ROOT / "openehr-axa/README.md").read_text(), re.M)
+    documented = [(method, path.split("?", 1)[0]) for method, path in rows]
+
+    def matches(row: tuple[str, str], route: tuple[str, str]) -> bool:
+        method, path = row
+        if method != route[0]:
+            return False
+        return route[1].endswith(path[1:]) if path.startswith("…") else route[1] == path
+
+    bad = 0
+    for route in sorted(registered):
+        if not any(matches(row, route) for row in documented):
+            print(f"::error file=openehr-axa/README.md::{route[0]} {route[1]} is registered "
+                  f"and missing from the route table")
+            bad = 1
+    for row in documented:
+        if not any(matches(row, route) for route in registered):
+            print(f"::error file=openehr-axa/README.md::the route table lists {row[0]} {row[1]}, "
+                  f"which no controller registers")
+            bad = 1
+    if not registered:
+        print("::error file=scripts/check-docs.py::read no routes from openehr-axa's controllers")
+        bad = 1
+    if not bad:
+        print(f"{len(registered)} openehr-axa routes, each in the README's route table")
+    return bad
+
+
+def check_closed_findings_called_open() -> int:
+    """A finding the library register closed must not be called open.
+
+    `CLAUDE.md` said "AQL here cannot parse a negative number ... open as
+    `lib:A-27`" months after `A-27` was fixed, and told every agent reading
+    it not to touch the code that fixed it. `check_unverified_claims` guards
+    a satisfied *requirement* that calls itself unverified; this guards a
+    closed *finding* cited, in the same sentence, beside the word "open" --
+    the same `W-17` underclaim, one level over. A sentence, not a line: "fixed
+    (`lib:A-100`). Left open: the unknown-key decision" is about something else.
+    The registers themselves and the changelogs, which record history, are not
+    read.
+    """
+    closed = set()
+    for line in (ROOT / "openehr/spec/audit.md").read_text().splitlines():
+        m = re.match(r"^\| (A-\d+) \| (High|Medium|Low) \|", line)
+        if m:
+            status = line.strip().strip("|").split("|")[-1]
+            if "**fixed**" in status or "**classified**" in status:
+                closed.add("lib:" + m.group(1))
+    # The database register states status in each heading: "### D-02 — ... —
+    # **Medium, fixed**". "partially fixed" is not closed. The workspace
+    # register's bare `W-NN` is not read: those ids name a lesson as often as
+    # a defect ("reads as still open (**W-17**)").
+    for line in (ROOT / "spec/databases/audit.md").read_text().splitlines():
+        m = re.match(r"^#{2,3} (D-\d+) .*\*\*\w+, ([^*]+)\*\*", line)
+        if m and m.group(2).strip().lower().startswith(("fixed", "classified", "closed")):
+            closed.add("db:" + m.group(1))
+    bad = 0
+    cited = 0
+    for rel, text in documents():
+        if rel.endswith("audit.md") or "changelog" in rel.lower():
+            continue
+        for line_no, line in enumerate(text.splitlines(), 1):
+            for sentence in re.split(r"\.\s", line):
+                ids = [i for i in re.findall(r"\b(?:lib:A|db:D)-\d+\b", sentence) if i in closed]
+                cited += len(ids)
+                # "open-source" is not a status.
+                if ids and re.search(r"\bopen\b(?![- ]source)", sentence, re.I):
+                    print(
+                        f"::error file={rel},line={line_no}::{', '.join(ids)} is closed in "
+                        f"its register and this sentence calls it open: {sentence.strip()!r}"
+                    )
+                    bad = 1
+    if not bad:
+        print(f"{cited} citations of closed library and database findings, none called open")
+    return bad
+
+
 # --------------------------------------------------------------------------
 # Code changed since the last release means the changelog says so
 # --------------------------------------------------------------------------
@@ -902,8 +1450,18 @@ def main() -> int:
         | check_database_audit_summary()
         | check_agent_file_sizes()
         | check_unverified_claims()
+        | check_closed_findings_called_open()
+        | check_driver_dependencies()
+        | check_crate_descriptions()
+        | check_core_has_no_service_dependencies()
+        | check_requirement_id_form()
+        | check_ignored_tests_are_tracked()
+        | check_requirement_ids_unique()
+        | check_ambiguous_ids_qualified()
+        | check_axa_route_table()
         | check_exclusive_level_claims()
         | check_changelog_is_current()
+        | check_readme_fragments()
     )
     checked = 0
     seen: dict[str, int] = {pattern: 0 for _, pattern, _ in PATTERNS}

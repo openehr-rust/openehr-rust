@@ -17,14 +17,14 @@ own idea of what a health record is.
 
 ```toml
 [dependencies]
-openehr = "0.13"
+openehr = "0.16"
 ```
 
 ## Install
 
 ```toml
 [dependencies]
-openehr = "0.13"
+openehr = "0.16"
 ```
 
 Requires Rust 1.98+ (edition 2024).
@@ -73,7 +73,7 @@ coverage it does not have is worse than a small one.
 
 | Not implemented | Why |
 | --- | --- |
-| A whole-archetype ADL parser, ADL 1.4 bodies, flattening, templates, OPT | **specified, not built.** `S1.4` excluded the Archetype Model until 2026-08-26; [§15](spec/15-archetypes.md) now requires it. `am` is the AOM2 object model (`K15.1`–`K15.4`), `am::validate` checks an instance against an archetype already in memory (`K15.18`–`K15.23`), and `am::cadl` reads a `definition` section (969 of 1,379 published ADL 2 files as of 2026-09-04, [`spec/corpus.md`](spec/corpus.md)); 16 of §15's 35 requirements have no code (`A-40`), so a composition that passes `validate()` may still violate the *published* archetype it names. A partial constraint engine stays prohibited — `K15.20` refuses rather than passes |
+| A whole-archetype ADL parser, ADL 1.4 bodies, flattening, templates, OPT | **specified, not built.** `S1.4` excluded the Archetype Model until 2026-08-26; [§15](spec/15-archetypes.md) now requires it. `am` is the AOM2 object model (`K15.1`–`K15.4`), `am::validate` checks an instance against an archetype already in memory (`K15.18`–`K15.23`), and `am::cadl` reads a `definition` section (969 of 1,379 published ADL 2 files as of 2026-09-04, [`spec/corpus.md`](spec/corpus.md)); 15 of the 34 archetype requirements have no code (`A-40`), so a composition that passes `validate()` may still violate the *published* archetype it names. A partial constraint engine stays prohibited — `K15.20` refuses rather than passes |
 | AQL **execution** | needs a repository; `aql` parses and checks, and returns no rows |
 | Terminology lookup beyond openEHR's own | needs a terminology server; external codes are carried opaquely |
 | UCUM unit conversion | a wrong conversion is a thousand-fold dosing error |
@@ -179,10 +179,11 @@ transport security, key storage, consent capture, and log retention. See
 
 ```sh
 cargo run --example 01_build_composition     # build a blood pressure, emit canonical JSON
-cargo run --example 02_validate_incoming     # four defects a JSON schema would not catch
+cargo run --example 02_validate_incoming     # five defects a JSON schema would not catch
 cargo run --example 03_paths_and_aql         # path navigation and AQL parsing side by side
 cargo run --example 04_versioning_and_audit  # commits, concurrent-write refusal, chain verification
 cargo run --example 05_access_and_redaction  # default-deny decisions and consent filtering
+cargo run --example 06_check_against_an_archetype  # an archetype refuses what the Reference Model allows
 ```
 
 ## Specification-driven

@@ -64,7 +64,7 @@ resolving.
 
 ## Open findings
 
-**51 findings: 27 High, 20 Medium, 4 Low. 48 fixed, 1 closed by decision, 2 open.** The
+**55 findings: 28 High, 21 Medium, 6 Low. 51 fixed, 1 closed by decision, 3 open.** The
 documentation check counts these from the headings below.
 
 ### D-14 — The shared conformance suite never exercises a keyed chain — **Low, open**
@@ -105,8 +105,105 @@ the group. A deployment whose server lacks `ssl_groups`, or whose proxy removes
 the hybrid, connects with a classical group and sees nothing. `O10.22` is
 verified against a test server only.
 
+### D-52 — `openehr-postgresql` carries an async runtime that `S1.7` forbids, undeclared — **Medium, fixed** (2026-12-16)
+
+**Required.** `S1.7`: the six engine crates MUST have no HTTP dependency, **no
+async runtime**, and no server. `C0.16`: a departure from a core requirement is
+declared in the crate's dialect annex, or it is a defect.
+
+**Found** (2026-12-14, while turning `S1.7`'s by-hand matrix entry into a
+check). `openehr-postgresql` declares no runtime itself, but the blocking
+`postgres` client it runs on is a wrapper over `tokio-postgres` that drives a
+private tokio runtime, and `tokio-postgres-rustls` is async as well: `cargo tree
+-e normal -i tokio` lists tokio under both. A program wanting PostgreSQL storage
+acquires tokio, which is what `S1.7` exists to prevent. The crate's README says
+the blocking driver means "no async runtime for a caller to bring", which is
+true from the caller's side and silent about the dependency. The annex declares
+no departure, and the matrix's `S1.7` row read only `Cargo.toml` lines.
+
+**Was open:** declare it as an `M14.x` departure in the PostgreSQL annex, or
+choose a driver without a runtime — a decision about the requirement, not a
+correction.
+
+**Fixed 2026-12-16 by declaration.** The owner chose to permit tokio. The
+annex now declares **`M14.2` amends `S1.7`**: what survives (no runtime the
+caller owns, starts, or enters; no server; no HTTP) and what changes (tokio in
+the dependency tree, run privately by the driver). The defect was the
+*undeclared* departure (`C0.16`); the README and the manifest comment now say
+the driver brings tokio. `check_core_has_no_service_dependencies` still checks
+direct dependencies only, and says so; `cargo tree -e normal -i tokio` found
+tokio in no other core crate on 2026-12-16 (`openehr-sqlite` has it only
+through its PostgreSQL dev-dependency).
+
+### D-53 — `search-adjuncts.md`'s normative ids do not have `C0.4`'s form — **Low, open**
+
+**Required.** `C0.4`: every normative statement carries an identifier of the
+form `<prefix><section>.<ordinal>[<suffix>]`.
+
+**Found** (2026-12-14, while turning `C0.4`'s by-hand matrix entry into a
+check). [`search-adjuncts.md`](search-adjuncts.md) calls itself normative and
+numbers its requirements `AD1`–`AD20`: a prefix and an ordinal, no section. The
+matrix said `C0.4` was "true of every id in this directory today". The two
+withdrawn topic documents (`L1`–`L16`, `U1`–`U10`) have the same shape and are
+not normative.
+
+**Open.** The ids cannot be renumbered (`C0.5`: they are cited and permanent).
+Either amend `C0.4` to admit a topic document's own declared scheme, or record
+the document as a stated exception to it. Both are decisions about the
+requirement. `check_requirement_id_form` holds every numbered section and
+dialect annex to the form and names the three topic documents as the exceptions
+this finding covers.
+
 ## Closed
 
+### D-54 — A stored row that did not read back put its clinical content into the error — **High, fixed** (2026-12-14)
+
+**Required.** `M3.38`: a store error never echoes stored content.
+
+**Found** (2026-12-14, while turning `M3.38`'s matrix entry — "true by
+construction", `?` — into a test). `StoreError::Json` displayed
+`serde_json`'s own message, and `serde_json` quotes the value it could not
+read. The store raises it reading **stored** rows back: an `EHR_STATUS`, a
+composition under the AQL executor, a contribution's version list. A damaged
+row whose `is_queryable` held `"Mrs Smith, HIV positive"` produced
+`canonical JSON: invalid type: string "Mrs Smith, HIV positive", expected a
+boolean`, for whatever logs or HTTP response the error reached. The error was
+also the variant's `source()` (`#[from]`), so redacting `Display` alone would
+not have been enough.
+
+**Fixed.** The message is the failure's kind and position (`JSON that does not
+fit the model at line 1 column 26`), and the `serde_json::Error` is no longer
+`source()`: a manual `From` replaces `#[from]`. The value stays in the variant
+for a caller that matches on it deliberately. `error::tests::a_json_failure_never_echoes_the_stored_value`
+covers a data, a truncation and a syntax failure, the chain included.
+`StoreError::Engine`'s driver text was considered: the columns its constraint
+errors could name are identifiers, not content.
+
+
+### D-55 — The PostgreSQL race test claimed to cover the conflict mapping and did not — **Low, fixed** (2026-12-16)
+
+**Required.** `H5.4`, `H5.10`: a unique-index violation on a version's
+identity or tree position is a commit refusal, not an engine error (`D-06`).
+`W0.3`: a claim is no wider than its evidence.
+
+**Found** (2026-12-16, a full local `cargo mutants --in-place` over
+`openehr-postgresql` through `scripts/verify-store.sh`, ignored tests
+included). Every mutant of `commit_conflict` survived — returning `None`,
+deleting either constraint arm, inverting the SQLSTATE test — although
+`tests/concurrency.rs` says in its module doc that it exists to close exactly
+that. It cannot: a commit takes the container's lock before it checks the
+rules, so a racing loser is refused by the rules and never reaches the index.
+The outcome the test asserts held; the mapping it claimed to cover was never
+run. `absent_if_undefined_table` survived `-> Ok(None)` the same way.
+
+**Fixed.** `src/store.rs` `classifier_tests` (ignored; run by
+`verify-store.sh`) raises each error on a real server, through temporary tables
+carrying the same constraint names, and checks the classification: both
+conflicts, a unique violation on another constraint, and a non-unique error
+naming the same constraint; a missing table against another failure. All six
+viable mutants of the two functions are now caught. The race test's doc is
+corrected. `optional_digest_column -> Ok(None)` also survived; that is `D-14`
+(no store writes a keyed chain), still open.
 ### D-34 — Under load, `openehr-axa`'s health check waits for the store — **Medium, fixed** (2026-11-27)
 
 **Found 2026-11-27 by `openehr-axa/examples/contention.rs`** (triage item 7).

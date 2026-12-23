@@ -85,3 +85,23 @@ fn the_dialect_names_itself_and_the_trigger_refuses_both_mutations() {
     assert!(sql.contains(openehr_store::schema::VERSION.name), "{sql}");
     assert!(sql.contains("openEHR V8.10"), "{sql}");
 }
+
+/// The README's fragment, compiled and run (`lib:A-124`); `check-docs.py`
+/// fails if the two drift apart.
+#[test]
+fn the_readme_fragment_prints_the_ddl() {
+    use openehr_postgresql::PostgresqlDialect;
+    use openehr_store::ddl_script;
+
+    println!("{}", ddl_script(&PostgresqlDialect));
+}
+
+/// The store's own SQL is written with `$n` parameters, so the dialect must
+/// say so: a shared statement rendered with `?` would be a syntax error on
+/// `PostgreSQL`. `openehr-sqlite/tests/dialects.rs` checks all six side by
+/// side; this is the one this crate can see fail on its own.
+#[test]
+fn parameters_are_numbered_dollars() {
+    assert_eq!(PostgresqlDialect.placeholder().render(1), "$1");
+    assert_eq!(PostgresqlDialect.placeholder().render(12), "$12");
+}

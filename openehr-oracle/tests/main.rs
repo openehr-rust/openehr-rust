@@ -123,3 +123,13 @@ fn statements_terminate_with_the_sqlplus_block_marker() {
     let sql = ddl_script(&OracleDialect);
     assert!(sql.contains("\n/"), "{sql}");
 }
+
+/// The README's fragment, compiled and run (`lib:A-124`); `check-docs.py`
+/// fails if the two drift apart.
+#[test]
+fn the_readme_fragment_prints_the_ddl() {
+    use openehr_oracle::OracleDialect;
+    use openehr_store::ddl_script;
+
+    println!("{}", ddl_script(&OracleDialect));
+}

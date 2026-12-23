@@ -45,6 +45,13 @@ fn the_bounded_aql_executor_passes_against_a_real_database() {
 }
 
 #[test]
+fn the_paths_openehr_writes_resolve_on_a_stored_composition() {
+    // `lib:Q12.7`, `lib:A-136`–`lib:A-141`.
+    let mut store = SqliteStore::in_memory().expect("open");
+    conformance::run_aql_paths(&mut store).expect("AQL paths suite");
+}
+
+#[test]
 fn a_record_reads_and_commits_only_its_own_containers() {
     // `db:H5.18`, `db:H5.19`, `db:D-19`.
     let mut store = SqliteStore::in_memory().expect("open");
@@ -70,6 +77,13 @@ fn an_ehr_and_its_first_status_are_created_together_or_not_at_all() {
     // `db:H5.23`, `db:D-33`.
     let mut store = SqliteStore::in_memory().expect("open");
     conformance::run_atomic_creation(&mut store).expect("atomic creation suite");
+}
+
+#[test]
+fn a_status_amendment_and_its_contribution_are_one_change() {
+    // `db:H5.25`.
+    let mut store = SqliteStore::in_memory().expect("open");
+    conformance::run_status_amendment(&mut store).expect("status amendment suite");
 }
 
 #[test]

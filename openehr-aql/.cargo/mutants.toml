@@ -1,0 +1,3 @@
+# `cargo mutants` configuration for this crate: the quicker build described at
+# `[profile.mutants]` in Cargo.toml.
+profile = "mutants"

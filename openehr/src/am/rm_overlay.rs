@@ -16,7 +16,7 @@
 //! Hiding an attribute from a tool, or aliasing it, does not change whether
 //! an instance conforms — `org.openehr.am.aom2.rm_overlay.adoc` names no
 //! invariant that would connect the two, and `am::validate::validate_against_archetype`
-//! does not read [`Archetype::rm_overlay`] at all. This is authoring-tool
+//! does not read [`Archetype::rm_overlay`](crate::am::Archetype::rm_overlay) at all. This is authoring-tool
 //! metadata, carried on [`Archetype`](crate::am::Archetype) so it survives a
 //! round trip (`K15.3`), and nothing more.
 
@@ -51,6 +51,21 @@ impl RmAttributeVisibility {
     /// Void`) — an alias for an attribute the statement does not also say
     /// whether to show or hide names something without saying anything a
     /// tool can act on.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::{RmAttributeVisibility, VisibilityType};
+    /// use openehr::base::TerminologyCode;
+    ///
+    /// let alias = || Some(TerminologyCode::new("local", "at25"));
+    /// let hidden = RmAttributeVisibility::new(Some(VisibilityType::Hide), alias())?;
+    /// assert_eq!(hidden.visibility(), Some(VisibilityType::Hide));
+    /// // Visibility alone is a statement; an alias alone is not (Inv_alias_validity).
+    /// assert!(RmAttributeVisibility::new(Some(VisibilityType::Show), None).is_ok());
+    /// assert!(RmAttributeVisibility::new(None, alias()).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         visibility: Option<VisibilityType>,
         alias: Option<TerminologyCode>,
@@ -90,6 +105,7 @@ pub struct RmOverlay {
     /// a non-archetyped attribute" — carried as written, and not checked
     /// against [`crate::path::Node`], since resolving it needs a real
     /// instance tree an overlay is not attached to.
+    #[serde(deserialize_with = "crate::base::serde_support::unique_map")]
     rm_visibility: BTreeMap<String, RmAttributeVisibility>,
 }
 

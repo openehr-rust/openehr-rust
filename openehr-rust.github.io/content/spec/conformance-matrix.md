@@ -32,9 +32,9 @@ Doctests count as tests: they compile and run in CI (`T13.8`).
 ## Totals
 
 Counted mechanically from the tables below, with every requirement id in
-`spec/*.md` checked to appear exactly once — **347 ids, 347 covered, none
-missing** (344 before `K15.32`, 2026-09-03; `K15.33` added with `A-85`, `K15.34`
-with `A-98`).
+`spec/*.md` checked to appear exactly once — **388 ids, 388 covered, none
+missing**. CI checks this sentence and the newest column of the status table
+against the rows (`A-117`).
 
 A hand-written total in a file like this is a number nobody rechecks, and this
 one proved the point: it said 291 of 291 while six requirements added after the
@@ -73,17 +73,40 @@ replaced by the names that now assert the parse.
 `K15.33` was added and satisfied together with `A-85`: 346 ids, 272 **•**.
 `K15.34` likewise, with `A-98`, 2026-12-07: 347 ids, 273 **•**.
 
-| Status | 2026-09-03 | 2026-08-30 | 2026-08-26 | 2026-07-31 |
-| --- | --- | --- | --- | --- |
-| • verified | 271 | 268 | 258 | 175 |
-| doc | 33 | 33 | 33 | 30 |
-| **spec** — in force, unimplemented | 16 | 18 | 28 | — |
-| type | 13 | 13 | 13 | — |
-| — out of scope | 8 | 8 | 8 | 6 |
-| ? implemented, untested | 3 | 3 | 3 | 54 |
-| withdrawn | 1 | 1 | 1 | — |
-| open | 0 | 0 | 0 | 4 |
-| **total requirements** | **346** | **344** | **344** | 269 |
+**Re-derived 2026-12-12** (`A-117`), and wrong for the third time. The line
+above said 347 ids when the specification already defined 352, and ten more
+were added afterwards — `D3.21b`, `D3.21c`, `D3.22a`, `M5.10a`, `J9.16`,
+`J9.17`, `L10.12`–`L10.14` and `L10.1c` — each satisfied in the change that
+added it: **362 ids, 288 •**. `A-26` gave CI the per-id check and `A-41`
+re-derived the tally by hand; neither made CI read the numbers this section
+*states*, so both drifted again. Now it does.
+`V8.16a` was added and satisfied together with `A-103`, 2026-12-13: 363
+ids, 289 **•**; then `I2.21a`, with `A-118`, the same day: 364 ids, 290 **•**; then `L10.15`,
+with `A-121`: 365 ids, 291 **•**; then `L10.16`, with `A-122`: 366 ids,
+292 **•**; then `T13.8a`, with `A-124`: 367 ids, 293 **•**; then `L10.17`, with `A-127`:
+368 ids, 294 **•**; then `L10.18`, with `A-128`: 369 ids, 295 **•**; then `L10.19`,
+with `A-129`: 370 ids, 296 **•**; then `L10.20`, with `A-130`: 371 ids, 297 **•**; then `L10.21`, with `A-131`:
+372 ids, 298 **•**; then `L10.22`, with `A-132`: 373 ids, 299 **•**; then `V8.20` (**•**) and `S1.22`
+(out of scope), with `A-104`: 375 ids, 300 **•**; then `Q12.7c` and `L10.23`,
+with `A-133` and `A-134`: 377 ids, 302 **•**; then `L10.24`, with `A-135`: 378 ids,
+303 **•**; then `Q12.7d`, with `A-136`: 379 ids, 304 **•**; then `Q12.7e`, with
+`A-137`: 380 ids, 305 **•**; then `Q12.7f`, with `A-138`: 381 ids, 306 **•**; then `Q12.7g`, with
+`A-139`: 382 ids, 307 **•**; then `Q12.7h`, with `A-140`: 383 ids, 308 **•**; then `Q12.7i`, with
+`A-141`: 384 ids, 309 **•**; then `Q12.7j`, with `A-142`: 385 ids, 310 **•**; then `Q12.7k`, with
+`A-143`: 386 ids, 311 **•**; then `Q12.7l`, with `A-144`: 387 ids, 312 **•**; then `Q12.7m`, with
+`A-146`: 388 ids, 313 **•**.
+
+| Status | 2026-12-13 | 2026-12-12 | 2026-09-03 | 2026-08-30 | 2026-08-26 | 2026-07-31 |
+| --- | --- | --- | --- | --- | --- | --- |
+| • verified | 313 | 288 | 271 | 268 | 258 | 175 |
+| doc | 33 | 33 | 33 | 33 | 33 | 30 |
+| **spec** — in force, unimplemented | 16 | 16 | 16 | 18 | 28 | — |
+| type | 13 | 13 | 13 | 13 | 13 | — |
+| — out of scope | 9 | 8 | 8 | 8 | 8 | 6 |
+| ? implemented, untested | 3 | 3 | 3 | 3 | 3 | 54 |
+| withdrawn | 1 | 1 | 1 | 1 | 1 | — |
+| open | 0 | 0 | 0 | 0 | 0 | 4 |
+| **total requirements** | **388** | **362** | **346** | **344** | **344** | 269 |
 
 The **spec** rows are §15 plus `S1.21`, added on 2026-08-26 when `S1.4` was
 withdrawn and the Archetype Model brought into scope. There were 32 of them that
@@ -161,6 +184,7 @@ Process requirements; they govern this specification rather than the code.
 | S1.16–S1.17 | • | `terminology::tests::the_codes_that_disagree_between_terminology_repositories_are_the_current_ones` |
 | S1.18 | — | declared departure: ISO 3166 and ISO 639 are not carried, so `COMPOSITION.Territory_valid` and `Language_valid` are not checked. Its closing requirement — that a caller can do the check instead — **is** verified: `guarantees::a_caller_can_read_every_code_the_crate_declines_to_check` (`A-19`) |
 | S1.19 | — | declared exclusion: no demographic repository, so the four `PARTY` graph invariants cannot be checked from a value in hand |
+| S1.22 | — | declared exclusion: `CITATION`, `VIEW_SECTION` and the resource-use classes of RM 1.1.0 are not implemented; `ITEM_TAG` is (`V8.20`); **A-104** |
 | S1.20 | — | declared departure: an `EHR_ACCESS` may record no policy, so `Scheme_valid` is not checked. `X11.24`'s fail-closed default is why that is safe |
 
 ## §2 Identifiers — `I2`
@@ -185,6 +209,7 @@ Process requirements; they govern this specification rather than the code.
 | I2.21–I2.22 | • | `object_ref::tests::namespace_grammar_is_enforced` |
 | I2.23 | • | `object_ref::tests::party_ref_refuses_a_non_demographic_class` |
 | I2.24 | • | `invariants::a_locatable_ref_refuses_an_empty_path` |
+| I2.21a | • | `object_ref::tests::a_reference_read_from_a_document_meets_its_constructors_rules`, `object_id::tests::a_terminology_id_renders_its_version_and_a_generic_id_defaults_its_type` |
 | I2.25 | • | `object_ref::tests::locatable_ref_uri_does_not_double_the_slash` |
 
 ## §3 Data types — `D3`
@@ -224,7 +249,10 @@ Process requirements; they govern this specification rather than the code.
 | D3.20, D3.20a | • | `quantity::tests::precision_accepts_the_unlimited_sentinel`; `validation::tests::the_unlimited_precision_sentinel_validates` |
 | D3.21 | • | `quantity::tests::accuracy_zero_may_not_be_a_percentage`, `…::a_percentage_accuracy_stays_within_a_hundred` |
 | D3.21a | • | `quantity::tests::unknown_accuracy_is_a_value_and_not_an_absence` |
+| D3.21c | • | `validation::tests::a_date_time_held_as_a_typed_attribute_gets_the_accuracy_checks` (event, history, context, audit, instruction), `…::creation_and_action_times_are_checked`, `…::feeder_audit_and_participation_times_are_checked`; **A-106** |
+| D3.21b | • | `validation::tests::a_document_breaking_an_accuracy_rule_is_reported`; **A-102** |
 | D3.22 | • | verified verbatim against the 1.0.2 class table; `MagnitudeStatus::parse` is the closed set |
+| D3.22a | • | `quantity::tests::a_proportion_keeps_its_status_and_accuracy`, `date_time::tests::temporal_values_keep_their_accuracy`; **A-101** |
 | D3.23 | • | `quantity::tests::proportion_kind_rules_are_enforced` |
 | D3.23a | • | `quantity::tests::proportion_precision_asserts_integrality_rather_than_forbidding_it` |
 | D3.24 | • | `quantity::tests::is_abnormal_distinguishes_unknown_from_normal` |
@@ -275,6 +303,7 @@ Process requirements; they govern this specification rather than the code.
 | M5.8 | • | `canonical_json::a_composition_covering_every_modelled_class_round_trips` carries `rm_version` unchanged |
 | M5.9 | • | `uri::tests::ehr_uri_refuses_an_external_target` |
 | M5.10 | • | `invariants::feeder_audit_original_content_must_be_encapsulated` |
+| M5.10a | • | `validation::tests::feeder_audit_and_participation_times_are_checked`, `…::encapsulated_original_content_passes`; **A-107** |
 | M5.11 | • | `invariants::feeder_audit_details_must_name_a_system` |
 | M5.12–M5.13 | • | `common::tests::party_proxy_infers_its_class_without_a_type_tag`, `canonical_json::party_proxy_rejects_arrays` |
 | M5.13a | • | `invariants::conditionally_coded_attributes_are_checked_only_when_openehr_coded` |
@@ -346,6 +375,8 @@ Process requirements; they govern this specification rather than the code.
 | V8.11–V8.12 | • | `invariants::an_imported_version_keeps_the_identity_it_arrived_with` |
 | V8.13–V8.14 | • | doctest on `AuditDetails` |
 | V8.15–V8.16 | • | `common::tests::contribution_change_types_are_restricted` |
+| V8.16a | • | `canonical_json::a_canonical_contribution_reads_and_keeps_its_references`, doctest on `Contribution::from_version_ids` |
+| V8.20 | • | `validation::tests::an_item_tag_read_from_a_document_is_checked`, doctest on `ItemTag`; **A-104** |
 | V8.17 | • | `invariants::an_attestation_carries_what_was_signed_and_whether_it_is_outstanding` |
 | V8.17a | • | `invariants::conditionally_coded_attributes_are_checked_only_when_openehr_coded` |
 | V8.18 | doc | `Attestation` documentation |
@@ -364,6 +395,8 @@ Process requirements; they govern this specification rather than the code.
 | J9.7 | • | `invariants::a_type_tag_naming_the_wrong_class_is_refused` |
 | J9.8–J9.10 | • | `canonical_json::a_payload_written_by_another_implementation_reads` |
 | J9.11 | • | `invariants::absent_and_empty_attributes_are_omitted_not_nulled` |
+| J9.16 | • | `serde_support::tests::an_identifier_naming_a_member_twice_is_refused`, `access_settings_naming_a_member_twice_are_refused`, `a_repeated_map_key_is_refused_at_either_level`; **A-100** |
+| J9.17 | • | `openehr-assets/tests/rm_attributes.rs`; **A-101** |
 | J9.12 | • | `canonical::tests::nested_objects_are_sorted_at_every_level` |
 | J9.13 | • | `canonical::tests::measured_precision_is_not_normalised_away` |
 | J9.14 | • | `canonical::tests::keys_sort_by_scalar_value_not_by_locale` |
@@ -373,7 +406,7 @@ Process requirements; they govern this specification rather than the code.
 
 | Id | Status | Evidence |
 | --- | --- | --- |
-| L10.1, L10.1a, L10.1b | • | `validation::tests::deserialization_bypasses_constructors_and_validation_catches_it` |
+| L10.1, L10.1a, L10.1b, L10.1c | • | `validation::tests::deserialization_bypasses_constructors_and_validation_catches_it`; `L10.1c`: `guarantees::a_uri_that_never_saw_a_constructor_is_reported_rather_than_panicking`, `…a_revision_history_that_never_saw_a_constructor_answers_rather_than_panicking`, `…an_archetype_hrid_with_an_unreadable_release_version_is_refused_on_the_way_in` (`A-116`) |
 | L10.2 | doc | `validation` module header |
 | L10.3 | • | `validation::tests::every_violation_is_reported_not_just_the_first` |
 | L10.4 | • | `validation::tests::a_coded_text_that_contradicts_its_own_code_is_reported` |
@@ -383,6 +416,19 @@ Process requirements; they govern this specification rather than the code.
 | L10.7 | • | `invariants::violations_are_reported_in_document_order_and_that_order_is_stable` |
 | L10.8 | • | `text::tests::rubric_checking_reports_unchecked_separately_from_valid` |
 | L10.9–L10.10 | • | the crate-added register in [`10-validation.md`](10-validation.md); `openehr-assets` fails the build when it and the generated report disagree |
+| L10.24 | • | `validation::tests::feeder_audit_parties_and_details_are_checked`, `validation_reach::every_checkable_field_has_an_accessor` (seen to fail with `workflow_id`'s accessor renamed); **A-135** |
+| L10.23 | • | `validation::tests::every_care_entrys_protocol_is_checked`; **A-134** |
+| L10.22 | • | `validation::tests::attestations_and_typed_durations_are_checked`, `validation_reach::every_checkable_accessor_is_read_by_validate` (seen to fail with the `duration` check removed); **A-132** |
+| L10.21 | • | `validation::tests::values_held_outside_an_element_are_checked`; **A-131** |
+| L10.20 | • | `validation::tests::empty_texts_in_links_ranges_and_languages_are_reported`; **A-130** |
+| L10.19 | • | `validation::tests::activities_transitions_and_workflow_details_are_checked`; **A-129** |
+| L10.18 | • | `validation::tests::the_parts_of_a_party_and_their_structures_are_checked`; **A-128** |
+| L10.17 | • | `validation::tests::a_folder_its_details_and_its_subfolders_are_checked`; **A-127** |
+| L10.16 | • | `validation::tests::feeder_system_ids_and_the_fraction_rule_reach_a_document`; **A-122**, **A-123** |
+| L10.15 | • | `validation::tests::intervals_and_states_read_from_a_document_are_checked`, `…::a_reversed_participation_time_is_reported`, `…::constructor_rules_of_a_structure_reach_a_document`; **A-121** |
+| L10.14 | • | `validation::tests::contributions_histories_and_code_phrases_are_checked`, `…::code_phrases_are_checked_where_they_are_held`, `…::code_phrases_of_an_encapsulated_value_are_checked`; **A-110**, **A-111** |
+| L10.13 | • | `validation::tests::constructor_rules_of_a_structure_reach_a_document`; **A-109** |
+| L10.12 | • | `validation::tests::constructor_rules_of_a_data_value_reach_a_document`; **A-108** |
 | L10.11 | • | the unenforced register, same file, same check — in both directions (`D-09` is the same defect one tree over) |
 
 ## §11 Security — `X11`
@@ -426,7 +472,18 @@ Process requirements; they govern this specification rather than the code.
 | Q12.3–Q12.4 | • | `path::tests::index_predicates_are_zero_based_and_quoted_digits_are_names` |
 | Q12.5 | • | `guarantees::an_ambiguous_path_refuses_instead_of_choosing` |
 | Q12.6 | • | `path::tests::a_wrong_attribute_is_no_match_not_an_error` |
-| Q12.7 | • | `path::tests::a_full_path_reaches_a_magnitude` |
+| Q12.7 | • | `path::tests::a_full_path_reaches_a_magnitude`; on a record read from canonical JSON, the paths openEHR's AQL examples write: `tests/common_paths.rs` |
+| Q12.7m | • | `path::tests::a_term_mapping_answers_its_target_match_and_purpose`, `…::every_navigable_attribute_of_a_data_value_reaches_its_value`; **A-146** |
+| Q12.7l | • | `tests/common_paths.rs::references_and_participations_resolve_on_a_record_read_from_json`, `path::tests::every_reference_and_object_id_kind_is_navigable`; **A-144** |
+| Q12.7k | • | `tests/navigation_reach.rs`; `path::tests::every_navigable_attribute_of_a_data_value_reaches_its_value`, `…_structural_node_…`; **A-143** |
+| Q12.7j | • | `path::tests::every_navigable_attribute_of_a_data_value_reaches_its_value`; **A-142** |
+| Q12.7i | • | `path::tests::every_navigable_attribute_of_a_structural_node_reaches_its_value`; **A-141** |
+| Q12.7h | • | `path::tests::every_navigable_attribute_of_a_structural_node_reaches_its_value`, `am::validate::tests::a_date_time_node_is_checked_as_its_text`, `openehr_store::aql::tests::an_interval_events_width_reads_as_its_text`; **A-140** |
+| Q12.7g | • | `path::tests::every_navigable_attribute_of_a_structural_node_reaches_its_value`, `base::object_id::tests::a_uid_based_id_lends_its_whole_text`; **A-139** |
+| Q12.7f | • | `path::tests::every_navigable_attribute_of_a_structural_node_reaches_its_value`; **A-138** |
+| Q12.7e | • | `path::tests::every_navigable_attribute_of_a_structural_node_reaches_its_value`, `am::validate::tests::a_date_time_node_is_checked_as_its_text`, `openehr_store::aql::tests::a_compositions_context_composer_and_code_phrases_are_reachable`; **A-137** |
+| Q12.7d | • | `path::tests::every_navigable_attribute_of_a_structural_node_reaches_its_value`, `…::reference_ranges_are_navigable`, `openehr_store::aql::tests::a_code_phrase_at_the_end_of_a_path_reads_as_its_code`; **A-136** |
+| Q12.7c | • | `workflow_paths::an_instruction_workflow_is_navigable_by_the_paths_queries_write`, `path::tests::every_navigable_attribute_of_a_structural_node_reaches_its_value`; **A-133** |
 | Q12.7a, Q12.7b | • | `path::tests::reference_ranges_are_navigable`, `…::an_interval_valued_element_is_navigable` |
 | Q12.8 | • | `path::tests::predicates_round_trip_through_display_in_long_form`, `…::rendering_preserves_quotes_in_predicate_values` |
 | Q12.9 | • | `aql::tests::the_canonical_blood_pressure_query_parses`, `…::aggregates_and_distinct_parse`, `…::not_contains_parses_and_keeps_its_negation`, `…::like_and_offset_parse`, `…::a_path_predicate_preserves_brackets_inside_quoted_names`, `…::an_unclosed_path_predicate_reports_its_opening_bracket` |
@@ -434,7 +491,7 @@ Process requirements; they govern this specification rather than the code.
 | Q12.9b | • | `aql::tests::a_sign_is_a_number_where_a_value_belongs_and_nowhere_else` (`A-27`, fixed), `aql::tests::integer_operands_round_trip_across_the_signed_range` |
 | Q12.9d | • | `LIMIT -5` and `OFFSET -1` refused with a message naming the reason — `aql::a_negative_limit_or_offset_is_refused_rather_than_clamped` |
 | Q12.9e | • | `aql::tests::finite_decimal_extremes_round_trip_as_numbers`, `aql::tests::overflowing_decimal_literals_report_the_first_digit` |
-| Q12.9c | • | declared limitation: no node-id predicate shorthand — `aql::only_a_dashed_and_dotted_word_standing_alone_is_an_archetype_id` (`A-30`) |
+| Q12.9c | • | `aql::a_node_id_predicate_is_the_condition_it_abbreviates`, `aql::only_a_dashed_and_dotted_word_standing_alone_is_an_archetype_id` (`A-30`, fixed 2026-12-11) |
 | Q12.10 | — | no execution API exists |
 | Q12.11 | • | `aql::tests::keywords_are_case_insensitive` |
 | Q12.12 | • | `aql::tests::malformed_queries_report_an_offset` |
@@ -455,7 +512,8 @@ Process requirements; they govern this specification rather than the code.
 | T13.4 | • | `canonical_json` |
 | T13.5–T13.6 | • | `tests/guarantees.rs` |
 | T13.7 | • | `canonical_json::a_payload_written_by_another_implementation_reads` |
-| T13.8 | • | 79 doctests run in `cargo test` |
+| T13.8 | • | every doctest runs in `cargo test` in CI; a count stated here (it said 79, when `openehr` alone had 207) drifted, so none is |
+| T13.8a | • | `scripts/check-docs.py` `check_readme_fragments`; `openehr/tests/readme.rs`, `openehr-sqlite/tests/readme.rs`, `openehr-store/tests/readme.rs`, `openehr-sqlite/tests/root_readme.rs` (the root README), each dialect crate's `the_readme_fragment_prints_the_ddl`; **A-124** |
 | T13.9 | — | no test in this crate self-skips |
 | T13.10 | • | this file |
 | T13.11 | • | `reading_a_composition_stays_within_a_small_stack` names its toolchain, method, and figures |

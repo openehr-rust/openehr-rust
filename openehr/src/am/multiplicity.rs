@@ -70,6 +70,18 @@ impl MultiplicityInterval {
     /// archetype that carries one has a defect a runtime cannot repair —
     /// refusing at construction is the only place it can be reported to the
     /// person who can fix it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::MultiplicityInterval;
+    ///
+    /// assert_eq!(MultiplicityInterval::new(1, Some(3))?.to_string(), "1..3");
+    /// assert_eq!(MultiplicityInterval::new(0, None)?.to_string(), "0..*");
+    /// // Satisfiable by nothing.
+    /// assert!(MultiplicityInterval::new(2, Some(1)).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(lower: u32, upper: Option<u32>) -> Result<Self, ParseError> {
         if let Some(upper) = upper
             && upper < lower
@@ -88,6 +100,16 @@ impl MultiplicityInterval {
     ///
     /// Never; the signature matches [`MultiplicityInterval::new`] so the two
     /// compose in the same `?` chain.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::MultiplicityInterval;
+    ///
+    /// let one_or_more = MultiplicityInterval::at_least(1)?;
+    /// assert_eq!((one_or_more.lower(), one_or_more.upper()), (1, None));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn at_least(lower: u32) -> Result<Self, ParseError> {
         Self::new(lower, None)
     }

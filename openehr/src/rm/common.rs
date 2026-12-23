@@ -25,8 +25,8 @@
 //! that is invisible until someone asks what changed.
 
 use crate::base::{
-    ArchetypeId, HierObjectId, Interval, LocatableRef, ObjectRef, ObjectVersionId, PartyRef,
-    TemplateId, UidBasedId,
+    ArchetypeId, HierObjectId, Interval, LocatableRef, ObjectId, ObjectRef, ObjectVersionId,
+    PartyRef, TemplateId, UidBasedId,
 };
 use crate::error::ParseError;
 use crate::rm::data_types::{
@@ -70,6 +70,21 @@ impl Archetyped {
     /// version is empty. The RM version matters: it says which release's
     /// invariants the data was built against, and data built against 1.0.2
     /// can contain things 1.1.0 forbids.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::Archetyped;
+    ///
+    /// let bp = Archetyped::new("openEHR-EHR-OBSERVATION.blood_pressure.v2", "1.1.0")?;
+    /// assert_eq!(bp.archetype_id().to_string(), "openEHR-EHR-OBSERVATION.blood_pressure.v2");
+    ///
+    /// // A concept name is not an archetype id.
+    /// assert!(Archetyped::new("blood_pressure", "1.1.0").is_err());
+    /// // Data that does not say which release it was built against.
+    /// assert!(Archetyped::new("openEHR-EHR-OBSERVATION.blood_pressure.v2", "").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(archetype_id: &str, rm_version: impl Into<String>) -> Result<Self, ParseError> {
         let rm_version = rm_version.into();
         if rm_version.is_empty() {
@@ -87,6 +102,23 @@ impl Archetyped {
     /// # Errors
     ///
     /// Returns [`ParseError`] if the template id is malformed.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::Archetyped;
+    ///
+    /// let bp = Archetyped::new("openEHR-EHR-OBSERVATION.blood_pressure.v2", "1.1.0")?
+    ///     .with_template("ehrbase_blood_pressure_simple.de.v0")?;
+    /// assert_eq!(
+    ///     bp.template_id().map(ToString::to_string).as_deref(),
+    ///     Some("ehrbase_blood_pressure_simple.de.v0")
+    /// );
+    /// // An empty template id names no template.
+    /// let bare = Archetyped::new("openEHR-EHR-OBSERVATION.blood_pressure.v2", "1.1.0")?;
+    /// assert!(bare.with_template("").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_template(mut self, template_id: &str) -> Result<Self, ParseError> {
         self.template_id = Some(template_id.parse()?);
         Ok(self)
@@ -172,6 +204,10 @@ pub struct FeederAuditDetails {
     time: Option<DvDateTime>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     version_id: Option<String>,
+    // Absent until 2026-12-08, so a feeder system's extra details were read and
+    // written back as nothing (`J9.17`, `A-101`).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    other_details: Option<Box<crate::rm::data_structures::ItemStructure>>,
 }
 
 impl FeederAuditDetails {
@@ -182,6 +218,17 @@ impl FeederAuditDetails {
     /// Returns [`ParseError`] if the system id is empty. A feeder audit whose
     /// system id is blank records that data came from somewhere without saying
     /// where, which is the one fact it exists to carry.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::FeederAuditDetails;
+    ///
+    /// let lab = FeederAuditDetails::new("lab.example.org")?;
+    /// assert_eq!(lab.system_id(), "lab.example.org");
+    /// assert!(FeederAuditDetails::new("").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(system_id: impl Into<String>) -> Result<Self, ParseError> {
         let system_id = system_id.into();
         if system_id.is_empty() {
@@ -197,7 +244,65 @@ impl FeederAuditDetails {
             provider: None,
             time: None,
             version_id: None,
+            other_details: None,
         })
+    }
+
+    /// Records where the system's handling took place.
+    #[must_use]
+    pub fn with_location(mut self, location: PartyIdentified) -> Self {
+        self.location = Some(location);
+        self
+    }
+
+    /// Records whom the data the system handled was about.
+    #[must_use]
+    pub fn with_subject(mut self, subject: PartyProxy) -> Self {
+        self.subject = Some(subject);
+        self
+    }
+
+    /// Records who provided the data to the system.
+    #[must_use]
+    pub fn with_provider(mut self, provider: PartyIdentified) -> Self {
+        self.provider = Some(provider);
+        self
+    }
+
+    /// Where the system's handling took place. This and the next two were
+    /// read and written back since the fields existed, and reachable by no
+    /// caller, nor by `validate()`, until `lib:A-135`.
+    #[must_use]
+    pub fn location(&self) -> Option<&PartyIdentified> {
+        self.location.as_ref()
+    }
+
+    /// Whom the data was about.
+    #[must_use]
+    pub fn subject(&self) -> Option<&PartyProxy> {
+        self.subject.as_ref()
+    }
+
+    /// Who provided the data.
+    #[must_use]
+    pub fn provider(&self) -> Option<&PartyIdentified> {
+        self.provider.as_ref()
+    }
+
+    /// Records whatever else the system said about its handling.
+    #[must_use]
+    pub fn with_other_details(
+        mut self,
+        other_details: crate::rm::data_structures::ItemStructure,
+    ) -> Self {
+        self.other_details = Some(Box::new(other_details));
+        self
+    }
+
+    /// The system's other details, if recorded.
+    #[must_use]
+    pub fn other_details(&self) -> Option<&crate::rm::data_structures::ItemStructure> {
+        self.other_details.as_deref()
     }
 
     /// Records when the system handled the data.
@@ -248,6 +353,33 @@ pub struct FeederAudit {
 
 impl FeederAudit {
     /// Builds a feeder audit.
+    ///
+    /// # Examples
+    ///
+    /// A result produced by a laboratory system and passed on by an
+    /// integration engine: two systems, each with its own identifier for the
+    /// same data.
+    ///
+    /// ```
+    /// use openehr::rm::common::{FeederAudit, FeederAuditDetails};
+    /// use openehr::rm::data_types::DvIdentifier;
+    ///
+    /// let audit = FeederAudit::new(FeederAuditDetails::new("lab.example.org")?)
+    ///     .with_originating_item_id(DvIdentifier::new("ACC-20240517-0042")?)
+    ///     .with_feeder_system_audit(FeederAuditDetails::new("engine.example.org")?)
+    ///     .with_feeder_item_id(DvIdentifier::new("MSG-981")?);
+    ///
+    /// assert_eq!(audit.originating_system_audit().system_id(), "lab.example.org");
+    /// assert_eq!(
+    ///     audit.feeder_system_audit().map(FeederAuditDetails::system_id),
+    ///     Some("engine.example.org")
+    /// );
+    /// assert_eq!(audit.feeder_system_item_ids()[0].id(), "MSG-981");
+    ///
+    /// // A system that does not say where the data came from is refused.
+    /// assert!(FeederAuditDetails::new("").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn new(originating_system_audit: FeederAuditDetails) -> Self {
         Self {
@@ -269,6 +401,25 @@ impl FeederAudit {
     /// definition in a formalism openEHR does not model; accepting a
     /// `DV_TEXT` here would invite a lossy stringification of the very thing
     /// that exists to be lossless.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::{FeederAudit, FeederAuditDetails};
+    /// use openehr::rm::data_types::{DataValue, DvParsable, DvText};
+    ///
+    /// let audit = || -> Result<FeederAudit, Box<dyn std::error::Error>> {
+    ///     Ok(FeederAudit::new(FeederAuditDetails::new("lab.example.org")?))
+    /// };
+    ///
+    /// // The HL7 v2 message the result was converted from, kept as it arrived.
+    /// let message = DvParsable::new("OBX|1|NM|8480-6^Systolic BP^LN||184|mm[Hg]", "HL7v2")?;
+    /// assert!(audit()?.with_original_content(DataValue::Parsable(message)).is_ok());
+    /// // Plain text is not encapsulated content, so it is refused.
+    /// let text = DataValue::Text(DvText::new("184/96")?);
+    /// assert!(audit()?.with_original_content(text).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_original_content(mut self, content: DataValue) -> Result<Self, ParseError> {
         if !matches!(content, DataValue::Parsable(_) | DataValue::Multimedia(_)) {
             return Err(ParseError::invariant(
@@ -287,6 +438,21 @@ impl FeederAudit {
         self
     }
 
+    /// Records the audit details of the system that passed the data on, when
+    /// it is not the one that originated it.
+    #[must_use]
+    pub fn with_feeder_system_audit(mut self, audit: FeederAuditDetails) -> Self {
+        self.feeder_system_audit = Some(audit);
+        self
+    }
+
+    /// Records an identifier the data had in the feeder system.
+    #[must_use]
+    pub fn with_feeder_item_id(mut self, id: DvIdentifier) -> Self {
+        self.feeder_system_item_ids.push(id);
+        self
+    }
+
     /// The originating system's audit details.
     #[must_use]
     pub fn originating_system_audit(&self) -> &FeederAuditDetails {
@@ -297,6 +463,19 @@ impl FeederAudit {
     #[must_use]
     pub fn originating_system_item_ids(&self) -> &[DvIdentifier] {
         &self.originating_system_item_ids
+    }
+
+    /// The audit details of the system that passed the data on, if it was not
+    /// the one that originated it.
+    #[must_use]
+    pub fn feeder_system_audit(&self) -> Option<&FeederAuditDetails> {
+        self.feeder_system_audit.as_ref()
+    }
+
+    /// The identifiers the data had in the feeder system.
+    #[must_use]
+    pub fn feeder_system_item_ids(&self) -> &[DvIdentifier] {
+        &self.feeder_system_item_ids
     }
 
     /// The pre-conversion content, if kept.
@@ -340,6 +519,19 @@ impl LocatableAttrs {
     /// has one — an at-code such as `at0004` for an internal node, or a full
     /// archetype id at a root — and a node without one cannot be addressed by
     /// a path, which makes it unreachable by AQL and by templates alike.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::LocatableAttrs;
+    /// use openehr::rm::data_types::Text;
+    ///
+    /// let systolic = LocatableAttrs::new(Text::plain("Systolic")?, "at0004")?;
+    /// assert_eq!(systolic.archetype_node_id(), "at0004");
+    /// // A node with no node id cannot be reached by a path.
+    /// assert!(LocatableAttrs::new(Text::plain("Systolic")?, "").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(name: Text, archetype_node_id: impl Into<String>) -> Result<Self, ParseError> {
         let archetype_node_id = archetype_node_id.into();
         if archetype_node_id.is_empty() {
@@ -363,6 +555,16 @@ impl LocatableAttrs {
     /// # Errors
     ///
     /// Returns [`ParseError`] if the name is empty or the node id is empty.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::LocatableAttrs;
+    ///
+    /// assert!(LocatableAttrs::named("Systolic", "at0004").is_ok());
+    /// assert!(LocatableAttrs::named("", "at0004").is_err());
+    /// assert!(LocatableAttrs::named("Systolic", "").is_err());
+    /// ```
     pub fn named(name: &str, archetype_node_id: &str) -> Result<Self, ParseError> {
         Self::new(Text::plain(name)?, archetype_node_id)
     }
@@ -421,6 +623,18 @@ impl LocatableAttrs {
     #[must_use]
     pub fn uid(&self) -> Option<&UidBasedId> {
         self.uid.as_ref()
+    }
+
+    /// The links, for path navigation (`lib:A-141`); the public reading is
+    /// [`Locatable::links`].
+    pub(crate) fn links(&self) -> &[Link] {
+        &self.links
+    }
+
+    /// The feeder audit, for path navigation (`lib:A-141`); the public
+    /// reading is [`Locatable::feeder_audit`].
+    pub(crate) fn feeder_audit(&self) -> Option<&FeederAudit> {
+        self.feeder_audit.as_deref()
     }
 }
 
@@ -568,6 +782,22 @@ impl PartyIdentified {
     /// Returns [`ParseError`] if all three of `name`, `identifiers`, and
     /// `external_ref` are absent (`Basic_validity`), or if `name` is present
     /// and empty.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::PartyIdentified;
+    /// use openehr::rm::data_types::DvIdentifier;
+    ///
+    /// // Identified by a registration number alone: no name is needed.
+    /// let id = DvIdentifier::new("GMC-7012345")?;
+    /// assert!(PartyIdentified::new(None, vec![id], None).is_ok());
+    ///
+    /// // Identified by nothing at all.
+    /// let nobody = PartyIdentified::new(None, vec![], None).unwrap_err();
+    /// assert!(nobody.to_string().contains("Basic_validity"), "{nobody}");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         name: Option<String>,
         identifiers: Vec<DvIdentifier>,
@@ -591,6 +821,17 @@ impl PartyIdentified {
     /// # Errors
     ///
     /// Returns [`ParseError`] if the name is empty.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::PartyIdentified;
+    ///
+    /// assert_eq!(PartyIdentified::named("Dr A Nurse")?.name(), Some("Dr A Nurse"));
+    /// // An empty name identifies nobody (`Name_valid`).
+    /// assert!(PartyIdentified::named("").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn named(name: impl Into<String>) -> Result<Self, ParseError> {
         Self::new(Some(name.into()), Vec::new(), None)
     }
@@ -639,6 +880,19 @@ impl PartyRelated {
     ///
     /// Returns [`ParseError`] if the code is not in the openEHR
     /// `subject_relationship` group (`Relationship_valid`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::{PartyIdentified, PartyRelated};
+    /// use openehr::terminology::subject_relationship;
+    ///
+    /// let mother = PartyRelated::new(PartyIdentified::named("A Mother")?, subject_relationship::MOTHER)?;
+    /// assert_eq!(mother.relationship().value(), "mother");
+    /// // A code outside the group is refused rather than carried.
+    /// assert!(PartyRelated::new(PartyIdentified::named("A Mother")?, "999").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(identified: PartyIdentified, relationship_code: &str) -> Result<Self, ParseError> {
         let relationship = terminology::subject_relationship::GROUP
             .coded_text(relationship_code)
@@ -999,6 +1253,29 @@ impl AuditDetails {
     /// in the `audit_change_type` group. Taking the code rather than a
     /// `DV_CODED_TEXT` is deliberate: it makes it impossible to build an audit
     /// record whose rubric and code disagree.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::{AuditDetails, PartyIdentified};
+    /// use openehr::rm::data_types::DvDateTime;
+    /// use openehr::terminology::audit_change_type;
+    ///
+    /// let audit = |system: &str, change: &str| -> Result<_, Box<dyn std::error::Error>> {
+    ///     Ok(AuditDetails::new(
+    ///         system,
+    ///         DvDateTime::new("2024-05-17T09:00:00Z")?,
+    ///         change,
+    ///         PartyIdentified::named("Dr A Nurse")?.into(),
+    ///     ))
+    /// };
+    ///
+    /// assert!(audit("example.org", audit_change_type::AMENDMENT)?.is_ok());
+    /// // "250" is amendment; "999" is nothing, and a rubric cannot be invented.
+    /// assert!(audit("example.org", "999")?.is_err());
+    /// assert!(audit("", audit_change_type::AMENDMENT)?.is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         system_id: impl Into<String>,
         time_committed: DvDateTime,
@@ -1192,6 +1469,28 @@ impl RevisionHistoryItem {
     ///
     /// Returns [`ParseError`] if the audit list is empty (`Audits_valid`). A
     /// version with no audit is a change nobody made.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::ObjectVersionId;
+    /// use openehr::rm::common::{AuditDetails, PartyIdentified, RevisionHistoryItem};
+    /// use openehr::rm::data_types::DvDateTime;
+    /// use openehr::terminology::audit_change_type;
+    ///
+    /// let version: ObjectVersionId =
+    ///     "8849182c-82ad-4088-a07f-48ead4180515::example.org::1".parse()?;
+    /// let created = AuditDetails::new(
+    ///     "example.org",
+    ///     DvDateTime::new("2024-05-17T09:00:00Z")?,
+    ///     audit_change_type::CREATION,
+    ///     PartyIdentified::named("Dr A Nurse")?.into(),
+    /// )?;
+    ///
+    /// assert!(RevisionHistoryItem::new(version.clone(), vec![created]).is_ok());
+    /// assert!(RevisionHistoryItem::new(version, vec![]).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(version_id: ObjectVersionId, audits: Vec<AuditDetails>) -> Result<Self, ParseError> {
         if audits.is_empty() {
             return Err(ParseError::invariant(
@@ -1248,6 +1547,28 @@ impl RevisionHistory {
     /// # Errors
     ///
     /// Returns [`ParseError`] if the item list is empty.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::ObjectVersionId;
+    /// use openehr::rm::common::{AuditDetails, PartyIdentified, RevisionHistory, RevisionHistoryItem};
+    /// use openehr::rm::data_types::DvDateTime;
+    /// use openehr::terminology::audit_change_type;
+    ///
+    /// let audit = AuditDetails::new(
+    ///     "example.org",
+    ///     DvDateTime::new("2024-05-17T09:00:00Z")?,
+    ///     audit_change_type::CREATION,
+    ///     PartyIdentified::named("Dr A Nurse")?.into(),
+    /// )?;
+    /// let first: ObjectVersionId = "8849182c-82ad-4088-a07f-48ead4180515::example.org::1".parse()?;
+    /// let history = RevisionHistory::new(vec![RevisionHistoryItem::new(first.clone(), vec![audit])?])?;
+    /// assert_eq!(history.most_recent_version(), Some(&first));
+    /// // A history of nothing asserts an audit trail that is blank.
+    /// assert!(RevisionHistory::new(vec![]).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(items: Vec<RevisionHistoryItem>) -> Result<Self, ParseError> {
         if items.is_empty() {
             return Err(ParseError::invariant("REVISION_HISTORY", "Items_valid"));
@@ -1263,15 +1584,15 @@ impl RevisionHistory {
 
     /// The most recent version's identifier: the **last** item.
     ///
-    /// # Panics
-    ///
-    /// Never: the constructor rejects an empty history.
+    /// `None` only for a history with no items, which [`RevisionHistory::new`]
+    /// refuses and `validate()` reports as `Items_valid`. This returned the
+    /// identifier itself, with "# Panics — Never: the constructor rejects an
+    /// empty history", until `A-116`: the derived `Deserialize` writes
+    /// `items` straight in, so `{"items":[]}` read cleanly and panicked here
+    /// (`L10.1c`).
     #[must_use]
-    pub fn most_recent_version(&self) -> &ObjectVersionId {
-        self.items
-            .last()
-            .map(RevisionHistoryItem::version_id)
-            .expect("constructor rejects an empty revision history")
+    pub fn most_recent_version(&self) -> Option<&ObjectVersionId> {
+        self.items.last().map(RevisionHistoryItem::version_id)
     }
 
     /// The commit time of the most recent item.
@@ -1279,15 +1600,17 @@ impl RevisionHistory {
     /// openEHR's `most_recent_version_time_committed`, whose postcondition
     /// reads `items.last.audits.first.time_committed`.
     ///
-    /// # Panics
-    ///
-    /// Never: both lists are non-empty by construction.
+    /// `None` for a history with no items, or whose last item has no audits.
+    /// Constructors refuse both and `validate()` reports both; a history read
+    /// from JSON has passed neither, and indexing `audits()[0]` on one
+    /// panicked (`A-116`, `L10.1c`).
     #[must_use]
-    pub fn most_recent_version_time_committed(&self) -> &DvDateTime {
+    pub fn most_recent_version_time_committed(&self) -> Option<&DvDateTime> {
         self.items
-            .last()
-            .map(|i| i.audits()[0].time_committed())
-            .expect("constructor rejects an empty revision history")
+            .last()?
+            .audits()
+            .first()
+            .map(AuditDetails::time_committed)
     }
 }
 
@@ -1474,6 +1797,40 @@ impl<T> OriginalVersion<T> {
     /// is not `deleted`. The second rule is the one worth having: a version
     /// with no data and a `complete` state claims the content is finished and
     /// then does not supply it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::{HierObjectId, ObjectId, ObjectRef, ObjectVersionId};
+    /// use openehr::rm::common::{AuditDetails, OriginalVersion, PartyIdentified};
+    /// use openehr::rm::data_types::DvDateTime;
+    /// use openehr::terminology::{audit_change_type, version_lifecycle_state};
+    ///
+    /// let audit = || -> Result<AuditDetails, Box<dyn std::error::Error>> {
+    ///     Ok(AuditDetails::new(
+    ///         "example.org",
+    ///         DvDateTime::new("2024-05-17T09:00:00Z")?,
+    ///         audit_change_type::CREATION,
+    ///         PartyIdentified::named("Dr A Nurse")?.into(),
+    ///     )?)
+    /// };
+    /// let first: ObjectVersionId =
+    ///     "8849182c-82ad-4088-a07f-48ead4180515::example.org::1".parse()?;
+    /// let contribution_id: HierObjectId = "0d6e2a2c-5a54-4d6b-9a0e-6c1f4b8d9e01".parse()?;
+    /// let contribution =
+    ///     ObjectRef::new("local", "CONTRIBUTION", ObjectId::HierObjectId(contribution_id))?;
+    /// let version = |state: &str, data: Option<String>| -> Result<_, Box<dyn std::error::Error>> {
+    ///     let (uid, to) = (first.clone(), contribution.clone());
+    ///     Ok(OriginalVersion::new(uid, None, state, data, audit()?, to))
+    /// };
+    ///
+    /// assert!(version(version_lifecycle_state::COMPLETE, Some("content".into()))?.is_ok());
+    /// // "Complete", and no content: refused.
+    /// assert!(version(version_lifecycle_state::COMPLETE, None)?.is_err());
+    /// // A deletion has no content to supply.
+    /// assert!(version(version_lifecycle_state::DELETED, None)?.is_ok());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         uid: ObjectVersionId,
         preceding_version_uid: Option<ObjectVersionId>,
@@ -1842,6 +2199,54 @@ impl<T> VersionedObject<T> {
     ///
     /// See [`CommitError`]. Each variant is a history that would read back and
     /// not connect.
+    ///
+    /// # Examples
+    ///
+    /// Two clients read version 1 and both save a successor. The second is
+    /// refused rather than silently replacing the first:
+    ///
+    /// ```
+    /// use openehr::base::{HierObjectId, ObjectId, ObjectRef, ObjectVersionId};
+    /// use openehr::rm::common::{
+    ///     AuditDetails, CommitError, OriginalVersion, PartyIdentified, VersionedObject,
+    /// };
+    /// use openehr::rm::data_types::DvDateTime;
+    /// use openehr::terminology::{audit_change_type, version_lifecycle_state};
+    ///
+    /// const OBJECT: &str = "8849182c-82ad-4088-a07f-48ead4180515";
+    /// let id = |n: u32| -> Result<ObjectVersionId, Box<dyn std::error::Error>> {
+    ///     Ok(format!("{OBJECT}::example.org::{n}").parse()?)
+    /// };
+    /// let reference = |kind: &str| -> Result<ObjectRef, Box<dyn std::error::Error>> {
+    ///     let uid: HierObjectId = "0d6e2a2c-5a54-4d6b-9a0e-6c1f4b8d9e01".parse()?;
+    ///     Ok(ObjectRef::new("local", kind, ObjectId::HierObjectId(uid))?)
+    /// };
+    /// let version = |n: u32, after: Option<u32>| -> Result<_, Box<dyn std::error::Error>> {
+    ///     let audit = AuditDetails::new(
+    ///         "example.org",
+    ///         DvDateTime::new("2024-05-17T09:00:00Z")?,
+    ///         audit_change_type::CREATION,
+    ///         PartyIdentified::named("Dr A Nurse")?.into(),
+    ///     )?;
+    ///     let preceding = after.map(id).transpose()?;
+    ///     let state = version_lifecycle_state::COMPLETE;
+    ///     let data = Some(format!("revision {n}"));
+    ///     let contribution = reference("CONTRIBUTION")?;
+    ///     Ok(OriginalVersion::new(id(n)?, preceding, state, data, audit, contribution)?.into())
+    /// };
+    ///
+    /// let mut history = VersionedObject::new(
+    ///     OBJECT.parse()?,
+    ///     reference("EHR")?,
+    ///     DvDateTime::new("2024-05-17T09:00:00Z")?,
+    /// );
+    /// history.commit(version(1, None)?)?;
+    /// history.commit(version(2, Some(1))?)?;
+    /// // Also written after reading version 1, but version 2 is now the latest.
+    /// assert_eq!(history.commit(version(3, Some(1))?), Err(CommitError::NotLatest));
+    /// assert_eq!(history.commit(version(2, Some(1))?), Err(CommitError::DuplicateVersion));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn commit(&mut self, version: Version<T>) -> Result<(), CommitError> {
         if version.uid().object_id() != self.uid.root() {
             return Err(CommitError::WrongObject);
@@ -1890,7 +2295,11 @@ impl<T> VersionedObject<T> {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Contribution {
     uid: HierObjectId,
-    versions: Vec<ObjectVersionId>,
+    /// `OBJECT_REF`s, as the RM types them, not bare version ids. Holding
+    /// only the id read a canonical contribution as an error and would have
+    /// dropped each reference's namespace and type on the way back out
+    /// (`lib:A-103`, `lib:V8.16a`).
+    versions: Vec<ObjectRef>,
     audit: AuditDetails,
 }
 
@@ -1902,16 +2311,52 @@ impl Contribution {
         terminology::audit_change_type::DELETED,
     ];
 
-    /// Builds a contribution.
+    /// Builds a contribution from references to the versions it committed.
+    ///
+    /// Each reference is kept as given: its namespace, type and identifier
+    /// are what a serialized contribution writes back. Most callers want
+    /// [`Contribution::from_version_ids`], which makes the local references.
     ///
     /// # Errors
     ///
     /// Returns [`ParseError`] if the version list is empty (`Versions_valid`)
     /// or if the audit's change type is not one of
     /// [`Contribution::PERMITTED_CHANGE_TYPES`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::{HierObjectId, ObjectId, ObjectRef, ObjectVersionId};
+    /// use openehr::rm::common::{AuditDetails, Contribution, PartyIdentified};
+    /// use openehr::rm::data_types::DvDateTime;
+    /// use openehr::terminology::audit_change_type;
+    ///
+    /// let audit = |change: &str| -> Result<AuditDetails, Box<dyn std::error::Error>> {
+    ///     Ok(AuditDetails::new(
+    ///         "example.org",
+    ///         DvDateTime::new("2024-05-17T09:00:00Z")?,
+    ///         change,
+    ///         PartyIdentified::named("Dr A Nurse")?.into(),
+    ///     )?)
+    /// };
+    /// let uid: HierObjectId = "0d6e2a2c-5a54-4d6b-9a0e-6c1f4b8d9e01".parse()?;
+    /// let id: ObjectVersionId =
+    ///     "8849182c-82ad-4088-a07f-48ead4180515::example.org::1".parse()?;
+    /// let saved = ObjectRef::new("local", "COMPOSITION", ObjectId::ObjectVersionId(id))?;
+    ///
+    /// let creation = audit(audit_change_type::CREATION)?;
+    /// let made = Contribution::new(uid.clone(), vec![saved.clone()], creation.clone())?;
+    /// assert_eq!(made.versions()[0].type_name(), "COMPOSITION");
+    /// // A contribution that saves nothing.
+    /// assert!(Contribution::new(uid.clone(), vec![], creation).is_err());
+    /// // A version may be a modification; a contribution may not.
+    /// let modification = audit(audit_change_type::MODIFICATION)?;
+    /// assert!(Contribution::new(uid, vec![saved], modification).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         uid: HierObjectId,
-        versions: Vec<ObjectVersionId>,
+        versions: Vec<ObjectRef>,
         audit: AuditDetails,
     ) -> Result<Self, ParseError> {
         if versions.is_empty() {
@@ -1936,9 +2381,55 @@ impl Contribution {
         &self.uid
     }
 
-    /// The versions committed in this change.
+    /// Builds a contribution naming each committed version by its id, as a
+    /// reference in namespace `local` of type `VERSION` — the form an
+    /// openEHR server writes for its own versions.
+    ///
+    /// # Errors
+    ///
+    /// As [`Contribution::new`]: an empty list or a change type a
+    /// contribution may not carry.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::{HierObjectId, ObjectId, ObjectVersionId};
+    /// use openehr::rm::common::{AuditDetails, Contribution, PartyIdentified};
+    /// use openehr::rm::data_types::DvDateTime;
+    /// use openehr::terminology::audit_change_type;
+    ///
+    /// let audit = AuditDetails::new(
+    ///     "example.org",
+    ///     DvDateTime::new("2024-05-17T09:00:00Z")?,
+    ///     audit_change_type::CREATION,
+    ///     PartyIdentified::named("Dr A Nurse")?.into(),
+    /// )?;
+    /// let id: ObjectVersionId = "8849182c-82ad-4088-a07f-48ead4180515::example.org::1".parse()?;
+    /// let contribution = Contribution::from_version_ids(
+    ///     "0d6e2a2c-5a54-4d6b-9a0e-6c1f4b8d9e01".parse::<HierObjectId>()?,
+    ///     vec![id.clone()],
+    ///     audit,
+    /// )?;
+    /// let saved = &contribution.versions()[0];
+    /// assert_eq!((saved.namespace(), saved.type_name()), ("local", "VERSION"));
+    /// assert_eq!(saved.id(), &ObjectId::ObjectVersionId(id));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn from_version_ids(
+        uid: HierObjectId,
+        versions: Vec<ObjectVersionId>,
+        audit: AuditDetails,
+    ) -> Result<Self, ParseError> {
+        let versions = versions
+            .into_iter()
+            .map(|id| ObjectRef::local("VERSION", ObjectId::ObjectVersionId(id)))
+            .collect();
+        Self::new(uid, versions, audit)
+    }
+
+    /// References to the versions committed in this change.
     #[must_use]
-    pub fn versions(&self) -> &[ObjectVersionId] {
+    pub fn versions(&self) -> &[ObjectRef] {
         &self.versions
     }
 
@@ -1946,6 +2437,133 @@ impl Contribution {
     #[must_use]
     pub fn audit(&self) -> &AuditDetails {
         &self.audit
+    }
+}
+
+/// A tag on a versioned object, or on a node within one: `ITEM_TAG`
+/// (RM 1.1.0, `lib:V8.20`).
+///
+/// A key, an optional value, the object tagged, an optional path into it,
+/// and the container that owns the tag. openEHR keeps tags beside the data
+/// rather than in it, so tagging never creates a version.
+///
+/// ```
+/// use openehr::base::{HierObjectId, ObjectId, ObjectRef, UidBasedId};
+/// use openehr::rm::common::ItemTag;
+///
+/// let ehr: HierObjectId = "6ba7b810-9dad-11d1-80b4-00c04fd430c8".parse()?;
+/// let target: UidBasedId = "87284370-2d4b-4e3d-a3f3-f303d2f4f34b::ehr1.example.org::1".parse()?;
+/// let owner = ObjectRef::new("local", "EHR", ObjectId::HierObjectId(ehr))?;
+///
+/// let tag = ItemTag::new("review", target.clone(), owner.clone())?
+///     .with_value("pending")?
+///     .with_target_path("/content[openEHR-EHR-OBSERVATION.blood_pressure.v2]")?;
+/// assert_eq!((tag.key(), tag.value()), ("review", Some("pending")));
+///
+/// // A tag with no key names nothing (`Inv_key_valid`), and an empty value or
+/// // path is a second spelling of "none".
+/// assert!(ItemTag::new("", target.clone(), owner.clone()).is_err());
+/// assert!(ItemTag::new("review", target.clone(), owner.clone())?.with_value("").is_err());
+/// assert!(ItemTag::new("review", target, owner)?.with_target_path("").is_err());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ItemTag {
+    key: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    value: Option<String>,
+    target: UidBasedId,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    target_path: Option<String>,
+    owner_id: ObjectRef,
+}
+
+impl ItemTag {
+    /// Builds a tag with a key and no value.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ParseError`] if the key is empty (`Inv_key_valid`).
+    pub fn new(
+        key: impl Into<String>,
+        target: UidBasedId,
+        owner_id: ObjectRef,
+    ) -> Result<Self, ParseError> {
+        let key = key.into();
+        if key.is_empty() {
+            return Err(ParseError::invariant("ITEM_TAG", "Inv_key_valid"));
+        }
+        Ok(Self {
+            key,
+            value: None,
+            target,
+            target_path: None,
+            owner_id,
+        })
+    }
+
+    /// Gives the tag a value.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ParseError`] if the value is empty (`Inv_value_valid`): omit it
+    /// for a tag that is only a key.
+    pub fn with_value(mut self, value: impl Into<String>) -> Result<Self, ParseError> {
+        let value = value.into();
+        if value.is_empty() {
+            return Err(ParseError::invariant("ITEM_TAG", "Inv_value_valid"));
+        }
+        self.value = Some(value);
+        Ok(self)
+    }
+
+    /// Narrows the tag to a node within the target.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ParseError`] if the path is empty: omit it to tag the whole
+    /// target, as `LOCATABLE_REF.path` does (`I2.24`).
+    pub fn with_target_path(mut self, path: impl Into<String>) -> Result<Self, ParseError> {
+        let path = path.into();
+        if path.is_empty() {
+            return Err(ParseError::new(
+                "ITEM_TAG",
+                "empty target_path (omit it to tag the whole target)",
+                "",
+            ));
+        }
+        self.target_path = Some(path);
+        Ok(self)
+    }
+
+    /// The tag's key.
+    #[must_use]
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+
+    /// The tag's value, if it has one.
+    #[must_use]
+    pub fn value(&self) -> Option<&str> {
+        self.value.as_deref()
+    }
+
+    /// The versioned object or version tagged.
+    #[must_use]
+    pub fn target(&self) -> &UidBasedId {
+        &self.target
+    }
+
+    /// The node within the target, or `None` for the whole of it.
+    #[must_use]
+    pub fn target_path(&self) -> Option<&str> {
+        self.target_path.as_deref()
+    }
+
+    /// The container that owns the tag.
+    #[must_use]
+    pub fn owner_id(&self) -> &ObjectRef {
+        &self.owner_id
     }
 }
 
@@ -2007,13 +2625,45 @@ mod tests {
         let related = serde_json::from_str::<PartyProxy>(r#"{"_type":"PARTY_RELATED","name":"A"}"#);
         assert!(related.unwrap_err().to_string().contains("relationship"));
         let uid = HierObjectId::from_uid_str("6BA7B810-9DAD-11D1-80B4-00C04FD430C8").unwrap();
-        let c = Contribution::new(
+        let c = Contribution::from_version_ids(
             uid.clone(),
             vec![id(1)],
             audit(terminology::audit_change_type::CREATION),
         )
         .unwrap();
         assert_eq!(c.uid(), &uid);
+    }
+
+    /// `V8.20`: each `ITEM_TAG` builder accepts and refuses as documented,
+    /// naming openEHR's invariant where it has one.
+    #[test]
+    fn an_item_tag_builds_and_refuses_as_documented() {
+        let target: UidBasedId = "87284370-2d4b-4e3d-a3f3-f303d2f4f34b".parse().unwrap();
+        let owner = ObjectRef::new(
+            "local",
+            "EHR",
+            ObjectId::HierObjectId(
+                HierObjectId::from_uid_str("6ba7b810-9dad-11d1-80b4-00c04fd430c8").unwrap(),
+            ),
+        )
+        .unwrap();
+        let tag = || ItemTag::new("review", target.clone(), owner.clone()).unwrap();
+        let full = tag()
+            .with_value("pending")
+            .unwrap()
+            .with_target_path("/content")
+            .unwrap();
+        assert_eq!(
+            (full.key(), full.value(), full.target_path()),
+            ("review", Some("pending"), Some("/content"))
+        );
+        assert_eq!(full.target(), &target);
+        assert_eq!(full.owner_id(), &owner);
+
+        let error = |r: Result<ItemTag, ParseError>| r.unwrap_err().to_string();
+        assert!(error(ItemTag::new("", target.clone(), owner.clone())).contains("Inv_key_valid"));
+        assert!(error(tag().with_value("")).contains("Inv_value_valid"));
+        assert!(error(tag().with_target_path("")).contains("target_path"));
     }
 
     fn audit(code: &str) -> AuditDetails {
@@ -2298,7 +2948,7 @@ mod tests {
                 .unwrap(),
         ];
         assert!(
-            Contribution::new(
+            Contribution::from_version_ids(
                 uid.clone(),
                 vs.clone(),
                 audit(terminology::audit_change_type::CREATION)
@@ -2308,7 +2958,7 @@ mod tests {
         // `synthesis` is a valid AUDIT_DETAILS change type and not a valid
         // CONTRIBUTION one.
         assert!(
-            Contribution::new(
+            Contribution::from_version_ids(
                 uid.clone(),
                 vs,
                 audit(terminology::audit_change_type::SYNTHESIS)
@@ -2316,7 +2966,7 @@ mod tests {
             .is_err()
         );
         assert!(
-            Contribution::new(
+            Contribution::from_version_ids(
                 uid,
                 Vec::new(),
                 audit(terminology::audit_change_type::CREATION)
@@ -2764,6 +3414,24 @@ mod tests {
             Some("2026-07-30T08:00:00Z")
         );
         assert_eq!(audit.originating_system_item_ids().len(), 1);
+        // Nothing was said about a feeder system, and both can be.
+        assert_eq!(audit.feeder_system_audit(), None);
+        assert!(audit.feeder_system_item_ids().is_empty());
+        let relayed = audit
+            .clone()
+            .with_feeder_system_audit(FeederAuditDetails::new("hub.example.org").unwrap())
+            .with_feeder_item_id(DvIdentifier::new("HUB-3").unwrap());
+        assert_eq!(
+            relayed
+                .feeder_system_audit()
+                .map(FeederAuditDetails::system_id),
+            Some("hub.example.org")
+        );
+        assert_eq!(relayed.feeder_system_item_ids().len(), 1);
+        assert_eq!(relayed.feeder_system_item_ids()[0].id(), "HUB-3");
+        let again: FeederAudit =
+            serde_json::from_str(&serde_json::to_string(&relayed).unwrap()).unwrap();
+        assert_eq!(again, relayed);
         // No original content was kept, and that is different from keeping an
         // empty one.
         assert_eq!(audit.original_content(), None);
@@ -2851,13 +3519,30 @@ mod tests {
         // A CONTRIBUTION lists the versions it committed. Reporting none makes
         // a change set that changed nothing, which `Versions_valid` forbids at
         // construction — so an empty accessor contradicts the invariant.
-        let contribution = Contribution::new(
+        let contribution = Contribution::from_version_ids(
             HierObjectId::from_uid_str("6BA7B810-9DAD-11D1-80B4-00C04FD430C8").unwrap(),
             vec![id(1), id(2)],
             audit(terminology::audit_change_type::CREATION),
         )
         .unwrap();
-        assert_eq!(contribution.versions(), &[id(1), id(2)][..]);
+        // Each is a local reference to a VERSION, in the order given.
+        let held: Vec<(&str, &str, String)> = contribution
+            .versions()
+            .iter()
+            .map(|r| (r.namespace(), r.type_name(), r.id().value()))
+            .collect();
+        assert_eq!(
+            held,
+            [
+                ("local", "VERSION", id(1).to_string()),
+                ("local", "VERSION", id(2).to_string()),
+            ]
+        );
+        // The infallible local constructor makes what the checked one does.
+        assert_eq!(
+            contribution.versions()[0],
+            ObjectRef::new("local", "VERSION", ObjectId::ObjectVersionId(id(1))).unwrap()
+        );
         assert_eq!(contribution.audit().system_id(), "ehr1.example.org");
         assert!(
             Contribution::new(
@@ -2968,5 +3653,21 @@ mod tests {
         .unwrap()
         .into();
         assert_eq!(vo.commit(v2), Err(CommitError::PrecedingVersionMismatch));
+    }
+
+    /// `J9.17`, `A-101`.
+    #[test]
+    fn feeder_audit_details_keep_their_other_details() {
+        let json = r#"{"system_id":"lab","other_details":{"_type":"ITEM_TREE","name":{"_type":"DV_TEXT","value":"x"},"archetype_node_id":"at0001"}}"#;
+        let read: FeederAuditDetails = serde_json::from_str(json).unwrap();
+        let other = read.other_details().expect("recorded").clone();
+        let built = FeederAuditDetails::new("lab").unwrap();
+        assert_eq!(built.other_details(), None);
+        assert_eq!(built.with_other_details(other), read);
+        assert!(
+            serde_json::to_string(&read)
+                .unwrap()
+                .contains("other_details")
+        );
     }
 }

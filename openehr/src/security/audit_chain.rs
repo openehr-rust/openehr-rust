@@ -178,6 +178,18 @@ impl ChainKey {
     ///
     /// Returns [`crate::ParseError`] if the key id is empty or the material is
     /// shorter than [`ChainKey::MIN_KEY_BYTES`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::security::audit_chain::ChainKey;
+    ///
+    /// // In production the material comes from a secret store, never a literal.
+    /// assert!(ChainKey::new("audit-2024", vec![7; ChainKey::MIN_KEY_BYTES]).is_ok());
+    /// // A placeholder that reached production fails here, not in an incident.
+    /// assert!(ChainKey::new("audit-2024", b"changeme".to_vec()).is_err());
+    /// assert!(ChainKey::new("", vec![7; ChainKey::MIN_KEY_BYTES]).is_err());
+    /// ```
     pub fn new(id: impl Into<String>, material: Vec<u8>) -> Result<Self, crate::ParseError> {
         let id = id.into();
         if id.is_empty() {
@@ -610,6 +622,25 @@ impl Chain {
     /// # Errors
     ///
     /// Returns [`serde_json::Error`] if the content cannot be canonicalised.
+    /// The chain is then unchanged: nothing is appended, and the head is the
+    /// one before the call.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::security::audit_chain::Chain;
+    /// use std::collections::BTreeMap;
+    ///
+    /// let mut chain = Chain::new();
+    /// let head = chain.append("uid::sys::1", &serde_json::json!({"a": 1}), None)?;
+    /// assert_eq!(chain.head(), head);
+    ///
+    /// // A map keyed by pairs has no JSON form, so it has no digest either.
+    /// let unserializable = BTreeMap::from([((1, 2), "x")]);
+    /// assert!(chain.append("uid::sys::2", &unserializable, None).is_err());
+    /// assert_eq!((chain.len(), chain.head()), (1, head));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn append<T: serde::Serialize>(
         &mut self,
         version_uid: impl Into<String>,

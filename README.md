@@ -22,18 +22,20 @@ build, check, address, store, and safely disclose openEHR data without inventing
 its own idea of what a health record is.
 
 ```rust
+use openehr::path::Pathable;
 use openehr::rm::ehr::Composition;
 use openehr::validation::Validate;
-use openehr::path::Pathable;
 
 // Build it, check it against the Reference Model's own invariants…
 assert!(composition.validate().is_empty());
 
 // …address it by openEHR path…
-let systolic = composition.item_at_path(
-    "/content[openEHR-EHR-OBSERVATION.blood_pressure.v2]\
+let systolic = composition
+    .item_at_path(
+        "/content[openEHR-EHR-OBSERVATION.blood_pressure.v2]\
      /data/events[at0006]/data/items[at0004]/value/magnitude",
-).unwrap();
+    )
+    .unwrap();
 
 // …and round-trip it through openEHR canonical JSON.
 let json = serde_json::to_string(&composition)?;
@@ -47,7 +49,7 @@ Try the published library in a new project:
 
 ```sh
 cargo new try-openehr && cd try-openehr
-cargo add openehr@0.13
+cargo add openehr@0.16
 ```
 
 Put this in `src/main.rs`, then `cargo run`:
@@ -62,7 +64,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("onset: {}", onset.as_str());
 
     // AQL is parsed and checked before anything runs it.
-    let query: AqlQuery = "SELECT c/name/value FROM EHR e CONTAINS COMPOSITION c LIMIT 10".parse()?;
+    let query: AqlQuery =
+        "SELECT c/name/value FROM EHR e CONTAINS COMPOSITION c LIMIT 10".parse()?;
     query.check()?;
     println!("query: {query}");
     Ok(())
@@ -117,11 +120,11 @@ Full definitions in [`spec/index.md`](spec/index.md); current status in
 
 ```toml
 [dependencies]
-openehr = "0.13"
+openehr = "0.16"
 
 # and, if you want persistence:
-openehr-store = "0.13"
-openehr-sqlite = "0.13"
+openehr-store = "0.16"
+openehr-sqlite = "0.16"
 ```
 
 Requires Rust 1.98+ (edition 2024). There are no Cargo features to choose, and
@@ -152,7 +155,6 @@ checks the Reference Model's invariants, so an object that exists is an object
 that is structurally valid.
 
 ```rust
-use openehr::path::Pathable;
 use openehr::rm::common::{Archetyped, LocatableAttrs, PartyIdentified};
 use openehr::rm::data_structures::{Element, History, ItemTree, PointEvent};
 use openehr::rm::data_types::{CodePhrase, DataValue, DvDateTime, DvQuantity};
@@ -163,16 +165,22 @@ use openehr::validation::Validate;
 let at = |name: &str, node: &str| LocatableAttrs::named(name, node).unwrap();
 let quantity = |v: f64| DataValue::Quantity(DvQuantity::new(v, "mm[Hg]").unwrap());
 
-let readings = ItemTree::new(at("blood pressure", "at0003"), vec![
-    Element::new(at("Systolic", "at0004"), quantity(184.0)).into(),
-    Element::new(at("Diastolic", "at0005"), quantity(96.0)).into(),
-]);
+let readings = ItemTree::new(
+    at("blood pressure", "at0003"),
+    vec![
+        Element::new(at("Systolic", "at0004"), quantity(184.0)).into(),
+        Element::new(at("Diastolic", "at0005"), quantity(96.0)).into(),
+    ],
+);
 
 let observation = Observation::new(
-    at("Blood pressure", "openEHR-EHR-OBSERVATION.blood_pressure.v2")
-        .with_archetype_details(
-            Archetyped::new("openEHR-EHR-OBSERVATION.blood_pressure.v2", "1.1.0").unwrap(),
-        ),
+    at(
+        "Blood pressure",
+        "openEHR-EHR-OBSERVATION.blood_pressure.v2",
+    )
+    .with_archetype_details(
+        Archetyped::new("openEHR-EHR-OBSERVATION.blood_pressure.v2", "1.1.0").unwrap(),
+    ),
     EntryAttrs::about_subject(
         CodePhrase::new("ISO_639-1", "en").unwrap(),
         CodePhrase::new("IANA_character-sets", "UTF-8").unwrap(),
@@ -180,25 +188,30 @@ let observation = Observation::new(
     History::new(
         at("Event Series", "at0001"),
         DvDateTime::new("2026-07-31T09:00:00Z").unwrap(),
-        vec![PointEvent::new(
-            at("any event", "at0006"),
-            DvDateTime::new("2026-07-31T09:15:00Z").unwrap(),
-            readings.into(),
-        ).into()],
+        vec![
+            PointEvent::new(
+                at("any event", "at0006"),
+                DvDateTime::new("2026-07-31T09:15:00Z").unwrap(),
+                readings.into(),
+            )
+            .into(),
+        ],
         None,
-    ).unwrap(),
+    )
+    .unwrap(),
 );
 
 let composition = Composition::new(
-    at("Encounter", "openEHR-EHR-COMPOSITION.encounter.v1")
-        .with_archetype_details(
-            Archetyped::new("openEHR-EHR-COMPOSITION.encounter.v1", "1.1.0").unwrap(),
-        ),
+    at("Encounter", "openEHR-EHR-COMPOSITION.encounter.v1").with_archetype_details(
+        Archetyped::new("openEHR-EHR-COMPOSITION.encounter.v1", "1.1.0").unwrap(),
+    ),
     composition_category::EVENT,
     PartyIdentified::named("Dr A Nurse").unwrap().into(),
     CodePhrase::new("ISO_639-1", "en").unwrap(),
     CodePhrase::new("ISO_3166-1", "GB").unwrap(),
-).unwrap().with_content(observation.into());
+)
+.unwrap()
+.with_content(observation.into());
 
 assert!(composition.validate().is_empty());
 ```
@@ -223,9 +236,12 @@ let report = composition.validate();
 if !report.is_empty() {
     for violation in report.violations() {
         // Names the path, the class, and the invariant — never the value.
-        eprintln!("{}: {} failed {}", violation.path, violation.class, violation.invariant);
+        eprintln!(
+            "{}: {} failed {}",
+            violation.path, violation.class, violation.invariant
+        );
     }
-    return Err(/* … */);
+    return Err(report.into());
 }
 ```
 
@@ -257,13 +273,13 @@ the rest by name (`db:P6.20`). Parsing and checking:
 ```rust
 use openehr::aql::AqlQuery;
 
-let query: AqlQuery =
-    "SELECT c/uid/value FROM EHR e \
-     CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]".parse()?;
+let query: AqlQuery = "SELECT c/uid/value FROM EHR e \
+     CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]"
+    .parse()?;
 
-println!("{:?}", query.archetype_ids());  // what it would filter on
+println!("{:?}", query.archetype_ids()); // what it would filter on
 println!("{:?}", query.aliases());
-query.check()?;                            // static checks: unknown alias, …
+query.check()?; // static checks: unknown alias, …
 
 // It returns a syntax tree, never rows — and says so.
 ```
@@ -291,13 +307,12 @@ store.create_ehr(&ehr)?;
 
 store.create_contribution(ehr.ehr_id(), &contribution)?;
 // `version.contribution()` names that CONTRIBUTION; one that names another is refused.
-let outcome = store.commit_composition(ehr.ehr_id(), &version, "contribution-uid")?;
+let outcome =
+    store.commit_composition(ehr.ehr_id(), &version, &contribution.uid().to_string())?;
 
 // The one query the index exists for — AQL's `CONTAINS COMPOSITION c[...]`
-let found = store.find_compositions_by_archetype(
-    ehr.ehr_id(),
-    "openEHR-EHR-COMPOSITION.encounter.v1",
-)?;
+let found = store
+    .find_compositions_by_archetype(ehr.ehr_id(), "openEHR-EHR-COMPOSITION.encounter.v1")?;
 ```
 
 The store **validates before it writes**. A store that accepted an invalid
@@ -307,7 +322,8 @@ fix.
 Append-only is enforced by database triggers, not application code — a guarantee
 that a SQL console can walk around is not one.
 
-Runnable: `cargo run --example 04_versioning_and_audit`
+For change control and the integrity chain in memory, with no database:
+`cargo run --example 04_versioning_and_audit`. For a store, see Tutorial 6.
 
 ## Tutorial 5 — access decisions and redaction
 
@@ -318,12 +334,18 @@ record at all*, and then *which parts of what it may see should be withheld*.
 use openehr::security::{AccessRequest, EhrAccess, GroupSettings, Operation};
 
 // Everything defaults to deny: no settings recorded is not "wide open".
-let bare = EhrAccess::new(attrs)?;
-let request = AccessRequest { operation: Operation::Read, groups: &["care-team".to_owned()], is_subject: false };
+let bare = EhrAccess::new(attrs);
+let request = AccessRequest {
+    operation: Operation::Read,
+    groups: &["care-team".to_owned()],
+    is_subject: false,
+};
 assert!(!bare.decide(&request).is_permit());
 
 let configured = bare.with_settings(
-    GroupSettings::new().permit(Operation::Read, "care-team").into(),
+    GroupSettings::new()
+        .permit(Operation::Read, "care-team")
+        .into(),
 );
 assert!(configured.decide(&request).is_permit());
 ```
@@ -355,7 +377,7 @@ Runnable: `cargo run --example 05_access_and_redaction`
 
 ## Tutorial 6 — store a record, and watch the guarantees hold
 
-The five tutorials above build and check documents in memory. This one is the
+The tutorials above are mostly about documents in memory. This one is the
 other half — what happens when a document reaches a database — and it runs
 against a real SQLite database in process, with nothing to install:
 
@@ -398,6 +420,46 @@ Eight steps, and the last four are the ones worth reading the source for:
 
 The tutorial uses embedded SQLite so it runs without provisioning a server.
 
+## Tutorial 7 — check a record against an archetype
+
+`validate()` asks whether a record is a valid `EVALUATION`. An archetype asks
+something narrower: whether it is the `EVALUATION` a clinical model describes.
+The two verdicts are different types (`K15.19`), and a record can pass the first
+and fail the second.
+
+```rust
+use openehr::am::{Archetype, parse_definition, validate_against_archetype};
+use openehr::path::Pathable;
+
+// The `definition` section of an archetype: a problem list must hold one
+// diagnosis.
+let definition = parse_definition(
+    "EVALUATION[id1] matches {
+        data matches {
+            ITEM_LIST[id2] matches {
+                items cardinality matches {1..*; unordered} matches {
+                    ELEMENT[id3] occurrences matches {1}
+                }
+            }
+        }
+    }",
+)?;
+let archetype = Archetype::new(id, definition, terminology)?;
+
+// A record with an empty list is a valid EVALUATION, and not conformant.
+assert!(empty.validate().is_empty());
+let report = validate_against_archetype(&archetype, empty.as_node());
+assert!(!report.is_conformant());
+// /data[id2]/items: openEHR-EHR-EVALUATION.problem.v1 does not satisfy Existence
+```
+
+A construct the check cannot evaluate is reported as unchecked, and an
+unchecked node makes the report non-conformant: there is no partial pass
+(`K15.20`). This crate reads a `definition` section, not a whole ADL file, and
+does not flatten a specialised archetype or build a template (`lib:A-40`).
+
+Runnable: `cargo run --example 06_check_against_an_archetype`
+
 ## Generating DDL for your engine
 
 ```rust
@@ -417,7 +479,7 @@ To check the DDL against a real server — which is what separates level
 **Dialect** from **Schema**:
 
 ```sh
-sh openehr-store/scripts/verify-schema.sh postgresql   # or mysql, mariadb
+sh openehr-store/scripts/verify-schema.sh postgresql   # or mysql, mariadb, mssql, oracle
 ```
 
 Needs `podman` or `docker`. It provisions the engine, applies the DDL, applies it
@@ -431,11 +493,11 @@ optional, **not published** crate that puts a RESTful API in front of
 `openehr-sqlite`: PASETO `v4.public` bearer auth (verify-only — this service
 never signs), `410 Gone` for a deleted composition against `404` for one that
 never existed, `403`/`422` split for "not the committer" against "the committer
-cannot be identified", and `If-Match` concurrency control. 54 tests, including
-`tests/http.rs` serving real requests through the service's own router.
+cannot be identified", and `If-Match` concurrency control. `tests/http.rs`
+serves real requests through the service's own router.
 
 It depends on the storage crates; nothing depends on it, and deleting it changes
-nothing else (`S1.7`). Its job is narrow by design — translate HTTP to store
+nothing else (`db:S1.7`). Its job is narrow by design — translate HTTP to store
 calls and get the status codes right — and it adds no clinical behaviour of its
 own. Details, and what it does not yet demonstrate, are in
 [its own README](openehr-axa/README.md).
@@ -537,17 +599,16 @@ archetypes nobody here wrote, five times: 969 of the 1,379 ADL 2 files in
 name, up from 178 at the first run through seven findings the runs
 produced (`lib:A-70`–`A-76`;
 [`openehr/spec/corpus.md`](openehr/spec/corpus.md) has the counts, the
-corpus commit, and what is still refused). **Sixteen of the thirty-five
-requirements have no code**: no parser for a whole ADL archetype (the `definition` section and
+corpus commit, and what is still refused). The conformance matrix marks
+**15 of the 34 archetype requirements** `spec`: no parser for a whole ADL archetype (the `definition` section and
 the header are read; they do not compose into an `Archetype`), no ADL 1.4
 body, no flattening, no template expansion, no operational template, and no
 evaluation of a slot's own `include`/`exclude` assertions. So this crate
 can tell you whether a composition conforms to an archetype you built, already
 have, or can retrieve, and still cannot tell you whether it conforms to the
 *published* archetype it names unless whatever produced or retrieved that
-archetype already merged in what a parser and flattening would have. The
-conformance matrix marks each unimplemented requirement `spec`, and `lib:A-40`
-keeps the gap countable.
+archetype already merged in what a parser and flattening would have.
+`lib:A-40` keeps the gap countable.
 
 This table is the **library's** scope. `openehr-axa` (above) is a separate,
 optional, unpublished crate that puts a narrow REST API in front of the store —
@@ -642,10 +703,10 @@ openehr-skill/             openEHR concepts and terminology, as a Claude Code Sk
 openehr-rust-maintainer-skill/  AGENTS.md/CLAUDE.md, condensed into a Claude Code Skill
 openehr/                   the Reference Model library
   spec/                    library specification, audit, conformance matrix
-  examples/                five runnable tutorials (the RM)
+  examples/                six runnable tutorials (the RM)
 openehr-store/             engine-agnostic persistence
   scripts/verify-schema.sh Dialect -> Schema verification
-openehr-<engine>/          one Dialect each; sqlite also has a Store
+openehr-<engine>/          one Dialect each; sqlite and postgresql also have a Store
   spec/14-<engine>-dialect.md   that dialect's annex and departures
 openehr-axa/              HTTP API server, outside the conformance ladder; not published
 openehr-assets/            regenerates committed DDL/schema files; not published
@@ -653,13 +714,14 @@ openehr-fuzz/              fuzz harness for the RM parsers; not published
 openehr-store-fuzz/        fuzz harness for projection and integrity; not published
 openehr-<engine>-fuzz/     fuzz harness per dialect; not published
   fuzz_targets/, corpus/   23 targets in all, committed seed corpora
-.github/workflows/ci.yml   test, msrv, examples, bench, schema, fuzz, claims
+.github/workflows/ci.yml   the CI jobs, each described in AGENTS.md
 ```
 
-Eighteen crates, **each its own Cargo workspace** — run cargo from inside a
+Twenty-two crates, **each its own Cargo workspace** — run cargo from inside a
 crate directory. Eight are published (`openehr`, `openehr-store`, and the six
-dialect crates); the other ten — `openehr-axa`, `openehr-assets`, and the
-eight fuzz harnesses — are not.
+dialect crates); the other fourteen — `openehr-axa`, `openehr-assets`, the four
+focused crates (`openehr-aql`, `openehr-json`, `openehr-archetype`,
+`openehr-server`), and the eight fuzz harnesses — are not.
 
 ## Project documents
 
@@ -725,6 +787,8 @@ Any of these, at your option:
 * [BSD 3-Clause](https://opensource.org/license/bsd-3-clause)
 * [GNU General Public License v2.0](https://www.gnu.org/licenses/old-licenses/gpl-2.0-standalone.html)
 * [GNU General Public License v3.0](https://www.gnu.org/licenses/gpl-3.0-standalone.html)
+* [UK Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/)
+* [Creative Commons Attribution-ShareAlike 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 
 SPDX: `MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0`.
 See [`LICENSE.md`](LICENSE.md).

@@ -24,22 +24,26 @@ specifications decide what must be true (`W0.2`):
 
 ## The one-paragraph version
 
-Eighteen crates, each its own Cargo workspace. `openehr` is the Reference
+Twenty-two crates, each its own Cargo workspace. `openehr` is the Reference
 Model. `openehr-store` holds everything about persistence that is not a SQL
-spelling — the five-table schema, the projection onto rows, the commit rules,
+spelling — the six-table schema, the projection onto rows, the commit rules,
 and the conformance suite. Six engine crates each supply one `Dialect`, owning
 exactly four things: type spellings, identifier quoting, placeholder style,
 and append-only enforcement. `openehr-sqlite` and
 `openehr-postgresql` also have a `Store`.
 `openehr-axa` puts an HTTP API in front of it, outside the conformance
 ladder (`W0.32`). `openehr-assets` regenerates the committed DDL/schema files
-and fails the build if one is stale. Eight fuzz harnesses drive 23 targets —
+and fails the build if one is stale. Four focused crates — `openehr-aql`,
+`openehr-json`, `openehr-archetype`, `openehr-server` — each wrap one job of
+`openehr` or `openehr-axa` in a library and a command-line tool
+(`spec/focused-crates/index.md`). Eight fuzz harnesses drive 23 targets —
 six over the dialects, `openehr-fuzz` over the Reference Model parsers, and
 `openehr-store-fuzz` over projection and the integrity check.
 
 The eight publishable crates (`openehr`, `openehr-store`, and the six dialect
-crates) are live on crates.io at **0.13.0**; the other ten — `openehr-axa`,
-`openehr-assets`, and the eight fuzz harnesses — are `publish = false`.
+crates) are live on crates.io at **0.16.0**; the other fourteen — `openehr-axa`,
+`openehr-assets`, the four focused crates, and the eight fuzz harnesses — are
+`publish = false`.
 [`publishing.md`](publishing.md) is the file that tracks versions; this
 paragraph restates one and is not the place to change it. Each engine crate
 carries a dialect annex at `spec/14-<engine>-dialect.md`.

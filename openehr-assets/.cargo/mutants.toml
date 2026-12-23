@@ -1,0 +1,14 @@
+# `cargo mutants` configuration for this crate.
+
+# The quicker build described at `[profile.mutants]` in Cargo.toml.
+profile = "mutants"
+
+# `main` reads its mode from the command line and either rewrites `assets/` or
+# compares it, so no unit test can call it without rewriting the committed
+# files. Everything it does is in `build` and `stale`, which
+# `every_committed_asset_is_what_build_produces` and
+# `a_differing_or_missing_asset_is_stale` test; `main` itself is run by CI's
+# `assets` job as `cargo run -- check`. Its one survivor (2026-12-21, `lib:A-165`)
+# is the whole-body replacement `ExitCode::default()`, which no test target can
+# reach.
+exclude_re = ["replace main -> std::process::ExitCode with Default::default\\(\\)"]

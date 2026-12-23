@@ -455,6 +455,19 @@ impl DvParsable {
     /// Returns [`ParseError`] if the value or the formalism is empty. An empty
     /// formalism is the worse of the two: it leaves content that nothing can
     /// decide how to read.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::data_types::DvParsable;
+    ///
+    /// let timing = DvParsable::new("R3/2024-05-17T08:00:00Z/PT8H", "ISO8601")?;
+    /// assert_eq!(timing.formalism(), "ISO8601");
+    /// assert!(DvParsable::new("", "ISO8601").is_err());
+    /// // Content nothing can decide how to read.
+    /// assert!(DvParsable::new("R3/2024-05-17T08:00:00Z/PT8H", "").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(value: impl Into<String>, formalism: impl Into<String>) -> Result<Self, ParseError> {
         let value = value.into();
         let formalism = formalism.into();

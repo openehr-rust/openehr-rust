@@ -308,6 +308,60 @@ impl Ctx<'_> {
 /// root's own id here would be comparing two different things that happen to
 /// look alike, so this function checks the RM class the archetype declares
 /// and starts walking from there.
+///
+/// # Examples
+///
+/// A cluster archetype that requires one element, and a cluster that has
+/// none. The Reference Model accepts the cluster; the archetype does not.
+///
+/// ```
+/// use std::collections::BTreeMap;
+///
+/// use openehr::am::{
+///     Archetype, ArchetypeTerminology, TermDefinition, parse_definition,
+///     validate_against_archetype,
+/// };
+/// use openehr::path::Pathable;
+/// use openehr::rm::data_structures::Cluster;
+///
+/// let definition = parse_definition(
+///     "CLUSTER[id1] matches {
+///         items cardinality matches {1..*; unordered} matches {
+///             ELEMENT[id2] occurrences matches {1}
+///         }
+///     }",
+/// )?;
+/// let mut terms = BTreeMap::new();
+/// for (code, text) in [("id1", "Device"), ("id2", "Serial number")] {
+///     terms.insert(code.to_owned(), TermDefinition::new(text, None)?);
+/// }
+/// let archetype = Archetype::new(
+///     "openEHR-EHR-CLUSTER.device.v1".parse()?,
+///     definition,
+///     ArchetypeTerminology::new("en", terms)?,
+/// )?;
+///
+/// let empty: Cluster = serde_json::from_str(
+///     r#"{"name": {"value": "Device"},
+///         "archetype_node_id": "openEHR-EHR-CLUSTER.device.v1",
+///         "items": []}"#,
+/// )?;
+/// let report = validate_against_archetype(&archetype, empty.as_node());
+/// assert!(!report.is_conformant());
+/// // Each violation names an archetype path and the constraint broken.
+/// assert!(!report.violations().is_empty());
+///
+/// let with_one: Cluster = serde_json::from_str(
+///     r#"{"name": {"value": "Device"},
+///         "archetype_node_id": "openEHR-EHR-CLUSTER.device.v1",
+///         "items": [{"_type": "ELEMENT",
+///                    "name": {"value": "Serial number"},
+///                    "archetype_node_id": "id2",
+///                    "value": {"_type": "DV_TEXT", "value": "SN-1"}}]}"#,
+/// )?;
+/// assert!(validate_against_archetype(&archetype, with_one.as_node()).is_conformant());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[must_use]
 pub fn validate_against_archetype(archetype: &Archetype, root: Node<'_>) -> ArchetypeReport {
     let mut ctx = Ctx {
@@ -675,9 +729,24 @@ fn walk_object(
         return;
     }
 
-    if node.type_name() != constraint.rm_type_name() {
+    // `A-150`: a generic constraint type (`DV_INTERVAL<DV_COUNT>`) names its
+    // class and then its parameters, and a node answers with its class
+    // alone. The class must match; the parameters are carried, not checked,
+    // and the report says so rather than passing them silently (`K15.18`).
+    let (class, parameters) = match constraint.rm_type_name().split_once('<') {
+        Some((class, _)) => (class, true),
+        None => (constraint.rm_type_name(), false),
+    };
+    if node.type_name() != class {
         ctx.violation(archetype_id, &path, "Rm_type_name_matches");
         return;
+    }
+    if parameters {
+        ctx.unchecked_detail(
+            &path,
+            "generic type parameters are carried but not checked against the data",
+            constraint.rm_type_name(),
+        );
     }
 
     match constraint {
@@ -955,6 +1024,23 @@ fn walk_temporal(
     }
 }
 
+/// Reads a typed leaf that a path reaches as a node of its own as the scalar a
+/// primitive constraint compares.
+fn typed_leaf_as_scalar(node: Node<'_>) -> Node<'_> {
+    // A `CODE_PHRASE` is the leaf a `C_TERMINOLOGY_CODE` constrains in AOM2.
+    // Paths reach it as a node since `lib:A-136` (they yielded its code
+    // string before), so it is read here as that code string, which is all
+    // this check has ever compared; its terminology is not checked.
+    match node {
+        Node::CodePhrase(code) => Node::Scalar(crate::path::Scalar::Str(code.code_string())),
+        // A typed date-time likewise reads as its text (`lib:A-137`).
+        Node::DateTime(time) => Node::Scalar(crate::path::Scalar::Str(time.as_str())),
+        // And a typed duration, an interval event's `width` (`lib:A-140`).
+        Node::Duration(width) => Node::Scalar(crate::path::Scalar::Str(width.as_str())),
+        other => other,
+    }
+}
+
 /// A leaf primitive constraint against the scalar the path walk reached.
 fn walk_primitive(
     archetype_id: &ArchetypeHrid,
@@ -964,6 +1050,7 @@ fn walk_primitive(
     path: &str,
     ctx: &mut Ctx<'_>,
 ) {
+    let node = typed_leaf_as_scalar(node);
     let Node::Scalar(scalar) = node else {
         // A `C_PRIMITIVE_OBJECT` governs a scalar attribute; the RM shape
         // does not match what the archetype expects if the walk reached
@@ -1196,6 +1283,73 @@ mod tests {
             .unwrap(),
         )
         .unwrap()
+    }
+
+    /// `lib:A-137`: a typed date-time reached as a node (an event's `time`, a
+    /// context's `start_time`) is checked as its text, as it was when paths
+    /// yielded the text itself.
+    #[test]
+    fn a_date_time_node_is_checked_as_its_text() {
+        let id: ArchetypeHrid = "openEHR-EHR-OBSERVATION.test.v1".parse().unwrap();
+        let terminology = ArchetypeTerminology::new("en", terms(&[("id1", "Test")])).unwrap();
+        let constraint = CPrimitive::DateTime {
+            range: vec![
+                Interval::closed(
+                    "2024-01-01T00:00:00Z".parse().unwrap(),
+                    "2024-01-02T00:00:00Z".parse().unwrap(),
+                )
+                .unwrap(),
+            ],
+            pattern: None,
+        };
+        for (time, conformant) in [
+            ("2024-01-01T12:00:00Z", true),
+            ("2024-01-03T00:00:00Z", false),
+        ] {
+            let time = DvDateTime::new(time).unwrap();
+            let mut ctx = Ctx {
+                repository: None,
+                options: RepositoryOptions::default(),
+                violations: Vec::new(),
+                unchecked: Vec::new(),
+                unverified_provenance: Vec::new(),
+            };
+            walk_primitive(
+                &id,
+                &terminology,
+                &constraint,
+                Node::DateTime(&time),
+                "/time",
+                &mut ctx,
+            );
+            assert_eq!(ctx.violations.is_empty(), conformant, "{time:?}");
+        }
+        // An interval event's `width`, likewise (`lib:A-140`).
+        let constraint = CPrimitive::Duration {
+            range: vec![
+                Interval::closed("PT0S".parse().unwrap(), "PT1H".parse().unwrap()).unwrap(),
+            ],
+            pattern: None,
+        };
+        for (width, conformant) in [("PT30M", true), ("PT2H", false)] {
+            let width = DvDuration::new(width).unwrap();
+            let mut ctx = Ctx {
+                repository: None,
+                options: RepositoryOptions::default(),
+                violations: Vec::new(),
+                unchecked: Vec::new(),
+                unverified_provenance: Vec::new(),
+            };
+            walk_primitive(
+                &id,
+                &terminology,
+                &constraint,
+                Node::Duration(&width),
+                "/width",
+                &mut ctx,
+            );
+            assert_eq!(ctx.violations.is_empty(), conformant, "{width:?}");
+        }
     }
 
     /// An `ELEMENT[node_id]` alternative with no further constraint on its
@@ -2323,6 +2477,52 @@ mod tests {
         assert!(report.unchecked().is_empty());
     }
 
+    /// `A-150`: a generic constraint type is matched on its class, and its
+    /// parameters are reported unchecked, never passed silently. The class
+    /// itself is still checked: another class with the same parameters is a
+    /// violation.
+    #[test]
+    fn a_generic_constraint_type_matches_its_class_and_reports_its_parameters() {
+        let generic = |rm_type: &str| {
+            CObject::Complex(
+                CComplexObject::new(
+                    rm_type,
+                    Some("at0004".to_owned()),
+                    Some(MultiplicityInterval::MANDATORY),
+                    Vec::new(),
+                )
+                .unwrap(),
+            )
+        };
+        let entry = build_evaluation(vec![Element::new(
+            attrs("Systolic", "at0004"),
+            placeholder_value(),
+        )]);
+
+        let report = validate_against_archetype(
+            &evaluation_archetype(generic("ELEMENT<DV_COUNT>")),
+            entry.as_node(),
+        );
+        assert!(report.violations().is_empty(), "{report:?}");
+        assert_eq!(report.unchecked().len(), 1, "{report:?}");
+        assert!(
+            !report.is_conformant(),
+            "carried parameters are not a full pass"
+        );
+
+        let report = validate_against_archetype(
+            &evaluation_archetype(generic("CLUSTER<DV_COUNT>")),
+            entry.as_node(),
+        );
+        assert!(
+            report
+                .violations()
+                .iter()
+                .any(|v| v.constraint() == "Rm_type_name_matches"),
+            "{report:?}"
+        );
+    }
+
     #[test]
     fn the_wrong_root_rm_class_is_a_single_violation_not_a_cascade() {
         let archetype =
@@ -2598,6 +2798,67 @@ mod tests {
                 .any(|v| v.constraint() == "C_ATTRIBUTE_TUPLE"),
             "{report:?}"
         );
+    }
+
+    #[test]
+    fn an_attribute_with_no_cardinality_holds_at_most_one_child() {
+        // `items` declared as a single attribute: no cardinality. One data
+        // child is fine; two is a defect the archetype cannot have meant.
+        let items_attr = CAttribute::single(
+            "items",
+            MultiplicityInterval::MANDATORY,
+            vec![element_alt(
+                "at0004",
+                MultiplicityInterval::at_least(0).unwrap(),
+            )],
+        )
+        .unwrap();
+        let data_obj = CComplexObject::new(
+            "ITEM_LIST",
+            Some("id2".to_owned()),
+            Some(MultiplicityInterval::MANDATORY),
+            vec![items_attr],
+        )
+        .unwrap();
+        let root = CComplexObject::new(
+            "EVALUATION",
+            Some("id1".to_owned()),
+            Some(MultiplicityInterval::MANDATORY),
+            vec![
+                CAttribute::single(
+                    "data",
+                    MultiplicityInterval::MANDATORY,
+                    vec![CObject::Complex(data_obj)],
+                )
+                .unwrap(),
+            ],
+        )
+        .unwrap();
+        let archetype = Archetype::new(
+            "openEHR-EHR-EVALUATION.single.v1".parse().unwrap(),
+            root,
+            ArchetypeTerminology::new(
+                "en",
+                terms(&[("id1", "Eval"), ("id2", "Data"), ("at0004", "Item")]),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let cardinality_reported = |count: usize| {
+            let items = (0..count)
+                .map(|_| Element::new(attrs("Item", "at0004"), placeholder_value()))
+                .collect();
+            let evaluation = build_evaluation(items);
+            validate_against_archetype(&archetype, evaluation.as_node())
+                .violations()
+                .iter()
+                .any(|v| v.constraint() == "Cardinality")
+        };
+        assert!(
+            !cardinality_reported(1),
+            "one child fits a single attribute"
+        );
+        assert!(cardinality_reported(2), "two children cannot");
     }
 
     #[test]
@@ -3000,6 +3261,34 @@ mod tests {
                 .iter()
                 .any(|v| v.constraint() == "C_DATE"),
             "{bad_date_report:?}"
+        );
+    }
+
+    /// A magnitude beyond `f64` arrives from JSON as infinity, which no
+    /// `C_REAL` can be compared with. It is a violation, not a pass.
+    #[test]
+    fn a_magnitude_beyond_f64_does_not_satisfy_a_c_real() {
+        let constraint = element_with_value_constraint(
+            "at0004",
+            "magnitude",
+            CPrimitive::Real {
+                list: Vec::new(),
+                range: None,
+            },
+            "DV_QUANTITY",
+        );
+        let archetype = evaluation_archetype(constraint);
+        let value: DataValue =
+            serde_json::from_str(r#"{"_type":"DV_QUANTITY","magnitude":1e999,"units":"mg"}"#)
+                .unwrap();
+        let entry = build_evaluation(vec![Element::new(attrs("Dose", "at0004"), value)]);
+        let report = validate_against_archetype(&archetype, entry.as_node());
+        assert!(
+            report
+                .violations()
+                .iter()
+                .any(|v| v.constraint() == "C_REAL"),
+            "{report:?}"
         );
     }
 }

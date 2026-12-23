@@ -186,3 +186,11 @@ reader deciding whether to use this crate needs the reason more than the fact.
   a record can exist with no policy, which a deployment MUST NOT read as
   permission — `X11.24` already requires the fail-closed default, and this
   departure is why that requirement matters.
+
+- **S1.22** *(added 2026-12-13, `A-104`)* Of the Reference Model 1.1.0
+  classes, the crate does **not** implement `CITATION` and `VIEW_SECTION`
+  (the view classes) or `RESOURCE_USAGE`, `SERVICE_USE` and
+  `CONSUMABLE_USE` (resource use). A document carrying one is read without it,
+  as the RM 1.0.4 classes it predates would read it. `ITEM_TAG` is
+  implemented (`V8.20`). Stated here because a reader decides from §1 whether
+  the crate holds what they need, and until `A-104` none of the six was named.

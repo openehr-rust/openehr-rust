@@ -7,6 +7,9 @@
 
 mod concurrency;
 mod ddl;
+mod event_context;
+mod faults;
+mod lost_connection;
 mod restore_drill;
 mod store;
 mod tls;

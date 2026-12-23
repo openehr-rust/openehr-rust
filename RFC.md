@@ -109,18 +109,20 @@ determine what gets built next as much as any feature request.
 
 ### 8. The open findings, if any of them affect you
 
-Six are open in the library register, and each is open by a stated reason rather
+Eight are open in the library register, and each is open by a stated reason rather
 than by omission. If one of them is a real problem for you rather than a
 theoretical one, say so — that changes its priority:
 
 | Finding | What is open |
 | --- | --- |
 | `lib:A-02` | ISO 8601 basic format (`20240501`) is refused, by decision |
-| `lib:A-05` | AQL re-rendering differs cosmetically from its input |
 | `lib:A-08` | The `property` and `extract_*` terminology groups are not carried |
 | `lib:A-10` | `X11.24`'s fail-closed default has no provokable error path to test |
-| `lib:A-30` | AQL has no node-id predicate shorthand: `c[at0001]` is refused |
-| `lib:A-40` | The Archetype Model is specified and 28 of 32 requirements have no code |
+| `lib:A-40` | The Archetype Model is specified and 15 of the 34 archetype requirements have no code |
+| `lib:A-87` | A party with no `_type` and no other member is read as the record's subject (`PARTY_SELF`) |
+| `lib:A-151` | A zero `HISTORY.period` is reported under openEHR's `Periodic_validity`, which it does not break |
+| `lib:A-152` | An AQL literal holding a non-finite number is written as text that reads back as a path |
+| `lib:A-162` | The RM invariant accounting reads the BMM, which omits `FOLDER.Folders_valid` |
 
 ### 9. Naming: this project uses the openEHR mark, and is not openEHR
 
@@ -201,7 +203,7 @@ decisions are supposed to rest on.
 - A feature request with no use case behind it. The scope exclusions in
   [`openehr/spec/01-scope.md`](openehr/spec/01-scope.md) are decisions with
   reasons; the way to move one is to show the reason is wrong, as happened to
-  `S1.4`.
+  `lib:S1.4`.
 - A benchmark on unspecified hardware, or a comparison against another
   implementation run by someone with an interest in the result. See
   [`BENCHMARKS.md`](BENCHMARKS.md) for what this project will and will not say
@@ -228,7 +230,7 @@ decisions are supposed to rest on.
 - A report that is wrong gets an answer saying why, with the citation.
 - A report that shows a *requirement* is wrong is the most valuable of the four,
   and the specification gets amended — in place, keeping its identifier, saying
-  it was amended and why (`C0.15`, `C0.16`). `S1.4` is the worked example: an
+  it was amended and why (`lib:C0.15`, `lib:C0.16`). `lib:S1.4` is the worked example: an
   exclusion that stood since the first release, withdrawn with its reasoning
   kept, because the reasoning is what the replacement had to answer.
 

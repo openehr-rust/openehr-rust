@@ -1,6 +1,6 @@
 # Claiming a conformance level
 
-Not normative. `C0.8`–`C0.13` in
+Not normative. `db:C0.8`–`db:C0.13` in
 [`spec/databases/00-conformance.md`](../spec/databases/00-conformance.md) are.
 
 ## The ladder
@@ -85,16 +85,16 @@ ports whose database jobs invoked a test target that did not exist.
 ## Rules that are easy to break
 
 - **State the level in the first screenful** of both the README and the crate
-  docs (`C0.9`).
-- **Never claim a level whose evidence came from another engine** (`C0.10`).
-- **Never describe a capability above the crate's level** (`C0.11`). A README
+  docs (`db:C0.9`).
+- **Never claim a level whose evidence came from another engine** (`db:C0.10`).
+- **Never describe a capability above the crate's level** (`db:C0.11`). A README
   copied from a Store-level crate asserts, in the new crate's name, results never
   obtained for it.
-- **"With a row present" is load-bearing** (`C0.12`). A `FOR EACH ROW` trigger on
+- **"With a row present" is load-bearing** (`db:C0.12`). A `FOR EACH ROW` trigger on
   an empty table never fires, so a `DELETE` matching zero rows reports a refusal
   it never performed. The first enforcement run here looked like a pass and
   proved nothing.
-- **A local run is not continuous verification** (`C0.13`). Say which it is.
+- **A local run is not continuous verification** (`db:C0.13`). Say which it is.
 
 ## Checking a claim
 

@@ -7,4 +7,4 @@
 # full 100% gate of W0.41.
 # openehr-postgresql joined the gate on 2026-12-05 (W-25). Measured three times with
 # identical results on macOS aarch64, and CI's Linux runner measured the same.
-openehr-postgresql	80	54	first measurement, against live servers
+openehr-postgresql	30	24	lowered from 80 on 2026-12-16 when the error classifiers gained live tests (D-55), then to 52 when an event context, connect's platform roots and a short digest gained tests, then to 41 when a lost connection did, then to 34 when injected server faults did, then to 30 when a read-only install and the placeholder did

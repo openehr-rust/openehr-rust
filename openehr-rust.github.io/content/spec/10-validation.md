@@ -12,6 +12,14 @@ Requirement prefix: `L10`.
 - **L10.1b** Documentation MUST state that a service which deserializes and
   stores without validating has no invariant checking at all, whatever its
   constructors do.
+- **L10.1c** *(added 2026-12-12)* Every method of a type that derives
+  `Deserialize` MUST return for **any** field values that deserialization
+  accepts: never panic on a value only a constructor would have refused.
+  Either the method is total (`validate()` reports the bad value, and the
+  method answers `None` or fails closed), or deserialization itself refuses
+  the values the method cannot read. `D3.30a` was the first instance; `A-116`
+  found two more by reading every "# Panics — Never" that cited a constructor
+  or a parser as its reason.
 
 ## What validation means, and what it does not
 
@@ -73,7 +81,85 @@ Requirement prefix: `L10`.
   can drift: a rule quietly abandoned appears in the report and not the
   register, and a rule quietly enforced appears in the register and not the
   report.
+- **L10.12** *(added 2026-12-11, `A-108`)* A rule a data value's constructor
+  enforces MUST be reported by `validate()` on a value that did not pass that
+  constructor: `Unitary_validity`, `Percent_validity` and `Parts_finite` of
+  `DV_PROPORTION`; `Value_valid` and `Formalism_valid` of `DV_PARSABLE`;
+  `DV_IDENTIFIER.Id_valid`; `DV_SCALE.Value_finite`; `DV_PARAGRAPH.Items_valid`;
+  `DV_TEXT.Formatting_valid`; and `CODE_PHRASE.Code_string_valid` for a coded
+  text's `defining_code` and a term mapping's `target`. A `DV_TEXT` MUST reach
+  its checks whether or not its value is empty. Not covered: a `CODE_PHRASE`
+  held elsewhere (`L10.14`).
+- **L10.13** *(added 2026-12-11, `A-109`)* The same holds for a structure:
+  `validate()` MUST report `EHR.Directory_in_folders` when a folder list is
+  present and `directory` is not its first member, `PARTY.Uid_mandatory`,
+  `PARTY.Identities_valid`, `CONTACT.Addresses_valid`,
+  `ACTIVITY.Action_archetype_id_valid`, `INSTRUCTION_DETAILS.Activity_path_valid`
+  and `PARTY_IDENTIFIED.Name_valid`. An `EHR` with a `directory` and no folder
+  list is RM 1.0 data and MUST NOT be reported.
+- **L10.14** *(added 2026-12-11, `A-110`)* `CONTRIBUTION`, `REVISION_HISTORY` and
+  `REVISION_HISTORY_ITEM` MUST implement `Validate`, reporting `Versions_valid`,
+  `Audit_change_type_valid`, `Items_valid` and `Audit_valid`, and checking each
+  audit they hold. `CODE_PHRASE.Code_string_valid` MUST be reported for the
+  `language` and `territory` of a composition, the `language` and `encoding` of
+  an entry, the `language` and `encoding` of a text, and the `charset`,
+  `language` and `media_type` of an encapsulated value (`A-111`). The two
+  algorithm codes of a `DV_MULTIMEDIA` are held to their terminology groups,
+  which an empty code is not in.
 
+- **L10.15** *(added 2026-12-13, `A-121`)* An interval read from a document
+  MUST be held to `DV_INTERVAL.Limits_consistent` and to BASE `INTERVAL`'s
+  `Lower_included_valid` and `Upper_included_valid` (an unbounded end is not
+  included) wherever it is held: a `DV_INTERVAL` data value, a
+  `DV_ORDERED`'s `normal_range` and each reference range,
+  `PARTICIPATION.time`, and every demographic `time_validity`. A
+  `DV_INTERVAL`'s bounds MUST be validated as the data values they are, and
+  a `DV_STATE`'s value as the coded text it is. Bounds with no order break
+  `Limits_consistent`, as they do at construction.
+- **L10.16** *(added 2026-12-13, `A-122`)* `validate()` MUST report
+  `FEEDER_AUDIT_DETAILS.System_id_valid` for an empty `system_id` in a feeder
+  audit's `originating_system_audit` and `feeder_system_audit`, which
+  `FeederAuditDetails::new` refuses.
+- **L10.17** *(added 2026-12-13, `A-127`)* `FOLDER` MUST implement `Validate`,
+  applying the `LOCATABLE` checks to the folder, validating the structure in
+  its `details`, and checking every subfolder the same way.
+- **L10.18** *(added 2026-12-13, `A-128`)* `validate()` on a `PARTY` MUST reach
+  every part it holds — its identities, contacts and their addresses,
+  relationships and, for a `ROLE`, capabilities — applying the `LOCATABLE`
+  checks to each, and MUST validate every `ITEM_STRUCTURE` among them: the
+  party's and a relationship's `details`, an identity's and an address's
+  `details`, and a capability's `credentials`.
+- **L10.19** *(added 2026-12-13, `A-129`)* `validate()` MUST apply the
+  `LOCATABLE` checks to each `ACTIVITY` of an `INSTRUCTION`, MUST check an
+  `ISM_TRANSITION`'s `careflow_step` as coded text and each `reason` as
+  text, and MUST validate `INSTRUCTION_DETAILS.wf_details`, which the crate
+  MUST also make readable.
+- **L10.20** *(added 2026-12-13, `A-130`)* `DV_TEXT.Valid_value` MUST be reported
+  for an empty `DV_TEXT`-typed attribute wherever it is held, including a
+  `LINK`'s `meaning` and `type`, a `REFERENCE_RANGE`'s `meaning`, and each of
+  an `ACTOR`'s `languages`.
+- **L10.21** *(added 2026-12-13, `A-131`)* A `DV_PARSABLE`, `DV_MULTIMEDIA` or
+  `DV_IDENTIFIER` held outside `ELEMENT.value` MUST be checked as one: an
+  `ACTIVITY`'s `timing`, an `INSTRUCTION`'s `wf_definition` (which the crate
+  MUST make readable), an `ATTESTATION`'s `attested_view`, a feeder audit's
+  item ids, and a `DV_MULTIMEDIA`'s own `uri` and `thumbnail`.
+- **L10.22** *(added 2026-12-13, `A-132`)* `validate()` on a `VERSION` MUST
+  check each of its attestations, and MUST check a duration held as a typed
+  attribute (`INTERVAL_EVENT.width`, `HISTORY.period` and `duration`) as a
+  `DV_DURATION`. Every public accessor in the Reference Model that returns a
+  value `validate()` can check MUST be read by `validation.rs`, or be listed
+  in `tests/validation_reach.rs` with the reason; that test MUST fail
+  otherwise.
+- **L10.23** *(added 2026-12-13, `A-134`)* `EVALUATION`, `INSTRUCTION` and
+  `ACTION` MUST make their care-entry attributes readable and settable, as
+  `OBSERVATION` does, and `validate()` MUST check the `protocol` of every care
+  entry.
+- **L10.24** *(added 2026-12-13, `A-135`)* `validate()` MUST check a feeder
+  audit's `location`, `subject`, `provider` and `other_details`, which the crate
+  MUST make readable and settable, as it MUST `ENTRY.workflow_id`. Every field
+  holding a checkable value MUST have a public accessor of its own name, or be
+  listed in `tests/validation_reach.rs` with how it is reached; that test MUST
+  fail otherwise.
 ### Unenforced openEHR checks
 
 Declared under `L10.11`. Ten of RM 1.1.0's 155 invariants, and none of them is
@@ -124,6 +210,7 @@ which this crate enforces anyway.
 | `EVENT_CONTEXT` | `End_time_valid` | end time is at or after start time | a consultation that ended before it began |
 | `INSTRUCTION` | `Narrative_valid` | the narrative is non-empty | the narrative is what a human reads when the structured form is not understood |
 | `INTERVAL_EVENT` | `Width_non_negative` | width is not negative | an interval of negative duration |
+| `ITEM_TAG` | `Target_path_not_empty` | a present `target_path` is not empty | omitting it tags the whole target; an empty string would be a second spelling of that, as `I2.24` refuses for `LOCATABLE_REF.path` |
 | `ITEM_TABLE` | `Rows_regular` | every row has the same column count | openEHR requires rows of `ELEMENT`; a ragged table renders as a table and is not one |
 | `ORIGINAL_VERSION` | `Data_valid` | data is present unless the lifecycle state is `deleted` | a version claiming `complete` and supplying nothing |
 | `ORIGINAL_VERSION` | `Lifecycle_state_valid` | the state is in the openEHR group | openEHR states this on `VERSION`; reported on the concrete class the caller constructed |

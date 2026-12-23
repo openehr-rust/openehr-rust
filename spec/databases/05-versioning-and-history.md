@@ -186,6 +186,21 @@ Requirement prefix: `H5`.
   states held; the way it was reported did not. That is the argument for writing
   the test rather than reasoning from the unique index.
 
+  *Amended 2026-12-16, by the owner's decision.* A loser that waits longer than
+  the store's lock timeout MAY be refused with the engine's lock error (SQLite:
+  `database is locked`, after `SqliteStore::open`'s five-second busy timeout)
+  instead of a commit refusal. Such a writer never took the write lock, so no
+  commit rule ran for it: it did not lose a rule, it ran out of time, and
+  reporting it as `Commit` would claim a decision nobody made. The guarantee is
+  unchanged — still one winner, still no second version at the position, still
+  an intact chain — and every **other** engine error from a loser is still the
+  `D-06` defect. Found when
+  `racing_non_colliding_successors_preserve_the_hash_chain` failed once on an
+  overloaded CI runner (run 49678934068: a suite that takes 1 s took 180 s); both
+  SQLite race tests now accept exactly that message and nothing else, and
+  `a_writer_that_outwaits_the_lock_gets_the_allowed_lock_error` shows that it
+  is the message SQLite really gives.
+
 ## Preconditions on a write
 
 Added 2026-08-02, when `openehr-axa` gained an update endpoint. These bind a
@@ -319,6 +334,14 @@ Added 2026-08-02, when `openehr-axa` gained an update endpoint. These bind a
   namespace or identifier kind, any composition, contribution or folder
   reference, and any other attribute of `time_created` are refused. Holding them
   needs a schema change, which is not made here.
+
+- **H5.25** *(added 2026-12-07)* Committing an `EHR_STATUS` version together
+  with the contribution that declares it MUST be one change: both are written,
+  or neither is. A service that mints the contribution itself (`S1.25`) has no
+  other way to avoid leaving, after a refused or failed commit, a contribution
+  that declares a version which does not exist. Each part refuses as it does on
+  its own (`H5.20`, `H5.22`), and a record that does not exist is reported as
+  absent.
 
 ## Withdrawn
 

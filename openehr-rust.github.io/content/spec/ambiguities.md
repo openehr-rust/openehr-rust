@@ -20,7 +20,9 @@ FerroEHR thread itself), not something run here. Each entry below says
 gains the issue link and this line changes, rather than either being
 deleted or silently going stale.
 
-**Scope.** Five entries, the ones named when this register was proposed —
+**Scope.** Seven entries: the five named when this register was proposed,
+and two added 2026-12-12 from adjudications made since (the ISO 8601 compact
+form, and a party with no `_type`) —
 not an attempt at the full count SEC's own framing implied. More belong
 here as they turn up; a partial register that says so is the honest
 starting point, not a reason to wait for a complete one that would take
@@ -148,9 +150,8 @@ version *before* the content it is meant to admit. `SqliteStore`'s own
 private `ehr_is_modifiable` is the implementation;
 `openehr_store::conformance::run_is_modifiable_gate` is the conformance test,
 covering both orderings, run against `openehr-sqlite` in CI.
-`openehr-axa`'s `GET`/`PUT …/ehr_status` HTTP endpoints remain undone —
-the store-level guarantee holds without them for every `Store` caller and
-for `openehr-axa`'s existing composition endpoints.
+`openehr-axa` serves `GET` and, since 2026-12-07, `PUT …/ehr_status`
+(`db:S1.25`); the guarantee is the store's and holds without them.
 
 **Filed upstream:** not this project's own tracking (`#2673`) — filed by
 thread #6 already, hence a number to cite rather than a gap to fill.
@@ -178,6 +179,51 @@ being resolved.
 
 **Filed upstream:** not this project's own tracking — FerroEHR's `#2674`
 already exists; this entry cites it rather than duplicating it.
+
+## ISO 8601's compact form: "should be supported", and refused here
+
+**BASE recommends the extended form and asks that both be accepted.** BASE
+Release 1.2.0, *Foundation Types* §6.2 (read 2026-12-12) says it is "strongly
+recommended that the 'extended' form of date and time strings be used when
+writing and displaying data, rather than the compact form", and then that
+"both forms should be supported", for straight-through processing of legacy
+data. §6.5.1's validity functions list `YYYYMMDD` and `hhmmss` as valid
+forms beside the extended ones. That is a *should*, not a *must*. Nothing
+read here says whether a canonical-JSON reader is a system the *should*
+applies to. Real producers do write the compact form: EHRbase's reference
+test corpus has `DV_DATE.value` `"20190114"` in three ordinary fixtures
+([`json_corpus.md`](json_corpus.md), run 1).
+
+**Disposition.** Refused, by decision: `D3.13a` requires the extended form,
+on the ground that accepting the compact family would make a bare `2024`
+ambiguous. This crate therefore departs from a BASE recommendation, and
+`A-02` carries it as open, by decision. Whether the eight-digit date and the
+six-digit time could be accepted without that ambiguity is the open question
+`A-02` records, and it is the owner's decision.
+
+**Filed upstream:** not yet. The question to ask is whether the "should" of
+§6.2 binds a reader of canonical JSON, or only a system ingesting legacy
+data.
+
+## A party with no `_type`
+
+**`PARTY_PROXY` is abstract, and a document can name one without saying
+which.** The JSON pages of ITS-JSON read 2026-12-12 (the component overview
+and its index of schemas) state no rule for an object of an abstract type
+that carries no `_type`. Its overview README returned 404, and the schemas
+themselves were not read, so this is "not found where looked", not "the
+specification is silent".
+
+**Disposition.** `M5.12`: a reader infers the class. `relationship` means
+`PARTY_RELATED`, `name` or `identifiers` mean `PARTY_IDENTIFIED`, and
+anything else, an empty object included, is `PARTY_SELF`. Arrays are
+refused. The cost is `A-87`: a damaged or foreign committer `{}` reads as
+the record's subject. The service refuses that for stored committers
+(`db:PR12.25`); the library still accepts it, because refusing would change
+the contract for producers that omit `_type`.
+
+**Filed upstream:** not yet. The question is whether `_type` is mandatory on
+every value of an abstract type, and if not, what a reader infers.
 
 ---
 

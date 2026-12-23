@@ -74,6 +74,18 @@ pub struct Adl14Header {
     pub concept: String,
 }
 
+/// Whether `word` is the specialisation keyword.
+///
+/// `adl_keywords.g4`, which both grammars import, spells it
+/// `'\n'[Ss][Pp][Ee][Cc][Ii][Aa][Ll][Ii][SsZz][Ee]`: case-insensitive, and
+/// both the American `specialize` and the British `specialise` (adl-antlr
+/// 17cc378). Only `specialize` was read, so 170 files of the public corpus
+/// that wrote `specialise` were refused at the header (`lib:A-153`, found
+/// by `openehr-archetype`'s corpus run). ADL 1.4 shares the keyword file with ADL 2.
+fn is_specialize_keyword(word: &str) -> bool {
+    word.eq_ignore_ascii_case("specialize") || word.eq_ignore_ascii_case("specialise")
+}
+
 fn expect_word(lexer: &mut Lexer<'_>, want: &str) -> Result<(), Adl14Error> {
     let offset = lexer.offset();
     match lexer.next() {
@@ -162,6 +174,33 @@ fn expect_archetype_id(
 /// Returns [`Adl14Error`] if the header does not match `archetype
 /// meta_data? <id> (specialize <id>)? concept [<code>]`, or if anything
 /// follows the concept section.
+///
+/// # Examples
+///
+/// ```
+/// use openehr::am::parse_adl14_header;
+///
+/// let source = "archetype (adl_version=1.4)
+///     openEHR-EHR-OBSERVATION.blood_pressure-home.v1
+/// specialize
+///     openEHR-EHR-OBSERVATION.blood_pressure.v1
+/// concept
+///     [at0000.1]
+/// ";
+/// let header = parse_adl14_header(source)?;
+/// assert_eq!(header.archetype_id.to_string(), "openEHR-EHR-OBSERVATION.blood_pressure-home.v1");
+/// assert_eq!(
+///     header.specializes.map(|p| p.to_string()).as_deref(),
+///     Some("openEHR-EHR-OBSERVATION.blood_pressure.v1"),
+/// );
+/// assert_eq!(header.concept, "at0000.1");
+///
+/// // The next section is refused by name, at its offset, not skipped.
+/// let full = format!("{source}language\n    original_language = <[ISO_639-1::en]>\n");
+/// let refusal = parse_adl14_header(&full).unwrap_err();
+/// assert_eq!(refusal.offset, source.len());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn parse_header(source: &str) -> Result<Adl14Header, Adl14Error> {
     let mut lexer = Lexer::new(source);
 
@@ -177,11 +216,9 @@ pub fn parse_header(source: &str) -> Result<Adl14Header, Adl14Error> {
     let archetype_id = expect_archetype_hrid(&mut lexer, "an archetype identifier")?;
 
     // `specialization_section`: `specialize <parent-id>`, optional.
-    let specializes = if lexer
-        .peek_word()
-        .is_some_and(|w| w.eq_ignore_ascii_case("specialize"))
-    {
-        expect_word(&mut lexer, "specialize")?;
+    let specializes = if lexer.peek_word().is_some_and(is_specialize_keyword) {
+        // The keyword was just peeked, so this consumes exactly it.
+        lexer.next();
         Some(expect_archetype_id(
             &mut lexer,
             "the specialised archetype's identifier",
@@ -262,6 +299,41 @@ mod tests {
         assert_eq!(&full[err.offset..][..11], "description");
     }
 
+    /// Every refusal points at the token it refuses, and names what it
+    /// wanted: the start of a bad identifier or concept code (not past it),
+    /// and the exact keyword or symbol the grammar requires.
+    #[test]
+    fn refusals_point_at_the_refused_token_and_name_what_was_wanted() {
+        let refused_at = |source: &str, token: &str| {
+            let err = parse_header(source).unwrap_err();
+            assert_eq!(
+                &source[err.offset..][..token.len()],
+                token,
+                "{source:?}: {err}"
+            );
+            err
+        };
+        refused_at(
+            "archetype\n\topenEHR-EHR-OBSERVATION.bp\nconcept\n\t[at0000]\n",
+            "openEHR-EHR-OBSERVATION.bp",
+        );
+        refused_at(
+            "archetype\n\topenEHR-EHR-OBSERVATION.bp.v2\nspecialize\n\tparent\nconcept\n\t[at0000]\n",
+            "parent",
+        );
+        refused_at(
+            "archetype\n\topenEHR-EHR-OBSERVATION.bp.v1\nconcept\n\t[id1]\n",
+            "id1",
+        );
+        let err = refused_at("archetyp\n\topenEHR-EHR-OBSERVATION.bp.v1\n", "archetyp");
+        assert!(err.reason.contains("expected `archetype`"), "{err}");
+        // A missing symbol is reported where the previous token ended, so only
+        // what was wanted is checked here.
+        let err = parse_header("archetype\n\topenEHR-EHR-OBSERVATION.bp.v1\nconcept\n\t]at0000]\n")
+            .unwrap_err();
+        assert!(err.reason.contains("expected `[`, found `]`"), "{err}");
+    }
+
     #[test]
     fn reads_specialisation_when_present() {
         let source = "archetype\n\topenEHR-EHR-OBSERVATION.blood_pressure.v2\nspecialize\n\topenEHR-EHR-OBSERVATION.blood_pressure.v1\nconcept\n\t[at0000]\n";
@@ -269,6 +341,30 @@ mod tests {
         assert_eq!(
             header.specializes.map(|id| id.to_string()),
             Some("openEHR-EHR-OBSERVATION.blood_pressure.v1".to_owned())
+        );
+    }
+
+    /// `lib:A-153`: `adl_keywords.g4` reads the keyword in either spelling
+    /// and any case. 170 corpus files write `specialise`.
+    #[test]
+    fn the_british_spelling_of_specialize_names_the_parent_too() {
+        for keyword in ["specialise", "SPECIALISE", "Specialize"] {
+            let source = format!(
+                "archetype\n\topenEHR-EHR-OBSERVATION.blood_pressure.v2\n{keyword}\n\topenEHR-EHR-OBSERVATION.blood_pressure.v1\nconcept\n\t[at0000]\n"
+            );
+            let header = parse_header(&source).expect("should parse");
+            assert_eq!(
+                header.specializes.map(|id| id.to_string()),
+                Some("openEHR-EHR-OBSERVATION.blood_pressure.v1".to_owned()),
+                "{keyword}"
+            );
+        }
+        // Not any word with that stem: `specialised` is not the keyword.
+        assert!(
+            parse_header(
+                "archetype\n\topenEHR-EHR-OBSERVATION.bp.v2\nspecialised\n\topenEHR-EHR-OBSERVATION.bp.v1\nconcept\n\t[at0000]\n"
+            )
+            .is_err()
         );
     }
 

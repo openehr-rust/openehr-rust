@@ -66,6 +66,21 @@ pub fn to_canonical_bytes<T: Serialize>(value: &T) -> Result<Vec<u8>, serde_json
 /// # Errors
 ///
 /// Returns [`serde_json::Error`] if the value cannot be serialized.
+///
+/// # Examples
+///
+/// ```
+/// use openehr::security::canonical::to_canonical_string;
+/// use std::collections::BTreeMap;
+///
+/// let s = to_canonical_string(&serde_json::json!({"units": "mg", "magnitude": 1.5}))?;
+/// assert_eq!(s, r#"{"magnitude":1.5,"units":"mg"}"#);
+///
+/// // JSON object keys are strings; a map keyed by pairs has no canonical form.
+/// let pairs = BTreeMap::from([((1, 2), "x")]);
+/// assert!(to_canonical_string(&pairs).is_err());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub fn to_canonical_string<T: Serialize>(value: &T) -> Result<String, serde_json::Error> {
     let bytes = to_canonical_bytes(value)?;
     // Every byte came from serde_json's own writer, which emits UTF-8; if not,

@@ -3,15 +3,58 @@
 Release notes with their reasoning live in [`CHANGELOG.md`](CHANGELOG.md); this
 page is the short form, plus what is coming and how to reach a human.
 
+## 0.16.0, 2026-12-16
+
+All eight crates are published at 0.16.0, a minor release with breaking changes.
+`validate()` is stricter again: it now repeats the rules that only constructors
+enforced, so a document read from JSON meets the same checks as a value built in
+Rust. That covers typed date-times, feeder audits, proportions, scales,
+identifiers, paragraphs, parties, contacts, contributions, revision histories,
+code phrases and intervals. Documents that validated before may not now.
+
+**Paths reach the whole record.** About a dozen kinds of path that openEHR's own
+queries use matched nothing, so an AQL query over them returned no rows:
+`…/defining_code/code_string`, `c/context/start_time/value`, `c/uid/value`,
+participations, links, feeder audits, interval events and code mappings among
+them. All now resolve. Where a path used to stop at a scalar it now yields the
+structure, so read one step further (`code_string`, `value`).
+
+**A store error no longer echoes stored clinical content** (`db:D-54`).
+`CONTRIBUTION.versions` holds references, and `RevisionHistory`'s
+`most_recent_version` and `most_recent_version_time_committed` return
+`Option`. An empty party is reported as `PARTY_IDENTIFIED.Basic_validity`. AQL
+reads `c[at0001]` as `c[archetype_node_id = 'at0001']`, and a printed query
+drops redundant parentheses. Every crate now requires `serde_json` 1.0.149 or
+later: older releases stored a number written `1e5` differently.
+[`CHANGELOG.md`](CHANGELOG.md) has the detail, and a list of every breaking
+change at its top.
+
+## 0.15.0, 2026-12-10
+
+All eight crates are published at 0.15.0. A JSON object that names a member twice is now
+refused in identifiers, access-control settings, and the Archetype Model's maps,
+where the last one used to win. Reading a document used to drop the
+`magnitude_status` and `accuracy` of a `DV_PROPORTION` ("> 5%" came back as "5%"),
+the `accuracy` of dates, times and durations, and `other_details` of a feeder
+audit; it no longer does, so check proportions you stored through 0.14.0 or
+earlier. `validate()` is stricter about accuracy and about dates, times and
+durations. [`CHANGELOG.md`](CHANGELOG.md) has the detail.
+
+## 0.14.0, 2026-12-08
+
+All eight crates are published at 0.14.0. If you implement `openehr_store::Store` yourself,
+there is a new required method, `commit_ehr_status_with_contribution`.
+[`CHANGELOG.md`](CHANGELOG.md) has the detail.
+
 ## 0.13.1, 2026-12-07
 
-All eight crates move to 0.13.1. Upgrade if you parse archetype text: in 0.13.0 a
+All eight crates moved to 0.13.1. Upgrade if you parse archetype text: in 0.13.0 a
 crafted `definition` could abort the process or panic it. AQL refusals also stop
 repeating values from the query. [`CHANGELOG.md`](CHANGELOG.md) has the detail.
 
 ## 0.13.0, 2026-12-05
 
-All eight crates are published at 0.13.0. Upgrade for the fixes to writes that 0.12.0
+All eight crates moved to 0.13.0. Upgrade for the fixes to writes that 0.12.0
 accepted and could not read back or answered wrongly from: deletions carrying
 content, out-of-order successors, mismatched contribution references and `EHR`
 records. Check your callers before upgrading: these are now refused.
@@ -273,7 +316,7 @@ that mentions this project; a written statement.
 Every claim below is backed by something in the repository that can be run or
 read. Nothing else about this project should be quoted as verified.
 
-- Eight crates on crates.io at 0.13.0, released 2026-12-05, implementing the
+- Eight crates on crates.io at 0.16.0, released 2026-12-16, implementing the
   openEHR Reference Model in Rust with SQL persistence for six engines.
 - **`openehr-sqlite` is at conformance level Verified** — a complete store,
   re-checked in continuous integration on every commit. Three dialects

@@ -1,0 +1,3066 @@
+{
+ "source": "openEHR/specifications-ITS-BMM components/RM/json/openehr_rm_1.1.0.bmm.json and components/BASE/json/openehr_base_1.2.0.bmm.json",
+ "commit": "1c67840603911a4e8a3e5ec74cd1593b76ce0e3d",
+ "licence": "Apache-2.0",
+ "fetched": "2026-12-08",
+ "note": "Class ancestry and property types, distilled for the read-and-write check of openehr-assets (lib:J9.17).",
+ "classes": {
+  "ACCESS_CONTROL_SETTINGS": {
+   "ancestors": [],
+   "properties": {},
+   "abstract": true,
+   "rm": true
+  },
+  "ACCESS_GROUP_REF": {
+   "ancestors": [
+    "OBJECT_REF"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "ACTION": {
+   "ancestors": [
+    "CARE_ENTRY"
+   ],
+   "properties": {
+    "time": {
+     "type": "DV_DATE_TIME",
+     "mandatory": true
+    },
+    "ism_transition": {
+     "type": "ISM_TRANSITION",
+     "mandatory": true
+    },
+    "instruction_details": {
+     "type": "INSTRUCTION_DETAILS"
+    },
+    "description": {
+     "type": "ITEM_STRUCTURE",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "ACTIVITY": {
+   "ancestors": [
+    "LOCATABLE"
+   ],
+   "properties": {
+    "timing": {
+     "type": "DV_PARSABLE"
+    },
+    "action_archetype_id": {
+     "type": "String",
+     "mandatory": true
+    },
+    "description": {
+     "type": "ITEM_STRUCTURE",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "ACTOR": {
+   "ancestors": [
+    "PARTY"
+   ],
+   "properties": {
+    "languages": {
+     "container": "List",
+     "type": "DV_TEXT"
+    },
+    "roles": {
+     "container": "List",
+     "type": "PARTY_REF"
+    }
+   },
+   "abstract": true,
+   "rm": true
+  },
+  "ADDRESS": {
+   "ancestors": [
+    "LOCATABLE"
+   ],
+   "properties": {
+    "details": {
+     "type": "ITEM_STRUCTURE",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "ADDRESSED_MESSAGE": {
+   "ancestors": [],
+   "properties": {
+    "sender": {
+     "type": "String",
+     "mandatory": true
+    },
+    "sender_reference": {
+     "type": "String",
+     "mandatory": true
+    },
+    "addressees": {
+     "container": "List",
+     "type": "String",
+     "mandatory": true
+    },
+    "urgency": {
+     "type": "Integer"
+    },
+    "message": {
+     "type": "MESSAGE",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "ADMIN_ENTRY": {
+   "ancestors": [
+    "ENTRY"
+   ],
+   "properties": {
+    "data": {
+     "type": "ITEM_STRUCTURE",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "AGENT": {
+   "ancestors": [
+    "ACTOR"
+   ],
+   "properties": {},
+   "rm": true
+  },
+  "ARCHETYPED": {
+   "ancestors": [],
+   "properties": {
+    "archetype_id": {
+     "type": "ARCHETYPE_ID",
+     "mandatory": true
+    },
+    "template_id": {
+     "type": "TEMPLATE_ID"
+    },
+    "rm_version": {
+     "type": "String",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "ARCHETYPE_ID": {
+   "ancestors": [
+    "OBJECT_ID"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "ATTESTATION": {
+   "ancestors": [
+    "AUDIT_DETAILS"
+   ],
+   "properties": {
+    "attested_view": {
+     "type": "DV_MULTIMEDIA"
+    },
+    "proof": {
+     "type": "String"
+    },
+    "items": {
+     "container": "List",
+     "type": "DV_EHR_URI"
+    },
+    "reason": {
+     "type": "DV_TEXT",
+     "mandatory": true
+    },
+    "is_pending": {
+     "type": "Boolean",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "AUDIT_DETAILS": {
+   "ancestors": [],
+   "properties": {
+    "system_id": {
+     "type": "String",
+     "mandatory": true
+    },
+    "time_committed": {
+     "type": "DV_DATE_TIME",
+     "mandatory": true
+    },
+    "change_type": {
+     "type": "DV_CODED_TEXT",
+     "mandatory": true
+    },
+    "description": {
+     "type": "DV_TEXT"
+    },
+    "committer": {
+     "type": "PARTY_PROXY",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "AUTHORED_RESOURCE": {
+   "ancestors": [],
+   "properties": {
+    "original_language": {
+     "type": "CODE_PHRASE",
+     "mandatory": true
+    },
+    "is_controlled": {
+     "type": "Boolean"
+    },
+    "translations": {
+     "type": "Hash"
+    },
+    "description": {
+     "type": "RESOURCE_DESCRIPTION"
+    },
+    "revision_history": {
+     "type": "REVISION_HISTORY"
+    }
+   },
+   "abstract": true,
+   "rm": true
+  },
+  "Any": {
+   "ancestors": [],
+   "properties": {},
+   "abstract": true,
+   "rm": false
+  },
+  "Array": {
+   "ancestors": [
+    "Container"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "BASIC_DEFINITIONS": {
+   "ancestors": [],
+   "properties": {},
+   "rm": false
+  },
+  "Boolean": {
+   "ancestors": [
+    "Any"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "CAPABILITY": {
+   "ancestors": [
+    "LOCATABLE"
+   ],
+   "properties": {
+    "credentials": {
+     "type": "ITEM_STRUCTURE",
+     "mandatory": true
+    },
+    "time_validity": {
+     "type": "DV_INTERVAL"
+    }
+   },
+   "rm": true
+  },
+  "CARE_ENTRY": {
+   "ancestors": [
+    "ENTRY"
+   ],
+   "properties": {
+    "protocol": {
+     "type": "ITEM_STRUCTURE"
+    },
+    "guideline_id": {
+     "type": "OBJECT_REF"
+    }
+   },
+   "abstract": true,
+   "rm": true
+  },
+  "CITATION": {
+   "ancestors": [
+    "VIEW_ENTRY"
+   ],
+   "properties": {
+    "source_type": {
+     "type": "String"
+    },
+    "source_ref": {
+     "type": "LOCATABLE_REF",
+     "mandatory": true
+    },
+    "source_parent_ref": {
+     "type": "LOCATABLE_REF",
+     "mandatory": true
+    },
+    "resolved": {
+     "type": "L",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "CLUSTER": {
+   "ancestors": [
+    "ITEM"
+   ],
+   "properties": {
+    "items": {
+     "container": "List",
+     "type": "ITEM",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "CODE_PHRASE": {
+   "ancestors": [],
+   "properties": {
+    "terminology_id": {
+     "type": "TERMINOLOGY_ID",
+     "mandatory": true
+    },
+    "code_string": {
+     "type": "String",
+     "mandatory": true
+    },
+    "preferred_term": {
+     "type": "String"
+    }
+   },
+   "rm": true
+  },
+  "CODE_SET_ACCESS": {
+   "ancestors": [],
+   "properties": {},
+   "rm": true
+  },
+  "COMPOSITION": {
+   "ancestors": [
+    "LOCATABLE"
+   ],
+   "properties": {
+    "language": {
+     "type": "CODE_PHRASE",
+     "mandatory": true
+    },
+    "territory": {
+     "type": "CODE_PHRASE",
+     "mandatory": true
+    },
+    "category": {
+     "type": "DV_CODED_TEXT",
+     "mandatory": true
+    },
+    "context": {
+     "type": "EVENT_CONTEXT"
+    },
+    "composer": {
+     "type": "PARTY_PROXY",
+     "mandatory": true
+    },
+    "content": {
+     "container": "List",
+     "type": "CONTENT_ITEM"
+    }
+   },
+   "rm": true
+  },
+  "CONSUMABLE_USE": {
+   "ancestors": [
+    "RESOURCE_USE"
+   ],
+   "properties": {
+    "amount": {
+     "type": "DATA_VALUE"
+    }
+   },
+   "rm": true
+  },
+  "CONTACT": {
+   "ancestors": [
+    "LOCATABLE"
+   ],
+   "properties": {
+    "addresses": {
+     "container": "List",
+     "type": "ADDRESS",
+     "mandatory": true
+    },
+    "time_validity": {
+     "type": "DV_INTERVAL"
+    }
+   },
+   "rm": true
+  },
+  "CONTENT_ITEM": {
+   "ancestors": [
+    "LOCATABLE"
+   ],
+   "properties": {},
+   "abstract": true,
+   "rm": true
+  },
+  "CONTRIBUTION": {
+   "ancestors": [],
+   "properties": {
+    "uid": {
+     "type": "HIER_OBJECT_ID",
+     "mandatory": true
+    },
+    "versions": {
+     "container": "List",
+     "type": "OBJECT_REF",
+     "mandatory": true
+    },
+    "audit": {
+     "type": "AUDIT_DETAILS",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "Cardinality": {
+   "ancestors": [],
+   "properties": {
+    "interval": {
+     "type": "Multiplicity_interval",
+     "mandatory": true
+    },
+    "is_ordered": {
+     "type": "Boolean",
+     "mandatory": true
+    },
+    "is_unique": {
+     "type": "Boolean",
+     "mandatory": true
+    }
+   },
+   "rm": false
+  },
+  "Character": {
+   "ancestors": [
+    "Ordered"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "Comparable": {
+   "ancestors": [],
+   "properties": {},
+   "abstract": true,
+   "rm": false
+  },
+  "Container": {
+   "ancestors": [
+    "Any"
+   ],
+   "properties": {},
+   "abstract": true,
+   "rm": false
+  },
+  "DATA_STRUCTURE": {
+   "ancestors": [
+    "LOCATABLE"
+   ],
+   "properties": {},
+   "abstract": true,
+   "rm": true
+  },
+  "DATA_VALUE": {
+   "ancestors": [
+    "OPENEHR_DEFINITIONS"
+   ],
+   "properties": {},
+   "abstract": true,
+   "rm": true
+  },
+  "DV_ABSOLUTE_QUANTITY": {
+   "ancestors": [
+    "DV_QUANTIFIED"
+   ],
+   "properties": {
+    "accuracy": {
+     "type": "DV_AMOUNT"
+    }
+   },
+   "abstract": true,
+   "rm": true
+  },
+  "DV_AMOUNT": {
+   "ancestors": [
+    "DV_QUANTIFIED"
+   ],
+   "properties": {
+    "accuracy_is_percent": {
+     "type": "Boolean"
+    },
+    "accuracy": {
+     "type": "Real"
+    }
+   },
+   "abstract": true,
+   "rm": true
+  },
+  "DV_BOOLEAN": {
+   "ancestors": [
+    "DATA_VALUE"
+   ],
+   "properties": {
+    "value": {
+     "type": "Boolean",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "DV_CODED_TEXT": {
+   "ancestors": [
+    "DV_TEXT"
+   ],
+   "properties": {
+    "defining_code": {
+     "type": "CODE_PHRASE",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "DV_COUNT": {
+   "ancestors": [
+    "DV_AMOUNT"
+   ],
+   "properties": {
+    "magnitude": {
+     "type": "Integer64",
+     "mandatory": true
+    },
+    "normal_range": {
+     "type": "DV_INTERVAL"
+    },
+    "other_reference_ranges": {
+     "container": "List",
+     "type": "REFERENCE_RANGE"
+    }
+   },
+   "rm": true
+  },
+  "DV_DATE": {
+   "ancestors": [
+    "DV_TEMPORAL",
+    "Iso8601_date"
+   ],
+   "properties": {
+    "value": {
+     "type": "String",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "DV_DATE_TIME": {
+   "ancestors": [
+    "DV_TEMPORAL",
+    "Iso8601_date_time"
+   ],
+   "properties": {
+    "value": {
+     "type": "String",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "DV_DURATION": {
+   "ancestors": [
+    "DV_AMOUNT",
+    "Iso8601_duration"
+   ],
+   "properties": {
+    "value": {
+     "type": "String",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "DV_EHR_URI": {
+   "ancestors": [
+    "DV_URI"
+   ],
+   "properties": {},
+   "rm": true
+  },
+  "DV_ENCAPSULATED": {
+   "ancestors": [
+    "DATA_VALUE"
+   ],
+   "properties": {
+    "charset": {
+     "type": "CODE_PHRASE"
+    },
+    "language": {
+     "type": "CODE_PHRASE"
+    }
+   },
+   "abstract": true,
+   "rm": true
+  },
+  "DV_GENERAL_TIME_SPECIFICATION": {
+   "ancestors": [
+    "DV_TIME_SPECIFICATION"
+   ],
+   "properties": {},
+   "rm": true
+  },
+  "DV_IDENTIFIER": {
+   "ancestors": [
+    "DATA_VALUE"
+   ],
+   "properties": {
+    "issuer": {
+     "type": "String"
+    },
+    "assigner": {
+     "type": "String"
+    },
+    "id": {
+     "type": "String",
+     "mandatory": true
+    },
+    "type": {
+     "type": "String"
+    }
+   },
+   "rm": true
+  },
+  "DV_INTERVAL": {
+   "ancestors": [
+    "DATA_VALUE",
+    "Interval"
+   ],
+   "properties": {},
+   "rm": true
+  },
+  "DV_MULTIMEDIA": {
+   "ancestors": [
+    "DV_ENCAPSULATED"
+   ],
+   "properties": {
+    "alternate_text": {
+     "type": "String"
+    },
+    "uri": {
+     "type": "DV_URI"
+    },
+    "data": {
+     "container": "Array",
+     "type": "Octet"
+    },
+    "media_type": {
+     "type": "CODE_PHRASE",
+     "mandatory": true
+    },
+    "compression_algorithm": {
+     "type": "CODE_PHRASE"
+    },
+    "integrity_check": {
+     "container": "Array",
+     "type": "Octet"
+    },
+    "integrity_check_algorithm": {
+     "type": "CODE_PHRASE"
+    },
+    "thumbnail": {
+     "type": "DV_MULTIMEDIA"
+    },
+    "size": {
+     "type": "Integer",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "DV_ORDERED": {
+   "ancestors": [
+    "DATA_VALUE",
+    "Ordered"
+   ],
+   "properties": {
+    "normal_status": {
+     "type": "CODE_PHRASE"
+    },
+    "normal_range": {
+     "type": "DV_INTERVAL"
+    },
+    "other_reference_ranges": {
+     "container": "List",
+     "type": "REFERENCE_RANGE"
+    }
+   },
+   "abstract": true,
+   "rm": true
+  },
+  "DV_ORDINAL": {
+   "ancestors": [
+    "DV_ORDERED"
+   ],
+   "properties": {
+    "symbol": {
+     "type": "DV_CODED_TEXT",
+     "mandatory": true
+    },
+    "value": {
+     "type": "Integer",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "DV_PARAGRAPH": {
+   "ancestors": [
+    "DATA_VALUE"
+   ],
+   "properties": {
+    "items": {
+     "container": "List",
+     "type": "DV_TEXT",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "DV_PARSABLE": {
+   "ancestors": [
+    "DV_ENCAPSULATED"
+   ],
+   "properties": {
+    "value": {
+     "type": "String",
+     "mandatory": true
+    },
+    "formalism": {
+     "type": "String",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "DV_PERIODIC_TIME_SPECIFICATION": {
+   "ancestors": [
+    "DV_TIME_SPECIFICATION"
+   ],
+   "properties": {},
+   "rm": true
+  },
+  "DV_PROPORTION": {
+   "ancestors": [
+    "PROPORTION_KIND",
+    "DV_AMOUNT"
+   ],
+   "properties": {
+    "numerator": {
+     "type": "Real",
+     "mandatory": true
+    },
+    "denominator": {
+     "type": "Real",
+     "mandatory": true
+    },
+    "type": {
+     "type": "Integer",
+     "mandatory": true
+    },
+    "precision": {
+     "type": "Integer"
+    },
+    "normal_range": {
+     "type": "DV_INTERVAL"
+    },
+    "other_reference_ranges": {
+     "container": "List",
+     "type": "REFERENCE_RANGE"
+    }
+   },
+   "rm": true
+  },
+  "DV_QUANTIFIED": {
+   "ancestors": [
+    "DV_ORDERED"
+   ],
+   "properties": {
+    "magnitude_status": {
+     "type": "String"
+    },
+    "accuracy": {
+     "type": "Any"
+    }
+   },
+   "abstract": true,
+   "rm": true
+  },
+  "DV_QUANTITY": {
+   "ancestors": [
+    "DV_AMOUNT"
+   ],
+   "properties": {
+    "magnitude": {
+     "type": "Real",
+     "mandatory": true
+    },
+    "precision": {
+     "type": "Integer"
+    },
+    "units": {
+     "type": "String",
+     "mandatory": true
+    },
+    "normal_range": {
+     "type": "DV_INTERVAL"
+    },
+    "other_reference_ranges": {
+     "container": "List",
+     "type": "REFERENCE_RANGE"
+    },
+    "units_system": {
+     "type": "String"
+    },
+    "units_display_name": {
+     "type": "String"
+    }
+   },
+   "rm": true
+  },
+  "DV_SCALE": {
+   "ancestors": [
+    "DV_ORDERED"
+   ],
+   "properties": {
+    "symbol": {
+     "type": "DV_CODED_TEXT",
+     "mandatory": true
+    },
+    "value": {
+     "type": "Real",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "DV_STATE": {
+   "ancestors": [
+    "DATA_VALUE"
+   ],
+   "properties": {
+    "value": {
+     "type": "DV_CODED_TEXT",
+     "mandatory": true
+    },
+    "is_terminal": {
+     "type": "Boolean",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "DV_TEMPORAL": {
+   "ancestors": [
+    "DV_ABSOLUTE_QUANTITY"
+   ],
+   "properties": {
+    "accuracy": {
+     "type": "DV_DURATION"
+    }
+   },
+   "abstract": true,
+   "rm": true
+  },
+  "DV_TEXT": {
+   "ancestors": [
+    "DATA_VALUE"
+   ],
+   "properties": {
+    "value": {
+     "type": "String",
+     "mandatory": true
+    },
+    "hyperlink": {
+     "type": "DV_URI"
+    },
+    "formatting": {
+     "type": "String"
+    },
+    "mappings": {
+     "container": "List",
+     "type": "TERM_MAPPING"
+    },
+    "language": {
+     "type": "CODE_PHRASE"
+    },
+    "encoding": {
+     "type": "CODE_PHRASE"
+    }
+   },
+   "rm": true
+  },
+  "DV_TIME": {
+   "ancestors": [
+    "DV_TEMPORAL",
+    "Iso8601_time"
+   ],
+   "properties": {
+    "value": {
+     "type": "String",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "DV_TIME_SPECIFICATION": {
+   "ancestors": [
+    "DATA_VALUE"
+   ],
+   "properties": {
+    "value": {
+     "type": "DV_PARSABLE",
+     "mandatory": true
+    }
+   },
+   "abstract": true,
+   "rm": true
+  },
+  "DV_URI": {
+   "ancestors": [
+    "DATA_VALUE"
+   ],
+   "properties": {
+    "value": {
+     "type": "String",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "Double": {
+   "ancestors": [
+    "Ordered_Numeric"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "EHR": {
+   "ancestors": [],
+   "properties": {
+    "system_id": {
+     "type": "HIER_OBJECT_ID",
+     "mandatory": true
+    },
+    "ehr_id": {
+     "type": "HIER_OBJECT_ID",
+     "mandatory": true
+    },
+    "contributions": {
+     "container": "List",
+     "type": "OBJECT_REF"
+    },
+    "ehr_status": {
+     "type": "OBJECT_REF",
+     "mandatory": true
+    },
+    "ehr_access": {
+     "type": "OBJECT_REF",
+     "mandatory": true
+    },
+    "compositions": {
+     "container": "List",
+     "type": "OBJECT_REF"
+    },
+    "directory": {
+     "type": "OBJECT_REF"
+    },
+    "time_created": {
+     "type": "DV_DATE_TIME",
+     "mandatory": true
+    },
+    "folders": {
+     "container": "List",
+     "type": "OBJECT_REF"
+    }
+   },
+   "rm": true
+  },
+  "EHR_ACCESS": {
+   "ancestors": [
+    "LOCATABLE"
+   ],
+   "properties": {
+    "settings": {
+     "type": "ACCESS_CONTROL_SETTINGS"
+    }
+   },
+   "rm": true
+  },
+  "EHR_STATUS": {
+   "ancestors": [
+    "LOCATABLE"
+   ],
+   "properties": {
+    "subject": {
+     "type": "PARTY_SELF",
+     "mandatory": true
+    },
+    "is_queryable": {
+     "type": "Boolean",
+     "mandatory": true
+    },
+    "is_modifiable": {
+     "type": "Boolean",
+     "mandatory": true
+    },
+    "other_details": {
+     "type": "ITEM_STRUCTURE"
+    }
+   },
+   "rm": true
+  },
+  "ELEMENT": {
+   "ancestors": [
+    "ITEM"
+   ],
+   "properties": {
+    "null_flavour": {
+     "type": "DV_CODED_TEXT"
+    },
+    "value": {
+     "type": "DATA_VALUE"
+    },
+    "null_reason": {
+     "type": "DV_TEXT"
+    }
+   },
+   "rm": true
+  },
+  "ENTRY": {
+   "ancestors": [
+    "CONTENT_ITEM"
+   ],
+   "properties": {
+    "language": {
+     "type": "CODE_PHRASE",
+     "mandatory": true
+    },
+    "encoding": {
+     "type": "CODE_PHRASE",
+     "mandatory": true
+    },
+    "other_participations": {
+     "container": "List",
+     "type": "PARTICIPATION"
+    },
+    "workflow_id": {
+     "type": "OBJECT_REF"
+    },
+    "subject": {
+     "type": "PARTY_PROXY",
+     "mandatory": true
+    },
+    "provider": {
+     "type": "PARTY_PROXY"
+    }
+   },
+   "abstract": true,
+   "rm": true
+  },
+  "EVALUATION": {
+   "ancestors": [
+    "CARE_ENTRY"
+   ],
+   "properties": {
+    "data": {
+     "type": "ITEM_STRUCTURE",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "EVENT": {
+   "ancestors": [
+    "LOCATABLE"
+   ],
+   "properties": {
+    "time": {
+     "type": "DV_DATE_TIME",
+     "mandatory": true
+    },
+    "state": {
+     "type": "ITEM_STRUCTURE"
+    },
+    "data": {
+     "type": "T",
+     "mandatory": true
+    }
+   },
+   "abstract": true,
+   "rm": true
+  },
+  "EVENT_CONTEXT": {
+   "ancestors": [
+    "PATHABLE"
+   ],
+   "properties": {
+    "start_time": {
+     "type": "DV_DATE_TIME",
+     "mandatory": true
+    },
+    "end_time": {
+     "type": "DV_DATE_TIME"
+    },
+    "location": {
+     "type": "String"
+    },
+    "setting": {
+     "type": "DV_CODED_TEXT",
+     "mandatory": true
+    },
+    "other_context": {
+     "type": "ITEM_STRUCTURE"
+    },
+    "health_care_facility": {
+     "type": "PARTY_IDENTIFIED"
+    },
+    "participations": {
+     "container": "List",
+     "type": "PARTICIPATION"
+    }
+   },
+   "rm": true
+  },
+  "EXTERNAL_ENVIRONMENT_ACCESS": {
+   "ancestors": [
+    "TERMINOLOGY_SERVICE",
+    "MEASUREMENT_SERVICE"
+   ],
+   "properties": {},
+   "abstract": true,
+   "rm": true
+  },
+  "EXTRACT": {
+   "ancestors": [
+    "LOCATABLE"
+   ],
+   "properties": {
+    "chapters": {
+     "container": "List",
+     "type": "EXTRACT_CHAPTER"
+    },
+    "specification": {
+     "type": "EXTRACT_SPEC"
+    },
+    "request_id": {
+     "type": "HIER_OBJECT_ID"
+    },
+    "time_created": {
+     "type": "DV_DATE_TIME",
+     "mandatory": true
+    },
+    "system_id": {
+     "type": "HIER_OBJECT_ID",
+     "mandatory": true
+    },
+    "sequence_nr": {
+     "type": "Integer",
+     "mandatory": true
+    },
+    "participations": {
+     "container": "List",
+     "type": "EXTRACT_PARTICIPATION"
+    }
+   },
+   "rm": true
+  },
+  "EXTRACT_ACTION_REQUEST": {
+   "ancestors": [
+    "LOCATABLE"
+   ],
+   "properties": {
+    "request_id": {
+     "type": "OBJECT_REF",
+     "mandatory": true
+    },
+    "uid": {
+     "type": "HIER_OBJECT_ID",
+     "mandatory": true
+    },
+    "action": {
+     "type": "DV_CODED_TEXT",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "EXTRACT_CHAPTER": {
+   "ancestors": [
+    "LOCATABLE"
+   ],
+   "properties": {
+    "items": {
+     "container": "List",
+     "type": "EXTRACT_ITEM"
+    }
+   },
+   "rm": true
+  },
+  "EXTRACT_CONTENT_ITEM": {
+   "ancestors": [
+    "EXTRACT_ITEM"
+   ],
+   "properties": {
+    "is_primary": {
+     "type": "Boolean",
+     "mandatory": true
+    },
+    "is_changed": {
+     "type": "Boolean"
+    },
+    "is_masked": {
+     "type": "Boolean"
+    },
+    "item": {
+     "type": "Any"
+    }
+   },
+   "abstract": true,
+   "rm": true
+  },
+  "EXTRACT_ENTITY_CHAPTER": {
+   "ancestors": [
+    "EXTRACT_CHAPTER"
+   ],
+   "properties": {
+    "extract_id_key": {
+     "type": "String",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "EXTRACT_ENTITY_MANIFEST": {
+   "ancestors": [],
+   "properties": {
+    "extract_id_key": {
+     "type": "String",
+     "mandatory": true
+    },
+    "ehr_id": {
+     "type": "String"
+    },
+    "subject_id": {
+     "type": "String"
+    },
+    "other_ids": {
+     "container": "List",
+     "type": "String"
+    },
+    "item_list": {
+     "container": "List",
+     "type": "OBJECT_REF"
+    }
+   },
+   "rm": true
+  },
+  "EXTRACT_ERROR": {
+   "ancestors": [],
+   "properties": {
+    "request_id": {
+     "type": "OBJECT_REF"
+    },
+    "reason": {
+     "type": "DV_TEXT",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "EXTRACT_FOLDER": {
+   "ancestors": [
+    "EXTRACT_ITEM"
+   ],
+   "properties": {
+    "items": {
+     "container": "List",
+     "type": "EXTRACT_ITEM"
+    }
+   },
+   "rm": true
+  },
+  "EXTRACT_ITEM": {
+   "ancestors": [
+    "LOCATABLE"
+   ],
+   "properties": {},
+   "abstract": true,
+   "rm": true
+  },
+  "EXTRACT_MANIFEST": {
+   "ancestors": [],
+   "properties": {
+    "entities": {
+     "container": "List",
+     "type": "EXTRACT_ENTITY_MANIFEST",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "EXTRACT_PARTICIPATION": {
+   "ancestors": [],
+   "properties": {
+    "time": {
+     "type": "DV_INTERVAL"
+    },
+    "function": {
+     "type": "DV_TEXT",
+     "mandatory": true
+    },
+    "mode": {
+     "type": "DV_CODED_TEXT"
+    },
+    "performer": {
+     "type": "String",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "EXTRACT_REQUEST": {
+   "ancestors": [
+    "LOCATABLE"
+   ],
+   "properties": {
+    "extract_spec": {
+     "type": "EXTRACT_SPEC",
+     "mandatory": true
+    },
+    "update_spec": {
+     "type": "EXTRACT_UPDATE_SPEC"
+    },
+    "uid": {
+     "type": "HIER_OBJECT_ID",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "EXTRACT_SPEC": {
+   "ancestors": [],
+   "properties": {
+    "version_spec": {
+     "type": "EXTRACT_VERSION_SPEC"
+    },
+    "manifest": {
+     "type": "EXTRACT_MANIFEST",
+     "mandatory": true
+    },
+    "extract_type": {
+     "type": "DV_CODED_TEXT",
+     "mandatory": true
+    },
+    "include_multimedia": {
+     "type": "Boolean",
+     "mandatory": true
+    },
+    "priority": {
+     "type": "Integer",
+     "mandatory": true
+    },
+    "link_depth": {
+     "type": "Integer",
+     "mandatory": true
+    },
+    "criteria": {
+     "container": "List",
+     "type": "DV_PARSABLE"
+    },
+    "other_details": {
+     "type": "ITEM_STRUCTURE"
+    }
+   },
+   "rm": true
+  },
+  "EXTRACT_UPDATE_SPEC": {
+   "ancestors": [],
+   "properties": {
+    "persist_in_server": {
+     "type": "Boolean",
+     "mandatory": true
+    },
+    "repeat_period": {
+     "type": "DV_DURATION"
+    },
+    "trigger_events": {
+     "container": "List",
+     "type": "DV_CODED_TEXT"
+    },
+    "update_method": {
+     "type": "CODE_PHRASE",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "EXTRACT_VERSION_SPEC": {
+   "ancestors": [],
+   "properties": {
+    "include_all_versions": {
+     "type": "Boolean",
+     "mandatory": true
+    },
+    "commit_time_interval": {
+     "type": "DV_INTERVAL"
+    },
+    "include_revision_history": {
+     "type": "Boolean",
+     "mandatory": true
+    },
+    "include_data": {
+     "type": "Boolean",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "Env": {
+   "ancestors": [],
+   "properties": {},
+   "rm": false
+  },
+  "FEEDER_AUDIT": {
+   "ancestors": [],
+   "properties": {
+    "originating_system_item_ids": {
+     "container": "List",
+     "type": "DV_IDENTIFIER"
+    },
+    "feeder_system_item_ids": {
+     "container": "List",
+     "type": "DV_IDENTIFIER"
+    },
+    "original_content": {
+     "type": "DV_ENCAPSULATED"
+    },
+    "originating_system_audit": {
+     "type": "FEEDER_AUDIT_DETAILS",
+     "mandatory": true
+    },
+    "feeder_system_audit": {
+     "type": "FEEDER_AUDIT_DETAILS"
+    }
+   },
+   "rm": true
+  },
+  "FEEDER_AUDIT_DETAILS": {
+   "ancestors": [],
+   "properties": {
+    "system_id": {
+     "type": "String",
+     "mandatory": true
+    },
+    "location": {
+     "type": "PARTY_IDENTIFIED"
+    },
+    "subject": {
+     "type": "PARTY_PROXY"
+    },
+    "provider": {
+     "type": "PARTY_IDENTIFIED"
+    },
+    "time": {
+     "type": "DV_DATE_TIME"
+    },
+    "version_id": {
+     "type": "String"
+    },
+    "other_details": {
+     "type": "ITEM_STRUCTURE"
+    }
+   },
+   "rm": true
+  },
+  "FOLDER": {
+   "ancestors": [
+    "LOCATABLE"
+   ],
+   "properties": {
+    "items": {
+     "container": "List",
+     "type": "OBJECT_REF"
+    },
+    "folders": {
+     "container": "List",
+     "type": "FOLDER"
+    },
+    "details": {
+     "type": "ITEM_STRUCTURE"
+    }
+   },
+   "rm": true
+  },
+  "FUNCTION": {
+   "ancestors": [
+    "ROUTINE"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "GENERIC_CONTENT_ITEM": {
+   "ancestors": [
+    "EXTRACT_CONTENT_ITEM"
+   ],
+   "properties": {
+    "item_type": {
+     "type": "DV_CODED_TEXT"
+    },
+    "item_type_version": {
+     "type": "String"
+    },
+    "author": {
+     "type": "String"
+    },
+    "creation_time": {
+     "type": "Iso8601_date_time"
+    },
+    "authoriser": {
+     "type": "String"
+    },
+    "authorisation_time": {
+     "type": "Iso8601_date_time"
+    },
+    "item_status": {
+     "type": "DV_CODED_TEXT"
+    },
+    "version_id": {
+     "type": "String"
+    },
+    "version_set_id": {
+     "type": "String"
+    },
+    "system_id": {
+     "type": "String"
+    },
+    "other_details": {
+     "type": "Hash"
+    },
+    "item": {
+     "type": "LOCATABLE"
+    }
+   },
+   "rm": true
+  },
+  "GENERIC_ENTRY": {
+   "ancestors": [
+    "CONTENT_ITEM"
+   ],
+   "properties": {
+    "data": {
+     "type": "ITEM_TREE",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "GENERIC_ID": {
+   "ancestors": [
+    "OBJECT_ID"
+   ],
+   "properties": {
+    "scheme": {
+     "type": "String",
+     "mandatory": true
+    }
+   },
+   "rm": false
+  },
+  "GROUP": {
+   "ancestors": [
+    "ACTOR"
+   ],
+   "properties": {},
+   "rm": true
+  },
+  "HIER_OBJECT_ID": {
+   "ancestors": [
+    "UID_BASED_ID"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "HISTORY": {
+   "ancestors": [
+    "DATA_STRUCTURE"
+   ],
+   "properties": {
+    "origin": {
+     "type": "DV_DATE_TIME",
+     "mandatory": true
+    },
+    "period": {
+     "type": "DV_DURATION"
+    },
+    "duration": {
+     "type": "DV_DURATION"
+    },
+    "summary": {
+     "type": "ITEM_STRUCTURE"
+    },
+    "events": {
+     "container": "List",
+     "type": "EVENT"
+    }
+   },
+   "rm": true
+  },
+  "Hash": {
+   "ancestors": [
+    "Container"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "IMPORTED_VERSION": {
+   "ancestors": [
+    "VERSION"
+   ],
+   "properties": {
+    "item": {
+     "type": "ORIGINAL_VERSION",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "INSTRUCTION": {
+   "ancestors": [
+    "CARE_ENTRY"
+   ],
+   "properties": {
+    "narrative": {
+     "type": "DV_TEXT",
+     "mandatory": true
+    },
+    "expiry_time": {
+     "type": "DV_DATE_TIME"
+    },
+    "wf_definition": {
+     "type": "DV_PARSABLE"
+    },
+    "activities": {
+     "container": "List",
+     "type": "ACTIVITY"
+    }
+   },
+   "rm": true
+  },
+  "INSTRUCTION_DETAILS": {
+   "ancestors": [
+    "PATHABLE"
+   ],
+   "properties": {
+    "instruction_id": {
+     "type": "LOCATABLE_REF",
+     "mandatory": true
+    },
+    "activity_id": {
+     "type": "String",
+     "mandatory": true
+    },
+    "wf_details": {
+     "type": "ITEM_STRUCTURE"
+    }
+   },
+   "rm": true
+  },
+  "INTERNET_ID": {
+   "ancestors": [
+    "UID"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "INTERVAL_EVENT": {
+   "ancestors": [
+    "EVENT"
+   ],
+   "properties": {
+    "width": {
+     "type": "DV_DURATION",
+     "mandatory": true
+    },
+    "sample_count": {
+     "type": "Integer"
+    },
+    "math_function": {
+     "type": "DV_CODED_TEXT",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "ISM_TRANSITION": {
+   "ancestors": [
+    "PATHABLE"
+   ],
+   "properties": {
+    "current_state": {
+     "type": "DV_CODED_TEXT",
+     "mandatory": true
+    },
+    "transition": {
+     "type": "DV_CODED_TEXT"
+    },
+    "careflow_step": {
+     "type": "DV_CODED_TEXT"
+    },
+    "reason": {
+     "container": "List",
+     "type": "DV_TEXT"
+    }
+   },
+   "rm": true
+  },
+  "ISO_OID": {
+   "ancestors": [
+    "UID"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "ITEM": {
+   "ancestors": [
+    "LOCATABLE"
+   ],
+   "properties": {},
+   "abstract": true,
+   "rm": true
+  },
+  "ITEM_LIST": {
+   "ancestors": [
+    "ITEM_STRUCTURE"
+   ],
+   "properties": {
+    "items": {
+     "container": "List",
+     "type": "ELEMENT"
+    }
+   },
+   "rm": true
+  },
+  "ITEM_SINGLE": {
+   "ancestors": [
+    "ITEM_STRUCTURE"
+   ],
+   "properties": {
+    "item": {
+     "type": "ELEMENT",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "ITEM_STRUCTURE": {
+   "ancestors": [
+    "DATA_STRUCTURE"
+   ],
+   "properties": {},
+   "abstract": true,
+   "rm": true
+  },
+  "ITEM_TABLE": {
+   "ancestors": [
+    "ITEM_STRUCTURE"
+   ],
+   "properties": {
+    "rows": {
+     "container": "List",
+     "type": "CLUSTER"
+    }
+   },
+   "rm": true
+  },
+  "ITEM_TAG": {
+   "ancestors": [],
+   "properties": {
+    "target": {
+     "type": "UID_BASED_ID",
+     "mandatory": true
+    },
+    "target_path": {
+     "type": "String"
+    },
+    "key": {
+     "type": "String",
+     "mandatory": true
+    },
+    "value": {
+     "type": "String"
+    },
+    "owner_id": {
+     "type": "OBJECT_REF",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "ITEM_TREE": {
+   "ancestors": [
+    "ITEM_STRUCTURE"
+   ],
+   "properties": {
+    "items": {
+     "container": "List",
+     "type": "ITEM"
+    }
+   },
+   "rm": true
+  },
+  "Integer": {
+   "ancestors": [
+    "Ordered_Numeric"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "Integer64": {
+   "ancestors": [
+    "Ordered_Numeric"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "Interval": {
+   "ancestors": [
+    "Any"
+   ],
+   "properties": {
+    "lower": {
+     "type": "T"
+    },
+    "upper": {
+     "type": "T"
+    },
+    "lower_unbounded": {
+     "type": "Boolean",
+     "mandatory": true
+    },
+    "upper_unbounded": {
+     "type": "Boolean",
+     "mandatory": true
+    },
+    "lower_included": {
+     "type": "Boolean",
+     "mandatory": true
+    },
+    "upper_included": {
+     "type": "Boolean",
+     "mandatory": true
+    }
+   },
+   "abstract": true,
+   "rm": false
+  },
+  "Iso8601_date": {
+   "ancestors": [
+    "Iso8601_type"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "Iso8601_date_time": {
+   "ancestors": [
+    "Iso8601_type"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "Iso8601_duration": {
+   "ancestors": [
+    "Iso8601_type"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "Iso8601_time": {
+   "ancestors": [
+    "Iso8601_type"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "Iso8601_timezone": {
+   "ancestors": [
+    "Iso8601_type"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "Iso8601_type": {
+   "ancestors": [
+    "Temporal",
+    "Time_Definitions"
+   ],
+   "properties": {
+    "value": {
+     "type": "String",
+     "mandatory": true
+    }
+   },
+   "abstract": true,
+   "rm": false
+  },
+  "LINK": {
+   "ancestors": [],
+   "properties": {
+    "meaning": {
+     "type": "DV_TEXT",
+     "mandatory": true
+    },
+    "type": {
+     "type": "DV_TEXT",
+     "mandatory": true
+    },
+    "target": {
+     "type": "DV_EHR_URI",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "LOCATABLE": {
+   "ancestors": [
+    "PATHABLE"
+   ],
+   "properties": {
+    "name": {
+     "type": "DV_TEXT",
+     "mandatory": true
+    },
+    "archetype_node_id": {
+     "type": "String",
+     "mandatory": true
+    },
+    "uid": {
+     "type": "UID_BASED_ID"
+    },
+    "links": {
+     "container": "List",
+     "type": "LINK"
+    },
+    "archetype_details": {
+     "type": "ARCHETYPED"
+    },
+    "feeder_audit": {
+     "type": "FEEDER_AUDIT"
+    }
+   },
+   "abstract": true,
+   "rm": true
+  },
+  "LOCATABLE_REF": {
+   "ancestors": [
+    "OBJECT_REF"
+   ],
+   "properties": {
+    "path": {
+     "type": "String"
+    },
+    "id": {
+     "type": "UID_BASED_ID",
+     "mandatory": true
+    }
+   },
+   "rm": false
+  },
+  "List": {
+   "ancestors": [
+    "Container"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "Locale": {
+   "ancestors": [],
+   "properties": {},
+   "rm": false
+  },
+  "MEASUREMENT_SERVICE": {
+   "ancestors": [],
+   "properties": {},
+   "rm": true
+  },
+  "MESSAGE": {
+   "ancestors": [],
+   "properties": {
+    "audit": {
+     "type": "AUDIT_DETAILS",
+     "mandatory": true
+    },
+    "author": {
+     "type": "PARTY_PROXY",
+     "mandatory": true
+    },
+    "content": {
+     "type": "MESSAGE_CONTENT",
+     "mandatory": true
+    },
+    "signature": {
+     "type": "String"
+    }
+   },
+   "rm": true
+  },
+  "MESSAGE_CONTENT": {
+   "ancestors": [],
+   "properties": {},
+   "abstract": true,
+   "rm": true
+  },
+  "Math": {
+   "ancestors": [],
+   "properties": {},
+   "rm": false
+  },
+  "Multiplicity_interval": {
+   "ancestors": [
+    "Proper_interval"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "Numeric": {
+   "ancestors": [
+    "Any"
+   ],
+   "properties": {},
+   "abstract": true,
+   "rm": false
+  },
+  "OBJECT_ID": {
+   "ancestors": [],
+   "properties": {
+    "value": {
+     "type": "String",
+     "mandatory": true
+    }
+   },
+   "abstract": true,
+   "rm": false
+  },
+  "OBJECT_REF": {
+   "ancestors": [],
+   "properties": {
+    "namespace": {
+     "type": "String",
+     "mandatory": true
+    },
+    "type": {
+     "type": "String",
+     "mandatory": true
+    },
+    "id": {
+     "type": "OBJECT_ID",
+     "mandatory": true
+    }
+   },
+   "rm": false
+  },
+  "OBJECT_VERSION_ID": {
+   "ancestors": [
+    "UID_BASED_ID"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "OBSERVATION": {
+   "ancestors": [
+    "CARE_ENTRY"
+   ],
+   "properties": {
+    "data": {
+     "type": "HISTORY",
+     "mandatory": true
+    },
+    "state": {
+     "type": "HISTORY"
+    }
+   },
+   "rm": true
+  },
+  "OPENEHR_CODE_SET_IDENTIFIERS": {
+   "ancestors": [],
+   "properties": {},
+   "rm": true
+  },
+  "OPENEHR_CONTENT_ITEM": {
+   "ancestors": [
+    "EXTRACT_CONTENT_ITEM"
+   ],
+   "properties": {
+    "item": {
+     "type": "X_VERSIONED_OBJECT"
+    }
+   },
+   "rm": true
+  },
+  "OPENEHR_DEFINITIONS": {
+   "ancestors": [
+    "BASIC_DEFINITIONS"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "OPENEHR_TERMINOLOGY_GROUP_IDENTIFIERS": {
+   "ancestors": [],
+   "properties": {},
+   "rm": true
+  },
+  "ORGANISATION": {
+   "ancestors": [
+    "ACTOR"
+   ],
+   "properties": {},
+   "rm": true
+  },
+  "ORIGINAL_VERSION": {
+   "ancestors": [
+    "VERSION"
+   ],
+   "properties": {
+    "uid": {
+     "type": "OBJECT_VERSION_ID",
+     "mandatory": true
+    },
+    "preceding_version_uid": {
+     "type": "OBJECT_VERSION_ID"
+    },
+    "other_input_version_uids": {
+     "container": "List",
+     "type": "OBJECT_VERSION_ID"
+    },
+    "lifecycle_state": {
+     "type": "DV_CODED_TEXT",
+     "mandatory": true
+    },
+    "attestations": {
+     "container": "List",
+     "type": "ATTESTATION"
+    },
+    "data": {
+     "type": "T"
+    }
+   },
+   "rm": true
+  },
+  "Octet": {
+   "ancestors": [
+    "Ordered"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "Ordered": {
+   "ancestors": [
+    "Any"
+   ],
+   "properties": {},
+   "abstract": true,
+   "rm": false
+  },
+  "Ordered_Numeric": {
+   "ancestors": [
+    "Ordered",
+    "Numeric"
+   ],
+   "properties": {},
+   "abstract": true,
+   "rm": false
+  },
+  "PARTICIPATION": {
+   "ancestors": [],
+   "properties": {
+    "function": {
+     "type": "DV_TEXT",
+     "mandatory": true
+    },
+    "mode": {
+     "type": "DV_CODED_TEXT"
+    },
+    "performer": {
+     "type": "PARTY_PROXY",
+     "mandatory": true
+    },
+    "time": {
+     "type": "DV_INTERVAL"
+    }
+   },
+   "rm": true
+  },
+  "PARTY": {
+   "ancestors": [
+    "LOCATABLE"
+   ],
+   "properties": {
+    "identities": {
+     "container": "List",
+     "type": "PARTY_IDENTITY",
+     "mandatory": true
+    },
+    "contacts": {
+     "container": "List",
+     "type": "CONTACT"
+    },
+    "details": {
+     "type": "ITEM_STRUCTURE"
+    },
+    "reverse_relationships": {
+     "container": "List",
+     "type": "LOCATABLE_REF"
+    },
+    "relationships": {
+     "container": "List",
+     "type": "PARTY_RELATIONSHIP"
+    }
+   },
+   "abstract": true,
+   "rm": true
+  },
+  "PARTY_IDENTIFIED": {
+   "ancestors": [
+    "PARTY_PROXY"
+   ],
+   "properties": {
+    "name": {
+     "type": "String"
+    },
+    "identifiers": {
+     "container": "List",
+     "type": "DV_IDENTIFIER"
+    }
+   },
+   "rm": true
+  },
+  "PARTY_IDENTITY": {
+   "ancestors": [
+    "LOCATABLE"
+   ],
+   "properties": {
+    "details": {
+     "type": "ITEM_STRUCTURE",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "PARTY_PROXY": {
+   "ancestors": [],
+   "properties": {
+    "external_ref": {
+     "type": "PARTY_REF"
+    }
+   },
+   "abstract": true,
+   "rm": true
+  },
+  "PARTY_REF": {
+   "ancestors": [
+    "OBJECT_REF"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "PARTY_RELATED": {
+   "ancestors": [
+    "PARTY_IDENTIFIED"
+   ],
+   "properties": {
+    "relationship": {
+     "type": "DV_CODED_TEXT",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "PARTY_RELATIONSHIP": {
+   "ancestors": [
+    "LOCATABLE"
+   ],
+   "properties": {
+    "details": {
+     "type": "ITEM_STRUCTURE"
+    },
+    "target": {
+     "type": "PARTY_REF",
+     "mandatory": true
+    },
+    "time_validity": {
+     "type": "DV_INTERVAL"
+    },
+    "source": {
+     "type": "PARTY_REF",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "PARTY_SELF": {
+   "ancestors": [
+    "PARTY_PROXY"
+   ],
+   "properties": {},
+   "rm": true
+  },
+  "PATHABLE": {
+   "ancestors": [
+    "Any"
+   ],
+   "properties": {},
+   "abstract": true,
+   "rm": true
+  },
+  "PERSON": {
+   "ancestors": [
+    "ACTOR"
+   ],
+   "properties": {},
+   "rm": true
+  },
+  "POINT_EVENT": {
+   "ancestors": [
+    "EVENT"
+   ],
+   "properties": {},
+   "rm": true
+  },
+  "PROCEDURE": {
+   "ancestors": [
+    "ROUTINE"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "PROPORTION_KIND": {
+   "ancestors": [
+    "Integer"
+   ],
+   "properties": {},
+   "rm": true
+  },
+  "Point_interval": {
+   "ancestors": [
+    "Interval"
+   ],
+   "properties": {
+    "lower_unbounded": {
+     "type": "Boolean",
+     "mandatory": true
+    },
+    "upper_unbounded": {
+     "type": "Boolean",
+     "mandatory": true
+    },
+    "lower_included": {
+     "type": "Boolean",
+     "mandatory": true
+    },
+    "upper_included": {
+     "type": "Boolean",
+     "mandatory": true
+    }
+   },
+   "rm": false
+  },
+  "Proper_interval": {
+   "ancestors": [
+    "Interval"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "Quantity_converter": {
+   "ancestors": [],
+   "properties": {},
+   "rm": false
+  },
+  "REFERENCE_RANGE": {
+   "ancestors": [],
+   "properties": {
+    "meaning": {
+     "type": "DV_TEXT",
+     "mandatory": true
+    },
+    "range": {
+     "type": "DV_INTERVAL",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "RESOURCE_ANNOTATIONS": {
+   "ancestors": [],
+   "properties": {
+    "documentation": {
+     "type": "Hash",
+     "mandatory": true
+    }
+   },
+   "rm": false
+  },
+  "RESOURCE_DESCRIPTION": {
+   "ancestors": [],
+   "properties": {
+    "original_author": {
+     "type": "Hash",
+     "mandatory": true
+    },
+    "other_contributors": {
+     "container": "List",
+     "type": "String"
+    },
+    "lifecycle_state": {
+     "type": "String",
+     "mandatory": true
+    },
+    "resource_package_uri": {
+     "type": "String"
+    },
+    "other_details": {
+     "type": "Hash"
+    },
+    "parent_resource": {
+     "type": "AUTHORED_RESOURCE",
+     "mandatory": true
+    },
+    "details": {
+     "type": "Hash",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "RESOURCE_DESCRIPTION_ITEM": {
+   "ancestors": [],
+   "properties": {
+    "language": {
+     "type": "CODE_PHRASE",
+     "mandatory": true
+    },
+    "purpose": {
+     "type": "String",
+     "mandatory": true
+    },
+    "keywords": {
+     "container": "List",
+     "type": "String"
+    },
+    "use": {
+     "type": "String"
+    },
+    "misuse": {
+     "type": "String"
+    },
+    "copyright": {
+     "type": "String"
+    },
+    "original_resource_uri": {
+     "type": "Hash"
+    },
+    "other_details": {
+     "type": "Hash"
+    }
+   },
+   "rm": true
+  },
+  "RESOURCE_USAGE": {
+   "ancestors": [],
+   "properties": {
+    "prospective": {
+     "type": "RESOURCE_USE",
+     "mandatory": true
+    },
+    "actual": {
+     "type": "RESOURCE_USE",
+     "mandatory": true
+    },
+    "type": {
+     "type": "DV_TEXT",
+     "mandatory": true
+    },
+    "description": {
+     "type": "String"
+    },
+    "reference": {
+     "type": "Any"
+    }
+   },
+   "rm": true
+  },
+  "RESOURCE_USE": {
+   "ancestors": [],
+   "properties": {
+    "cost_data": {
+     "type": "ITEM_STRUCTURE"
+    }
+   },
+   "abstract": true,
+   "rm": true
+  },
+  "REVISION_HISTORY": {
+   "ancestors": [],
+   "properties": {
+    "items": {
+     "container": "List",
+     "type": "REVISION_HISTORY_ITEM",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "REVISION_HISTORY_ITEM": {
+   "ancestors": [],
+   "properties": {
+    "version_id": {
+     "type": "OBJECT_VERSION_ID",
+     "mandatory": true
+    },
+    "audits": {
+     "container": "List",
+     "type": "AUDIT_DETAILS",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "ROLE": {
+   "ancestors": [
+    "PARTY"
+   ],
+   "properties": {
+    "time_validity": {
+     "type": "DV_INTERVAL"
+    },
+    "performer": {
+     "type": "PARTY_REF",
+     "mandatory": true
+    },
+    "capabilities": {
+     "container": "List",
+     "type": "CAPABILITY"
+    }
+   },
+   "rm": true
+  },
+  "ROUTINE": {
+   "ancestors": [],
+   "properties": {},
+   "rm": false
+  },
+  "Real": {
+   "ancestors": [
+    "Ordered_Numeric"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "SECTION": {
+   "ancestors": [
+    "CONTENT_ITEM"
+   ],
+   "properties": {
+    "items": {
+     "container": "List",
+     "type": "CONTENT_ITEM"
+    }
+   },
+   "rm": true
+  },
+  "SERVICE_USE": {
+   "ancestors": [
+    "RESOURCE_USE"
+   ],
+   "properties": {
+    "identifier": {
+     "type": "GENERIC_ID"
+    },
+    "start_time": {
+     "type": "Iso8601_date_time"
+    },
+    "duration": {
+     "type": "Iso8601_duration"
+    }
+   },
+   "rm": true
+  },
+  "SYNC_EXTRACT": {
+   "ancestors": [
+    "MESSAGE_CONTENT"
+   ],
+   "properties": {
+    "specification": {
+     "type": "SYNC_EXTRACT_SPEC",
+     "mandatory": true
+    },
+    "items": {
+     "container": "List",
+     "type": "X_CONTRIBUTION"
+    }
+   },
+   "rm": true
+  },
+  "SYNC_EXTRACT_REQUEST": {
+   "ancestors": [
+    "MESSAGE_CONTENT"
+   ],
+   "properties": {
+    "specification": {
+     "type": "SYNC_EXTRACT_SPEC",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "SYNC_EXTRACT_SPEC": {
+   "ancestors": [],
+   "properties": {
+    "includes_versions": {
+     "type": "Boolean",
+     "mandatory": true
+    },
+    "contribution_list": {
+     "container": "List",
+     "type": "HIER_OBJECT_ID"
+    },
+    "contributions_since": {
+     "type": "DV_DATE_TIME"
+    },
+    "all_contributions": {
+     "type": "Boolean"
+    }
+   },
+   "rm": true
+  },
+  "Set": {
+   "ancestors": [
+    "Container"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "Statistical_evaluator": {
+   "ancestors": [],
+   "properties": {},
+   "rm": false
+  },
+  "String": {
+   "ancestors": [
+    "Ordered"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "TEMPLATE_ID": {
+   "ancestors": [
+    "OBJECT_ID"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "TERMINOLOGY_ACCESS": {
+   "ancestors": [],
+   "properties": {},
+   "rm": true
+  },
+  "TERMINOLOGY_ID": {
+   "ancestors": [
+    "OBJECT_ID"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "TERMINOLOGY_SERVICE": {
+   "ancestors": [
+    "OPENEHR_TERMINOLOGY_GROUP_IDENTIFIERS",
+    "OPENEHR_CODE_SET_IDENTIFIERS"
+   ],
+   "properties": {},
+   "rm": true
+  },
+  "TERM_MAPPING": {
+   "ancestors": [],
+   "properties": {
+    "match": {
+     "type": "Character",
+     "mandatory": true
+    },
+    "purpose": {
+     "type": "DV_CODED_TEXT"
+    },
+    "target": {
+     "type": "CODE_PHRASE",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "TRANSLATION_DETAILS": {
+   "ancestors": [],
+   "properties": {
+    "language": {
+     "type": "CODE_PHRASE",
+     "mandatory": true
+    },
+    "author": {
+     "type": "Hash",
+     "mandatory": true
+    },
+    "accreditaton": {
+     "type": "String"
+    },
+    "other_details": {
+     "type": "Hash"
+    }
+   },
+   "rm": true
+  },
+  "TUPLE": {
+   "ancestors": [],
+   "properties": {},
+   "rm": false
+  },
+  "TUPLE1": {
+   "ancestors": [
+    "TUPLE"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "TUPLE2": {
+   "ancestors": [
+    "TUPLE"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "Temporal": {
+   "ancestors": [
+    "Ordered"
+   ],
+   "properties": {},
+   "abstract": true,
+   "rm": false
+  },
+  "Terminology_code": {
+   "ancestors": [
+    "Any"
+   ],
+   "properties": {
+    "terminology_id": {
+     "type": "String",
+     "mandatory": true
+    },
+    "terminology_version": {
+     "type": "String"
+    },
+    "code_string": {
+     "type": "String",
+     "mandatory": true
+    },
+    "uri": {
+     "type": "Uri"
+    }
+   },
+   "rm": false
+  },
+  "Terminology_term": {
+   "ancestors": [
+    "Any"
+   ],
+   "properties": {
+    "concept": {
+     "type": "Terminology_code",
+     "mandatory": true
+    },
+    "text": {
+     "type": "String",
+     "mandatory": true
+    }
+   },
+   "rm": false
+  },
+  "Time_Definitions": {
+   "ancestors": [],
+   "properties": {},
+   "rm": false
+  },
+  "UID": {
+   "ancestors": [],
+   "properties": {
+    "value": {
+     "type": "String",
+     "mandatory": true
+    }
+   },
+   "abstract": true,
+   "rm": false
+  },
+  "UID_BASED_ID": {
+   "ancestors": [
+    "OBJECT_ID"
+   ],
+   "properties": {},
+   "abstract": true,
+   "rm": false
+  },
+  "UUID": {
+   "ancestors": [
+    "UID"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "Uri": {
+   "ancestors": [
+    "String"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "VALIDITY_KIND": {
+   "ancestors": [
+    "String"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "VERSION": {
+   "ancestors": [],
+   "properties": {
+    "contribution": {
+     "type": "OBJECT_REF",
+     "mandatory": true
+    },
+    "signature": {
+     "type": "String"
+    },
+    "commit_audit": {
+     "type": "AUDIT_DETAILS",
+     "mandatory": true
+    }
+   },
+   "abstract": true,
+   "rm": true
+  },
+  "VERSIONED_COMPOSITION": {
+   "ancestors": [
+    "VERSIONED_OBJECT"
+   ],
+   "properties": {},
+   "rm": true
+  },
+  "VERSIONED_EHR_ACCESS": {
+   "ancestors": [
+    "VERSIONED_OBJECT"
+   ],
+   "properties": {},
+   "rm": true
+  },
+  "VERSIONED_EHR_STATUS": {
+   "ancestors": [
+    "VERSIONED_OBJECT"
+   ],
+   "properties": {},
+   "rm": true
+  },
+  "VERSIONED_FOLDER": {
+   "ancestors": [
+    "VERSIONED_OBJECT"
+   ],
+   "properties": {},
+   "rm": true
+  },
+  "VERSIONED_OBJECT": {
+   "ancestors": [],
+   "properties": {
+    "uid": {
+     "type": "HIER_OBJECT_ID",
+     "mandatory": true
+    },
+    "owner_id": {
+     "type": "OBJECT_REF",
+     "mandatory": true
+    },
+    "time_created": {
+     "type": "DV_DATE_TIME",
+     "mandatory": true
+    }
+   },
+   "rm": true
+  },
+  "VERSIONED_PARTY": {
+   "ancestors": [
+    "VERSIONED_OBJECT"
+   ],
+   "properties": {},
+   "rm": true
+  },
+  "VERSION_STATUS": {
+   "ancestors": [
+    "String"
+   ],
+   "properties": {},
+   "rm": false
+  },
+  "VERSION_TREE_ID": {
+   "ancestors": [],
+   "properties": {
+    "value": {
+     "type": "String",
+     "mandatory": true
+    }
+   },
+   "rm": false
+  },
+  "VIEW_ENTRY": {
+   "ancestors": [
+    "VIEW_ITEM"
+   ],
+   "properties": {},
+   "abstract": true,
+   "rm": true
+  },
+  "VIEW_ITEM": {
+   "ancestors": [
+    "CONTENT_ITEM"
+   ],
+   "properties": {
+    "meta_data": {
+     "type": "CLUSTER"
+    }
+   },
+   "abstract": true,
+   "rm": true
+  },
+  "VIEW_SECTION": {
+   "ancestors": [
+    "VIEW_ITEM"
+   ],
+   "properties": {
+    "items": {
+     "container": "List",
+     "type": "VIEW_ITEM"
+    }
+   },
+   "rm": true
+  },
+  "VIEW_STATUS": {
+   "ancestors": [
+    "String"
+   ],
+   "properties": {},
+   "rm": true
+  },
+  "X_CONTRIBUTION": {
+   "ancestors": [],
+   "properties": {
+    "uid": {
+     "type": "HIER_OBJECT_ID",
+     "mandatory": true
+    },
+    "audit": {
+     "type": "AUDIT_DETAILS",
+     "mandatory": true
+    },
+    "versions": {
+     "container": "List",
+     "type": "VERSION"
+    }
+   },
+   "rm": true
+  },
+  "X_VERSIONED_COMPOSITION": {
+   "ancestors": [
+    "X_VERSIONED_OBJECT"
+   ],
+   "properties": {},
+   "rm": true
+  },
+  "X_VERSIONED_EHR_ACCESS": {
+   "ancestors": [
+    "X_VERSIONED_OBJECT"
+   ],
+   "properties": {},
+   "rm": true
+  },
+  "X_VERSIONED_EHR_STATUS": {
+   "ancestors": [
+    "X_VERSIONED_OBJECT"
+   ],
+   "properties": {},
+   "rm": true
+  },
+  "X_VERSIONED_FOLDER": {
+   "ancestors": [
+    "X_VERSIONED_OBJECT"
+   ],
+   "properties": {},
+   "rm": true
+  },
+  "X_VERSIONED_OBJECT": {
+   "ancestors": [],
+   "properties": {
+    "uid": {
+     "type": "HIER_OBJECT_ID",
+     "mandatory": true
+    },
+    "owner_id": {
+     "type": "OBJECT_REF",
+     "mandatory": true
+    },
+    "time_created": {
+     "type": "DV_DATE_TIME",
+     "mandatory": true
+    },
+    "total_version_count": {
+     "type": "Integer",
+     "mandatory": true
+    },
+    "extract_version_count": {
+     "type": "Integer",
+     "mandatory": true
+    },
+    "revision_history": {
+     "type": "REVISION_HISTORY"
+    },
+    "versions": {
+     "container": "List",
+     "type": "ORIGINAL_VERSION"
+    }
+   },
+   "rm": true
+  },
+  "X_VERSIONED_PARTY": {
+   "ancestors": [
+    "X_VERSIONED_OBJECT"
+   ],
+   "properties": {},
+   "rm": true
+  }
+ }
+}

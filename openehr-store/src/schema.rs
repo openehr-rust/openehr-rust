@@ -607,6 +607,112 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
+    /// `db:M3.20`, `db:M3.32`, `db:P6.10`: the relational part is an index
+    /// of attributes the Reference Model fixes, never shredded content, and it
+    /// is the whole queryable surface. The matrix marked both `?`: "nothing
+    /// would fail a schema change that added an archetype path". This pins the
+    /// index table's columns to `M3.32`'s list (and the keys that tie a row to
+    /// its version and record) and every index over any table, so an added
+    /// column or index fails here, naming what to amend first.
+    #[test]
+    fn the_index_holds_only_rm_fixed_attributes_and_nothing_else_is_indexed() {
+        let columns: Vec<&str> = COMPOSITION_INDEX.columns.iter().map(|c| c.name).collect();
+        assert_eq!(
+            columns,
+            [
+                "version_uid",
+                "ehr_id",
+                "archetype_id",
+                "template_id",
+                "category_code",
+                "composer_name",
+                "language_code",
+                "territory_code",
+                "setting_code",
+                "context_start_text",
+                "context_start_utc",
+                "context_end_text",
+                "context_end_utc",
+            ],
+            "the composition index changed: it carries only M3.32's RM-fixed attributes; amend db:M3.32 first"
+        );
+        let indexes: Vec<(&str, &str, Vec<&str>)> = TABLES
+            .iter()
+            .flat_map(|t| {
+                t.indexes
+                    .iter()
+                    .map(move |i| (t.name, i.name, i.columns.to_vec()))
+            })
+            .collect();
+        assert_eq!(
+            indexes,
+            [
+                (
+                    "openehr_versioned_object",
+                    "ix_versioned_object_ehr",
+                    vec!["ehr_id", "rm_type"]
+                ),
+                (
+                    "openehr_contribution",
+                    "ix_contribution_ehr_time",
+                    vec!["ehr_id", "audit_time_committed_utc"]
+                ),
+                (
+                    "openehr_version",
+                    "ix_version_container_trunk",
+                    vec![
+                        "versioned_object_uid",
+                        "trunk_version",
+                        "branch_number",
+                        "branch_version"
+                    ]
+                ),
+                (
+                    "openehr_version",
+                    "ix_version_time",
+                    vec!["versioned_object_uid", "audit_time_committed_utc"]
+                ),
+                (
+                    "openehr_version",
+                    "ix_version_preceding",
+                    vec!["preceding_version_uid"]
+                ),
+                (
+                    "openehr_composition_index",
+                    "ix_composition_archetype",
+                    vec!["ehr_id", "archetype_id"]
+                ),
+                (
+                    "openehr_composition_index",
+                    "ix_composition_context_start",
+                    vec!["ehr_id", "context_start_utc"]
+                ),
+            ],
+            "an index was added, removed or changed: the queryable surface is the index (db:P6.10); amend first"
+        );
+    }
+
+    /// `db:M3.21`: five tables of openEHR data and one of schema metadata,
+    /// and no more without an amendment. The matrix marked it `?`: "nothing
+    /// would catch a seventh being added". This does, and the failure names
+    /// the requirement to amend first (`W0.19`).
+    #[test]
+    fn the_schema_has_exactly_the_tables_m3_21_names() {
+        let names: Vec<&str> = TABLES.iter().map(|t| t.name).collect();
+        assert_eq!(
+            names,
+            [
+                "openehr_schema_version",
+                "openehr_ehr",
+                "openehr_versioned_object",
+                "openehr_contribution",
+                "openehr_version",
+                "openehr_composition_index",
+            ],
+            "a table was added, removed or renamed: amend db:M3.21 first"
+        );
+    }
+
     #[test]
     fn every_table_is_internally_consistent() {
         let mut names = HashSet::new();

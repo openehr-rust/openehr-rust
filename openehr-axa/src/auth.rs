@@ -305,6 +305,19 @@ impl PasetoVerifier {
     ///
     /// [`ConfigError::NoKeys`] if no usable key is present, and
     /// [`ConfigError::BadKey`] naming the first entry that does not parse.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr_axa::auth::{ConfigError, PasetoVerifier};
+    ///
+    /// // No key is a refusal to start, never an open service.
+    /// assert!(matches!(PasetoVerifier::new(" , ", None, None, None), Err(ConfigError::NoKeys)));
+    /// assert!(matches!(
+    ///     PasetoVerifier::new("k4.public.not-a-key", None, None, None),
+    ///     Err(ConfigError::BadKey { index: 0 })
+    /// ));
+    /// ```
     pub fn new(
         keys: &str,
         issuer: Option<&str>,

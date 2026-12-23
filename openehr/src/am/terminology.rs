@@ -27,7 +27,11 @@ pub struct TermDefinition {
     /// for other items in a term, e.g. provenance."
     /// (`org.openehr.am.aom2.archetype_term`). Carried, not enforced — this
     /// crate has no fixed list of recognised keys and does not invent one.
-    #[serde(skip_serializing_if = "BTreeMap::is_empty", default)]
+    #[serde(
+        skip_serializing_if = "BTreeMap::is_empty",
+        default,
+        deserialize_with = "crate::base::serde_support::unique_map"
+    )]
     other_items: BTreeMap<String, String>,
 }
 
@@ -38,6 +42,19 @@ impl TermDefinition {
     ///
     /// Returns [`ParseError`] if the rubric is empty. A code whose text is
     /// blank is a node a clinician cannot be shown and a form cannot label.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::TermDefinition;
+    ///
+    /// let systolic = TermDefinition::new("Systolic", Some("Peak pressure.".to_owned()))?;
+    /// assert_eq!(systolic.text(), "Systolic");
+    /// assert_eq!(systolic.description(), Some("Peak pressure."));
+    /// // Whitespace is as blank as nothing.
+    /// assert!(TermDefinition::new("  ", None).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(text: impl Into<String>, description: Option<String>) -> Result<Self, ParseError> {
         let text = text.into();
         if text.trim().is_empty() {
@@ -84,10 +101,13 @@ impl TermDefinition {
 pub struct ArchetypeTerminology {
     original_language: String,
     /// language → code → definition.
+    #[serde(deserialize_with = "crate::base::serde_support::unique_nested_map")]
     term_definitions: BTreeMap<String, BTreeMap<String, TermDefinition>>,
     /// `ac`-code → the `at`-codes it admits.
+    #[serde(deserialize_with = "crate::base::serde_support::unique_map")]
     value_sets: BTreeMap<String, BTreeSet<String>>,
     /// terminology id → code → external code string.
+    #[serde(deserialize_with = "crate::base::serde_support::unique_nested_map")]
     term_bindings: BTreeMap<String, BTreeMap<String, String>>,
 }
 
@@ -99,6 +119,22 @@ impl ArchetypeTerminology {
     /// Returns [`ParseError`] if the language tag is empty, or if there are no
     /// definitions for it. An archetype whose original language defines nothing
     /// cannot name a single one of its own nodes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::collections::BTreeMap;
+    ///
+    /// use openehr::am::{ArchetypeTerminology, TermDefinition};
+    ///
+    /// let terms = BTreeMap::from([("id1".to_owned(), TermDefinition::new("Device", None)?)]);
+    /// let terminology = ArchetypeTerminology::new("en", terms.clone())?;
+    /// assert!(terminology.defines("id1") && !terminology.defines("id2"));
+    ///
+    /// assert!(ArchetypeTerminology::new("en", BTreeMap::new()).is_err());
+    /// assert!(ArchetypeTerminology::new("", terms).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         original_language: impl Into<String>,
         definitions: BTreeMap<String, TermDefinition>,
@@ -133,6 +169,30 @@ impl ArchetypeTerminology {
     /// Returns [`ParseError`] if the value set is empty, or if any member is
     /// undefined in the original language (`VACDF`). A value set naming a code
     /// nobody defined offers a chooser with a blank option.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::collections::{BTreeMap, BTreeSet};
+    ///
+    /// use openehr::am::{ArchetypeTerminology, TermDefinition};
+    ///
+    /// let mut terms = BTreeMap::new();
+    /// for (code, text) in [("at1", "Sitting"), ("at2", "Standing")] {
+    ///     terms.insert(code.to_owned(), TermDefinition::new(text, None)?);
+    /// }
+    /// let terminology = ArchetypeTerminology::new("en", terms)?;
+    ///
+    /// let positions = BTreeSet::from(["at1".to_owned(), "at2".to_owned()]);
+    /// let terminology = terminology.with_value_set("ac1", positions)?;
+    /// assert_eq!(terminology.value_set("ac1").map(BTreeSet::len), Some(2));
+    /// assert_eq!(terminology.definition("at2").map(TermDefinition::text), Some("Standing"));
+    ///
+    /// // A member nobody defined is refused, not offered as a blank choice.
+    /// let lying = BTreeSet::from(["at9".to_owned()]);
+    /// assert!(terminology.with_value_set("ac2", lying).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn with_value_set(
         mut self,
         ac_code: impl Into<String>,

@@ -128,8 +128,12 @@ valuable one.
    written down reads as a pass (`W0.4`).
 3. A new version of all eight crates is published, and
    [`CHANGELOG.md`](CHANGELOG.md) says what it was — plainly, not euphemistically.
-4. An advisory goes to the **RustSec advisory database** and GitHub's advisory
-   database, so `cargo audit` finds it whether or not anyone reads this file.
+4. A **GitHub security advisory** is published on this repository. **Do not rely
+   on `cargo audit` to report a vulnerability in these crates**: the RustSec
+   advisory database declined the first one submitted (2026-12-08), because the
+   crate does not meet its minimum notability criteria
+   ([advisory-db#3728](https://github.com/rustsec/advisory-db/pull/3728)). Watch
+   this repository's advisories and the changelog.
 5. **You are credited** by the name or handle you choose, unless you ask not to
    be.
 
@@ -156,7 +160,11 @@ none (`W0.3`):
   [`MAINTAINERS.md`](MAINTAINERS.md#publishing-identities) for both checks in
   full. Every commit before 2026-08-27 is unsigned and stays that way;
   authorship there is attested by each platform's account controls and
-  nothing stronger.
+  nothing stronger. **Two exceptions since:** commits made from 2026-12-06 to
+  2026-12-08 on a second machine are unsigned (`W-30`), and from 2026-12-08
+  that machine signs with a second key that AI-assisted sessions can use, so its
+  signature is not evidence of the maintainer's review
+  ([`MAINTAINERS.md`](MAINTAINERS.md#publishing-identities)).
 - ~~**GitHub private vulnerability reporting, Dependabot, and secret scanning
   are all disabled** on the repository, checked 2026-08-26.~~ Closed
   2026-08-26, later the same day: all four settings — private vulnerability
@@ -170,7 +178,7 @@ none (`W0.3`):
   currently in the tree was retroactively affected.
 - ~~**No dependency licence, ban, or advisory check runs anywhere.**~~ Closed
   2026-09-06: `cargo deny check` and `cargo audit` run as the CI `supply-chain`
-  job, against all eighteen crates (fuzz crates included — a check run on ten
+  job, against every crate (fuzz crates included — a check run on ten
   and silently skipped on eight would be a guard only as wide as its own
   list, `W-13`). One shared [`deny.toml`](deny.toml) at the repository root,
   since there is no root workspace here for either tool to discover a config

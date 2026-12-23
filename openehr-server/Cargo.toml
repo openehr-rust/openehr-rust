@@ -1,0 +1,88 @@
+# The operator's binary for the openEHR HTTP service (`FC7`).
+#
+# It runs `openehr-axa` unchanged and adds one thing of its own: `check`, a
+# preflight that reads every setting the service reads at boot, through the
+# service's own parsing functions, and reports every problem at once. It is
+# not a second service: rule 4 of CLAUDE.md forbids a crate made by copying a
+# sibling, and `FC7` forbids forking or reimplementing this one.
+[package]
+name = "openehr-server"
+version = "0.16.0"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0"
+description = "Runs the openEHR® HTTP service and checks its configuration before it boots. openEHR® is the registered trademark of the openEHR Foundation and is used with the permission of openEHR International. Use of the trademark does not constitute endorsement of this product by openEHR International or openEHR Foundation. This project is an independent work."
+keywords = ["openehr", "ehr", "healthcare", "server", "preflight"]
+categories = ["command-line-utilities", "web-programming::http-server"]
+repository = "https://github.com/openehr-rust/openehr-rust"
+readme = "README.md"
+# One integration binary, tests/main.rs; see its header.
+autotests = false
+# Not published yet. Publishing is what reserves the name on crates.io, and that
+# is the owner's decision (`FC8`). It also cannot be published before
+# `openehr-axa` is: a published crate cannot depend on an unpublished one
+# (`FC7a`).
+publish = false
+
+[dependencies]
+# The service, by path: everything this crate runs and every setting it checks
+# belongs to it (`FC1`, `FC7`).
+openehr-axa = { path = "../openehr-axa", version = "0.16.0" }
+# The same Axa as `openehr-axa`: its `Cli` is what `serve` hands to
+# `app::run`, and its `check_report` is the check of Axa's own settings.
+# Each bound is the oldest version this crate was built and tested against,
+# not a bare major: `RV9`'s `minimal-versions` job resolves exactly these, and
+# `tokio = "1"` resolved to 1.0.1, which `axum` 0.8 cannot build with.
+axa = "0.27.0"
+# The runtime `app::run` needs, as `openehr-axa`'s own `main` starts it.
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
+# The floors every crate in this repository requires (`RV9`, `spec/audit.md` W-32),
+# except that `serde_json` is raised to 1.0.157 here: `axa` 0.27 requires it, and
+# a lower bound would admit a version this crate cannot resolve with
+# (`minimal-versions`).
+serde = { version = "1.0.220", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
+
+[dev-dependencies]
+# A throwaway key pair per test, as `openehr-axa/examples/generate_test_token.rs`
+# makes one: no key is committed, so no test depends on one staying secret.
+pasetors = "0.8.1"
+
+[lints.rust]
+missing_docs = "deny"
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage_nightly)'] }
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+missing_errors_doc = "deny"
+missing_panics_doc = "deny"
+
+[workspace]
+
+[[bin]]
+name = "openehr-server"
+path = "src/main.rs"
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+# RCA-ENF-4: a backstop. Any operator the lints miss panics, which is detectable,
+# instead of wrapping, which is not. RCA-P-1 still forbids the panic.
+[profile.release]
+overflow-checks = true
+
+[profile.dev]
+debug = "line-tables-only"
+split-debuginfo = "unpacked"
+
+[profile.dev.package."*"]
+debug = false
+
+# cargo-mutants builds every mutant once in a throwaway copy of the tree: no debug information and no
+# incremental state make each build quicker and smaller. `.cargo/mutants.toml` selects it.
+[profile.mutants]
+inherits = "test"
+debug = "none"
+incremental = false

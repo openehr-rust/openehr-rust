@@ -41,7 +41,7 @@ Its own workspace, matching the others:
 
 Match the *current* version the rest of the workspace is on — read it from a
 sibling dialect crate's `Cargo.toml` rather than copying the numbers below,
-which will drift. As of this writing that is `0.13.0` (`CHANGELOG.md`, `agents/publishing.md`); a new crate's own version starts wherever the others
+which will drift. As of this writing that is `0.16.0` (`CHANGELOG.md`, `agents/publishing.md`); a new crate's own version starts wherever the others
 are, not at `0.1.x`.
 
 The same applies to `rust-version`, which is **N−2** and changes on Rust's
@@ -54,7 +54,7 @@ a sibling too; the `msrv` job checks that every manifest agrees.
 
 [package]
 name = "openehr-<engine>"
-version = "0.13.0"
+version = "0.16.0"
 edition = "2024"
 rust-version = "1.98"
 license = "MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0"
@@ -65,8 +65,8 @@ repository = "https://github.com/openehr-rust/openehr-rust"
 readme = "README.md"
 
 [dependencies]
-openehr = { path = "../openehr", version = "0.13.0" }
-openehr-store = { path = "../openehr-store", version = "0.13.0" }
+openehr = { path = "../openehr", version = "0.16.0" }
+openehr-store = { path = "../openehr-store", version = "0.16.0" }
 serde_json = { version = "1", features = ["preserve_order"] }
 
 [lints.rust]
@@ -87,7 +87,7 @@ of the code sees it and a manifest edit cannot silently remove it:
 ```
 
 **Three CI jobs assert the crate count.** `msrv`, `layering`, and `claims` each
-derive the list of crates from `*/Cargo.toml` and check it is eighteen — so a
+derive the list of crates from `*/Cargo.toml` and check it is twenty-two — so a
 new crate fails all three until the number is raised. That is deliberate
 (`spec/audit.md` **W-13**): the alternative is a guard whose list is written by
 hand, which is how the layering check came to cover nine crates of seventeen and
@@ -169,7 +169,7 @@ Golden tests compare an emitter against its author's belief; only an engine
 compares it against the engine.
 
 Until this passes, the crate is at **Dialect** and its README and crate docs must
-say so (`C0.9`).
+say so (`db:C0.9`).
 
 ### 7. Write the dialect annex
 

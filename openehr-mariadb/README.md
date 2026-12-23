@@ -10,7 +10,7 @@ openEHR® persistence for **MariaDB 11.4** — the schema dialect.
 ## Conformance level: Schema
 
 This crate emits DDL for the shared openEHR schema, and a MariaDB 11.4 server has
-executed it: five tables, seven indexes, idempotent on re-application, foreign
+executed it: six tables and seven indexes, idempotent on re-application, foreign
 keys enforced, and both append-only tables refusing `UPDATE` and `DELETE` with a
 row present and intact afterwards.
 
@@ -63,8 +63,8 @@ All of it is fixed, and the record is kept in [`spec/audit.md`](../spec/audit.md
 
 ```toml
 [dependencies]
-openehr-mariadb = "0.13"
-openehr-store = "0.13"
+openehr-mariadb = "0.16"
+openehr-store = "0.16"
 ```
 
 Requires Rust 1.98+ (edition 2024).

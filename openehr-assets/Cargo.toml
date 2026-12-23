@@ -25,6 +25,12 @@ openehr-mssql = { path = "../openehr-mssql" }
 openehr-oracle = { path = "../openehr-oracle" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
 
+# `tests/rm_attributes.rs` reads a document into each Reference Model type and
+# writes it back (`lib:J9.17`).
+[dev-dependencies]
+openehr = { path = "../openehr" }
+serde = { version = "1", features = ["derive"] }
+
 [lints.rust]
 unsafe_code = "forbid"
 

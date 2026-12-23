@@ -10,12 +10,13 @@
 //! crate will produce. [`Validate`](openehr::validation::Validate) is the
 //! second gate, and it is the only gate on received data.
 //!
-//! The payload below has four separate defects, each one plausible:
+//! The payload below has five separate defects, each one plausible:
 //!
 //! 1. an `ELEMENT` with both a value and a null flavour,
 //! 2. an `ELEMENT` with neither,
 //! 3. a `DV_CODED_TEXT` whose rubric contradicts its openEHR code,
-//! 4. an archetype id constraining `OBSERVATION` on an `EVALUATION` node.
+//! 4. an archetype id constraining `OBSERVATION` on an `EVALUATION` node,
+//! 5. a `DV_QUANTITY` whose accuracy is 500 per cent.
 //!
 //! None of them is a JSON error, and none would be caught by a schema.
 
@@ -64,6 +65,18 @@ const INCOMING: &str = r#"{
             "_type": "ELEMENT",
             "name": {"value": "Empty"},
             "archetype_node_id": "at0003"
+          },
+          {
+            "_type": "ELEMENT",
+            "name": {"value": "Pulse"},
+            "archetype_node_id": "at0004",
+            "value": {
+              "_type": "DV_QUANTITY",
+              "magnitude": 72,
+              "units": "/min",
+              "accuracy": 500,
+              "accuracy_is_percent": true
+            }
           }
         ]
       }

@@ -388,7 +388,7 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       and — if `OPT 1.4` — the same XML-dependency decision the `regex`
       item already stands on, for a different crate. Re-sized **XL**;
       recorded in `plan.md` §Open decisions.
-- [ ] **`is_modifiable` at commit, order-independent.** Thread #5/#6 found
+- [x] **`is_modifiable` at commit, order-independent.** Thread #5/#6 found
       the sequencing bug and #6 published the adjudication with spec
       citations (FerroEHR's own tracker, `#2673`; the `versions` List-vs-Set
       defect it reports upstream is their `#2674`): refuse content members
@@ -531,6 +531,13 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       module — so `GET` is done and correct on its own (it needs no change
       once `PUT` exists), and `PUT` waits on that larger, already-tracked
       fix rather than being forced now.
+      **2026-12-07, the `PUT` half, done.** `POST /ehr` has followed ITS-REST
+      since 2026-11-27, so the blocker above is gone. `db:S1.25` and
+      `db:H5.25`; `Store::commit_ehr_status_with_contribution` (**breaking**
+      for other `Store` implementors), `conformance::run_status_amendment` on
+      the owner store, SQLite and live PostgreSQL, and two HTTP tests. Not
+      honoured: `Prefer` and the `openEHR-*` audit headers. Not run against
+      EHRbase.
 - [x] **PostgreSQL `Store`.** Every CDR in the thread runs on PostgreSQL
       18; this repository's only `Store` is SQLite. Implement
       `openehr-postgresql`'s store against the existing DDL, run
@@ -795,6 +802,10 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       flag) rather than baked into the RM's own `Deserialize` — refusing at
       the edge an operator chooses to run strict, while the library itself
       keeps reading tomorrow's payload. Not decided here.
+
+      *2026-12-08:* the duplicate-key claim above was wrong for the
+      hand-written readers; fixed (`lib:A-100`, `lib:J9.16`). Left open: the
+      unknown-key decision.
 - [ ] **Run an external corpus, and cite the spec per test.** The single
       strongest answer to #15: fixtures nobody here wrote. Feed the openEHR
       SDK's canonical JSON examples and Better's web-template test
@@ -1450,6 +1461,14 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       predecessor "went stale as capability was added underneath it" and
       that is `W0.4` read backwards. — **S**, recurring
 
+      **2026-12-17 pass**, after `A-148`–`A-150` (three `am::cadl` fixes
+      in one night). `openehr/spec/conformance-matrix.md` was stale in two
+      places: `K15.5`'s citation list stopped at `A-77`, and the `K15.6`–`K15.7`
+      row counted four refusals in a test that now has three. Both corrected.
+      `A-40`'s own paragraph, `src/am/mod.rs` and the `am::cadl` module doc
+      were already current. `openehr-rust.github.io/content` still carries the
+      old text until the site is next synchronised and published (owner).
+
       **2026-09-07 pass.** No P1 item landed since the last pass — this
       session's own work (Supply chain, the release pin table) is P2, not
       capability under `am::cadl` — but checked anyway rather than assumed
@@ -1545,7 +1564,7 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       sentence. The Collabrathon on 5 November and EHRCON26 on 22–23
       September are where the conversation starts (outreach §11). — **L**,
       human
-- [ ] **BMM-driven cross-check of the RM.** FerroEHR generates its spec
+- [x] **BMM-driven cross-check of the RM.** FerroEHR generates its spec
       layer from BMM/XSD/OpenAPI (#8). Generation is out of scope here, but a
       *test* that reads the published BMM and asserts every class and
       attribute has a field in `openehr::rm` — or is listed in `01-scope.md`
@@ -1613,6 +1632,19 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       above — a one-off manual read does not need Rust reflection, because
       a person did the field-matching; a repeatable one does.
 
+      *Done 2026-12-08*, by a third way that needed neither: a document is
+      built for each class from the published model and read and written
+      (`openehr-assets/tests/rm_attributes.rs`, `lib:J9.17`). It found
+      `lib:A-101` (fixed), `A-103` and `A-104`.
+- [x] **Apply the accuracy rules in `validate()`** (`lib:A-102`). — **S**
+      *Done 2026-12-08;* it also found and fixed `lib:A-105`. `A-106` (typed
+      attributes) was fixed 2026-12-10, not released (`lib:D3.21c`), including
+      `FEEDER_AUDIT` and `PARTICIPATION.time`.
+- [x] **Read `CONTRIBUTION.versions` as `OBJECT_REF`** (`lib:A-103`). — **M**
+      *Done 2026-12-13* (`lib:V8.16a`): `Contribution::new` takes
+      `Vec<ObjectRef>`, `from_version_ids` keeps the old argument; breaking,
+      not released.
+
 ### Release 0.13.0, 2026-12-05
 
 - [x] **Publish 0.13.0.** All eight on crates.io 2026-12-05 from `44bec6e`,
@@ -1620,9 +1652,12 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       crate is on the GitHub release; the publish-age waiver is recorded in
       `spec/audit.md`. It carries `db:D-37` to `D-40` and `lib:A-89`, marked
       "not committed or released" below as of 2026-12-04.
-- [ ] **Check the C compiler requirement** of `openehr-postgresql` on every
+- [x] **Check the C compiler requirement** of `openehr-postgresql` on every
       supported platform. Meant to precede the release; not done separately.
       — **S**
+      *Done 2026-12-07:* a C compiler is enough where it was possible to tell; the
+      table is in `openehr-postgresql/README.md`. No supported-platform list
+      exists, so these are the ones that could be run.
 
 - [ ] **Decide the old, unmerged branches** (none touched 2026-12-05/06). On
       GitHub, GitLab and Codeberg: `chore/publish-pages-via-subtree` (the site
@@ -1647,23 +1682,52 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       deepest accepted query needs about 3 MiB, above a spawned thread's 2 MiB
       default; optimised builds need under 512 KiB. Either accept it for good or
       shrink the parser's frames or limit. — **S**
-- [ ] **Review the documentation in full.** The 2026-12-03 pass corrected
+- [x] **Review the documentation in full.** The 2026-12-03 pass corrected
       versions, counts, and release statements; it did not reread `README.md`,
       `index.md`, `CONTRIBUTING.md`, the tutorials, or the skills for accuracy.
       — **M**
+      *Done 2026-12-07* for the files named. The README's Rust snippets were
+      compiled and all but the DDL one run; one did not compile and one failed
+      at run time. Four files gave three different counts of unbuilt archetype
+      requirements, now checked by `check-docs.py`. Nothing re-compiles the
+      README snippets in CI. `agents/`, `INSTALL.md` and the other root
+      documents were not reread.
 - [ ] **Delete the merged branch** `production-readiness-2026-11-27` on the four
       remotes once nobody needs it. — **S**, owner
-- [ ] **`pnpm run sync:lily` is broken.** `bin/sync-lily.mjs` fails on a
+- [x] **`pnpm run sync:lily` is broken.** `bin/sync-lily.mjs` fails on a
       missing helper
       (`lily-design-system-svelte-theme-picker/ThemePicker.svelte`). Fix the
       source path. — **S**
+      *Done 2026-12-14:* Lily moved each helper to a top-level package
+      (`lily-design-system-svelte-theme-picker/`), out of
+      `lily-design-system-svelte-helpers/`. The script reads them there now, and
+      ran clean against a sparse checkout of Lily `7076ab4a6` (15 components, 2
+      helpers, 6 themes). The vendored files were **not** updated: that run would
+      change about 24,000 lines, most of them theme CSS, which is a decision about
+      the site's look rather than a fix — left for whoever re-vendors.
+      *Re-vendored 2026-12-16* at the owner's word, from Lily `48e7c320b`. The
+      new components import a shared `dev-warning` module, and the pickers are
+      now an icon button and a listbox imported from
+      `@lilydesignsystem/svelte-headless`; the script copies those modules and
+      writes `src/lib/lily/headless.js`, which `vite.config.js` aliases. Built,
+      links checked, and the home and specification pages screenshotted. Then
+      driven in headless Chrome over the DevTools protocol: both picker menus
+      open, choosing Dracula loads `/themes/dracula.css` and sets
+      `data-theme`, and all 36 pages fit a 375 px phone viewport (scroll width
+      equals client width). An earlier 390 px screenshot that seemed to overflow
+      was headless Chrome's 500 px minimum window, not the site.
       *2026-12-06:* it now checks every source before removing anything, so a
       failed run leaves the vendored files alone (tried against a stand-in
       tree). The path is not fixed: no Lily checkout was on the machine.
-- [ ] **Re-resolve the remaining lockfiles.** A full `cargo update` in
+- [x] **Re-resolve the remaining lockfiles.** A full `cargo update` in
       `openehr-assets`, `-axa`, `-sqlite`, `-postgresql` and the PostgreSQL fuzz
       crate failed on 2026-12-03 because a needed `pin-project-lite` was younger
       than the publish-age limit. — **S**
+      *Done 2026-12-07:* all five updated; no version added is younger than two
+      days. `hyper` 1.13.1, `getrandom` 0.4.4, `memchr` 2.8.4, `block-buffer`
+      0.12.2 and `ctutils` 0.4.9 were held back as too new. The two-day limit
+      was not in force in the shell that ran this, so the ages were checked
+      against crates.io by hand.
 - [ ] **Run the mutation check before a long-lived branch merges.** CI runs it
       only for pull requests and pushes to `main`, so weeks of branch commits
       reached it at once with 21 misses and timeouts. — **S**
@@ -1744,11 +1808,17 @@ reproduce go to the audit register (`W0.4`) before any fix lands.
       route on :5150, `target/` sentinel excluded from the build context. — **M**
       *Partly done 2026-11-25:* root `.dockerignore` added (same two patterns
       as `.containerignore`, cross-referenced) and the Docker command noted in
-      `INSTALL.md`, marked unrun. Open: the container image is `rust:1.98`
-      while `rust-toolchain.toml` pins 1.100.0 — whether rustup fetches the
-      pin on first `cargo` (it does not on every rustup version) is
-      unverified, so `devcontainer.json` is untouched; and the Reopen in
-      Container run and the metadata curl on :5150 have not been done. The
+      `INSTALL.md`, marked unrun. The container image is `rust:1.98` while
+      `rust-toolchain.toml` pins a later release (1.100.1 now). *Verified
+      2026-12-21* with Podman on arm64, the repository mounted at
+      `/workspaces/openehr-rust`: the image's rustup is 1.29.1, and the first
+      `rustup` command there auto-installed 1.100.1 (with a warning naming
+      `RUSTUP_AUTO_INSTALL=0`); `postCreateCommand`'s `rustup component add
+      clippy rustfmt` then found both present, and `cargo --version` said
+      1.100.1, "overridden by …/rust-toolchain.toml". So `devcontainer.json`
+      needs no change while that image's rustup auto-installs. Open: the
+      Reopen in Container run itself and the metadata curl on :5150 have not
+      been done. The
       `target/` sentinel *was* tested, with Docker, 2026-11-25: a file in
       `openehr/target/` did not reach a `COPY openehr` in a throwaway
       Dockerfile (count 0). Not tested: Podman reading `.containerignore`
@@ -1932,8 +2002,23 @@ before acting). Items worth keeping, each to be checked against the tree first:
       call (`SECURITY.md`). — owner
       *2026-12-07:* fixes merged (PR #10); 0.13.1 prepared. Not yet published,
       and the advisory is not filed.
-- [ ] ADRs for the standing decisions (document-centric schema, N−2 MSRV,
+      *Published 2026-12-07.* Left, owner: file the advisory; tag `v0.13.1`
+      (signed) and attach the SBOMs to its GitHub release.
+      *2026-12-08:* GitHub advisory `GHSA-5chv-p6p5-mmvv` published. RustSec
+      declined an entry for notability (rustsec/advisory-db pull 3728). Signed
+      tag pushed. Left: the SBOMs.
+- [x] **Release 0.15.0.** Published 2026-12-10 from `1411e3e`. Signed tag
+      `v0.15.0` pushed 2026-12-10. Left, owner: the SBOMs.
+- [x] **Release 0.14.0.** Published 2026-12-08 from `16943fc`. Tag `v0.14.0`
+      pushed. Left, owner: attach SBOMs.
+- [x] ADRs for the standing decisions (document-centric schema, N−2 MSRV,
       byte-preserving JSON). — **M**
+      *Done 2026-12-11, differently:* each is already decided, with its reasons,
+      in a requirement (`db:S1.5`, `db:M3.43`, `RV1`); separate ADRs would
+      restate them (`W0.38`). `spec/decisions.md` lists them, and three more, with
+      links and no reasoning of its own. (Its first version said the reason for
+      committing `Cargo.lock` was written nowhere; it is `db:O10.10`, corrected
+      the same day.)
 - [x] A glossary of openEHR terms for newcomers (link from `openehr-skill`). — **S**
       *Done 2026-12-07:* `agents/glossary.md`. Writing it found `W-29`.
 - [ ] Outreach: This Week in Rust, awesome lists, openEHR community
@@ -2151,6 +2236,15 @@ Do the two **S** corrections first, then the `ingress` job.
 - [x] **Watch the first CI run of the three new checks,** then close `W-25`.
   *Done 2026-12-05. The Linux coverage figures matched the floor.*
 - [ ] **Raise `openehr-postgresql` coverage** from that floor (`W0.41a`). — **M**
+      *2026-12-16:* 80 → 71 → 52 → 41 uncovered lines; `tests/lost_connection.rs`
+      terminates the store's own backend and requires `Engine` from every method.
+      → 34: `tests/faults.rs` injects server refusals with triggers (an insert,
+      or the `COMMIT`) and requires that nothing was written. → 30: a read-only
+      install, and the dialect's `$n` placeholder. `tests/event_context.rs`
+      reads an `EVENT_CONTEXT` back (none had), `tls.rs` calls `connect`
+      against platform roots, and `store.rs` tests a short digest and an
+      unrepresentable instant. What remains is almost all `map_err(engine)`
+      on driver calls that need a failing connection to reach.
 - [x] **Check `db` register counts in CI** (`W-25`). *Done 2026-12-04, in
       `check-docs.py`; passed in CI 2026-12-05.* — **S**
 - [x] **Register the fixed findings that have no entry.** *Done 2026-12-05:
@@ -2295,6 +2389,65 @@ already at 18, so no upgrade was made.
 - [x] **Move off `pin-project-lite` 0.2.18,** *done 2026-12-04, to 0.2.19 within
       the publish-age rule.* It was yanked
       (`cargo audit` warns; it predates this change). — **S**
+
+### Next, as of 2026-12-12
+
+What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
+
+- [x] **Release 0.16.0.** Published 2026-12-16 from `28a699a` (CI run
+      49678934068). Left, owner: the signed tag `v0.16.0` (the signing key is not
+      on the machine that published) and the SBOMs.
+- [x] **A SQLite race test can fail on an overloaded runner.**
+      `concurrency::racing_non_colliding_successors_preserve_the_hash_chain`
+      failed once, in run 49678934068 on `28a699a`: `round 3: loser must fail with
+      Commit, got SQLite: database is locked`. That job's suite took 180 s; the
+      re-run took 1 s and passed. The loser waited longer than the store's 5 s
+      busy timeout (`SqliteStore::open`), so it got the engine's lock error, not a
+      conflict. The chain stayed intact; only the error's kind differed. Decide
+      whether a busy timeout is an acceptable loser outcome (then widen the
+      assertion and say so in `db:H5.4`) or whether the store should retry or
+      map it to `Commit`. First failure in at least 60 CI runs. — **S**
+      *Done 2026-12-16:* the owner chose the lock error. `db:H5.4` says a loser
+      that outwaits the busy timeout may get it, and both SQLite race tests accept
+      exactly `SQLite: database is locked` beside `Commit`; any other engine
+      error still fails them.
+- [x] **Decide `db:D-52`** (tokio via the `postgres` driver). *Done
+      2026-12-16:* the owner permitted it; declared as `M14.2` in the PostgreSQL
+      annex, and `D-52` is fixed.
+- [x] **A full local mutation pass over every crate** (2026-12-16, `cargo-mutants`
+      27.1; the CI job only mutates each push's diff). Survivors were fixed by
+      tests or removed as dead code, crate by crate: `openehr` (#182–#186, about
+      3,600 mutants), `openehr-store` (#187), `openehr-postgresql` against a
+      live server (#188, `db:D-55`). `openehr-sqlite`, the four Schema dialects
+      and `openehr-axa` had none. Left, each with its reason in a PR: equivalent
+      mutants (`parse_path`'s `i *= 1`, base64's `|`/`^`,
+      `PartySelf::anonymous`, `append_only_sql`'s default), the
+      `run_language_validation` harness that only engine crates run, and
+      `optional_digest_column` (`db:D-14`, open).
+- [x] **Republish the site** (`W-24`). Published 2026-12-16 with 0.16.0: the
+      sibling repository is at `bc4b824` (from `3290034`), and the deploy run passed.
+- [ ] **Decide `lib:A-02`** — owner. BASE Release 1.2.0 *Foundation Types*
+      §6.2 says both ISO 8601 forms "should be supported"; `D3.13a` refuses the
+      compact one. Recorded in `openehr/spec/ambiguities.md` (PR #49).
+- [ ] **File the ambiguities upstream** — owner. Seven entries in
+      `openehr/spec/ambiguities.md`, each "Filed upstream: not yet" (two added
+      2026-12-12: ISO 8601 compact form, a party with no `_type`).
+- [ ] **Finish the rustdoc example sweep.** PRs #47–#84 gave compiled examples
+      to the constructors whose refusals were described only in prose, and
+      writing them found one stale claim (`lib:A-114`). Left, by the same
+      measure (a `# Errors` section with no example on the function itself),
+      by file: none left in `openehr/src`. In `openehr-store/src`: `store.rs`
+      (`require_owned`, `ehr_is_modifiable`, `version_uid_at_time`, which need
+      a `Store` to show) and `record.rs` (`VersionRow::project` and
+      `ContributionRow::project`; the first sits above a pinned
+      `coverage-exclusions.tsv` line). Re-run the scan rather than trusting this
+      list. Some already have a type-level
+      example, so check before adding. Inserting lines above a row of
+      `coverage-exclusions.tsv` fails CI coverage: shift the row and re-hash.
+      — **S** each
+- [ ] **SBOMs and GitHub release pages** for 0.13.1, 0.14.0 and 0.15.0, and
+      whether to re-create the unverified tags `v0.13.1` and `v0.14.0` (a
+      force-push) — owner.
 
 ## Done (condensed; full evidence in `git show 4761700:tasks.md`)
 

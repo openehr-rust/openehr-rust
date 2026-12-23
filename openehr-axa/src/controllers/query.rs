@@ -13,6 +13,7 @@ use axa::{AppContext, routes::Routes};
 use axum::{Json, extract::State, http::StatusCode, routing::post};
 use openehr::aql::{AqlQuery, Literal};
 use openehr_store::Cell;
+use serde::de::{Deserializer, Error as _, MapAccess, Visitor};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -26,8 +27,37 @@ use crate::controllers::{Refusal, outcome_of, record_read, store, store_error};
 #[derive(Debug, Deserialize)]
 pub struct AqlRequest {
     q: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "unique_parameters")]
     query_parameters: HashMap<String, serde_json::Value>,
+}
+
+/// Refuses a parameter named twice (`db:PR12.26`). A `HashMap` keeps the last,
+/// so a caller, or a gateway reading the same bytes, could believe the query ran
+/// against the other patient.
+fn unique_parameters<'de, D: Deserializer<'de>>(
+    d: D,
+) -> Result<HashMap<String, serde_json::Value>, D::Error> {
+    struct Parameters;
+
+    impl<'de> Visitor<'de> for Parameters {
+        type Value = HashMap<String, serde_json::Value>;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("an object of query parameters")
+        }
+
+        fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+            let mut parameters = HashMap::new();
+            while let Some((name, value)) = map.next_entry::<String, serde_json::Value>()? {
+                if parameters.insert(name, value).is_some() {
+                    return Err(A::Error::custom("a query parameter is named twice"));
+                }
+            }
+            Ok(parameters)
+        }
+    }
+
+    d.deserialize_map(Parameters)
 }
 
 /// One column header in the response.
@@ -208,9 +238,20 @@ pub fn routes() -> Routes {
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod conversion_tests {
-    use super::{Cell, Literal, cell_to_json, json_to_literal};
+    use super::{AqlRequest, Cell, Literal, cell_to_json, json_to_literal};
     use axum::http::StatusCode;
     use serde_json::json;
+
+    #[test]
+    fn query_parameters_that_are_not_an_object_say_what_was_expected() {
+        let refusal = serde_json::from_str::<AqlRequest>(r#"{"q":"x","query_parameters":3}"#)
+            .expect_err("a number is not a set of parameters")
+            .to_string();
+        assert!(
+            refusal.contains("expected an object of query parameters"),
+            "{refusal}"
+        );
+    }
 
     /// Every JSON scalar becomes the literal of its own kind. An integer stays
     /// an integer: `2` compared as `2.0` would be a different operand.

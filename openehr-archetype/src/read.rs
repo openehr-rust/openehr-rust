@@ -1,0 +1,542 @@
+//! [`read`]: one ADL file's text, read whole (`FC6`).
+//!
+//! The work is cutting, not parsing. Each of `openehr::am`'s readers refuses
+//! anything past its own slice (`lib:K15.6`, `lib:K15.7`), so handing one a
+//! whole file is a refusal by construction. This module finds the slices by
+//! the column-zero section keywords and hands each to the reader that owns
+//! it.
+
+use core::fmt;
+
+use openehr::am::{
+    Adl2Error, Adl14Error, ArchetypeHrid, CComplexObject, CadlError, parse_adl2_header,
+    parse_adl14_header, parse_definition,
+};
+use openehr::base::ArchetypeId;
+
+/// Every top-level section that can follow `definition` in either ADL
+/// dialect. A column-zero line holding exactly one of these ends the
+/// `definition` section; anything else is the definition's own text.
+///
+/// This is `openehr/tests/adl_corpus.rs`'s `SECTION_AFTER_DEFINITION`,
+/// verbatim, and has to stay so: `FC6` names that file's rule, and two runs
+/// over the same corpus can only be compared if both cut the same text.
+pub const SECTIONS_AFTER_DEFINITION: &[&str] = &[
+    "rules",
+    "terminology",
+    "annotations",
+    "component_terminologies",
+    "invariant",
+    "ontology",
+];
+
+/// Every top-level section that can follow the header in either dialect: the
+/// same column-zero rule, applied one boundary earlier.
+///
+/// `concept` is deliberately absent. It is part of ADL 1.4's header, and
+/// [`openehr::am::parse_adl14_header`] reads it; ADL 2 has no such section,
+/// and an ADL 2 header followed by one is refused by
+/// [`openehr::am::parse_adl2_header`], by name. Cutting it off here would hide
+/// that refusal.
+pub const SECTIONS_AFTER_HEADER: &[&str] = &[
+    "language",
+    "description",
+    "definition",
+    "rules",
+    "terminology",
+    "annotations",
+    "component_terminologies",
+    "invariant",
+    "ontology",
+];
+
+/// The two dialects a header can be read as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Dialect {
+    /// ADL 2, read by [`openehr::am::parse_adl2_header`].
+    Adl2,
+    /// ADL 1.4, read by [`openehr::am::parse_adl14_header`].
+    Adl14,
+}
+
+impl Dialect {
+    /// The dialect's name as the CLI prints it: `ADL 2` or `ADL 1.4`.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Adl2 => "ADL 2",
+            Self::Adl14 => "ADL 1.4",
+        }
+    }
+}
+
+impl fmt::Display for Dialect {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// The stage of [`read`] (or of [`crate::check_bytes`]) that stopped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Stage {
+    /// The bytes are not UTF-8, which ADL 2 requires. Reported by
+    /// [`crate::check_bytes`] only; [`read`] takes a `&str`.
+    Encoding,
+    /// A header reader refused the header.
+    Header,
+    /// No column-zero `definition` line was found.
+    DefinitionSection,
+    /// [`openehr::am::parse_definition`] refused the `definition` section.
+    Definition,
+}
+
+impl Stage {
+    /// The stage's name in the CLI's output: `encoding`, `header`,
+    /// `definition-section` or `definition`.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Encoding => "encoding",
+            Self::Header => "header",
+            Self::DefinitionSection => "definition-section",
+            Self::Definition => "definition",
+        }
+    }
+}
+
+impl fmt::Display for Stage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// What [`read`] read: the header and the `definition` section, and nothing
+/// else (see the crate documentation for what that leaves out, and why no
+/// [`openehr::am::Archetype`] is built).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ArchetypeFile {
+    /// The dialect the header was read as.
+    pub dialect: Dialect,
+    /// The `adl_version` the header's metadata declares, if it declares one.
+    /// Carried, not enforced, on the terms `lib:K15.2` sets.
+    pub adl_version: Option<String>,
+    /// The archetype's own identifier, from the header.
+    pub archetype_id: ArchetypeHrid,
+    /// The parent it specialises, from the header's `specialize` clause.
+    pub specializes: Option<ArchetypeId>,
+    /// ADL 1.4's `concept` code. Always `None` for ADL 2, which has no
+    /// `concept` section.
+    pub concept: Option<String>,
+    /// The `definition` section, as [`openehr::am::parse_definition`] read it.
+    pub definition: CComplexObject,
+}
+
+/// Why [`read`] stopped: the stage, and the reader's own error unchanged.
+///
+/// Keeping the stage and the error apart is the point (`FC6`). A header or
+/// definition refusal is `openehr` naming a construct at an offset
+/// (`lib:K15.6`); a missing `definition` section is this crate finding no
+/// text to give a reader at all, and no reader has said anything.
+/// [`ReadError::is_refusal_by_name`] is that distinction.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReadError {
+    /// [`openehr::am::parse_adl2_header`] refused the header.
+    Adl2Header(Adl2Error),
+    /// [`openehr::am::parse_adl14_header`] refused the header.
+    Adl14Header(Adl14Error),
+    /// The header was read, and no column-zero `definition` line follows.
+    NoDefinitionSection {
+        /// The dialect the header was read as.
+        dialect: Dialect,
+    },
+    /// [`openehr::am::parse_definition`] refused the `definition` section.
+    Definition {
+        /// The dialect the header was read as.
+        dialect: Dialect,
+        /// The byte offset in the file where the section's text starts; the
+        /// error's own offset counts from here.
+        section_start: usize,
+        /// The parser's error, unchanged.
+        error: CadlError,
+    },
+}
+
+impl ReadError {
+    /// The stage that stopped.
+    #[must_use]
+    pub const fn stage(&self) -> Stage {
+        match self {
+            Self::Adl2Header(_) | Self::Adl14Header(_) => Stage::Header,
+            Self::NoDefinitionSection { .. } => Stage::DefinitionSection,
+            Self::Definition { .. } => Stage::Definition,
+        }
+    }
+
+    /// The dialect the header was being read as when reading stopped.
+    #[must_use]
+    pub const fn dialect(&self) -> Dialect {
+        match self {
+            Self::Adl2Header(_) => Dialect::Adl2,
+            Self::Adl14Header(_) => Dialect::Adl14,
+            Self::NoDefinitionSection { dialect } | Self::Definition { dialect, .. } => *dialect,
+        }
+    }
+
+    /// Whether an `openehr` reader refused, naming what it refused at an
+    /// offset (`lib:K15.6`), rather than this crate finding nothing to read.
+    ///
+    /// Whether the name is the *right* one is a separate question, and not
+    /// this crate's to answer: `openehr/spec/corpus.md` records a refusal
+    /// under the wrong name as a finding against `openehr` (`lib:A-70`).
+    #[must_use]
+    pub const fn is_refusal_by_name(&self) -> bool {
+        !matches!(self, Self::NoDefinitionSection { .. })
+    }
+
+    /// The byte offset in the file where reading stopped, when there is one.
+    ///
+    /// `None` for a missing `definition` section, which has no position, and
+    /// for a definition offset that does not fit a `usize` once the
+    /// section's own start is added: an unknown position, never an invented
+    /// one (`RCA-P-3`).
+    #[must_use]
+    pub fn offset(&self) -> Option<usize> {
+        match self {
+            Self::Adl2Header(e) => Some(e.offset),
+            Self::Adl14Header(e) => Some(e.offset),
+            Self::NoDefinitionSection { .. } => None,
+            Self::Definition {
+                section_start,
+                error,
+                ..
+            } => section_start.checked_add(error.offset),
+        }
+    }
+
+    /// The reader's own reason, or this crate's for a missing section.
+    #[must_use]
+    pub fn reason(&self) -> &str {
+        match self {
+            Self::Adl2Header(e) => &e.reason,
+            Self::Adl14Header(e) => &e.reason,
+            Self::NoDefinitionSection { .. } => {
+                "no `definition` line at column zero, so there is no definition section to read"
+            }
+            Self::Definition { error, .. } => &error.reason,
+        }
+    }
+}
+
+impl fmt::Display for ReadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (stage, dialect) = (self.stage(), self.dialect());
+        match self.offset() {
+            Some(offset) => write!(
+                f,
+                "{stage} ({dialect}) at offset {offset}: {}",
+                self.reason()
+            ),
+            None => write!(f, "{stage} ({dialect}): {}", self.reason()),
+        }
+    }
+}
+
+impl std::error::Error for ReadError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Adl2Header(e) => Some(e),
+            Self::Adl14Header(e) => Some(e),
+            Self::NoDefinitionSection { .. } => None,
+            Self::Definition { error, .. } => Some(error),
+        }
+    }
+}
+
+/// A 1-based line and column (in characters) in a file's text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Position {
+    /// The line, counting from 1.
+    pub line: usize,
+    /// The column in characters, counting from 1.
+    pub column: usize,
+}
+
+/// The line and column of a byte `offset` in `source`.
+///
+/// `None` when the offset is past the end of `source` or not on a character
+/// boundary: a position that cannot be computed is absent, not guessed.
+///
+/// # Examples
+///
+/// ```
+/// use openehr_archetype::{Position, position};
+///
+/// assert_eq!(position("ab\ncd", 4), Some(Position { line: 2, column: 2 }));
+/// assert_eq!(position("ab", 9), None);
+/// ```
+#[must_use]
+pub fn position(source: &str, offset: usize) -> Option<Position> {
+    let before = source.get(..offset)?;
+    let line = before.matches('\n').count().checked_add(1)?;
+    let last_line = before.rsplit('\n').next()?;
+    let column = last_line.chars().count().checked_add(1)?;
+    Some(Position { line, column })
+}
+
+/// Each line of `source` with the byte offset it starts at, its terminator
+/// included, so offsets stay offsets into the file as written (CRLF too).
+fn lines(source: &str) -> impl Iterator<Item = (usize, &str)> {
+    source.split_inclusive('\n').scan(0_usize, |next, line| {
+        let at = *next;
+        // Cannot overflow: the sum is bounded by `source.len()`. Ending the
+        // walk if it did is still correct rather than a wrapped offset.
+        *next = next.checked_add(line.len())?;
+        Some((at, line))
+    })
+}
+
+/// Whether `line` is the section keyword `keyword` at column zero.
+///
+/// `trim_end` and nothing else, as `openehr/tests/adl_corpus.rs` does: a
+/// keyword with leading whitespace is the previous section's text, and a
+/// trailing `\r` or space is a line ending.
+fn is_keyword_line(line: &str, keywords: &[&str]) -> bool {
+    keywords.contains(&line.trim_end())
+}
+
+/// The header: everything before the first column-zero line in
+/// [`SECTIONS_AFTER_HEADER`], or the whole text if there is none.
+///
+/// # Examples
+///
+/// ```
+/// let source = "archetype\n    openEHR-EHR-CLUSTER.x.v1.0.0\nlanguage\n    x\n";
+/// assert_eq!(openehr_archetype::header_section(source), "archetype\n    openEHR-EHR-CLUSTER.x.v1.0.0\n");
+/// ```
+#[must_use]
+pub fn header_section(source: &str) -> &str {
+    let end = lines(source)
+        .find(|(_, line)| is_keyword_line(line, SECTIONS_AFTER_HEADER))
+        .map_or(source.len(), |(at, _)| at);
+    // `end` is a line start, so always a character boundary.
+    source.get(..end).unwrap_or(source)
+}
+
+/// The `definition` section: the byte offset its text starts at, and the
+/// text from the line after the first column-zero `definition` line up to the
+/// next column-zero line in [`SECTIONS_AFTER_DEFINITION`], or the end.
+///
+/// The rule is `openehr/tests/adl_corpus.rs`'s (`FC6`). An extraction that
+/// misses the true boundary hands [`openehr::am::parse_definition`] a
+/// truncated or overlong text, which it refuses: never a partial parse
+/// (`lib:K15.7`).
+///
+/// # Examples
+///
+/// ```
+/// let source = "archetype\n    x\ndefinition\n    CLUSTER[id1]\nterminology\n";
+/// let (start, text) = openehr_archetype::definition_section(source).unwrap();
+/// assert_eq!(text, "    CLUSTER[id1]\n");
+/// assert_eq!(&source[start..start + text.len()], text);
+/// assert_eq!(openehr_archetype::definition_section("archetype\n    x\n"), None);
+/// ```
+#[must_use]
+pub fn definition_section(source: &str) -> Option<(usize, &str)> {
+    let mut rest = lines(source);
+    let (at, line) = rest
+        .by_ref()
+        .find(|(_, line)| line.trim_end() == "definition")?;
+    let start = at.checked_add(line.len())?;
+    let end = rest
+        .find(|(_, line)| is_keyword_line(line, SECTIONS_AFTER_DEFINITION))
+        .map_or(source.len(), |(at, _)| at);
+    Some((start, source.get(start..end)?))
+}
+
+/// The `adl_version` the header's `(...)` metadata declares, if any.
+fn declared_adl_version(header: &str) -> Option<String> {
+    let text = header.trim_start();
+    let keyword_end = text.find(|c: char| c.is_whitespace() || c == '(')?;
+    let meta = text.get(keyword_end..)?.trim_start().strip_prefix('(')?;
+    let (meta, _) = meta.split_once(')')?;
+    meta.split(';').find_map(|item| {
+        let (key, value) = item.split_once('=')?;
+        (key.trim() == "adl_version").then(|| value.trim().to_owned())
+    })
+}
+
+/// Which header reader to use.
+///
+/// This chooses a reader; it decides nothing about the file (`FC1`). A
+/// declared `adl_version` is believed: `1.4` selects ADL 1.4, and anything
+/// else ADL 2 — ADL 1.5 was ADL 2's pre-release name. With no declaration,
+/// a column-zero `concept` line selects ADL 1.4, because it is the one
+/// header section ADL 2 removed (`openehr::am`'s `adl2` module
+/// documentation). A wrong choice cannot turn into a pass: the chosen reader
+/// refuses what it does not read, by name.
+fn dialect_of(header: &str, adl_version: Option<&str>) -> Dialect {
+    let adl14 = match adl_version {
+        Some(version) => version.starts_with("1.4"),
+        None => lines(header).any(|(_, line)| line.trim_end() == "concept"),
+    };
+    if adl14 { Dialect::Adl14 } else { Dialect::Adl2 }
+}
+
+/// Reads one ADL file's text: the header with its dialect's reader, then the
+/// `definition` section with [`openehr::am::parse_definition`] (`FC6`).
+///
+/// The stages run in file order and the first refusal ends the read. Nothing
+/// is returned unless every stage succeeded: never a partial parse
+/// (`lib:K15.7`).
+///
+/// # Errors
+///
+/// [`ReadError`], naming the stage and carrying the reader's own error:
+/// [`ReadError::Adl2Header`] or [`ReadError::Adl14Header`] when the header is
+/// refused, [`ReadError::NoDefinitionSection`] when there is no `definition`
+/// line at column zero, and [`ReadError::Definition`] when the section is
+/// refused.
+///
+/// # Examples
+///
+/// ```
+/// use openehr_archetype::{Dialect, ReadError, Stage, read};
+///
+/// let adl14 = "archetype (adl_version=1.4)
+///     openEHR-EHR-CLUSTER.device.v1
+/// concept
+///     [at0000]
+/// definition
+///     CLUSTER[at0000] matches {
+///         items matches {
+///             ELEMENT[at0001]
+///         }
+///     }
+/// ontology
+/// ";
+/// let file = read(adl14)?;
+/// assert_eq!(file.dialect, Dialect::Adl14);
+/// assert_eq!(file.concept.as_deref(), Some("at0000"));
+///
+/// // `SIBLING_ORDER` is refused by `parse_definition`, by name, and the
+/// // refusal keeps the parser's own reason.
+/// let refused = read(&adl14.replace("ELEMENT[at0001]", "after[at0000] ELEMENT[at0001]")).unwrap_err();
+/// assert_eq!(refused.stage(), Stage::Definition);
+/// assert!(refused.is_refusal_by_name());
+/// assert!(refused.reason().contains("SIBLING_ORDER"));
+/// # Ok::<(), ReadError>(())
+/// ```
+pub fn read(source: &str) -> Result<ArchetypeFile, ReadError> {
+    let header = header_section(source);
+    let adl_version = declared_adl_version(header);
+    let dialect = dialect_of(header, adl_version.as_deref());
+    let (archetype_id, specializes, concept) = match dialect {
+        Dialect::Adl2 => {
+            let h = parse_adl2_header(header).map_err(ReadError::Adl2Header)?;
+            (h.archetype_id, h.specializes, None)
+        }
+        Dialect::Adl14 => {
+            let h = parse_adl14_header(header).map_err(ReadError::Adl14Header)?;
+            (h.archetype_id, h.specializes, Some(h.concept))
+        }
+    };
+    let (section_start, text) =
+        definition_section(source).ok_or(ReadError::NoDefinitionSection { dialect })?;
+    let definition = parse_definition(text).map_err(|error| ReadError::Definition {
+        dialect,
+        section_start,
+        error,
+    })?;
+    Ok(ArchetypeFile {
+        dialect,
+        adl_version,
+        archetype_id,
+        specializes,
+        concept,
+        definition,
+    })
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_declared_version_is_read_from_the_metadata_only() {
+        let v = |h: &str| declared_adl_version(h);
+        assert_eq!(
+            v("archetype (adl_version=2.0.6; rm_release=1.1.0)\n x\n").as_deref(),
+            Some("2.0.6")
+        );
+        assert_eq!(
+            v("archetype(rm_release=1.1.0;adl_version = 1.4 )\n").as_deref(),
+            Some("1.4")
+        );
+        assert_eq!(
+            v("archetype (rm_release=1.1.0; generated)\n").as_deref(),
+            None
+        );
+        assert_eq!(v("archetype\n    x (adl_version=1.4)\n").as_deref(), None);
+        assert_eq!(v("archetype (adl_version=1.4\n").as_deref(), None);
+        assert_eq!(v("archetype").as_deref(), None);
+        assert_eq!(v("").as_deref(), None);
+    }
+
+    #[test]
+    fn the_dialect_follows_the_declaration_then_the_concept_line() {
+        assert_eq!(dialect_of("", Some("1.4")), Dialect::Adl14);
+        assert_eq!(dialect_of("", Some("1.4.1")), Dialect::Adl14);
+        assert_eq!(dialect_of("concept\n", Some("2.0.6")), Dialect::Adl2);
+        assert_eq!(dialect_of("", Some("1.5")), Dialect::Adl2);
+        assert_eq!(dialect_of("archetype\nconcept\r\n", None), Dialect::Adl14);
+        assert_eq!(dialect_of("archetype\n  concept\n", None), Dialect::Adl2);
+        assert_eq!(dialect_of("archetype\n", None), Dialect::Adl2);
+    }
+
+    #[test]
+    fn lines_carry_their_offsets_and_terminators() {
+        let got: Vec<_> = lines("a\r\nbc\nd").collect();
+        assert_eq!(got, [(0, "a\r\n"), (3, "bc\n"), (6, "d")]);
+        assert_eq!(lines("").count(), 0);
+    }
+
+    #[test]
+    fn a_keyword_counts_only_at_column_zero() {
+        assert!(is_keyword_line("rules\r\n", SECTIONS_AFTER_DEFINITION));
+        assert!(is_keyword_line("rules  ", SECTIONS_AFTER_DEFINITION));
+        assert!(!is_keyword_line(" rules", SECTIONS_AFTER_DEFINITION));
+        assert!(!is_keyword_line("rules matches", SECTIONS_AFTER_DEFINITION));
+    }
+
+    #[test]
+    fn names_are_stable() {
+        assert_eq!(Dialect::Adl2.to_string(), "ADL 2");
+        assert_eq!(Dialect::Adl14.to_string(), "ADL 1.4");
+        let stages = [
+            Stage::Encoding,
+            Stage::Header,
+            Stage::DefinitionSection,
+            Stage::Definition,
+        ];
+        let names: Vec<String> = stages.iter().map(ToString::to_string).collect();
+        assert_eq!(
+            names,
+            ["encoding", "header", "definition-section", "definition"]
+        );
+    }
+
+    #[test]
+    fn an_offset_that_does_not_fit_is_unknown_not_wrapped() {
+        let error = ReadError::Definition {
+            dialect: Dialect::Adl2,
+            section_start: usize::MAX,
+            error: CadlError {
+                offset: 1,
+                reason: "r".to_owned(),
+            },
+        };
+        assert_eq!(error.offset(), None);
+        assert_eq!(error.to_string(), "definition (ADL 2): r");
+    }
+}

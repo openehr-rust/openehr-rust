@@ -34,6 +34,24 @@ impl StoredInstant {
     /// # Panics
     ///
     /// Never: the epoch it differences against is a literal known to parse.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::base::iso8601::DateTime;
+    /// use openehr_store::record::StoredInstant;
+    ///
+    /// let exact: DateTime = "2024-05-17T10:00:00+01:00".parse()?;
+    /// let stored = StoredInstant::from_date_time(&exact);
+    /// assert_eq!(stored.text, "2024-05-17T10:00:00+01:00");
+    /// assert_eq!(stored.utc_seconds, Some(1_715_936_400));
+    ///
+    /// // No offset: a wall-clock time whose instant is not established. The
+    /// // text is kept exactly, and the derived half says "unknown", not a guess.
+    /// let local: DateTime = "2024-05-17T10:00:00".parse()?;
+    /// assert_eq!(StoredInstant::from_date_time(&local).utc_seconds, None);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     #[must_use]
     pub fn from_date_time(value: &iso8601::DateTime) -> Self {
         // The epoch is expressed as a value rather than a constant so the
@@ -132,6 +150,21 @@ impl VersionRow {
     ///
     /// Never: the chain entry is read back immediately after the `append` that
     /// pushed it, on a chain this function owns and nothing else can touch.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr_store::VersionRow;
+    /// use openehr_store::conformance::{CONTRIBUTION, sample_version};
+    ///
+    /// let first = sample_version(1, None, 0);
+    /// let row = VersionRow::project(&first, CONTRIBUTION, None, None)?;
+    /// assert_eq!(row.contribution_uid, CONTRIBUTION);
+    /// // The version names its own contribution; a row recording another would
+    /// // discard that without a word (`db:H5.22`).
+    /// assert!(VersionRow::project(&first, "33333333-4444-5555-6666-777777777777", None, None).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn project<T: Serialize>(
         version: &Version<T>,
         contribution_uid: &str,
@@ -285,8 +318,10 @@ pub struct ContributionRow {
     pub audit_committer_json: String,
     /// When it was committed.
     pub audit_time_committed: StoredInstant,
-    /// The declared version uids, as a canonical JSON array of strings
-    /// (`db:H5.22`).
+    /// The id of each declared version reference, as a canonical JSON array
+    /// of strings (`db:H5.22`). A reference whose id is not an
+    /// `OBJECT_VERSION_ID` is kept as its id's text: it can match no
+    /// version, so a commit naming it is refused, never silently admitted.
     pub versions_json: String,
 }
 
@@ -296,12 +331,25 @@ impl ContributionRow {
     /// # Errors
     ///
     /// [`crate::StoreError::Json`] if a value cannot be canonicalised.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr_store::ContributionRow;
+    /// use openehr_store::conformance::{CONTRIBUTION, RECORD, composition_version_uid, sample_contribution};
+    ///
+    /// let row = ContributionRow::project(RECORD, &sample_contribution(CONTRIBUTION, &[1, 2]))?;
+    /// assert_eq!(row.audit_change_type_code, "249"); // creation
+    /// let declared: Vec<String> = serde_json::from_str(&row.versions_json)?;
+    /// assert_eq!(declared, [composition_version_uid(1), composition_version_uid(2)]);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn project(ehr_id: &str, contribution: &openehr::rm::common::Contribution) -> Result<Self> {
         let audit = contribution.audit();
         let versions: Vec<String> = contribution
             .versions()
             .iter()
-            .map(ToString::to_string)
+            .map(|r| r.id().value())
             .collect();
         Ok(Self {
             uid: contribution.uid().to_string(),
@@ -328,6 +376,25 @@ impl ContributionRow {
 ///
 /// [`crate::StoreError::NotInContribution`], naming which of the three it
 /// was. [`crate::StoreError::Json`] if the stored list does not parse.
+///
+/// # Examples
+///
+/// ```
+/// use openehr_store::record::check_membership;
+///
+/// let stored = || Some(("ehr-1".to_owned(), r#"["v1::sys::1"]"#.to_owned()));
+///
+/// // Declared, by a contribution of this EHR.
+/// assert!(check_membership(stored(), "ehr-1", "c1", "v1::sys::1").is_ok());
+/// // Not declared by it.
+/// assert!(check_membership(stored(), "ehr-1", "c1", "v2::sys::1").is_err());
+///
+/// // Another EHR's contribution is refused with the same words as a missing
+/// // one, so the refusal says nothing about another patient's record.
+/// let foreign = check_membership(stored(), "ehr-2", "c1", "v1::sys::1").unwrap_err();
+/// let missing = check_membership(None, "ehr-2", "c1", "v1::sys::1").unwrap_err();
+/// assert_eq!(foreign.to_string(), missing.to_string());
+/// ```
 pub fn check_membership(
     stored: Option<(String, String)>,
     ehr_id: &str,
@@ -390,6 +457,43 @@ impl CompositionIndexRow {
     /// archetype root, because `archetype_id` is the column `AQL` filters on and
     /// there is nothing to put in it. Every other absent attribute becomes
     /// `NULL`, which is a fact; an invented archetype id would not be.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::{Archetyped, LocatableAttrs, PartyIdentified};
+    /// use openehr::rm::data_types::CodePhrase;
+    /// use openehr::rm::ehr::Composition;
+    /// use openehr::terminology::composition_category;
+    /// use openehr_store::{CompositionIndexRow, StoreError};
+    ///
+    /// let archetype = "openEHR-EHR-COMPOSITION.encounter.v1";
+    /// let composition = |attrs: LocatableAttrs| -> Result<_, Box<dyn std::error::Error>> {
+    ///     Ok(Composition::new(
+    ///         attrs,
+    ///         composition_category::EVENT,
+    ///         PartyIdentified::named("Dr A Nurse")?.into(),
+    ///         CodePhrase::new("ISO_639-1", "en")?,
+    ///         CodePhrase::new("ISO_3166-1", "GB")?,
+    ///     )?)
+    /// };
+    /// let root = composition(
+    ///     LocatableAttrs::named("Encounter", archetype)?
+    ///         .with_archetype_details(Archetyped::new(archetype, "1.1.0")?),
+    /// )?;
+    /// let row = CompositionIndexRow::project("v1::example.org::1", "ehr-1", &root)?;
+    /// assert_eq!(row.archetype_id, archetype);
+    /// assert_eq!(row.category_code, composition_category::EVENT);
+    /// assert_eq!(row.template_id, None); // absent, so NULL
+    ///
+    /// // Not an archetype root: no archetype id to index, and none is invented.
+    /// let bare = composition(LocatableAttrs::named("Encounter", archetype)?)?;
+    /// assert!(matches!(
+    ///     CompositionIndexRow::project("v1::example.org::1", "ehr-1", &bare),
+    ///     Err(StoreError::Invalid(_))
+    /// ));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn project(version_uid: &str, ehr_id: &str, composition: &Composition) -> Result<Self> {
         let details = composition.archetype_details().ok_or_else(|| {
             let mut report = openehr::ValidationReport::new();

@@ -16,7 +16,9 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 INVENTORY = ROOT / "spec/post-quantum-cryptography/inventory.md"
-RING_EXCEPTED = {"openehr-axa"}
+# `openehr-server` runs `openehr-axa` unchanged (`FC7`), so it builds the
+# same tree; the exception is the same one, not a second decision.
+RING_EXCEPTED = {"openehr-axa", "openehr-server"}
 KNOWN = re.compile(
     r"^(ring|aws-lc.*|rustls.*|openssl.*|native-tls|schannel|security-framework.*"
     r"|untrusted|x509.*|der|spki|pkcs.*|pasetors|jsonwebtoken|ed25519.*|curve25519.*"

@@ -40,6 +40,17 @@ impl SqliteStore {
     /// # Errors
     ///
     /// Returns [`StoreError::Engine`] if `SQLite` cannot be opened or configured.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr_sqlite::SqliteStore;
+    /// use openehr_store::Store;
+    ///
+    /// let mut store = SqliteStore::in_memory()?;
+    /// store.install()?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn in_memory() -> Result<Self> {
         Self::from_connection(Connection::open_in_memory().map_err(engine)?)
     }
@@ -53,6 +64,20 @@ impl SqliteStore {
     /// # Errors
     ///
     /// Returns [`StoreError::Engine`] if the file cannot be opened.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr_sqlite::SqliteStore;
+    ///
+    /// let dir = std::env::temp_dir().join(format!("openehr-sqlite-open-{}", std::process::id()));
+    /// std::fs::create_dir_all(&dir)?;
+    /// assert!(SqliteStore::open(&dir.join("records.sqlite")).is_ok());
+    /// // A directory that does not exist holds no file to open or create.
+    /// assert!(SqliteStore::open(&dir.join("no-such-directory").join("records.sqlite")).is_err());
+    /// std::fs::remove_dir_all(&dir)?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn open(path: &std::path::Path) -> Result<Self> {
         let connection = Connection::open(path).map_err(engine)?;
         connection
@@ -75,6 +100,38 @@ impl SqliteStore {
     /// Returns [`StoreError::Engine`] if the file does not exist or cannot be
     /// opened, and [`StoreError::SchemaVersionMismatch`] if it holds no
     /// installed schema of this version (`found: 0` when none is recorded).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr_sqlite::SqliteStore;
+    /// use openehr_store::{Store, conformance};
+    ///
+    /// let dir = std::env::temp_dir().join(format!("openehr-ro-{}", std::process::id()));
+    /// std::fs::create_dir_all(&dir)?;
+    /// let path = dir.join("backup.sqlite");
+    ///
+    /// // A path naming no database is an error, and no file is left behind.
+    /// assert!(SqliteStore::open_read_only(&path).is_err());
+    /// assert!(!path.exists());
+    ///
+    /// let ehr = conformance::sample_ehr();
+    /// {
+    ///     let mut store = SqliteStore::open(&path)?;
+    ///     store.install()?;
+    ///     store.create_ehr(&ehr)?;
+    /// }
+    ///
+    /// let mut backup = SqliteStore::open_read_only(&path)?;
+    /// assert_eq!(backup.get_ehr(ehr.ehr_id())?.ehr_id(), ehr.ehr_id());
+    /// // Inspection cannot change what it inspects: even a new record is refused.
+    /// let refused = backup.create_ehr(&conformance::second_ehr()).unwrap_err();
+    /// assert!(refused.to_string().contains("readonly"), "{refused}");
+    ///
+    /// drop(backup);
+    /// std::fs::remove_dir_all(&dir)?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn open_read_only(path: &std::path::Path) -> Result<Self> {
         use rusqlite::OpenFlags;
         // READ_ONLY without CREATE: SQLite refuses a missing file instead of
@@ -111,6 +168,18 @@ impl SqliteStore {
     /// # Errors
     ///
     /// Returns [`StoreError::Engine`] if the connection cannot be configured.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr_sqlite::{SqliteStore, rusqlite::Connection};
+    ///
+    /// let store = SqliteStore::from_connection(Connection::open_in_memory()?)?;
+    /// // Foreign keys are switched on, which SQLite leaves off per connection.
+    /// let enforced: i64 = store.connection().query_row("PRAGMA foreign_keys", [], |row| row.get(0))?;
+    /// assert_eq!(enforced, 1);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn from_connection(connection: Connection) -> Result<Self> {
         connection
             .execute_batch("PRAGMA foreign_keys = ON;")
@@ -329,6 +398,29 @@ impl SqliteStore {
             message: "chain_digest is not 32 bytes".to_owned(),
         })
     }
+
+    /// Runs `steps` inside one `BEGIN IMMEDIATE` transaction: a refusal or an
+    /// engine failure at any of them rolls all back, and no rival writer can
+    /// interleave (`db:H5.23`, `db:H5.25`). `creating` tells the status commit
+    /// to join this transaction rather than open its own.
+    fn as_one_change<T>(&mut self, steps: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
+        self.connection
+            .execute_batch("BEGIN IMMEDIATE")
+            .map_err(engine)?;
+        self.creating = true;
+        let outcome = steps(self);
+        self.creating = false;
+        let end = if outcome.is_ok() {
+            "COMMIT"
+        } else {
+            "ROLLBACK"
+        };
+        let ended = self.connection.execute_batch(end).map_err(engine);
+        // The step's own refusal outranks a failure to roll it back.
+        let outcome = outcome?;
+        ended?;
+        Ok(outcome)
+    }
 }
 
 /// Translates a uniqueness violation on the version table into the commit
@@ -544,7 +636,7 @@ impl Store for SqliteStore {
                 // included, and naming that a conflict told the caller to look
                 // for a duplicate that was not there (`db:D-33`).
                 rusqlite::Error::SqliteFailure(f, _)
-                    if f.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_PRIMARYKEY =>
+                    if f.extended_code.get() == rusqlite::ffi::SQLITE_CONSTRAINT_PRIMARYKEY =>
                 {
                     StoreError::Conflict {
                         kind: "contribution",
@@ -971,27 +1063,28 @@ impl Store for SqliteStore {
         contribution: &Contribution,
         status: &Version<EhrStatus>,
     ) -> Result<CommitOutcome> {
-        self.connection
-            .execute_batch("BEGIN IMMEDIATE")
-            .map_err(engine)?;
-        self.creating = true;
         let ehr_id = ehr.ehr_id().clone();
-        let outcome = self
-            .create_ehr(ehr)
-            .and_then(|()| self.create_contribution(&ehr_id, contribution))
-            .and_then(|()| {
-                self.commit_ehr_status(&ehr_id, status, &contribution.uid().to_string())
-            });
-        self.creating = false;
-        let end = if outcome.is_ok() {
-            "COMMIT"
-        } else {
-            "ROLLBACK"
-        };
-        let ended = self.connection.execute_batch(end).map_err(engine);
-        let outcome = outcome?;
-        ended?;
-        Ok(outcome)
+        self.as_one_change(|store| {
+            store.create_ehr(ehr)?;
+            store.create_contribution(&ehr_id, contribution)?;
+            store.commit_ehr_status(&ehr_id, status, &contribution.uid().to_string())
+        })
+    }
+
+    // `db:H5.25`: the contribution and the status version, or neither.
+    fn commit_ehr_status_with_contribution(
+        &mut self,
+        ehr_id: &HierObjectId,
+        contribution: &Contribution,
+        status: &Version<EhrStatus>,
+    ) -> Result<CommitOutcome> {
+        self.as_one_change(|store| {
+            // Asked first, so an absent record is `NotFound` and not the
+            // contribution insert's foreign-key failure.
+            store.get_ehr(ehr_id)?;
+            store.create_contribution(ehr_id, contribution)?;
+            store.commit_ehr_status(ehr_id, status, &contribution.uid().to_string())
+        })
     }
 
     fn get_version(&self, uid: &ObjectVersionId) -> Result<VersionRow> {

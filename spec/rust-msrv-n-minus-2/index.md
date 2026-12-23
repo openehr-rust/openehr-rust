@@ -16,7 +16,7 @@ full, at a new path, because the whole document's subject — "why N−3" — be
 
 This is its own document rather than a section of [`index.md`](../index.md) for the
 reason [`databases/search-adjuncts.md`](../databases/search-adjuncts.md) is: it is
-one decision that several places depend on and no section owns — eighteen
+one decision that several places depend on and no section owns — twenty-two
 manifests, nine READMEs, one `agents/` guide, and a CI job. It is also the only
 requirement in this tree whose **correct value changes on a schedule nobody
 here controls**, which is a property worth writing down next to the rule rather
@@ -67,7 +67,7 @@ narrower window for a consumer who upgrades their own toolchain infrequently.
   not an oversight.
 
 - **RV2** Every crate MUST declare that version as `rust-version` in its
-  `Cargo.toml`, and all eighteen MUST declare the **same** value. A per-crate
+  `Cargo.toml`, and all twenty-two MUST declare the **same** value. A per-crate
   MSRV would mean the repository has no MSRV: a user building `openehr-sqlite`
   gets `openehr` and `openehr-store` too, so the effective floor is the highest
   of the three whatever the manifests say. One number, or none.
@@ -102,7 +102,7 @@ narrower window for a consumer who upgrades their own toolchain infrequently.
   That is the cost, it is deliberate, and the alternative is worse. A floor that
   only moves when somebody remembers is the 1.90 situation again, and the whole
   point of `RV1` is that nobody has to remember. The failure is cheap: one
-  number, in eighteen manifests and ten documents, changed by the command the
+  number, in every manifest and ten documents, changed by the command the
   job's own error message prints.
 
   A red `msrv` job MUST NOT be worked around by pinning the toolchain, by
@@ -131,6 +131,17 @@ narrower window for a consumer who upgrades their own toolchain infrequently.
   above. Should Rust ever ship an edition this repository wants before N−2
   supports it, the edition waits — `RV1` governs.
 
+- **RV9** *(added 2026-12-14)* Every published crate MUST build and pass its
+  tests with each of its **direct** dependencies at the lowest version its
+  manifest admits. A bound is a claim to every downstream lock file: `"1"`
+  says 1.0.0 works. CI checks it with `cargo update -Z
+  direct-minimal-versions` on nightly, then `cargo test` (the
+  `minimal-versions` job). Transitive dependencies are left to their own
+  authors' bounds; `-Z minimal-versions` over the whole graph fails inside
+  crates this repository does not maintain (`async-trait` 0.1.0 against an
+  early `quote`), which is not a defect here. The first run found four false
+  bounds (`spec/audit.md` **W-32**).
+
 ## What this does not cover
 
 Stated so that "not examined" and "examined and sound" stay distinguishable
@@ -151,6 +162,7 @@ Stated so that "not examined" and "examined and sound" stay distinguishable
 
 - **The MSRV is verified by compiling, not by the resolver.** `cargo test`
   under N−2 uses the committed `Cargo.lock`, so it proves this dependency graph
-  builds on N−2, not that a fresh `cargo update` would. `RV7` is the rule;
-  `-Z minimal-versions` and `cargo-msrv` are the tools that would check it, and
-  neither is run here.
+  builds on N−2, not that a fresh `cargo update` would. `RV7` is the rule and
+  `cargo-msrv` the tool that would check it; it is not run here. The
+  `minimal-versions` job (`RV9`) checks the opposite end — the lowest
+  versions the manifests admit, on nightly — and says nothing about N−2.

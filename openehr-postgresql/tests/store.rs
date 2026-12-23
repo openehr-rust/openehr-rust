@@ -106,6 +106,16 @@ fn the_bounded_aql_executor_passes_against_a_real_database() {
     conformance::run_aql(&mut store).expect("AQL conformance suite");
 }
 
+/// `lib:Q12.7`: the paths openEHR's AQL examples write resolve on a
+/// composition read back from a real PostgreSQL server.
+#[test]
+#[ignore = "needs a real PostgreSQL server, see this file's own module doc"]
+fn the_paths_openehr_writes_resolve_on_a_stored_composition() {
+    let mut store = connect();
+    reset(&mut store);
+    conformance::run_aql_paths(&mut store).expect("AQL paths suite");
+}
+
 /// `db:H5.18`, `db:H5.19`, `db:D-19`: the same chart-ownership suite
 /// `openehr-sqlite` runs, against a real PostgreSQL server.
 #[test]
@@ -132,6 +142,15 @@ fn an_ehr_and_its_first_status_are_created_together_or_not_at_all() {
     let mut store = connect();
     reset(&mut store);
     conformance::run_atomic_creation(&mut store).expect("atomic creation suite");
+}
+
+/// `db:H5.25`: a status amendment and its contribution in one transaction.
+#[test]
+#[ignore = "needs a real PostgreSQL server, see this file's own module doc"]
+fn a_status_amendment_and_its_contribution_are_one_change() {
+    let mut store = connect();
+    reset(&mut store);
+    conformance::run_status_amendment(&mut store).expect("status amendment suite");
 }
 
 /// `db:P6.25`: the paging suite, against `PostgresqlStore`'s own paged
@@ -841,7 +860,7 @@ fn version_by(n: u32, preceding: Option<u32>, party: &PartyProxy) -> Version<Com
 }
 
 fn contribution_by(uid: &str, n: u32, party: PartyProxy) -> Contribution {
-    Contribution::new(
+    Contribution::from_version_ids(
         HierObjectId::from_uid_str(uid).expect("literal"),
         vec![
             conformance::composition_version_uid(n)

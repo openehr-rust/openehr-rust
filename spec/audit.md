@@ -26,11 +26,11 @@ generated DDL of all six dialects compared byte for byte; the three engines that
 can be provisioned locally actually provisioned and the DDL run against them;
 crates.io queried for what is already published.
 
-Twenty-nine findings: three High (**W-01**, **W-02**, **W-04**), fifteen Medium
+Thirty-two findings: three High (**W-01**, **W-02**, **W-04**), sixteen Medium
 (**W-03**, **W-05**, **W-06**, **W-09**, **W-11**, **W-12**, **W-13**,
-**W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**), eleven Low (**W-07**, **W-08**, **W-10**,
+**W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**, **W-32**), thirteen Low (**W-07**, **W-08**, **W-10**,
 **W-15**, **W-17**, **W-19**, **W-21**, **W-22**, **W-26**, **W-27**,
-**W-28**). **Twenty-six are fixed**; **W-03** is fixed going forward only, because the
+**W-28**, **W-30**, **W-31**). **Twenty-nine are fixed**; **W-03** is fixed going forward only, because the
 published `openehr` 0.1.0 is immutable and keeps its wrong `repository` field.
 
 **W-09 through W-18 were added on 2026-08-20 and -21**, outside the original audit date
@@ -155,6 +155,7 @@ exists. It runs, on every push and pull request:
 | --- | --- |
 | `test` | `clippy --all-targets`, `test`, and `doc` for each of the ten buildable crates separately, because each is its own workspace and a single `--workspace` invocation would silently cover one of them. For `openehr-axa` also its container test, which builds the image and drives it through `compose.yaml` (`db:PR12.18`) |
 | `msrv` | that the MSRV is N−2, declared identically everywhere, and **builds** — see [`rust-msrv-n-minus-2/index.md`](rust-msrv-n-minus-2/index.md) and **W-09** (fixed when the floor was N−3; the offset since raised to N−2, `RV1`) |
+| `minimal-versions` | that each published crate builds and passes its tests with every direct dependency at the lowest version its manifest admits (`RV9`, **W-32**) |
 | `examples` | the five runnable tutorials the README points at, plus `openehr-sqlite`'s persistence tutorial |
 | `bench` | every criterion benchmark runs once (`--test`); nothing is gated on wall-clock (`W0.35`, `W0.36`) |
 | `schema` | `verify-schema.sh` against real PostgreSQL 18, MySQL 8.4, MariaDB 11.4, SQL Server 2022, and Oracle Database Free 26ai containers — all five now pass |
@@ -1260,6 +1261,13 @@ force-push the site's README describes. The corrected
 `scripts/publish-pages-subtree.py`, which that README tells a reader to run, is
 only on the unmerged branch `chore/publish-pages-via-subtree`.
 
+**2026-12-16.** Published again, with 0.16.0: the sibling repository is at
+`bc4b824`, a commit on top of its history whose tree is this repository's
+`openehr-rust.github.io/` at `3290034`, file for file. The deploy run
+(49686274226) succeeded, and the live home page reads `openehr = "0.16"`. Still
+open for the same reason as before: publishing is a hand-run copy, and the
+script that would make it repeatable is on the unmerged branch.
+
 ## W-25 — CI does not run some checks the tree provides — **Medium, fixed**
 
 Found 2026-12-04, the same way. In `.github/workflows/ci.yml`:
@@ -1341,11 +1349,92 @@ again. The READMEs published in 0.13.0 keep them.
 
 **Fixed 2026-12-07.**
 
+## W-30 — Commits are unsigned again, though the documents say they are signed — **Low, fixed**
+
+**Found 2026-12-06**, written down 2026-12-07. `SECURITY.md` and
+`MAINTAINERS.md` say commits are signed with the maintainer's SSH key from
+2026-08-27 on. Commits made from 2026-12-06 in an AI-assisted session, on a
+machine without that key, are unsigned (`git log --format=%G?` reports `N`).
+The merge commits GitHub made for them verify with GitHub's key, not the
+maintainer's. `v0.13.1` was not tagged for the same reason.
+
+A history cannot be signed without rewriting it, and these are published.
+
+**Fixed 2026-12-08**, both ways: `SECURITY.md` and `MAINTAINERS.md` say which
+commits are unsigned, and the sessions that commit now sign with a second key.
+GitHub reported `verified: true` for `d2c6e97`. What that signature is
+worth is stated there: it names the machine, not a review.
+
+## W-31 — The site's "view source" links named files that do not exist — **Low, fixed**
+
+**Found 2026-12-13**, while adding the changelog to the site. Every
+specification page linked its source to `blob/main/spec/<page>.md`, which is
+the repository-level specification, not the library one the page renders
+(`openehr/spec/<page>.md`); and the `openehr` crate page linked to the
+repository's own `README.md`, a different document from the crate README it
+renders. `scripts/check-docs.py` checks the Markdown the site copies, and
+nothing checked the links the site builds around it.
+
+**Fixed 2026-12-13** in the site source: each page links to the file
+`bin/sync-content.mjs` copied, at its monorepo path. `bin/check-links.mjs`
+fails a build that links to a page or anchor it did not build, or, with the
+monorepo beside it, to a repository file that does not exist; it runs in the
+site's deploy workflow and was seen to fail on a broken route. All 94
+repository links resolve. **Published 2026-12-16:** that repository is at `bc4b824`, copied file for file
+from this tree at `3290034`, and its deploy run (49686274226) built, ran
+`check-links` and deployed.
+
+## W-32 — Dependency bounds admitted versions that do not build, or store numbers differently — **Medium, fixed**
+
+**Found 2026-12-14**, by the first run of `cargo update -Z
+direct-minimal-versions` over the eight published crates. A bound is a claim to
+every downstream lock file, and four were false:
+
+| Crate | Declared | Lowest that works | What the gap did |
+| --- | --- | --- | --- |
+| `openehr` | `zeroize = "1"` | 1.5 | 1.0–1.4 have no `ZeroizeOnDrop`, which `security::audit_chain` derives: the crate did not compile |
+| all eight | `serde_json = "1"` | 1.0.149 | 1.0.0 has no `arbitrary_precision`, so the range did not resolve at its own floor; **up to 1.0.148 `Real` stored `1e5` as written, from 1.0.149 as `1e+5`** |
+| `openehr`, `openehr-store` | `serde = "1"` | 1.0.220 | below the floor `serde_json` 1.0.149 needs, so the declared range did not resolve |
+| `openehr-postgresql` | `rustls = "0.23"` | 0.23.22 | earlier 0.23 releases lack the `prefer-post-quantum` feature it enables |
+
+The `serde_json` row is the serious one. A downstream application locked to
+1.0.148 builds every crate cleanly, and `openehr` then stores one number as two
+different canonical texts — and two different digests — from the same release,
+depending on that lock. `openehr`'s tests fail on 1.0.148, but nothing ran
+them there: CI uses the committed locks, which hold the newest versions.
+
+**Fixed 2026-12-14**: the bounds are raised to the floors in the table, each
+found by bisecting (`serde_json`: 1.0.148 fails `openehr`'s tests, 1.0.149
+passes), and each of the eight crates passes `cargo test` with every direct
+dependency at its floor. `SJ3` states the `serde_json` floor and `RV9` the
+general rule; the `minimal-versions` CI job checks it on every push. The
+crates already published (0.15.0 and earlier) keep their `"1"` bounds, which
+cannot be changed after the fact.
+
 ## Publish-age waivers
 
 The maintainer's cargo configuration refuses a version younger than 2 days.
 Each exception is recorded here.
 
+- **2026-12-16, release 0.16.0.** Approved by the maintainer ("publish, cargo
+  publish"). Run with `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow` for the
+  seven crates after `openehr`. Each packaged `Cargo.lock` was compared with the
+  committed one before upload: no name and version outside it, for all seven.
+  Each archive's checksum matches the registry's. No committed lockfile changed.
+- **2026-12-10, release 0.15.0.** Approved for this release. Run with
+  `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow`. Each archive's checksum matches
+  the registry's. The packaged `Cargo.lock`s were not compared with the committed
+  ones for this release.
+- **2026-12-08, release 0.14.0.** Approved for this release. Run with
+  `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow`. The packaged `Cargo.lock`s were
+  compared with the committed ones **after** upload, not before: no name and
+  version outside them, for all eight. Each archive's checksum matches the
+  registry's. No committed lockfile changed.
+- **2026-12-07, release 0.13.1.** Approved for this release, on the same terms as
+  0.13.0. Run with `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow`. Each packaged
+  `Cargo.lock` was compared with the committed one before upload: no name and
+  version outside it, for all eight. Each archive's checksum matches the
+  registry's. No committed lockfile changed.
 - **2026-12-07, `serde_json` 1.0.157.** Approved by the maintainer, about 10 hours
   after its release, for `RUSTSEC-2026-0649` and `RUSTSEC-2026-0650`. Updated with
   `cargo update -p serde_json --precise 1.0.157` in all 18 lockfiles: only that

@@ -24,11 +24,13 @@ in review.
    rewriting a stored `1.10` as `1.1` — is exactly the class of finding this
    asks for, and it came from running something rather than reading it.
 3. **Work on the Archetype Model** (`lib:A-40`). The specification is written
-   ([`openehr/spec/15-archetypes.md`](openehr/spec/15-archetypes.md)), the AOM2
-   object model exists as `openehr::am`, and 28 requirements have no code: ADL 2
-   parsing, ADL 1.4 ingestion, flattening, template expansion, operational
-   templates, validation of data against an archetype, and retrieval. Each of
-   those is a self-contained piece of work with its requirements already stated.
+   ([`openehr/spec/15-archetypes.md`](openehr/spec/15-archetypes.md)). The AOM2
+   object model, validation of data against an archetype, retrieval through a
+   repository, and a reader for the `definition` section exist.
+   15 of the 34 archetype requirements are still marked `spec`: a whole ADL 2
+   parser, ADL 1.4 ingestion, flattening, template expansion and operational
+   templates among them. Each is a self-contained piece of work with its
+   requirements already stated.
 4. **Use it and say what broke.** There is no reported production deployment.
    The most valuable issue this project can receive is a real one.
 5. **Tell it what it has got wrong.** See [`RFC.md`](RFC.md).
@@ -45,7 +47,7 @@ They are the repository's own, and CI enforces most of them:
    evidence.
 3. **A gap not written down reads as a pass** (`W0.4`). If you find something
    wrong and cannot fix it now, it goes in the audit register with evidence.
-4. **A test that cannot fail proves nothing** (`C0.10`). Show that it fails when
+4. **A test that cannot fail proves nothing** (`lib:C0.10`). Show that it fails when
    the behaviour is removed or inverted — that is what `cargo mutants` checks on
    every pull request, and it has already stopped a release.
 5. **The tree is at zero warnings.** Keep it there.
@@ -56,7 +58,7 @@ They are the repository's own, and CI enforces most of them:
 git clone https://github.com/openehr-rust/openehr-rust.git
 cd openehr-rust/openehr && cargo test
 
-# There is no root workspace: each of the eighteen crates is its own.
+# There is no root workspace: each of the twenty-two crates is its own.
 # `RUSTFLAGS` matters — a lint that only fires under `-D warnings` passes
 # locally and fails in CI without it.
 RUSTFLAGS="-D warnings" cargo clippy --all-targets
