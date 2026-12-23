@@ -7,6 +7,40 @@ together.
 
 ## Unreleased
 
+- **A failed SQLite commit no longer leaves the store inside its transaction**
+  (`db:D-56`, `db:H5.23` clarified). When another connection's read blocked the
+  `COMMIT` of `create_ehr_with_status` or `commit_ehr_status_with_contribution`,
+  the store went on to read back the record it had not saved and to refuse every
+  later write until it was reopened. It now rolls back and can be retried.
+- **AQL compares and sorts dates, times and durations by what they mean**
+  (`db:D-57`, `db:P6.27` added). They were compared as text, so with mixed UTC
+  offsets a time filter left out matching records and `ORDER BY` ran in the wrong
+  order, with no error. **Some queries that were answered are now refused**:
+  where the record does not establish an order (a time to the minute against a
+  limit inside that minute, a time with no offset against one with, a literal
+  that is not a date or time), and `ORDER BY` over such values.
+- **A partial time is no longer compared as if it were exact** (`lib:A-166`,
+  `lib:D3.14` and `lib:V8.6` clarified). `09:00Z` against `09:00:30Z` is now "not
+  comparable" from `semantic_cmp`; it was `Less`. An encounter that ends in the
+  minute it began is accepted, and an as-of read returns a version committed at
+  `09:00Z` from `09:01`. An interval from `09:00Z` to `09:00:30Z` is now refused,
+  as any interval with unordered bounds already was. `DateTime::earliest_cmp` is
+  new. **Breaking for a `Store` written outside this repository**:
+  `version_at_time_candidates_sql` takes five bindings, not four.
+- **Fractions of a second survive interval arithmetic** (`lib:A-167`,
+  `lib:R4.12c` and `lib:R4.16` clarified). `interval_start_time` dropped or
+  rounded them; it is now exact. `is_period_consistent` and
+  `History::offset_seconds` answer `None` where a fraction is left over, instead
+  of a rounded verdict.
+- **`orion` 0.18.2 in `openehr-axa` and `openehr-server`**, for
+  `RUSTSEC-2026-0705` and `RUSTSEC-2026-0710`. The service only verifies Ed25519
+  tokens and did not reach the affected code. Neither crate is published.
+- **Every buildable crate is under the coverage gate** (`W-23`). Five were
+  measured by nothing. `openehr-postgresql` reached 100% of lines and
+  functions, so no crate is on a lower floor. Its new tests cut the connection
+  after every message of a commit: each time the caller gets an engine error and
+  nothing is written. The cryptography inventory now also fails on an
+  unclassified dependency of a cryptographic package (`W-33`).
 - **Four focused crates, not yet published** (`spec/focused-crates/index.md`,
   `FC1`–`FC8`): `openehr-aql`, `openehr-json`, `openehr-archetype` and
   `openehr-server`. Each is a library and a command-line tool over one job

@@ -7,7 +7,7 @@ use openehr::rm::data_types::DvDateTime;
 use openehr::rm::ehr::{Composition, Ehr, EhrStatus};
 use openehr::validation::Validate as _;
 use openehr_store::record::{CompositionIndexRow, StoredInstant, VersionRow};
-use openehr_store::store::{version_at_time_candidates_sql, version_uid_at_time};
+use openehr_store::store::{settled_by, version_at_time_candidates_sql, version_uid_at_time};
 use openehr_store::{
     CommitOutcome, Placeholder, Result, RowPage, Store, StoreError, check_commit_rules, ddl_script,
     require_storable_ehr,
@@ -400,8 +400,8 @@ impl SqliteStore {
     }
 
     /// Runs `steps` inside one `BEGIN IMMEDIATE` transaction: a refusal or an
-    /// engine failure at any of them rolls all back, and no rival writer can
-    /// interleave (`db:H5.23`, `db:H5.25`). `creating` tells the status commit
+    /// engine failure at any of them, or at the commit itself, rolls all back,
+    /// and no rival writer can interleave (`db:H5.23`, `db:H5.25`). `creating` tells the status commit
     /// to join this transaction rather than open its own.
     fn as_one_change<T>(&mut self, steps: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
         self.connection
@@ -416,6 +416,14 @@ impl SqliteStore {
             "ROLLBACK"
         };
         let ended = self.connection.execute_batch(end).map_err(engine);
+        // SQLite keeps the transaction open when `COMMIT` fails because another
+        // connection is still reading. Left there, this store would answer with
+        // rows it never saved and refuse every later write (`db:D-56`).
+        if !self.connection.is_autocommit() {
+            // The caller is already being told the change failed, and there is
+            // nothing further to do if this fails as well.
+            let _ = self.connection.execute_batch("ROLLBACK");
+        }
         // The step's own refusal outranks a failure to roll it back.
         let outcome = outcome?;
         ended?;
@@ -586,19 +594,16 @@ impl Store for SqliteStore {
             return Err(StoreError::NotFound { kind: "ehr", id });
         };
         let reference = |uid: &str, ty: &'static str| -> Result<ObjectRef> {
-            Ok(ObjectRef::new(
-                "local",
-                ty,
-                ObjectId::HierObjectId(uid.parse()?),
-            )?)
+            ObjectRef::new("local", ty, ObjectId::HierObjectId(uid.parse()?)).map_err(Into::into)
         };
-        Ok(Ehr::new(
+        Ehr::new(
             system_id.parse()?,
             ehr_id.clone(),
             reference(&status_uid, "VERSIONED_EHR_STATUS")?,
             reference(&access_uid, "VERSIONED_EHR_ACCESS")?,
             DvDateTime::new(&created)?,
-        )?)
+        )
+        .map_err(Into::into)
     }
 
     fn create_contribution(
@@ -1163,10 +1168,11 @@ impl Store for SqliteStore {
                 id,
             });
         };
+        let settled = settled_by(at_seconds);
         let sql = version_at_time_candidates_sql(Placeholder::Question);
         let mut statement = self.connection.prepare(&sql).map_err(engine)?;
         let candidates = statement
-            .query_map(params![id, at_seconds, id, at_seconds], |row| {
+            .query_map(params![id, at_seconds, settled, id, settled], |row| {
                 Ok((row.get(0)?, row.get(1)?, row.get(2)?))
             })
             .map_err(engine)?;

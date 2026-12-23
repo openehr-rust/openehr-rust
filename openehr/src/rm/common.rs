@@ -2164,9 +2164,11 @@ impl<T> VersionedObject<T> {
     /// different answer from "the object was empty", and the caller needs the
     /// difference to answer "what did the clinician see at 09:15?".
     ///
-    /// Versions whose commit time is not comparable with `time` — one carries
-    /// a UTC offset and the other does not — are skipped rather than assumed
-    /// to be before it. See [`crate::base::iso8601`].
+    /// Versions whose commit time is not comparable with `time` are skipped
+    /// rather than assumed to be before it: one carries a UTC offset and the
+    /// other does not, or a commit time of `09:00Z` is asked about at
+    /// `09:00:30Z`. Among those that qualify, a partial commit time counts from
+    /// the earliest instant it can mean. See [`crate::base::iso8601`].
     #[must_use]
     pub fn version_at_time(&self, time: &DvDateTime) -> Option<&Version<T>> {
         self.versions
@@ -2178,10 +2180,12 @@ impl<T> VersionedObject<T> {
                 )
             })
             .max_by(|a, b| {
-                // Both are comparable with `time`, so with each other.
+                // Both qualify, so one must be chosen even where their own
+                // order is open (`V8.6`, `lib:A-166`).
                 a.commit_audit()
                     .time_committed()
-                    .semantic_cmp(b.commit_audit().time_committed())
+                    .value()
+                    .earliest_cmp(b.commit_audit().time_committed().value())
                     .unwrap_or(core::cmp::Ordering::Equal)
                     .then_with(|| tree_position(a.uid()).cmp(&tree_position(b.uid())))
             })

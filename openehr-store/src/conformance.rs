@@ -769,6 +769,197 @@ pub fn run_fractional_history<S: Store>(store: &mut S) -> Result<()> {
     Ok(())
 }
 
+/// An as-of read claims a commit written to the hour or the minute only once
+/// every instant it could mean has passed, and until then answers with the
+/// version before it (`lib:D3.14`, `lib:A-166`, `db:H5.13`). Run against a fresh
+/// store.
+///
+/// # Errors
+///
+/// Returns a fixture or database error.
+///
+/// # Panics
+///
+/// Panics if a lookup returns a version not yet shown to be committed, or
+/// loses the one before it.
+pub fn run_partial_history<S: Store>(store: &mut S) -> Result<()> {
+    store.install()?;
+    let ehr = sample_ehr();
+    store.create_ehr(&ehr)?;
+    let contribution = "22222222-3333-4444-5555-777777777777";
+    store.create_contribution(
+        ehr.ehr_id(),
+        &sample_contribution(contribution, &[1, 2, 3, 4]),
+    )?;
+    let container = HierObjectId::from_uid_str(RECORD)?;
+    for (n, committed) in [
+        (1, "2026-08-01T07:10:00Z"),
+        (2, "2026-08-01T09Z"),
+        (3, "2026-08-01T11:30+02:00"),
+        (4, "2026-08-01T10:15Z"),
+    ] {
+        let previous = (n > 1).then(|| n - 1);
+        store.commit_composition(
+            ehr.ehr_id(),
+            &in_contribution(
+                &sample_version_at(n, previous, committed, SYSTEM, SYSTEM),
+                contribution,
+            ),
+            contribution,
+        )?;
+    }
+    for (query, expected) in [
+        ("2026-08-01T07:09:59Z", None),
+        // Version 2 is some time in the hour from 09:00.
+        ("2026-08-01T09:00:00Z", Some(1)),
+        ("2026-08-01T09:20:00Z", Some(1)),
+        // Version 3 is 09:30 to 09:31, and 2 may still be to come.
+        ("2026-08-01T09:30:30Z", Some(1)),
+        ("2026-08-01T09:31:00Z", Some(3)),
+        ("2026-08-01T10:00:00Z", Some(3)),
+        ("2026-08-01T10:15:59.9Z", Some(3)),
+        ("2026-08-01T10:16:00Z", Some(4)),
+        ("2026-08-02T00:00:00Z", Some(4)),
+    ] {
+        let actual = match store.version_at_time(&container, &DvDateTime::new(query)?) {
+            Ok(row) => Some(row.trunk_version),
+            Err(crate::StoreError::NotFound { .. }) => None,
+            Err(error) => return Err(error),
+        };
+        assert_eq!(actual, expected, "{query}");
+    }
+    Ok(())
+}
+
+/// What [`run_aql_times`] must see refused once encounters D and E exist.
+const AQL_TIME_REFUSALS: [&str; 5] = [
+    // D is some time in the minute from 09:00.
+    "WHERE c/context/start_time/value >= '2026-08-02T09:00:15Z'",
+    "WHERE '2026-08-02T09:00:15Z' <= c/context/start_time/value",
+    "ORDER BY c/context/start_time/value",
+    // No offset, no order; and text that is no time at all.
+    "WHERE c/context/start_time/value >= '2026-08-01T08:00:00'",
+    "WHERE c/context/start_time/value >= 'yesterday'",
+];
+
+/// AQL compares and sorts a time by the instant it names, not by its text, and
+/// refuses where the record does not settle the answer (`db:P6.27`, `db:D-57`).
+/// Run against a fresh store.
+///
+/// # Errors
+///
+/// Returns a fixture or database error.
+///
+/// # Panics
+///
+/// Panics if a query leaves out a matching encounter, returns one that does
+/// not match, or answers where no order is established.
+pub fn run_aql_times<S: Store>(store: &mut S) -> Result<()> {
+    use crate::aql::Cell;
+    use openehr::aql::{AqlQuery, Literal};
+    use openehr::rm::ehr::EventContext;
+    use openehr::terminology::setting;
+    use std::collections::HashMap;
+
+    let engine = store.engine();
+    store.install()?;
+    let ehr = sample_ehr();
+    let ehr_id = ehr.ehr_id().clone();
+    store.create_ehr(&ehr)?;
+    let contribution = "33333333-4444-5555-6666-888888888888";
+    // As text these run C, A, B; as instants, B (07:00Z), A (08:30Z), C (12:00Z).
+    let encounters = [
+        ("A", "2026-08-01T08:30:00Z"),
+        ("B", "2026-08-01T09:00:00+02:00"),
+        ("C", "2026-08-01T07:00:00-05:00"),
+        // Committed last, for `AQL_TIME_REFUSALS`: a time known to the minute.
+        ("D", "2026-08-02T09:00Z"),
+        ("E", "2026-08-02T09:00:30Z"),
+    ];
+    let uid = |n: usize| format!("10000000-0000-0000-0000-00000000000{n}::{SYSTEM}::1");
+    let declared: Vec<String> = (0..encounters.len()).map(uid).collect();
+    store.create_contribution(
+        &ehr_id,
+        &sample_contribution_declaring(contribution, &declared),
+    )?;
+    let params = HashMap::from([("ehrUid".to_owned(), Literal::String(ehr_id.to_string()))]);
+    let ask = |store: &S, tail: &str| -> Result<Vec<Vec<Cell>>> {
+        let query: AqlQuery = format!(
+            "SELECT c/name/value FROM EHR e[ehr_id/value=$ehrUid] \
+             CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] {tail} LIMIT 10"
+        )
+        .parse()?;
+        Ok(crate::aql::execute(store, &query, &params)?.rows)
+    };
+    let names = |names: &[&str]| -> Vec<Vec<Cell>> {
+        names
+            .iter()
+            .map(|name| vec![Cell::Str((*name).to_owned())])
+            .collect()
+    };
+    let commit = |store: &mut S, n: usize| -> Result<()> {
+        let (name, start) = encounters[n];
+        let model = sample_version(1, None, 0);
+        let version: Version<Composition> = OriginalVersion::new(
+            uid(n).parse()?,
+            None,
+            version_lifecycle_state::COMPLETE,
+            Some(
+                sample_composition(name)
+                    .with_context(EventContext::new(DvDateTime::new(start)?, setting::HOME)?)?,
+            ),
+            model.commit_audit().clone(),
+            sample_reference(),
+        )
+        .expect("fixture")
+        .into();
+        store.commit_composition(
+            &ehr_id,
+            &in_contribution(&version, contribution),
+            contribution,
+        )?;
+        Ok(())
+    };
+    for n in 0..3 {
+        commit(store, n)?;
+    }
+
+    // Both spellings openEHR allows for the path.
+    for path in ["c/context/start_time/value", "c/context/start_time"] {
+        for (tail, expected) in [
+            (format!("ORDER BY {path}"), &["B", "A", "C"][..]),
+            (format!("ORDER BY {path} DESC"), &["C", "A", "B"]),
+            (
+                format!("WHERE {path} >= '2026-08-01T08:00:00Z' ORDER BY {path}"),
+                &["A", "C"],
+            ),
+            (format!("WHERE {path} = '2026-08-01T07:00:00Z'"), &["B"]),
+            (format!("WHERE '2026-08-01T08:00:00Z' > {path}"), &["B"]),
+            // The day before decides for every one of them.
+            (
+                format!("WHERE {path} > '2026-07-31' ORDER BY {path}"),
+                &["B", "A", "C"],
+            ),
+        ] {
+            assert_eq!(ask(store, &tail)?, names(expected), "{engine}: {tail}");
+        }
+    }
+
+    commit(store, 3)?;
+    commit(store, 4)?;
+    for tail in AQL_TIME_REFUSALS {
+        let error = ask(store, tail).expect_err(tail);
+        assert!(
+            matches!(error, crate::StoreError::AqlUnsupported(_)),
+            "{engine}: {error}"
+        );
+        let why = error.to_string();
+        assert!(why.contains("c/context/start_time/value"), "{why}");
+        assert!(!why.contains("yesterday"), "a value was echoed: {why}");
+    }
+    Ok(())
+}
+
 /// Proves that a valid non-English openEHR rubric reaches storage unchecked,
 /// while the same text explicitly declared English is still refused
 /// (`lib:D3.7a`, `lib:A-81`). Run against a fresh store.
@@ -3639,10 +3830,10 @@ mod store_tests {
     //! `openehr-sqlite`.
 
     use super::{
-        EHR_STATUS_RECORD, run, run_append_order, run_aql, run_aql_paths, run_atomic_creation,
-        run_contribution_membership, run_deletion_content, run_ehr_scope, run_ehr_status,
-        run_ehr_status_binding, run_fractional_history, run_is_modifiable_gate,
-        run_language_validation, run_paging, run_status_amendment,
+        EHR_STATUS_RECORD, run, run_append_order, run_aql, run_aql_paths, run_aql_times,
+        run_atomic_creation, run_contribution_membership, run_deletion_content, run_ehr_scope,
+        run_ehr_status, run_ehr_status_binding, run_fractional_history, run_is_modifiable_gate,
+        run_language_validation, run_paging, run_partial_history, run_status_amendment,
     };
     use super::{
         in_contribution, run_contribution_identity, run_ehr_round_trip, run_historical_agreement,
@@ -3981,7 +4172,7 @@ mod store_tests {
                 })
                 .max_by(|(left_time, left), (right_time, right)| {
                     left_time
-                        .semantic_cmp(right_time)
+                        .earliest_cmp(right_time)
                         .unwrap_or(Ordering::Equal)
                         .then_with(|| left.trunk_version.cmp(&right.trunk_version))
                 })
@@ -4025,11 +4216,13 @@ mod store_tests {
         for story in [
             run::<MemoryStore>,
             run_fractional_history,
+            run_partial_history,
             run_language_validation,
             run_ehr_status,
             run_is_modifiable_gate,
             run_aql,
             run_aql_paths,
+            run_aql_times,
             run_ehr_scope,
             run_ehr_status_binding,
             run_paging,
@@ -4140,7 +4333,11 @@ mod store_tests {
 
     #[test]
     fn a_story_passes_only_when_every_commit_it_makes_succeeds() {
-        for story in [run_append_order::<MemoryStore>, run_deletion_content] {
+        for story in [
+            run_append_order::<MemoryStore>,
+            run_deletion_content,
+            run_aql_times,
+        ] {
             let passed: Vec<bool> = (0..12)
                 .map(|allowed| {
                     let mut store = MemoryStore {
@@ -4184,6 +4381,14 @@ mod store_tests {
         };
         assert!(matches!(
             run_fractional_history(&mut history_failure),
+            Err(crate::StoreError::Engine { .. })
+        ));
+        let mut history_failure = MemoryStore {
+            fail_history_read: true,
+            ..MemoryStore::default()
+        };
+        assert!(matches!(
+            run_partial_history(&mut history_failure),
             Err(crate::StoreError::Engine { .. })
         ));
 

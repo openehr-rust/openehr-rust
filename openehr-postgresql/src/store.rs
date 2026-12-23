@@ -7,7 +7,7 @@ use openehr::rm::data_types::DvDateTime;
 use openehr::rm::ehr::{Composition, Ehr, EhrStatus};
 use openehr::validation::Validate as _;
 use openehr_store::record::{CompositionIndexRow, StoredInstant, VersionRow};
-use openehr_store::store::{version_at_time_candidates_sql, version_uid_at_time};
+use openehr_store::store::{settled_by, version_at_time_candidates_sql, version_uid_at_time};
 use openehr_store::{
     CommitOutcome, Placeholder, Result, Store, StoreError, check_commit_rules, ddl_script,
     require_storable_ehr,
@@ -16,6 +16,8 @@ use postgres::error::SqlState;
 use postgres::fallible_iterator::FallibleIterator as _;
 use postgres::types::ToSql;
 use postgres::{Client, GenericClient, Row};
+use rustls::crypto::CryptoProvider;
+use rustls::crypto::aws_lc_rs::default_provider;
 use rustls::pki_types::CertificateDer;
 use rustls::pki_types::pem::PemObject as _;
 use rustls::{ClientConfig, RootCertStore};
@@ -85,7 +87,10 @@ impl PostgresqlStore {
         // not control and which may offer no hybrid group (`db:O10.22`).
         let loaded = rustls_native_certs::load_native_certs();
         let roots = platform_roots(loaded.certs, loaded.errors.is_empty())?;
-        Self::connect_with(params, MakeRustlsConnect::new(client_config(roots)?))
+        Self::connect_with(
+            params,
+            MakeRustlsConnect::new(client_config(default_provider(), roots)?),
+        )
     }
 
     /// Connects with one or more PEM-encoded private CA certificates.
@@ -119,7 +124,10 @@ impl PostgresqlStore {
         for certificate in certificates {
             roots.add(certificate).map_err(|_| tls_roots_error())?;
         }
-        Self::connect_with(params, MakeRustlsConnect::new(client_config(roots)?))
+        Self::connect_with(
+            params,
+            MakeRustlsConnect::new(client_config(default_provider(), roots)?),
+        )
     }
 
     fn connect_with(params: &str, tls: MakeRustlsConnect) -> Result<Self> {
@@ -458,9 +466,8 @@ fn platform_roots(
 /// The provider's own group list is taken as it is, never pinned: with
 /// `prefer-post-quantum` it leads with `X25519MLKEM768` and keeps classical
 /// groups for a server that has no hybrid.
-fn client_config(roots: RootCertStore) -> Result<ClientConfig> {
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    Ok(ClientConfig::builder_with_provider(provider)
+fn client_config(provider: CryptoProvider, roots: RootCertStore) -> Result<ClientConfig> {
+    Ok(ClientConfig::builder_with_provider(Arc::new(provider))
         .with_safe_default_protocol_versions()
         .map_err(|_| tls_configuration_error())?
         .with_root_certificates(roots)
@@ -622,19 +629,16 @@ impl Store for PostgresqlStore {
         let status_uid: String = row.get(2);
         let access_uid: String = row.get(3);
         let reference = |uid: &str, ty: &'static str| -> Result<ObjectRef> {
-            Ok(ObjectRef::new(
-                "local",
-                ty,
-                ObjectId::HierObjectId(uid.parse()?),
-            )?)
+            ObjectRef::new("local", ty, ObjectId::HierObjectId(uid.parse()?)).map_err(Into::into)
         };
-        Ok(Ehr::new(
+        Ehr::new(
             system_id.parse()?,
             ehr_id.clone(),
             reference(&status_uid, "VERSIONED_EHR_STATUS")?,
             reference(&access_uid, "VERSIONED_EHR_ACCESS")?,
             DvDateTime::new(&created)?,
-        )?)
+        )
+        .map_err(Into::into)
     }
 
     fn create_contribution(
@@ -1013,10 +1017,11 @@ impl Store for PostgresqlStore {
             });
         };
         let at_ts = Self::utc_seconds_to_timestamptz(Some(at_seconds))?;
+        let settled_ts = Self::utc_seconds_to_timestamptz(Some(settled_by(at_seconds)))?;
         let sql = version_at_time_candidates_sql(Placeholder::Dollar);
         let uid = {
             let mut client = self.client.borrow_mut();
-            let params: [&(dyn ToSql + Sync); 4] = [&id, &at_ts, &id, &at_ts];
+            let params: [&(dyn ToSql + Sync); 5] = [&id, &at_ts, &settled_ts, &id, &settled_ts];
             let candidates = client.query_raw(&sql, params).map_err(|e| engine(&e))?;
             version_uid_at_time(
                 at,
@@ -1221,7 +1226,7 @@ fn write_status(
 fn insert_version(transaction: &mut impl GenericClient, row: &VersionRow) -> Result<()> {
     let committed_utc =
         PostgresqlStore::utc_seconds_to_timestamptz(row.audit_time_committed.utc_seconds)?;
-    let tag_mac = row.chain.tag_mac.map(|m| m.to_vec());
+    let tag_mac = row.chain.tag_mac.as_ref().map(<[u8; 32]>::as_slice);
     // Fallback: 0 — `db:H5.6` stores an absent trunk branch component as zero.
     let branch_number = row.branch_number.unwrap_or(0);
     let branch_version = row.branch_version.unwrap_or(0);
@@ -1318,7 +1323,7 @@ fn insert_composition_index(
 
 #[cfg(test)]
 mod tls_tests {
-    use super::{client_config, platform_roots};
+    use super::{client_config, default_provider, platform_roots};
     use rustls::pki_types::CertificateDer;
     use rustls::{NamedGroup, RootCertStore};
 
@@ -1332,9 +1337,19 @@ mod tls_tests {
         assert!(platform_roots(one(), true).is_ok());
     }
 
+    /// A provider that can speak no TLS version is refused here, before a
+    /// socket is opened.
+    #[test]
+    fn a_provider_with_no_usable_protocol_is_refused() {
+        let mut provider = default_provider();
+        provider.cipher_suites.clear();
+        let error = client_config(provider, RootCertStore::empty()).expect_err("no cipher suites");
+        assert!(error.to_string().contains("TLS protocols"), "{error}");
+    }
+
     #[test]
     fn the_hybrid_group_is_preferred_and_a_classical_one_is_kept() {
-        let config = client_config(RootCertStore::empty()).expect("config");
+        let config = client_config(default_provider(), RootCertStore::empty()).expect("config");
         let groups: Vec<NamedGroup> = config
             .crypto_provider()
             .kx_groups

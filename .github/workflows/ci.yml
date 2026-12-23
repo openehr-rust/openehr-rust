@@ -1181,7 +1181,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: [openehr, openehr-store, openehr-sqlite, openehr-postgresql, openehr-axa, openehr-aql, openehr-json, openehr-archetype, openehr-server]
+        # Every crate but the fuzz harnesses; `check-docs.py` compares this list
+        # with the tree (`W0.41`).
+        crate: [openehr, openehr-store, openehr-sqlite, openehr-postgresql, openehr-mysql, openehr-mariadb, openehr-mssql, openehr-oracle, openehr-axa, openehr-aql, openehr-json, openehr-archetype, openehr-server, openehr-assets]
     steps:
       - uses: actions/checkout@v7
       # `openehr-postgresql`'s store is exercised only against live servers,

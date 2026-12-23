@@ -63,6 +63,24 @@ fn historical_reads_preserve_fractional_commit_times() {
 
 #[test]
 #[ignore = "needs a real PostgreSQL server, see this file's own module doc"]
+fn an_as_of_read_waits_for_a_partial_commit_time_to_pass() {
+    // `lib:A-166`.
+    let mut store = connect();
+    reset(&mut store);
+    conformance::run_partial_history(&mut store).expect("partial commit times");
+}
+
+#[test]
+#[ignore = "needs a real PostgreSQL server, see this file's own module doc"]
+fn aql_compares_times_as_instants() {
+    // `db:P6.27`, `db:D-57`.
+    let mut store = connect();
+    reset(&mut store);
+    conformance::run_aql_times(&mut store).expect("AQL times suite");
+}
+
+#[test]
+#[ignore = "needs a real PostgreSQL server, see this file's own module doc"]
 fn validation_uses_the_compositions_declared_language_before_commit() {
     let mut store = connect();
     reset(&mut store);
@@ -833,6 +851,21 @@ fn a_checkpoint_carries_a_real_digest_and_the_store_names_itself() {
         "the checkpoint carries no digest: {checkpoint}"
     );
     assert_ne!(expected, "0".repeat(64), "that is the genesis digest");
+}
+
+/// A container with no history has a checkpoint that says so, in the same
+/// string `openehr-sqlite` gives.
+#[test]
+#[ignore = "needs a real PostgreSQL server, see this file's own module doc"]
+fn a_container_with_no_history_has_an_empty_checkpoint() {
+    let mut store = connect();
+    reset(&mut store);
+    store.install().expect("install");
+    let absent = openehr::base::HierObjectId::from_uid_str(conformance::RECORD).expect("uid");
+    assert_eq!(
+        store.chain_checkpoint(&absent).expect("checkpoint"),
+        format!("entries=0 head={} last_version=-", "0".repeat(64))
+    );
 }
 
 // `db:D-22`, `db:PR12.25`: the same story as `openehr-sqlite`'s

@@ -15,6 +15,20 @@ fn historical_reads_preserve_fractional_commit_times() {
 }
 
 #[test]
+fn an_as_of_read_waits_for_a_partial_commit_time_to_pass() {
+    // `lib:A-166`.
+    let mut store = SqliteStore::in_memory().expect("open");
+    conformance::run_partial_history(&mut store).expect("partial commit times");
+}
+
+#[test]
+fn aql_compares_times_as_instants() {
+    // `db:P6.27`, `db:D-57`.
+    let mut store = SqliteStore::in_memory().expect("open");
+    conformance::run_aql_times(&mut store).expect("AQL times suite");
+}
+
+#[test]
 fn validation_uses_the_compositions_declared_language_before_commit() {
     let mut store = SqliteStore::in_memory().expect("open");
     conformance::run_language_validation(&mut store).expect("language-aware validation");

@@ -6,6 +6,7 @@
 //! Run one suite with `cargo test --test main <module>::`.
 
 mod concurrency;
+mod cut_connection;
 mod ddl;
 mod event_context;
 mod faults;

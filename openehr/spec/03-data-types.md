@@ -121,6 +121,12 @@ in 1.1.0, is taken to inherit `DV_ORDERED`'s invariants unchanged — it is a
   - two durations whose approximations agree and whose calendar components
     differ,
   - values of different `DATA_VALUE` classes.
+
+  *(clarified 2026-12-22, `A-166`)* A time covers everything its precision
+  leaves open: `09:00` is any instant of that minute, `09:00:00` any instant of
+  that second. Two times are ordered only where every such reading agrees, so
+  `09:00` is not comparable with `09:00:30` and is before `09:01`. A missing
+  component MUST NOT be read as zero. Offsets are normalised first.
 - **D3.14a** *(added 2026-08-21)* `INTERVAL<T>::contains` MUST treat "not
   comparable" as **not contained**, at either bound and in either direction.
 
