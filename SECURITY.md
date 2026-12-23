@@ -191,7 +191,7 @@ none (`W0.3`):
   short-lived, OIDC-issued ones — stated policy rather than an oversight:
   [`spec/trusted-publishing/index.md`](spec/trusted-publishing/index.md)
   adopts it once it is production-ready across every forge this repository
-  pushes to (GitHub, GitLab, Codeberg) and every destination it publishes to
+  pushes to (GitHub, GitLab, CodeFloe) and every destination it publishes to
   (crates.io), because adopting it for one forge while mirrored to three
   would leave the mirrors' provenance an unanswered question.
 

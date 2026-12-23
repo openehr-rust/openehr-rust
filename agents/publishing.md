@@ -427,7 +427,7 @@ long-lived to leak, rotate, or reissue.
 **Not adopted here, and not because it is a bad idea.** This repository's own
 stated policy (`spec/trusted-publishing/index.md`) is to adopt Trusted
 Publishing once it is production-ready **across every forge this repository
-actually pushes to** — GitHub.com, GitLab.com, and Codeberg.org, all three
+actually pushes to** — GitHub.com, GitLab.com, and CodeFloe.com, all three
 real remotes today (`MAINTAINERS.md`) — **and across every destination it
 actually publishes to**, which for this repository is crates.io. Adopting it
 for one forge while the repository is mirrored to three would make the

@@ -44,6 +44,10 @@ together.
 - **A tuple's attribute names are checked** (`lib:A-168`). `parse_definition`
   accepted `[/, magnitude] matches {…}`, a tuple over an attribute called `/`.
   It is now refused by name, as the same name on an ordinary attribute was.
+- **A real number with a leading zero in an archetype stays refused**
+  (`lib:A-169`, `lib:K15.6` amended). ADL allows `007.5`; reading it would
+  change the text the author wrote. The error now says so, where it said "not a
+  valid REAL".
 - **No line is excluded from coverage because it "cannot run"** (`W-23` closed,
   `W0.41` amended). 38 such lines are rewritten away, and five remain, each in
   an arm Rust requires. Two of the reasons given were wrong; both inputs were

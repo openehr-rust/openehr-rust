@@ -161,6 +161,13 @@ before the code does.
   constraint". This requirement is the whole reason the exclusion in `S1.4`
   could be withdrawn; a parser that recovers by ignoring what it did not
   understand produces exactly the silent pass `S1.4` predicted.
+
+  **Declared departure** *(added 2026-12-23, `A-169`)*: a real number with a
+  leading zero, `007.5`, MUST be refused by name, though ADL's grammar allows
+  it. `Real` holds the text of a JSON number, which cannot have one. Dropping
+  the zeros would keep the value and change the digits the author wrote, which
+  `D3.18d` promises to preserve. An integer is held as a number, not as text,
+  so `007` is read as 7.
 - **K15.7** The parser MUST NOT resynchronise by skipping to the next section
   after an error. Partial parses are not returned.
 - **K15.33** A comma in a temporal primitive constraint MUST be assigned to
