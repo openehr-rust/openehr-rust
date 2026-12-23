@@ -527,6 +527,62 @@ parsing. This is the regression check `tasks.md` asks a job to do. It was run
 by hand, because the job needs a corpus this tree may not carry (§Licence).
 No new candidates.
 
+## Run 9 — 2026-12-17, the duration pattern with a range (`A-148`)
+
+- Corpus: unchanged, `093c77ea003742b9540e3dd377d615e2b26f2996`.
+- Crate: `main` after pull request #193, plus `A-148`.
+
+| Extension | Files | Parsed | Refused | No `definition` | Not UTF-8 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `.adls` | 1,379 | 981 (run 8: 969) | 397 | 1 | 2 |
+| `.adl` | 593 | 33 (run 8: 33) | 560 | 0 | 2 |
+
+The 15 `.adls` refusals "expected `}`, found `/`" (runs 1–3 listed them, as
+"expected `[`, found `/`", under "not yet examined") were examined. All 15 are
+ADL 2's `c_duration` pattern narrowed by a range or value, valid in
+`cadl2_primitives.g4`. One example is
+`Reference/Nehta_2014_04_25/entry/observation/openEHR-EHR-OBSERVATION.gestation.v1.adls`:
+`value matches {PWD/|PT0S..P50W|}`. Nine of them bound the range with a relop,
+`|>=PT0S|`, which no temporal interval read either. Both are fixed (`A-148`):
+12 files now parse; 3 reach `SIBLING_ORDER` (55 → 58), which is refused by
+name. The other two refusals "expected `}`, found `|`" are ADL 1.5's
+`0|[local::at0.10]` ordinal spelling, which ADL 2 has no production for;
+correctly refused. No file that parsed in run 8 is refused.
+
+## Run 10 — 2026-12-17, unwrapped temporal intervals (`A-149`)
+
+- Corpus: unchanged, `093c77ea003742b9540e3dd377d615e2b26f2996`.
+- Crate: run 9's tree plus `A-149`.
+
+| Extension | Files | Parsed | Refused | No `definition` | Not UTF-8 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `.adls` | 1,379 | 988 (run 9: 981) | 390 | 1 | 2 |
+| `.adl` | 593 | 33 (run 9: 33) | 560 | 0 | 2 |
+
+The named refusal "an unwrapped temporal interval … is not implemented" (7 files)
+is gone: all 7 now parse, among them
+`Reference/CKM_2013_12_09/cluster/openEHR-EHR-CLUSTER.waveform.v1.0.0.adls`.
+No other file changed verdict.
+
+## Run 11 — 2026-12-17, generic RM types (`A-150`)
+
+- Corpus: unchanged, `093c77ea003742b9540e3dd377d615e2b26f2996`.
+- Crate: run 10's tree plus `A-150`.
+
+| Extension | Files | Parsed | Refused | No `definition` | Not UTF-8 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `.adls` | 1,379 | 1,052 (run 10: 988) | 326 | 1 | 2 |
+| `.adl` | 593 | 33 (run 10: 33) | 560 | 0 | 2 |
+
+The refusal "generic RM type parameters … are not implemented" (73 `.adls`,
+35 `.adl`) is gone. 64 files now parse; 20 of them are CKM or NEHTA. 5 reach
+the ADL 1.5 `use_archetype` refusal (61 → 66) and 3 an id-less object
+(`expected [, found matches`). The other 36 were never generic: they are ADL
+1.4's embedded ODIN block, `C_DV_QUANTITY < property = <[openehr::125]> … >`,
+for example in `Reference/CKM_2013_12_09/…/openEHR-EHR-ELEMENT.lab-serum_sodium.v1.adls`.
+They are now refused under that name (34 `.adl`, 2 `.adls`). No file that parsed
+in run 10 is refused.
+
 ## Trademarks
 
 openEHR® is the registered trademark of the openEHR Foundation and is used

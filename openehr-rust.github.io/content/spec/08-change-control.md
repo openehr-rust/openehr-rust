@@ -24,6 +24,9 @@ that true in code rather than by convention.
   version with the greatest commit time at or before the given time, whatever
   order the versions were committed in, and MUST skip versions whose commit time
   is not comparable with it (`D3.14`) rather than assuming they precede it.
+  A partial commit time (`09:00Z`) qualifies only once everything it could mean
+  has passed, and among those that qualify counts from the earliest instant it
+  can mean *(added 2026-12-22, `A-166`)*.
   Among equal instants it MUST return the later tree position: trunk version,
   then branch number, then branch version, a trunk version counting as zero for
   both. A store answers the same way (`db:H5.13`).

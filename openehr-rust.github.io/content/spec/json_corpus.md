@@ -142,11 +142,62 @@ a count.
 3. **`Time_after_origin`**: closed, not a defect.
 4. **`Value_is_rubric`**: fixed — `A-81`; non-English is unchecked and the
    English negative control remains enforced.
-5. **`Periodic_validity`**: still open, not yet examined (2 files).
+5. **`Periodic_validity`**: examined in run 2, `A-151` (2 files).
 6. **`A-02`'s own design question**: is `20240517` genuinely ambiguous
    with a bare year `2024` the way `D3.13a` states, given that a basic
    date always carries eight digits and a year-only value never does? A
    requirement change, not a quick parser fix, and not this file's call.
+
+## Run 2 — 2026-12-17, regression check after three months
+
+- Corpus: `ehrbase/openEHR_SDK` at `8644695f395d10b52ab75a651e10f380f6573822`
+  (2026-12-11), the same directory. Still 58 files, 57 read.
+- Crate: `main` after pull request #196. Since run 1 `validate()` became
+  stricter (`A-101`–`A-147`).
+
+| Parsed clean | Parsed with violations | Did not parse |
+| ---: | ---: | ---: |
+| 14 (run 1: 14) | 15 (run 1: 15) | 28 (run 1: 28) |
+
+The parse-error categories are run 1's, file for file. Two invariants were
+examined here for the first time:
+
+| Invariant | Files | What | Disposition |
+| --- | ---: | --- | --- |
+| `Limits_consistent` | 1 | `datetime_tests.json`: a `DV_INTERVAL` from `2019-01-28T21:22:49,426+07:00` to `…21:22:49,426+08:00`, which is 14:22:49Z to 13:22:49Z | **Not a defect.** The lower bound is an hour after the upper once the offsets are applied. New since run 1 because `A-121` made `validate()` check an interval read from a document. |
+| `Periodic_validity` | 2 | `interval_partial_date.json` and `my_spanish_template_v0_COMPOSITION_EXAMPLE.json`: an `OBSERVATION`'s history declares `period: PT0S` (and `duration: PT0S`) | **`A-151`, open.** The zero period breaks this crate's `R4.12`, not openEHR's `Periodic_validity` (`is_periodic xor period = Void`), which the report names. Candidate 5 of run 1 is examined. |
+
+## Run 3 — 2026-12-19, a second corpus: `ehrbase/integration-tests`
+
+- Corpus: `ehrbase/integration-tests` at `71960e8` (Apache License 2.0,
+  `LICENSE`, read rather than trusting a detector). It is EHRbase's Robot
+  Framework suite, and its `tests/robot/_resources/test_data_sets` holds
+  canonical JSON. Read where it is, never vendored (§Licence).
+- Selection: every `.json` file whose top-level `_type` is `COMPOSITION`
+  (§Scope), 127 of them. The runner reads one directory, so the 127 were
+  copied flat into a scratch directory outside this tree, each named for its
+  path in the corpus.
+- Crate: `main` after pull request #207, plus `A-161`.
+
+| Parsed clean | Parsed with violations | Did not parse |
+| ---: | ---: | ---: |
+| 71 | 40 | 16 |
+
+The suite exists to test a server, so many of its files are invalid on
+purpose or are templates a test fills in. Every category was examined:
+
+| Verdict | Files | What | Disposition |
+| --- | ---: | --- | --- |
+| `Periodic_validity` | 33 | Every one declares `period: PT0S` on an `OBSERVATION`'s history | **`A-151`, open.** The same zero period as run 2, now 33 files; added to `A-151` as evidence. |
+| `Value_is_rubric` | 6 | A participation's coded text whose `value` is not the openEHR rubric for its code (`"bother"` for code `23`, for example) | **Not a defect.** The fixture is wrong. |
+| `Limits_consistent` | 2 | `Test_dv_interval_dv_count_open_constraint` and its `DV_QUANTITY` sibling: `lower` 200, `upper` 100 | **Not a defect.** Inverted on purpose, by the test's name. |
+| `Is_archetype_root` | 1 | An `OBSERVATION` with an archetype id as its node id and no `archetype_details` (an `ehrscape` fixture) | **Not a defect.** |
+| string where a number is required | 8 | `"magnitude": "8.7"`, `"numerator": "10"`, an ordinal's `"value": "1"` | **Not a defect.** Canonical JSON writes these as numbers. |
+| `invalid UID` | 4 | `…::${system_id_with_tenant}::1` | **Not a defect.** A template placeholder. |
+| `invalid OBJECT_VERSION_ID` | 2 | A bare UUID, and `__TO_BE_REPLACED_BY_TEST__` | **Not a defect.** |
+| basic-format date | 2 | `all_types_systematic_tests.json` and its `feeder_audit` sibling: `DV_DATE` `"20190114"` | **`A-02`, by decision**, and **`A-161`, fixed**: refused as "year is not four digits" until this run, now under its own name. |
+
+No file showed a defect in the crate other than `A-161`.
 
 ## Trademarks
 

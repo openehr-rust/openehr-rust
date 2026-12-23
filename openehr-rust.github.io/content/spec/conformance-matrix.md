@@ -32,7 +32,7 @@ Doctests count as tests: they compile and run in CI (`T13.8`).
 ## Totals
 
 Counted mechanically from the tables below, with every requirement id in
-`spec/*.md` checked to appear exactly once — **388 ids, 388 covered, none
+`spec/*.md` checked to appear exactly once — **394 ids, 394 covered, none
 missing**. CI checks this sentence and the newest column of the status table
 against the rows (`A-117`).
 
@@ -94,11 +94,11 @@ with `A-133` and `A-134`: 377 ids, 302 **•**; then `L10.24`, with `A-135`: 378
 `A-139`: 382 ids, 307 **•**; then `Q12.7h`, with `A-140`: 383 ids, 308 **•**; then `Q12.7i`, with
 `A-141`: 384 ids, 309 **•**; then `Q12.7j`, with `A-142`: 385 ids, 310 **•**; then `Q12.7k`, with
 `A-143`: 386 ids, 311 **•**; then `Q12.7l`, with `A-144`: 387 ids, 312 **•**; then `Q12.7m`, with
-`A-146`: 388 ids, 313 **•**.
+`A-146`: 388 ids, 313 **•**; then `Q12.9f`, with `A-154`: 389 ids, 314 **•**; then `Q12.9g` and `Q12.9h`, the `VERSION` class and root predicates: 391 ids, 316 **•**; then `Q12.9i`, with `A-157`: 392 ids, 317 **•**; then `Q12.9j`, with `A-163`: 393 ids, 318 **•**.
 
 | Status | 2026-12-13 | 2026-12-12 | 2026-09-03 | 2026-08-30 | 2026-08-26 | 2026-07-31 |
 | --- | --- | --- | --- | --- | --- | --- |
-| • verified | 313 | 288 | 271 | 268 | 258 | 175 |
+| • verified | 319 | 288 | 271 | 268 | 258 | 175 |
 | doc | 33 | 33 | 33 | 33 | 33 | 30 |
 | **spec** — in force, unimplemented | 16 | 16 | 16 | 18 | 28 | — |
 | type | 13 | 13 | 13 | 13 | 13 | — |
@@ -106,7 +106,7 @@ with `A-133` and `A-134`: 377 ids, 302 **•**; then `L10.24`, with `A-135`: 378
 | ? implemented, untested | 3 | 3 | 3 | 3 | 3 | 54 |
 | withdrawn | 1 | 1 | 1 | 1 | 1 | — |
 | open | 0 | 0 | 0 | 0 | 0 | 4 |
-| **total requirements** | **388** | **362** | **346** | **344** | **344** | 269 |
+| **total requirements** | **394** | **362** | **346** | **344** | **344** | 269 |
 
 The **spec** rows are §15 plus `S1.21`, added on 2026-08-26 when `S1.4` was
 withdrawn and the Archetype Model brought into scope. There were 32 of them that
@@ -230,7 +230,7 @@ Process requirements; they govern this specification rather than the code.
 | D3.12 | • | `invariants::a_leap_second_is_accepted_and_a_sixty_first_is_not` |
 | D3.13 | • | `iso8601::tests::durations_round_trip_and_reject_disorder` |
 | D3.13a | doc | recorded as a limitation, **A-02** |
-| D3.14 | • | `guarantees::every_undecidable_comparison_answers_none`; `rm::data_types::tests::every_comparable_variant_of_a_data_value_compares`, which covers the **decidable** half — six arms of `semantic_cmp` were deletable in silence until **A-39** |
+| D3.14 | • | `guarantees::every_undecidable_comparison_answers_none`; `iso8601::tests::a_partial_time_is_ordered_only_where_every_reading_agrees` (`A-166`); `rm::data_types::tests::every_comparable_variant_of_a_data_value_compares`, which covers the **decidable** half — six arms of `semantic_cmp` were deletable in silence until **A-39** |
 | D3.14a | • | `guarantees::a_reference_range_is_unmoved_by_how_an_instant_is_spelled`, which asserts an incomparable value is excluded rather than admitted (**A-39**) |
 | D3.14b | • | `tests/range_position.rs`: the `A-86` audit table row for row, ray-meets-bound inclusion on closed and open bounds, half-open ranges, `~`, incomparable at one bound only, no range, `DV_COUNT`, a two-state fallback for an implementation outside the crate, and the `D3.24b` flag check on decided and undecided positions. Every `position_in` mutant caught (15/15, one unviable) |
 | D3.15 | • | `quantity::tests::different_units_are_not_comparable_in_either_direction` |
@@ -285,9 +285,10 @@ Process requirements; they govern this specification rather than the code.
 | R4.12 | • | `invariants::a_periodic_history_needs_a_positive_period` |
 | R4.13 | • | `validation::tests::an_event_before_its_history_origin_is_reported` |
 | R4.14 | doc | `data_structures` module header and `IntervalEvent::time` |
-| R4.12a–R4.12c | • | `invariants::a_periodic_history_checks_that_its_events_fall_on_the_period`; `iso8601::tests::differencing_two_instants_crosses_months_and_offsets` |
+| R4.12a–R4.12c | • | `invariants::a_periodic_history_checks_that_its_events_fall_on_the_period`; `iso8601::tests::differencing_two_instants_crosses_months_and_offsets`; `data_structures::tests::a_fractional_offset_or_period_is_not_answerable` (`A-167`) |
 | R4.15, R4.15a | • | `invariants::an_interval_event_checks_its_width_and_math_function` |
-| R4.16 | • | `data_structures::tests::interval_start_time_is_derived_where_it_can_be_and_refused_where_it_cannot`, `…::interval_start_time_crosses_a_day_boundary_correctly` |
+| R4.16 | • | `data_structures::tests::interval_start_time_is_derived_where_it_can_be_and_refused_where_it_cannot`, `…::interval_start_time_crosses_a_day_boundary_correctly`, `…::an_interval_start_keeps_fractions_of_a_second` (`A-167`) |
+| R4.16a | • | `data_structures::tests::a_start_before_year_zero_is_refused_where_it_is_reached` (`A-164`): the width that took 395 s, and year 0000 either side |
 | R4.17 | type | `state` and `data` are separate attributes; exercised by the round-trip fixture |
 
 ## §5 Common — `M5`
@@ -368,7 +369,7 @@ Process requirements; they govern this specification rather than the code.
 | V8.2 | • | `common::tests::a_duplicate_version_id_is_refused` |
 | V8.3 | • | doctest on `VersionedObject` |
 | V8.4–V8.5 | • | `common::tests::concurrent_writes_are_refused_rather_than_silently_ordered` |
-| V8.6 | • | `common::tests::version_at_time_skips_incomparable_commit_times`, `common::tests::version_at_time_takes_the_greatest_instant_not_the_last_committed`; agreement with the stores held by `openehr_store::conformance::run_historical_agreement` |
+| V8.6 | • | `common::tests::version_at_time_skips_incomparable_commit_times`, `common::tests::version_at_time_takes_the_greatest_instant_not_the_last_committed`; agreement with the stores held by `openehr_store::conformance::run_historical_agreement`; partial commit times by `run_partial_history` (`A-166`) |
 | V8.7, V8.7a, V8.7b | • | `invariants::an_empty_history_has_no_revision_history_at_all` — order, most-recent, and commit time |
 | V8.8–V8.9 | • | `common::tests::a_deleted_version_may_have_no_data_and_others_may_not` |
 | V8.10 | • | `canonical_json::a_versioned_composition_round_trips_with_its_audit_trail` |
@@ -487,16 +488,21 @@ Process requirements; they govern this specification rather than the code.
 | Q12.7a, Q12.7b | • | `path::tests::reference_ranges_are_navigable`, `…::an_interval_valued_element_is_navigable` |
 | Q12.8 | • | `path::tests::predicates_round_trip_through_display_in_long_form`, `…::rendering_preserves_quotes_in_predicate_values` |
 | Q12.9 | • | `aql::tests::the_canonical_blood_pressure_query_parses`, `…::aggregates_and_distinct_parse`, `…::not_contains_parses_and_keeps_its_negation`, `…::like_and_offset_parse`, `…::a_path_predicate_preserves_brackets_inside_quoted_names`, `…::an_unclosed_path_predicate_reports_its_opening_bracket` |
-| Q12.9a | • | `guarantees::aql_refuses_what_it_does_not_model_and_says_where_that_is_recorded` |
+| Q12.9a | • | `guarantees::aql_refuses_what_it_does_not_model_and_says_where_that_is_recorded`, `aql::tests::every_unmodelled_construct_is_refused_naming_q12_9a`, `aql::tests::a_column_named_forward_is_not_a_top_direction` (`A-155`, fixed 2026-12-17), `aql::tests::the_a156_refusals_reach_no_further_than_their_construct` (`A-156`, fixed 2026-12-18) |
 | Q12.9b | • | `aql::tests::a_sign_is_a_number_where_a_value_belongs_and_nowhere_else` (`A-27`, fixed), `aql::tests::integer_operands_round_trip_across_the_signed_range` |
 | Q12.9d | • | `LIMIT -5` and `OFFSET -1` refused with a message naming the reason — `aql::a_negative_limit_or_offset_is_refused_rather_than_clamped` |
 | Q12.9e | • | `aql::tests::finite_decimal_extremes_round_trip_as_numbers`, `aql::tests::overflowing_decimal_literals_report_the_first_digit` |
-| Q12.9c | • | `aql::a_node_id_predicate_is_the_condition_it_abbreviates`, `aql::only_a_dashed_and_dotted_word_standing_alone_is_an_archetype_id` (`A-30`, fixed 2026-12-11) |
+| Q12.9g | • | `aql::tests::the_version_class_and_its_predicates_round_trip`; the executor refuses it, `openehr_store::aql::tests::every_unsupported_query_shape_is_refused_by_name_in_the_owner_crate` |
+| Q12.9h | • | `aql::tests::a_predicate_on_a_paths_root_alias_is_part_of_the_path`, `aql::tests::a_root_predicate_must_be_followed_by_a_step_or_nothing`; `openehr-aql`'s `a_parameter_in_a_root_predicate_is_bound_wherever_the_path_stands` |
+| Q12.9i | • | `aql::tests::a_string_escape_means_what_the_grammar_says` (`A-157`, fixed 2026-12-18) |
+| Q12.9j | • | `aql::tests::a_misplaced_clause_and_timewindow_are_refused_by_name` (`A-163`, fixed 2026-12-19) |
+| Q12.9f | • | `aql::tests::comments_are_skipped_wherever_whitespace_may_stand` (`A-154`, fixed 2026-12-17) |
+| Q12.9c | • | `aql::a_node_id_predicate_is_the_condition_it_abbreviates`, `aql::only_a_dashed_and_dotted_word_standing_alone_is_an_archetype_id` (`A-30`, fixed 2026-12-11), `aql::tests::node_ids_combine_inside_a_predicate` (`A-158`, fixed 2026-12-18) |
 | Q12.10 | — | no execution API exists |
 | Q12.11 | • | `aql::tests::keywords_are_case_insensitive` |
 | Q12.12 | • | `aql::tests::malformed_queries_report_an_offset` |
 | Q12.13 | • | `aql::tests::parameters_are_collected_from_every_clause_and_deduplicated` |
-| Q12.14 | • | `guarantees::aql_catches_a_path_rooted_at_an_unbound_alias`, `aql::tests::check_validates_aliases_in_function_arguments_and_set_members` |
+| Q12.14 | • | `guarantees::aql_catches_a_path_rooted_at_an_unbound_alias`, `aql::tests::check_validates_aliases_in_function_arguments_and_set_members`, `aql::tests::a_select_alias_used_as_a_path_root_is_named_as_one` (`A-163`, amended 2026-12-19) |
 | Q12.15 | • | `aql::tests::a_parsed_query_reparses_from_its_own_rendering`; `guarantees::aql_rendering_round_trips_through_the_parser`, which compares the **tree** and not only the text; cosmetic spacing difference noted in **A-05** |
 | Q12.15a | • | `guarantees::aql_rendering_round_trips_through_the_parser` over the `CONTAINS`/`OR` shapes that broke it (**A-37**) |
 | Q12.15c | • | `aql::tests::deeply_nested_or_chained_queries_fail_cleanly_instead_of_overflowing_the_stack`, `aql::tests::a_query_at_the_depth_limit_still_reparses_from_its_rendering`, `aql::tests::the_deepest_accepted_query_fits_on_a_small_stack` (1 MiB under `--release`, run by hand 2026-12-03) (**A-88**) |
@@ -553,8 +559,8 @@ off **spec** when the code implements it *and* a named test exercises it
 | K15.2 | • | `archetype_model::the_targeted_archetype_model_release_is_named`; `am::AM_RELEASE` is 2.3.0 and an artefact's own declared versions round-trip unenforced |
 | K15.3 | • | `archetype_model::an_archetype_round_trips_through_json_unchanged`, `…a_constraint_this_crate_cannot_model_survives_rather_than_disappearing`. **Scope:** the only serialisation this crate accepts today is its own JSON. ADL and the AM ITS forms are `K15.5`, `K15.8`, and `K15.16`, all below |
 | K15.4 | • | `archetype_model::an_archetype_is_constructible_without_a_parser` |
-| K15.5 | spec | ADL 2 in full. `am::adl2::parse_header` (the header) and `am::cadl::parse_definition` (`definition`'s own `c_complex_object` — every node kind but `SIBLING_ORDER`, `A-62`–`A-67`, `A-72`–`A-77`) read two sections and do not compose into an `Archetype`: no `language`, `description`, `rules`, `terminology`, or `annotations` — **A-40** |
-| K15.6–K15.7 | • | `am::cadl::tests::a_slot_assertion_using_a_quoted_string_instead_of_a_regex_is_refused`, `…an_unterminated_contained_regexp_is_refused_naming_it`, `…an_unwrapped_intervals_kind_is_decided_by_its_first_bounds_token` (its four refusals), `…trailing_content_after_the_root_is_refused`, `…a_name_that_is_not_an_identifier_is_refused_by_name`, `…a_relop_interval_is_read_as_one_open_ended_bound` (its two refusals); `am::adl2::tests::a_trailing_concept_section_is_refused_not_silently_accepted`; `am::adl14::tests::missing_concept_section_is_refused_not_defaulted`. **Scope:** proven for the parsers that exist — `am::cadl` and the two header readers — each refusing an unimplemented construct by name at its offset and returning no partial tree; binding on any parser `K15.5` later adds |
+| K15.5 | spec | ADL 2 in full. `am::adl2::parse_header` (the header) and `am::cadl::parse_definition` (`definition`'s own `c_complex_object` — every node kind but `SIBLING_ORDER`, `A-62`–`A-67`, `A-72`–`A-77`, `A-148`–`A-150`) read two sections and do not compose into an `Archetype`: no `language`, `description`, `rules`, `terminology`, or `annotations` — **A-40** |
+| K15.6–K15.7 | • | `am::cadl::tests::a_slot_assertion_using_a_quoted_string_instead_of_a_regex_is_refused`, `…an_unterminated_contained_regexp_is_refused_naming_it`, `…an_unwrapped_intervals_kind_is_decided_by_its_first_bounds_token` (its three refusals; three temporal ones became parses with `A-149`), `…malformed_primitives_and_slots_are_refused` (malformed generic types and ADL 1.4's ODIN block, `A-150`), `…trailing_content_after_the_root_is_refused`, `…a_name_that_is_not_an_identifier_is_refused_by_name`, `…a_tuple_over_something_that_is_not_an_attribute_name_is_refused` (`A-168`), `…a_number_and_a_duration_no_value_can_hold_are_refused` (the declared departure, `A-169`), `…a_relop_interval_is_read_as_one_open_ended_bound` (its two refusals); `am::adl2::tests::a_trailing_concept_section_is_refused_not_silently_accepted`; `am::adl14::tests::missing_concept_section_is_refused_not_defaulted`. **Scope:** proven for the parsers that exist — `am::cadl` and the two header readers — each refusing an unimplemented construct by name at its offset and returning no partial tree; binding on any parser `K15.5` later adds |
 | K15.8–K15.10 | spec | ADL 1.4 ingestion, provenance, and the assertion subset |
 | K15.11–K15.13 | spec | specialisation, flattening, and the narrowing check |
 | K15.14–K15.17 | spec | template expansion and operational templates, both directions |

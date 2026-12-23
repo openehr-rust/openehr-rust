@@ -3,6 +3,29 @@
 Release notes with their reasoning live in [`CHANGELOG.md`](CHANGELOG.md); this
 page is the short form, plus what is coming and how to reach a human.
 
+## 0.17.0, not yet published
+
+All eight crates move to 0.17.0, a minor release with breaking changes.
+
+**Times are compared by what they mean.** A time without seconds, `09:00Z`, used
+to count as exactly nine o'clock, so an encounter ending in the minute it began
+was refused. AQL compared dates and times as text, so with mixed UTC offsets a
+filter could leave out matching records and `ORDER BY` could run in the wrong
+order, with no error. Both are fixed. Where a record does not say which of two
+times came first, the answer is now "not comparable", or a refusal. Fractions of
+a second survive interval arithmetic.
+
+**A failed SQLite commit can be retried.** One blocked by another connection
+used to leave the store refusing every later write until it was reopened.
+
+**AQL and archetypes: more is read, and refusals say why.** AQL reads comments,
+the `VERSION` class and string escapes. The archetype parser reads generic types
+and more duration and time ranges: 1,052 of the 1,379 ADL 2 files in openEHR's
+public archetype collection, up from 969.
+
+`openehr-sqlite` moves to `rusqlite` 0.44. [`CHANGELOG.md`](CHANGELOG.md) lists
+every breaking change at the top of the release.
+
 ## 0.16.0, 2026-12-16
 
 All eight crates are published at 0.16.0, a minor release with breaking changes.

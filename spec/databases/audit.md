@@ -64,7 +64,7 @@ resolving.
 
 ## Open findings
 
-**58 findings: 30 High, 21 Medium, 7 Low. 54 fixed, 1 closed by decision, 3 open.** The
+**59 findings: 30 High, 21 Medium, 8 Low. 55 fixed, 1 closed by decision, 3 open.** The
 documentation check counts these from the headings below.
 
 ### D-14 — The shared conformance suite never exercises a keyed chain — **Low, open**
@@ -195,6 +195,18 @@ correctly as text, which is why no test showed it.
 that it is a time; a caller's text is read as the same class; and where no order
 is established the query is refused, naming the path. `conformance::run_aql_times`
 runs on every engine with a `Store`.
+
+### D-59 — PostgreSQL's tamper detection was never run by a test — **Low, fixed** (2026-12-23)
+
+The conformance matrix said every `openehr-sqlite`-only test had been ported to
+`openehr-postgresql`, tampering included. One rewrite test had been. It compared
+a chain rebuilt from parsed documents, which `M3.16d` forbids a store to rely on,
+and never called `verify_versions`, the check a caller has. A version removed from
+the middle and a rewritten digest had no test there.
+
+`openehr-postgresql/tests/tamper.rs` runs all of them against PostgreSQL 18, and
+one more: an edit that parses to the same document. The store detected every one,
+so nothing in `src/` changed. `PR12.12` now names both engines.
 
 ### D-58 — `S1.22` said creating an `EHR` was not atomic — **Low, fixed** (2026-12-22)
 

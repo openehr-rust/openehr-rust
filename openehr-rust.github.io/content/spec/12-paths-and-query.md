@@ -124,14 +124,75 @@ Requirement prefix: `Q12`.
   function calls, `FROM` with `CONTAINS` / `NOT CONTAINS` / `AND` / `OR` and
   parentheses, archetype and standard predicates, `WHERE` with the comparison
   operators and `AND` / `OR` / `NOT` / `EXISTS` / `MATCHES` / `LIKE`, `$`
-  parameters, `ORDER BY` with `ASC` / `DESC`, and `LIMIT` / `OFFSET`.
+  parameters, `ORDER BY` with `ASC` / `DESC` (or `ASCENDING` /
+  `DESCENDING`, rendered short; amended 2026-12-19, `lib:A-160`), and
+  `LIMIT` / `OFFSET`.
   In an identified path, a bracket inside a quoted predicate string is part
   of the string. The lexer MUST preserve the path text and MUST report an
   unclosed predicate at its opening bracket.
-- **Q12.9a** Constructs the crate does not model — `SELECT *`, the `VERSION`
-  class extension, terminology-function subqueries — MUST be **refused with an
-  error naming this requirement**, never parsed-and-ignored. A
-  partially-understood query that looks fully understood is the failure mode.
+- **Q12.9a** *(amended 2026-12-17: the list now names every construct of
+  the AQL grammar the crate refuses, `lib:A-155`; amended 2026-12-18 twice:
+  three more added, `lib:A-156`, then the `VERSION` class and a root
+  predicate removed, now modelled by `Q12.9g` and `Q12.9h`; amended
+  2026-12-19: the `NULL` literal added, `lib:A-160`)* Constructs the
+  crate does not model — `SELECT *`, `TOP … FORWARD` and `TOP …
+  BACKWARD`, the `TERMINOLOGY` function (a terminology-function subquery)
+  wherever it stands, `COUNT(*)`, `COUNT(DISTINCT …)`, a `URI` or
+  `TERM_CODE` outside a string or a path predicate, an archetype predicate
+  with a name (`[openEHR-EHR-FOLDER.generic.v1, 'root']`), and a parameter
+  standing as the whole of a predicate (`[$archetype]`), and the `NULL`
+  literal wherever a value may stand — MUST be
+  **refused with an error naming this requirement**, never parsed-and-ignored.
+  A partially-understood query that looks fully understood is the failure
+  mode. Until the amendment `TERMINOLOGY(…)` parsed as an ordinary function
+  call, and the other four were refused under reasons that named no
+  requirement.
+- **Q12.9g** *(added 2026-12-18, at the owner's request; until then
+  refused under `Q12.9a`)* The crate MUST parse `VERSION` as a class in
+  `FROM`, with an optional alias and AQL's `versionPredicate`:
+  `[LATEST_VERSION]`, `[ALL_VERSIONS]` (keywords, in any case), or a
+  standard condition. An archetype id is not a version predicate and MUST be
+  refused: a `VERSION` is not archetyped, its content is. `LATEST_VERSION`
+  and `ALL_VERSIONS` are predicates only on `VERSION`; on any other class
+  they are read as the start of a condition. Parsing is not executing: an
+  executor that does not read versions refuses the class by name
+  (`db:P6.24`). The most common refusal in the 250 queries quoted in
+  EHRbase's sources (28) was this class.
+- **Q12.9h** *(added 2026-12-18, at the owner's request; refused under
+  `Q12.9a` from `lib:A-156` until then)* The crate MUST parse AQL's
+  `identifiedPath: IDENTIFIER pathPredicate? (SYM_SLASH objectPath)?`: a
+  predicate on the alias a path starts from, archetype, node-id or standard,
+  with or without steps after it (`c[openEHR-EHR-COMPOSITION.x.v1]/uid`,
+  `o[at0001]`, `c[name/value = $n]/uid`), in a column, in `WHERE`, under
+  `EXISTS`, and in `ORDER BY`. The predicate is part of the path's tree,
+  not of its text, and renders back in place. An archetype id it names MUST
+  be returned by `archetype_ids()` — the list an authorisation check reads
+  (`Q12.13`) — wherever the path stands, including inside another
+  predicate's condition; a parameter it uses MUST be returned by
+  `parameters()`. A `/` after the predicate MUST be followed directly by a
+  step. The second most common refusal in EHRbase's queries (24).
+- **Q12.9i** *(added 2026-12-18, `lib:A-157`)* A string literal's escapes
+  MUST be read as AQL's lexer defines them (`AqlLexer.g4`, `STRING`): a
+  backslash and one of `' " ? a b f n r t v` or a backslash, with C's
+  meanings; a backslash, `u` and four hex digits, that code point; and one
+  to three octal digits (three only when the first is `0`–`3`), that code
+  point. A backslash before anything else, a short or non-hex `u` escape,
+  and a surrogate MUST be refused at the backslash. A rendering writes the
+  value back so that it reads as the same string.
+- **Q12.9j** *(added 2026-12-19, `lib:A-163`)* A query MUST be refused,
+  at the misplaced word and with an error naming this requirement, when
+  `ORDER BY` follows `LIMIT` or `OFFSET` (AQL's clauses "must occur in
+  the order shown": `SELECT`, `FROM`, `WHERE`, `ORDER BY`, `LIMIT`), or
+  when it writes `TIMEWINDOW`, which SPECQUERY-20 removed from the language.
+  Both used to be refused as "unexpected trailing input", which was true and
+  told the author nothing; EHRbase's integration-test queries write both.
+  Anything else after a complete query is still trailing input.
+- **Q12.9f** *(added 2026-12-17, `lib:A-154`)* A comment MUST be read as
+  whitespace. AQL's lexer (`AqlLexer.g4`, `COMMENT`) defines one as two
+  dashes followed by a space and the rest of the line, or by a line break
+  or the end of the query; nothing else is a comment, so `--5` remains two
+  signs and a number (`Q12.9b`), and `--` inside a string, a path
+  predicate, or an archetype id is text. A rendering carries no comment.
 - **Q12.9b** *(amended 2026-08-21 — was a limitation, now a rule)* A numeric
   literal MAY carry a leading `-`, and the crate MUST parse one. `-1` and `-2.5`
   are values. An integer operand MUST represent every signed 64-bit integer
@@ -197,7 +258,13 @@ Requirement prefix: `Q12`.
   a quoted name or a parameter. `c[at0001]` MUST be read as
   `c[archetype_node_id = 'at0001']`, and `c[at0001, 'x']` as
   `c[archetype_node_id = 'at0001' AND name/value = 'x']` — the same tree, so
-  rendering writes the long form.
+  rendering writes the long form. *(Amended 2026-12-18, `lib:A-158`.)* The
+  grammar also combines them (`nodePredicate AND nodePredicate`, `OR`), so
+  inside a predicate's condition a node id standing alone as an operand —
+  before `]`, `,`, `)`, `AND` or `OR` — MUST be read the same way:
+  `c[at0001 or at0002, 'x']` is `c[archetype_node_id = 'at0001' OR
+  archetype_node_id = 'at0002' AND name/value = 'x']`. In `WHERE` a node id
+  remains a path.
 
   A node id MUST NOT be reported as an archetype id, and any other bare word in
   brackets MUST be refused: `archetype_ids()` is what the authorisation check
@@ -213,9 +280,13 @@ Requirement prefix: `Q12`.
 - **Q12.12** A parse failure MUST report a byte offset.
 - **Q12.13** The archetype ids, aliases, and parameters a query touches MUST be
   enumerable **before** it runs. That is what an authorisation check needs.
-- **Q12.14** A static check MUST report a path rooted at an alias that `FROM`
+- **Q12.14** *(amended 2026-12-19, `lib:A-163`: the `AS`-name case)* A
+  static check MUST report a path rooted at an alias that `FROM`
   does not bind. This includes paths inside nested function arguments in
-  `SELECT` and `WHERE` and every operand of a `MATCHES` set.
+  `SELECT` and `WHERE` and every operand of a `MATCHES` set. When the root
+  is a `SELECT` column's `AS` name, the report MUST say so: an `AS` name
+  labels a result column and does not root a path, and `WHERE uid = …` after
+  `AS uid` is the SQL habit that writes it.
   This is the error AQL's syntax makes easiest to write — rename
   a class alias and miss one `SELECT` column — and hardest to see, because such
   a query is syntactically perfect and returns nothing.

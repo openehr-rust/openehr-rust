@@ -5,8 +5,162 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
-## Unreleased
+## 0.17.0 — unreleased
 
+All eight crates move to 0.17.0. Not yet published. A minor release because
+public types changed and some input that used to be accepted is now refused.
+
+What can stop your code compiling:
+
+- `openehr::aql::IdentifiedPath` has a new field, `predicate`; it and `OrderBy`
+  are no longer `Eq`; `Predicate` has two new variants.
+- `openehr_sqlite::rusqlite` is now 0.44.
+- For a `Store` written outside this repository,
+  `version_at_time_candidates_sql` takes five bindings, not four.
+
+What can behave differently:
+
+- Times with a missing minute or second, and dates and times in AQL, are
+  compared by what they mean, and refused or "not comparable" where the record
+  does not say.
+- AQL refuses `TERMINOLOGY(…)` and unknown string escapes, and reads the known
+  escapes.
+- `interval_start_time` keeps fractions of a second.
+
+What changed, in detail:
+
+- **A failed SQLite commit no longer leaves the store inside its transaction**
+  (`db:D-56`, `db:H5.23` clarified). When another connection's read blocked the
+  `COMMIT` of `create_ehr_with_status` or `commit_ehr_status_with_contribution`,
+  the store went on to read back the record it had not saved and to refuse every
+  later write until it was reopened. It now rolls back and can be retried.
+- **AQL compares and sorts dates, times and durations by what they mean**
+  (`db:D-57`, `db:P6.27` added). They were compared as text, so with mixed UTC
+  offsets a time filter left out matching records and `ORDER BY` ran in the wrong
+  order, with no error. **Some queries that were answered are now refused**:
+  where the record does not establish an order (a time to the minute against a
+  limit inside that minute, a time with no offset against one with, a literal
+  that is not a date or time), and `ORDER BY` over such values.
+- **A partial time is no longer compared as if it were exact** (`lib:A-166`,
+  `lib:D3.14` and `lib:V8.6` clarified). `09:00Z` against `09:00:30Z` is now "not
+  comparable" from `semantic_cmp`; it was `Less`. An encounter that ends in the
+  minute it began is accepted, and an as-of read returns a version committed at
+  `09:00Z` from `09:01`. An interval from `09:00Z` to `09:00:30Z` is now refused,
+  as any interval with unordered bounds already was. `DateTime::earliest_cmp` is
+  new. **Breaking for a `Store` written outside this repository**:
+  `version_at_time_candidates_sql` takes five bindings, not four.
+- **Fractions of a second survive interval arithmetic** (`lib:A-167`,
+  `lib:R4.12c` and `lib:R4.16` clarified). `interval_start_time` dropped or
+  rounded them; it is now exact. `is_period_consistent` and
+  `History::offset_seconds` answer `None` where a fraction is left over, instead
+  of a rounded verdict.
+- **`orion` 0.18.2 in `openehr-axa` and `openehr-server`**, for
+  `RUSTSEC-2026-0705` and `RUSTSEC-2026-0710`. The service only verifies Ed25519
+  tokens and did not reach the affected code. Neither crate is published.
+- **Every buildable crate is under the coverage gate** (`W-23`). Five were
+  measured by nothing. `openehr-postgresql` reached 100% of lines and
+  functions, so no crate is on a lower floor. Its new tests cut the connection
+  after every message of a commit: each time the caller gets an engine error and
+  nothing is written. The cryptography inventory now also fails on an
+  unclassified dependency of a cryptographic package (`W-33`).
+- **A tuple's attribute names are checked** (`lib:A-168`). `parse_definition`
+  accepted `[/, magnitude] matches {…}`, a tuple over an attribute called `/`.
+  It is now refused by name, as the same name on an ordinary attribute was.
+- **A real number with a leading zero in an archetype stays refused**
+  (`lib:A-169`, `lib:K15.6` amended). ADL allows `007.5`; reading it would
+  change the text the author wrote. The error now says so, where it said "not a
+  valid REAL".
+- **No line is excluded from coverage because it "cannot run"** (`W-23` closed,
+  `W0.41` amended). 38 such lines are rewritten away, and five remain, each in
+  an arm Rust requires. Two of the reasons given were wrong; both inputs were
+  refused correctly and are now tested.
+- **The compliance and privacy documents match the code** (`W-34`). They denied
+  read recording, the digest chain, grant checks and the PostgreSQL store.
+  Altered rows are now shown to be detected on PostgreSQL as well as SQLite
+  (`db:D-59`); the store did not change.
+- **Four focused crates, not yet published** (`spec/focused-crates/index.md`,
+  `FC1`–`FC8`): `openehr-aql`, `openehr-json`, `openehr-archetype` and
+  `openehr-server`. Each is a library and a command-line tool over one job
+  `openehr` or `openehr-axa` already does, and adds no rule of its own. They
+  are `publish = false` until the owner publishes them, and `openehr-server`
+  cannot be published before `openehr-axa` is. None of the eight published
+  crates changed.
+- **The ADL header readers accept `specialise`** (`lib:A-153`). The grammar's
+  keyword is `speciali[sz]e` in any case; only `specialize` was read, so 170
+  corpus files that write the British spelling were refused at the header.
+  `openehr-archetype` reads 1,031 of the corpus's 1,972 whole files, up from
+  1,006.
+- **AQL comments are read, and every unmodelled construct is refused by
+  name** (`lib:A-154`, `lib:A-155`; `Q12.9f` added, `Q12.9a` amended).
+  `-- …` to the end of a line is whitespace, as AQL's grammar defines it.
+  `TERMINOLOGY(…)` used to parse as an ordinary function call and is now
+  refused; `COUNT(*)`, `COUNT(DISTINCT …)`, `TOP n FORWARD` and a URI or
+  terminology code were already refused, and now say so naming `Q12.9a`.
+  A query that called `TERMINOLOGY` and parsed before is refused now. Found
+  by running the AQL specification's example queries through `openehr-aql`.
+- **Dependencies updated, and `openehr-sqlite` re-exports `rusqlite` 0.44**
+  (breaking for a caller that uses `openehr_sqlite::rusqlite`, or pins its own
+  `rusqlite` at 0.43 to share types with it). `rusqlite` 0.43 to 0.44 bundles
+  `libsqlite3-sys` 0.41; its `SqliteFailure` now holds the extended code as
+  `NonZero<i32>`, and the one comparison against it reads `.get()`. Every
+  lockfile is refreshed within semver on 2026-12-23, to versions at least two
+  days old.
+  `openehr-postgresql` requires `postgres` 0.19.15.
+  Outside the published crates, `openehr-axa` and `openehr-server` take `axa`
+  0.27, with no source change. `matchit` stays at 0.8.4, pinned by `axum`.
+- **`IntervalEvent::interval_start_time` refuses a start before year 0000
+  without walking to it** (`lib:A-164`, `R4.16a` added). It stepped back one
+  day at a time until the year underflowed `i32`, so a width of
+  `PT9000000000000000000S` took 395 s of CPU before refusing. It now refuses
+  where the arithmetic leaves year 0000. A start that goes below year 0000 is
+  now `Error::Unsupported` (out of range) rather than the `Error::Parse` that
+  formatting the year gave. The refusals now cite `R4.16`; they cited `R4.9`,
+  which is about `ITEM_TABLE`.
+- **AQL names a misplaced `ORDER BY`, `TIMEWINDOW`, and an `AS` name
+  used as a path root** (`lib:A-163`, `Q12.9j` added, `Q12.14` amended).
+  `LIMIT 5 ORDER BY …` and `TIMEWINDOW …` were refused as "unexpected
+  trailing input"; they now say `ORDER BY` must come before `LIMIT`, and
+  that SPECQUERY-20 removed `TIMEWINDOW`. `WHERE uid = …` after
+  `AS uid` now says `uid` is a column's `AS` name. What is refused is
+  unchanged. Found in EHRbase's integration-test queries.
+- **An ISO 8601 basic-format date or time is refused by name** (`lib:A-161`,
+  `D3.13a` amended). `20190114` was refused as "year is not four digits" and
+  `091500` as "hour is not two digits"; both now name the basic format and
+  `D3.13a`. What is refused is unchanged; only the reason changed.
+- **AQL `ORDER BY` reads `ASCENDING` and `DESCENDING`; `NULL` is refused
+  by name** (`lib:A-160`, `Q12.9` and `Q12.9a` amended). The grammar
+  allows the long direction words, which were refused as "unexpected
+  trailing input"; they render as `ASC` and `DESC`. A `NULL` literal was
+  read as a path rooted at an unbound alias `NULL` and is now refused
+  naming `Q12.9a`. Found by running the 869 queries in EHRbase's
+  integration tests through `openehr-aql`.
+- **AQL node-id predicates combine with `AND` and `OR`** (`lib:A-158`,
+  `Q12.9c` amended): `c[at001 or at002, 'x']` parses, each node id read as
+  the condition it abbreviates. It was refused.
+- **AQL string escapes mean what the grammar says** (`lib:A-157`, `Q12.9i`).
+  A backslash before `n`, `t`, `r`, `a`, `b`, `f` or `v` is that control
+  character, a backslash, `u` and four hex digits is that code point, and
+  octal escapes are read; each used to be read as the character after the
+  backslash, so a condition comparing against one matched nothing. A
+  backslash before any other character is now refused. A query that wrote
+  such an escape now matches a different string, or is refused.
+- **BREAKING: AQL parses the `VERSION` class and a predicate on a path's
+  root alias** (`Q12.9g`, `Q12.9h`, `Q12.9a` amended). The two most common
+  refusals among the AQL queries quoted in EHRbase's sources (28 and 24 of
+  65). `FROM EHR e CONTAINS VERSION v[LATEST_VERSION] CONTAINS COMPOSITION c`
+  and `SELECT c[openEHR-EHR-COMPOSITION.x.v1]/uid` now parse and render
+  back. `aql::IdentifiedPath` gains a `predicate` field, and with it
+  `IdentifiedPath` and `OrderBy` are no longer `Eq`; `aql::Predicate` gains
+  `LatestVersion` and `AllVersions`. `archetype_ids()` now also returns an
+  archetype named on a path's root alias, and `parameters()` a parameter
+  used there or in `ORDER BY`. `openehr_store::aql::execute` refuses both by
+  name (`db:P6.24` amended): it applies no root predicate and reads no
+  versions.
+- **Three more AQL constructs are refused by name** (`lib:A-156`, `Q12.9a`
+  amended): a predicate on a path's root alias (`c[openEHR-…]/content`), an
+  archetype predicate with a name, and a parameter as a whole class
+  predicate. Each was already refused, under a reason that named nothing.
+  Found by running the AQL quoted in EHRbase's sources through `openehr-aql`.
 - **SQLite race tests accept a lock timeout as a losing outcome** (`db:H5.4`,
   amended 2026-12-16). A writer that waits past the five-second busy timeout
   gets `SQLite: database is locked`; no commit rule ran for it. Any other engine
@@ -14,6 +168,34 @@ together.
 - **`openehr-postgresql` declares that its driver runs tokio** (`M14.2`, amends
   `db:S1.7`; `db:D-52` fixed). The `postgres` client has always run a private
   runtime; the README and the annex now say so. No code changed.
+- **`openehr-postgresql` tests reading back an event context** against a real
+  server. No earlier test had read a `context_start_*` or `context_end_*`
+  column from PostgreSQL, the one place this store converts a time rather than
+  binding it. They pass: the offset is applied and the text kept. New tests also
+  cover `connect`, which refuses a private CA against the platform roots, and a
+  stored digest of the wrong length. A further test cuts the store's connection
+  and checks that every read and write then returns an engine error, never
+  "not found" or an empty list. Tests with triggers make the server refuse an
+  insert, or the `COMMIT` itself, partway through a write. Each write reports
+  an engine error and leaves nothing behind: no version without its index row,
+  and no record without its status. Installing on a read-only session is an
+  engine error and creates nothing. Uncovered lines fell from 71 to 30. No
+  library behaviour changed.
+- **The archetype parser reads two more ADL 2 duration spellings** (`lib:A-148`).
+  A duration pattern narrowed by a range, `PWD/|PT0S..P50W|`, and a one-sided
+  temporal range, `|>=PT0S|`, were refused. Real gestation, pregnancy and
+  fasting-time archetypes use both. `am::parse_definition` now reads them into
+  `CPrimitive::Duration`'s `pattern` and `range`. 12 more files of the
+  public archetype corpus parse (969 → 981), and none that parsed is now refused.
+- **The archetype parser reads an unwrapped date, time or duration range**
+  (`lib:A-149`), such as `attr matches {|PT0S..PT1H|}`. Its kind comes from its
+  first bound, as an unwrapped single value's does. 7 more corpus files parse
+  (981 → 988).
+- **The archetype parser reads generic RM types** (`lib:A-150`), such as
+  `DV_INTERVAL<DV_COUNT>[id5]`. The name is kept whole, as AOM2 keeps it.
+  `validate_against_archetype` matches the class and reports the parameters as
+  unchecked. 64 more corpus files parse (988 → 1,052). ADL 1.4's embedded ODIN
+  block (`C_DV_QUANTITY < property = … >`) is now refused under its own name.
 
 ## 0.16.0 — 2026-12-16
 

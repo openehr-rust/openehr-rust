@@ -26,11 +26,11 @@ generated DDL of all six dialects compared byte for byte; the three engines that
 can be provisioned locally actually provisioned and the DDL run against them;
 crates.io queried for what is already published.
 
-Thirty-three findings: three High (**W-01**, **W-02**, **W-04**), seventeen Medium
+Thirty-four findings: three High (**W-01**, **W-02**, **W-04**), eighteen Medium
 (**W-03**, **W-05**, **W-06**, **W-09**, **W-11**, **W-12**, **W-13**,
-**W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**, **W-32**, **W-33**), thirteen Low (**W-07**, **W-08**, **W-10**,
+**W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**, **W-32**, **W-33**, **W-34**), thirteen Low (**W-07**, **W-08**, **W-10**,
 **W-15**, **W-17**, **W-19**, **W-21**, **W-22**, **W-26**, **W-27**,
-**W-28**, **W-30**, **W-31**). **Thirty-one are fixed**; **W-03** is fixed going forward only, because the
+**W-28**, **W-30**, **W-31**). **Thirty-two are fixed**; **W-03** is fixed going forward only, because the
 published `openehr` 0.1.0 is immutable and keeps its wrong `repository` field.
 
 **W-09 through W-18 were added on 2026-08-20 and -21**, outside the original audit date
@@ -1472,6 +1472,26 @@ of names finds only what somebody thought of, which is **W-13** again.
 **Fixed 2026-12-22.** `fiat-crypto` is inventoried, and so are `cmov` and
 `ctutils`, which the new rule found: every direct dependency of a cryptographic
 package must be classified as one or as plain.
+
+## W-34 — The compliance and privacy documents denied protections that exist — **Medium, fixed**
+
+Found 2026-12-23. `spec/databases/13-compliance-mapping.md` is what an assessor
+is told to cite. It said that no reads are recorded (`openehr-axa` has recorded
+them since 2026-08-02, when configured), that there is no hash chain, that nothing
+checks whether a caller may see a record (`db:PR12.18`), that append-only is
+verified on three engines (all six), and that one engine crate has a store (two).
+`PHI.md` repeated part of it and contradicted itself on the rest. `db:M3.16` was
+headed "implemented" and ended "no such chain exists in this repository".
+
+This is **W-29** again, in the documents where it matters most: a reader plans
+for a gap that is not there, or stops trusting the rows that are right.
+
+**Fixed.** Each row was checked against the code and the matrix. The corrected
+rows say where a protection stops: reads are recorded only by `openehr-axa` with
+its log on, and the chain is checked only when someone runs the check.
+`check-docs.py` now fails on "not implemented" beside a requirement a matrix marks
+satisfied, in every document. A denial that names no requirement next to it is
+still not seen.
 
 ## Publish-age waivers
 

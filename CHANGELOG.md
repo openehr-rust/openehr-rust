@@ -5,7 +5,29 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
-## Unreleased
+## 0.17.0 — unreleased
+
+All eight crates move to 0.17.0. Not yet published. A minor release because
+public types changed and some input that used to be accepted is now refused.
+
+What can stop your code compiling:
+
+- `openehr::aql::IdentifiedPath` has a new field, `predicate`; it and `OrderBy`
+  are no longer `Eq`; `Predicate` has two new variants.
+- `openehr_sqlite::rusqlite` is now 0.44.
+- For a `Store` written outside this repository,
+  `version_at_time_candidates_sql` takes five bindings, not four.
+
+What can behave differently:
+
+- Times with a missing minute or second, and dates and times in AQL, are
+  compared by what they mean, and refused or "not comparable" where the record
+  does not say.
+- AQL refuses `TERMINOLOGY(…)` and unknown string escapes, and reads the known
+  escapes.
+- `interval_start_time` keeps fractions of a second.
+
+What changed, in detail:
 
 - **A failed SQLite commit no longer leaves the store inside its transaction**
   (`db:D-56`, `db:H5.23` clarified). When another connection's read blocked the
@@ -52,6 +74,10 @@ together.
   `W0.41` amended). 38 such lines are rewritten away, and five remain, each in
   an arm Rust requires. Two of the reasons given were wrong; both inputs were
   refused correctly and are now tested.
+- **The compliance and privacy documents match the code** (`W-34`). They denied
+  read recording, the digest chain, grant checks and the PostgreSQL store.
+  Altered rows are now shown to be detected on PostgreSQL as well as SQLite
+  (`db:D-59`); the store did not change.
 - **Four focused crates, not yet published** (`spec/focused-crates/index.md`,
   `FC1`–`FC8`): `openehr-aql`, `openehr-json`, `openehr-archetype` and
   `openehr-server`. Each is a library and a command-line tool over one job
@@ -77,9 +103,9 @@ together.
   `rusqlite` at 0.43 to share types with it). `rusqlite` 0.43 to 0.44 bundles
   `libsqlite3-sys` 0.41; its `SqliteFailure` now holds the extended code as
   `NonZero<i32>`, and the one comparison against it reads `.get()`. Every
-  lockfile is refreshed within semver, holding back each version younger than
-  the 2-day publish-age floor (`libc` 0.2.192, `orion` 0.18.2, `smallvec`
-  1.16.7, `block-buffer` 0.12.3, all under a day or two old on 2026-12-20).
+  lockfile is refreshed within semver on 2026-12-23, to versions at least two
+  days old.
+  `openehr-postgresql` requires `postgres` 0.19.15.
   Outside the published crates, `openehr-axa` and `openehr-server` take `axa`
   0.27, with no source change. `matchit` stays at 0.8.4, pinned by `axum`.
 - **`IntervalEvent::interval_start_time` refuses a start before year 0000

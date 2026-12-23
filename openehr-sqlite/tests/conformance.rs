@@ -304,7 +304,7 @@ fn the_generated_ddl_executes_and_is_idempotent() {
 /// The chain is per container, in version-tree order. That detects a version
 /// altered in place, removed from the middle, or reordered. It does **not**
 /// detect deleting the newest version or dropping a whole container — that is
-/// what an external checkpoint is for (`M3.16c`, unimplemented).
+/// what an external checkpoint is for (`M3.16c`).
 #[test]
 fn the_chain_links_versions_and_notices_a_rewrite() {
     use openehr::security::{Chain, Digest256};

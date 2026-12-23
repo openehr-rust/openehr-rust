@@ -106,7 +106,11 @@ in 1.1.0, is taken to inherit `DV_ORDERED`'s invariants unchanged — it is a
   `DV_DATE.value` as `"20190114"` in three real fixtures
   (`openehr/spec/corpus.md`). The refusal itself is unchanged and the
   ambiguity reasoning stands; only the false supporting claim is withdrawn
-  (`C0.5`: the id is not renumbered for a text correction).
+  (`C0.5`: the id is not renumbered for a text correction). *Amended
+  2026-12-19 (`lib:A-161`)*: a basic-format date (`YYYYMMDD`) or time
+  (`hhmm`, `hhmmss`) MUST be refused under that name, citing this
+  requirement. It was refused as "year is not four digits" or "hour is not
+  two digits", which is false of `20190114` and `091500`.
 
 ## Comparison
 
@@ -117,6 +121,12 @@ in 1.1.0, is taken to inherit `DV_ORDERED`'s invariants unchanged — it is a
   - two durations whose approximations agree and whose calendar components
     differ,
   - values of different `DATA_VALUE` classes.
+
+  *(clarified 2026-12-22, `A-166`)* A time covers everything its precision
+  leaves open: `09:00` is any instant of that minute, `09:00:00` any instant of
+  that second. Two times are ordered only where every such reading agrees, so
+  `09:00` is not comparable with `09:00:30` and is before `09:01`. A missing
+  component MUST NOT be read as zero. Offsets are normalised first.
 - **D3.14a** *(added 2026-08-21)* `INTERVAL<T>::contains` MUST treat "not
   comparable" as **not contained**, at either bound and in either direction.
 

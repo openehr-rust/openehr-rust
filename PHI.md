@@ -24,7 +24,7 @@ it.
 | Does it hold PHI? | Only in the database *you* run, in tables *you* created. The libraries hold data in memory for the duration of a call. |
 | Does it write PHI to logs? | No `Display` renders PHI, no error may echo a submitted value, and a wrapper hides values from `Debug` on the way through logging code (`lib:X11.6`–`X11.8`). |
 | Does it record who *changed* a record? | **Yes**, on every version and every contribution, by design (`lib:X11.2`). That record contains user identifiers. See below. In the stores this is true since schema 6 (2026-11-26, `db:PR12.25`): the whole committer party is kept, identifiers included. Before that only its display name was stored (`db:D-22`), so a database written under schema 5 or earlier cannot say which of two same-named clinicians made a change. |
-| Does it record who *read* a record? | **No, not at the persistence layer** (`db:PR12.5`, not implemented). An access investigation asks about reads; this layer cannot answer it yet. |
+| Does it record who *read* a record? | **Only through `openehr-axa`, and only when its access log is configured** (`db:PR12.5`). Each read is then recorded before the content is returned, and refused if it cannot be recorded (`db:PR12.6`). A program using a store directly records no reads. |
 | Can I erase a patient? | **Not with anything shipped here.** Deletion is a recorded logical version (`lib:V8.10`); no physical-erasure operation exists at the persistence layer (`db:M3.18` row: Not implemented). |
 | Is the database connection encrypted? | SQLite runs in process. PostgreSQL requires verified TLS, using platform roots or an explicit private CA; live tests refuse a wrong server name, untrusted issuer, and plaintext-only server (`db:O10.7`, `db:D-15`). |
 | Is it a medical device? Is it HIPAA/GDPR compliant? | **No, and no.** No crate here is certified, and none claims to be. See "Regulatory framing". |
@@ -59,12 +59,11 @@ yours.)
 committed it, when, and why (`lib:V8.13`, `lib:X11.2`) — a feature answering
 HIPAA §164.312(b), with a privacy consequence worth stating plainly: the commit
 audit is a record of clinical activity by *users*, and its retention, review,
-and erasure are your deployment's responsibility. Reads are not recorded
-(`db:PR12.5`), so this is half of an audit-controls story, and the mapping
-marks it **Partial** for that reason.
+and erasure are your deployment's responsibility. The stores do not
+record reads; `openehr-axa` does, when its access log is configured
+(`db:PR12.5`). The mapping marks this **Partial** for that reason.
 
-**It maintains a tamper-evident history chain — in the process, not in the
-database.** Each entry digests its predecessor over SHA-256, so altering any
+**It maintains a tamper-evident history chain.** Each entry digests its predecessor over SHA-256, so altering any
 entry invalidates every entry after it (`lib:X11.9`). What that buys is stated
 narrowly, per `lib:X11.10`: **unkeyed, it detects careless or unaware
 modification** — a migration, a stray `UPDATE`, a restore from the wrong
@@ -79,7 +78,8 @@ can ship to a long-retention log where clinical data must not go
 (`lib:X11.19`). The database stores a digest chain per versioned object (`db:M3.16`);
 append-only is enforced by triggers on the engines the matrix says have been
 observed refusing `UPDATE` and `DELETE`, which is integrity, not tamper
-evidence (`db:PR12.11`).
+evidence (`db:PR12.11`). Altered rows are shown to be detected on SQLite and
+PostgreSQL (`db:PR12.12`), when someone runs the check: no read runs it.
 
 **It redacts by masking, never by deleting.** A withheld `ELEMENT` becomes
 `272|masked|` — "there is a value here and you are not being shown it" —
@@ -107,15 +107,17 @@ anyone who reads more into a table than it says:
   where verified, plus an unkeyed per-container digest chain in the schema
   (`db:M3.16`); keyed tamper evidence (`lib:X11.11`) and external checkpoint
   witnesses remain the deployment's responsibility.
-  §164.312(e) transmission security: **the deployment's** — nothing here
-  transmits. §164.502(b) minimum necessary: **out of scope**. All from
+  §164.312(e) transmission security: the PostgreSQL store requires verified TLS
+  (`db:O10.7`); TLS in front of `openehr-axa` is **the deployment's**.
+  §164.502(b) minimum necessary: **Partial** — `openehr-axa` enforces the grants
+  a token carries (`db:PR12.18`) and the stores check nothing. All from
   [`spec/databases/13-compliance-mapping.md`](spec/databases/13-compliance-mapping.md);
   the library's contributions per control are in
   [`openehr/spec/14-compliance-mapping.md`](openehr/spec/14-compliance-mapping.md),
   every row of which also says what the deployment must still do.
 - **GDPR.** Art. 17 erasure: **not implemented** at the persistence layer;
   the library gives logical deletion only (`lib:V8.10`). Art. 30: **Partial**,
-  writes only. Art. 32: **Partial**. Art. 15 access: lossless export exists
+  as for audit controls. Art. 32: **Partial**. Art. 15 access: lossless export exists
   (`lib:J9.1`); assembling and authenticating is yours.
 - **IEC 62304 / ISO 13485.** The lifecycle evidence is the specification tree
   itself: permanent requirement identifiers cited from code and tests, the
