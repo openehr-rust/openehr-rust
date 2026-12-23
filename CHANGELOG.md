@@ -36,7 +36,10 @@ together.
   `RUSTSEC-2026-0705` and `RUSTSEC-2026-0710`. The service only verifies Ed25519
   tokens and did not reach the affected code. Neither crate is published.
 - **Every buildable crate is under the coverage gate** (`W-23`). Five were
-  measured by nothing. The cryptography inventory now also fails on an
+  measured by nothing. `openehr-postgresql` reached 100% of lines and
+  functions, so no crate is on a lower floor. Its new tests cut the connection
+  after every message of a commit: each time the caller gets an engine error and
+  nothing is written. The cryptography inventory now also fails on an
   unclassified dependency of a cryptographic package (`W-33`).
 - **Four focused crates, not yet published** (`spec/focused-crates/index.md`,
   `FC1`–`FC8`): `openehr-aql`, `openehr-json`, `openehr-archetype` and

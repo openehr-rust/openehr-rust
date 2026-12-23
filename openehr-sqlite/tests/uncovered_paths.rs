@@ -347,8 +347,10 @@ fn empty_chain_checkpoint_and_corrupt_stored_ehr_identifiers_are_handled() {
     let absent: openehr::base::HierObjectId =
         "6BA7B810-9DAD-11D1-80B4-00C04FD430C8".parse().unwrap();
     let checkpoint = store.chain_checkpoint(&absent).expect("empty checkpoint");
-    assert!(checkpoint.contains("entries=0 "), "{checkpoint}");
-    assert!(checkpoint.contains(&"0".repeat(64)), "{checkpoint}");
+    assert_eq!(
+        checkpoint,
+        format!("entries=0 head={} last_version=-", "0".repeat(64))
+    );
 
     let ehr = conformance::sample_ehr();
     store.create_ehr(&ehr).expect("create ehr");
