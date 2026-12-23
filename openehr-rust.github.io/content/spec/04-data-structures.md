@@ -77,7 +77,9 @@ relational or FHIR-shaped pipeline most often destroys.
 - **R4.12c** Where an offset or a period is not a whole number of seconds — a
   calendar period of months or years, or an event whose time is not comparable
   with the origin — `R4.12a` MUST report *not answerable* rather than a verdict,
-  for the reason given in `R4.16`.
+  for the reason given in `R4.16`. *(clarified 2026-12-22, `A-167`)* It is the
+  **difference** that must be whole: `09:00:00.1` to `09:00:02.1` is two
+  seconds. A fraction MUST NOT be dropped or rounded to reach a verdict.
 - **R4.13** An event's `time` MUST NOT precede the history's `origin`, and
   validation MUST report it when it does (`L10.6`).
 - **R4.14** `INTERVAL_EVENT.time` is the **end** of the interval it summarises.
@@ -96,6 +98,16 @@ relational or FHIR-shaped pipeline most often destroys.
   years has no fixed length, because one month before 31 March is 28 February.
   Refusing is the correct answer (`S1.12`); approximating would place a clinical
   event on the wrong day, silently, in the direction nobody checks.
+  *(clarified 2026-12-22, `A-167`)* A fraction of a second is exact arithmetic,
+  in the time or the width, and MUST be kept to its last digit: `09:00:03` less
+  `PT1.5S` is `09:00:01.5`.
+- **R4.16a** *(added 2026-12-20, `A-164`)* `interval_start_time` MUST take
+  time bounded independently of the width. A start before year 0000 cannot be
+  written, because a `DV_DATE_TIME` year has four digits, so it MUST be refused
+  as out of range where the arithmetic reaches year 0000, not after carrying on
+  past it. A width is a value in the document, and a computation whose cost
+  the document sets is one a single record can stall: walking back a day at a
+  time, `PT9000000000000000000S` took 395 s of CPU before refusing.
 - **R4.17** `EVENT.state` MUST be modelled separately from `EVENT.data`. A blood
   pressure of 150/95 standing and the same value lying down are different
   findings.
