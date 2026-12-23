@@ -137,7 +137,7 @@ workflow, no [Trusted Publishing](https://crates.io/docs/trusted-publishing)
 yet, by stated policy rather than oversight
 ([`spec/trusted-publishing/index.md`](spec/trusted-publishing/index.md)):
 adopted once it is production-ready across every forge this repository
-mirrors to (GitHub, GitLab, Codeberg) and every destination it publishes to
+mirrors to (GitHub, GitLab, CodeFloe) and every destination it publishes to
 (crates.io). Since 2026-09-02, Claude Code may determine that a specific,
 already-prepared release meets [`agents/publishing.md`](agents/publishing.md)'s
 own checklist and is ready, and then run `cargo publish` itself — a checked

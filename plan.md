@@ -59,7 +59,7 @@ signature`, and both GitHub's and GitLab's API confirm the commit as
 `verified`); Trusted Publishing to crates.io is specified
 (`spec/trusted-publishing/index.md`) but not adopted — the stated condition
 is production-readiness across every forge this repository actually pushes
-to (GitHub, GitLab, Codeberg) and every destination it publishes to
+to (GitHub, GitLab, CodeFloe) and every destination it publishes to
 (crates.io), not met yet, so publishing stays a maintainer-run
 `cargo publish` (`agents/publishing.md`).
 
