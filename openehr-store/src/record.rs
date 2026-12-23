@@ -12,7 +12,7 @@ use crate::error::Result;
 use openehr::base::iso8601;
 use openehr::rm::common::{Locatable as _, PartyProxy, Version};
 use openehr::rm::ehr::Composition;
-use openehr::security::audit_chain::{Chain, ChainKey};
+use openehr::security::audit_chain::{Chain, ChainKey, Tag};
 use serde::{Deserialize, Serialize};
 
 /// An ISO 8601 instant as stored: the exact text, plus a derived UTC value.
@@ -220,18 +220,13 @@ impl VersionRow {
             .entries()
             .last()
             .expect("append pushed an entry");
+        let (tag_key_id, tag_mac) = tag_columns(entry.tag.as_ref())?;
         let chain = ChainColumns {
             previous: *entry.previous.as_bytes(),
             content: *entry.content.as_bytes(),
             digest: *entry.digest.as_bytes(),
-            tag_key_id: entry.tag.as_ref().map(|t| t.key_id().to_owned()),
-            // RCA-IN-3: no tag is the only "absent" here. A tag whose MAC is
-            // not 32 bytes is malformed (RCA-IN-2), never `None`.
-            tag_mac: entry
-                .tag
-                .as_ref()
-                .map(|t| tag_mac_bytes(t.mac()))
-                .transpose()?,
+            tag_key_id,
+            tag_mac,
         };
         Ok(Self {
             uid: uid.to_string(),
@@ -257,6 +252,23 @@ impl VersionRow {
             chain,
         })
     }
+}
+
+/// A chain tag as its two columns: the key id, and the MAC at its fixed width.
+///
+/// No tag is the only "absent" (RCA-IN-3), and it is both columns or neither.
+///
+/// # Errors
+///
+/// As [`tag_mac_bytes`]. `Chain::append` only makes 32-byte MACs, so a row built
+/// from a version never gets here; this takes the tag so that a test can pass a
+/// malformed one (`W-23`).
+fn tag_columns(tag: Option<&Tag>) -> Result<(Option<String>, Option<[u8; 32]>)> {
+    let Some(tag) = tag else {
+        return Ok((None, None));
+    };
+    let mac = tag_mac_bytes(tag.mac())?;
+    Ok((Some(tag.key_id().to_owned()), Some(mac)))
 }
 
 /// A tag's MAC as the fixed-width column value.
@@ -541,7 +553,24 @@ mod tests {
         assert_eq!(tag_mac_bytes(&[7u8; 32]).expect("32 bytes"), [7u8; 32]);
     }
 
-    use super::{CompositionIndexRow, VersionRow, tag_mac_bytes};
+    /// `W-23`: a malformed tag refuses the row; it is not stored as no tag, or
+    /// as a key id with no MAC beside it.
+    #[test]
+    fn a_tag_becomes_both_columns_or_neither_or_is_refused() {
+        assert_eq!(tag_columns(None).expect("no tag"), (None, None));
+        let sound = Tag::from_stored("k1", [7u8; 32]);
+        assert_eq!(
+            tag_columns(Some(&sound)).expect("a sound tag"),
+            (Some("k1".to_owned()), Some([7u8; 32]))
+        );
+        let short = Tag::from_stored("k1", [7u8; 31]);
+        assert!(matches!(
+            tag_columns(Some(&short)),
+            Err(crate::StoreError::Engine { .. })
+        ));
+    }
+
+    use super::{CompositionIndexRow, Tag, VersionRow, tag_columns, tag_mac_bytes};
     use openehr::rm::common::{AuditDetails, OriginalVersion, PartyIdentified, Version};
     use openehr::rm::data_types::{DvDateTime, Text};
     use openehr::rm::ehr::{Composition, EventContext};

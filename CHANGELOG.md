@@ -41,6 +41,13 @@ together.
   after every message of a commit: each time the caller gets an engine error and
   nothing is written. The cryptography inventory now also fails on an
   unclassified dependency of a cryptographic package (`W-33`).
+- **A tuple's attribute names are checked** (`lib:A-168`). `parse_definition`
+  accepted `[/, magnitude] matches {…}`, a tuple over an attribute called `/`.
+  It is now refused by name, as the same name on an ordinary attribute was.
+- **No line is excluded from coverage because it "cannot run"** (`W-23` closed,
+  `W0.41` amended). 38 such lines are rewritten away, and five remain, each in
+  an arm Rust requires. Two of the reasons given were wrong; both inputs were
+  refused correctly and are now tested.
 - **Four focused crates, not yet published** (`spec/focused-crates/index.md`,
   `FC1`–`FC8`): `openehr-aql`, `openehr-json`, `openehr-archetype` and
   `openehr-server`. Each is a library and a command-line tool over one job

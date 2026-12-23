@@ -214,25 +214,28 @@ impl AccessLog {
         let Some(file) = &self.file else {
             return Ok(());
         };
-        let mut line = match serde_json::to_string(access) {
-            Ok(json) => json,
-            Err(e) => return Err(e.to_string()),
-        };
+        let mut line = recorded("encoded", serde_json::to_string(access))?;
         line.push('\n');
 
         let mut handle = file
             .lock()
             .map_err(|_| "the access log lock is poisoned".to_owned())?;
-        handle
-            .write_all(line.as_bytes())
-            .map_err(|e| format!("the access record could not be written: {e}"))?;
+        recorded("written", handle.write_all(line.as_bytes()))?;
         // Flushed, not buffered. A record still in a buffer when the process is
         // killed is a record that did not survive the event most likely to be
         // under investigation.
-        handle
-            .flush()
-            .map_err(|e| format!("the access record could not be flushed: {e}"))?;
-        Ok(())
+        recorded("flushed", handle.flush())
+    }
+}
+
+/// What a step of recording an access gave, or why the record was not `step`.
+///
+/// One function for the three steps: encoding strings as JSON does not fail, and
+/// a refusal of its own would be a line no test could run (`W-23`).
+fn recorded<T, E: std::fmt::Display>(step: &str, result: Result<T, E>) -> Result<T, String> {
+    match result {
+        Ok(value) => Ok(value),
+        Err(e) => Err(format!("the access record could not be {step}: {e}")),
     }
 }
 

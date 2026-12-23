@@ -81,7 +81,7 @@ use std::sync::Arc;
 use axa::AppContext;
 use axum::{
     extract::FromRequestParts,
-    http::{HeaderMap, HeaderValue, StatusCode, header, request::Parts},
+    http::{HeaderMap, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
 };
 use pasetors::{
@@ -217,10 +217,9 @@ impl IntoResponse for Denial {
                 self.describe()
             )
         };
-        let mut headers = HeaderMap::new();
-        if let Ok(value) = HeaderValue::from_str(&challenge) {
-            headers.insert(header::WWW_AUTHENTICATE, value);
-        }
+        // A challenge that is not a valid header value makes this a 500, never a
+        // 401 without its challenge, which RFC 9110 §15.5.2 does not allow.
+        let headers = [(header::WWW_AUTHENTICATE, challenge)];
         (StatusCode::UNAUTHORIZED, headers, self.describe()).into_response()
     }
 }
@@ -484,9 +483,10 @@ impl FromRequestParts<AppContext> for Principal {
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::{
-        AUDIENCE_VAR, ConfigError, Denial, HeaderMap, HeaderValue, IMPLICIT_VAR, ISSUER_VAR,
-        KEYS_VAR, PasetoVerifier, StatusCode, header, principal_from_headers,
+        AUDIENCE_VAR, ConfigError, Denial, HeaderMap, IMPLICIT_VAR, ISSUER_VAR, KEYS_VAR,
+        PasetoVerifier, StatusCode, header, principal_from_headers,
     };
+    use axum::http::HeaderValue;
     use pasetors::{
         claims::Claims,
         keys::{AsymmetricKeyPair, Generate},

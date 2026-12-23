@@ -492,8 +492,36 @@ fn expect_signed_real(lexer: &mut Lexer<'_>) -> Result<Real, CadlError> {
     }
 }
 
-fn invalid_node(offset: usize, kind: &str, error: impl std::fmt::Display) -> CadlError {
-    CadlError::at(offset, format!("invalid {kind}: {error}"))
+/// What a constructor built, or its refusal placed at `offset` and named.
+///
+/// Every node this parser builds goes through here. Some constructors check what
+/// the parser has already checked (a node id read by [`expect_node_id`], say), so
+/// their refusal cannot happen today. One function for all of them means the
+/// refusal is written once and is run by the ones that can refuse, instead of an
+/// arm at each call that no input reaches (`W-23`).
+fn built<T, E: std::fmt::Display>(
+    offset: usize,
+    kind: &str,
+    result: Result<T, E>,
+) -> Result<T, CadlError> {
+    match result {
+        Ok(node) => Ok(node),
+        Err(error) => Err(CadlError::at(offset, format!("invalid {kind}: {error}"))),
+    }
+}
+
+/// Refuses a sub-parser that answered `Ok` and read nothing.
+///
+/// Both callers loop on their sub-parser until `}`, so one that did not advance
+/// would be asked about the same text forever. Neither can do that today:
+/// cargo-mutants reached it by replacing a body with a constant, and the job hung
+/// for its full timeout instead of failing (CI run 33775455452). Its own function
+/// so that a test can hand it a parser that stood still (`W-23`).
+fn expect_progress(before: usize, after: usize, what: &str) -> Result<(), CadlError> {
+    if after == before {
+        return Err(CadlError::at(before, format!("{what} consumed no input")));
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------
@@ -710,20 +738,22 @@ enum AttributeDef {
 fn c_attribute_def(lexer: &mut Lexer<'_>) -> Result<AttributeDef, CadlError> {
     let before = lexer.offset();
     let def = c_attribute_def_inner(lexer)?;
-    // Every attribute definition consumes at least its name, so this is
-    // unreachable for real input; it exists because both callers loop on
-    // this function until `}`, and a loop over a sub-parser that did not
-    // advance is an infinite loop. cargo-mutants reached exactly that by
-    // replacing `Lexer::read_raw_path`'s body with a constant, and the run
-    // hung for its full timeout instead of failing — the same shape the
-    // `ARCHETYPE_SLOT` assertion loop guards against.
-    if lexer.offset() == before {
+    // Both callers loop on this function until `}`.
+    expect_progress(before, lexer.offset(), "a C_ATTRIBUTE definition")?;
+    Ok(def)
+}
+
+/// Refuses an attribute name that is not an `rm_attribute_id`, by name (`K15.6`).
+fn expect_attribute_name(offset: usize, name: &str) -> Result<(), CadlError> {
+    if !is_identifier(name) {
         return Err(CadlError::at(
-            before,
-            "a C_ATTRIBUTE definition consumed no input",
+            offset,
+            format!(
+                "`{name}` is not an attribute name (an identifier: a letter, then letters, digits, `_`)"
+            ),
         ));
     }
-    Ok(def)
+    Ok(())
 }
 
 fn c_attribute_def_inner(lexer: &mut Lexer<'_>) -> Result<AttributeDef, CadlError> {
@@ -754,14 +784,7 @@ fn c_attribute_def_inner(lexer: &mut Lexer<'_>) -> Result<AttributeDef, CadlErro
             }
             None => (None, expect_word(lexer, "an attribute name")?),
         };
-    if !is_identifier(&attr_name) {
-        return Err(CadlError::at(
-            offset,
-            format!(
-                "`{attr_name}` is not an attribute name (an identifier: a letter, then letters, digits, `_`)"
-            ),
-        ));
-    }
+    expect_attribute_name(offset, &attr_name)?;
 
     let existence = if peek_keyword(lexer, "existence") {
         lexer.next();
@@ -826,13 +849,11 @@ fn c_attribute_def_inner(lexer: &mut Lexer<'_>) -> Result<AttributeDef, CadlErro
         }
         None => CAttribute::single(attr_name.clone(), existence, children),
     };
-    result
-        .and_then(|attribute| match differential_path {
-            Some(parent) => attribute.with_differential_path(parent),
-            None => Ok(attribute),
-        })
-        .map(AttributeDef::Attribute)
-        .map_err(|e| CadlError::at(offset, format!("invalid C_ATTRIBUTE `{attr_name}`: {e}")))
+    let result = result.and_then(|attribute| match differential_path {
+        Some(parent) => attribute.with_differential_path(parent),
+        None => Ok(attribute),
+    });
+    built(offset, &format!("C_ATTRIBUTE `{attr_name}`"), result).map(AttributeDef::Attribute)
 }
 
 /// `c_attribute_tuple : '[' rm_attribute_id ( ',' rm_attribute_id )* ']'
@@ -846,9 +867,18 @@ fn c_attribute_def_inner(lexer: &mut Lexer<'_>) -> Result<AttributeDef, CadlErro
 fn c_attribute_tuple(lexer: &mut Lexer<'_>) -> Result<CAttributeTuple, CadlError> {
     let offset = lexer.offset();
     expect_symbol(lexer, '[')?;
-    let mut member_names = Vec::new();
+    let mut members = Vec::new();
     loop {
-        member_names.push(expect_word(lexer, "an RM attribute name")?);
+        let name_offset = lexer.offset();
+        let name = expect_word(lexer, "an RM attribute name")?;
+        // `A-168`: checked as `c_attribute`'s name is. It was not, so
+        // `[/, magnitude]` built a tuple over an attribute called `/`.
+        expect_attribute_name(name_offset, &name)?;
+        members.push(built(
+            name_offset,
+            "C_ATTRIBUTE",
+            CAttribute::single(name, MultiplicityInterval::MANDATORY, Vec::new()),
+        )?);
         if !consume_symbol_if(lexer, ',') {
             break;
         }
@@ -865,14 +895,11 @@ fn c_attribute_tuple(lexer: &mut Lexer<'_>) -> Result<CAttributeTuple, CadlError
     }
     expect_symbol(lexer, '}')?;
 
-    let mut members = Vec::with_capacity(member_names.len());
-    for name in &member_names {
-        match CAttribute::single(name.clone(), MultiplicityInterval::MANDATORY, Vec::new()) {
-            Ok(attr) => members.push(attr),
-            Err(e) => return Err(invalid_node(offset, &format!("C_ATTRIBUTE `{name}`"), e)),
-        }
-    }
-    CAttributeTuple::new(members, rows).map_err(|e| invalid_node(offset, "C_ATTRIBUTE_TUPLE", e))
+    built(
+        offset,
+        "C_ATTRIBUTE_TUPLE",
+        CAttributeTuple::new(members, rows),
+    )
 }
 
 /// `c_primitive_tuple : '[' c_primitive_tuple_item ( ','
@@ -888,10 +915,7 @@ fn c_primitive_tuple(lexer: &mut Lexer<'_>) -> Result<CPrimitiveTuple, CadlError
         }
     }
     expect_symbol(lexer, ']')?;
-    match CPrimitiveTuple::new(items) {
-        Ok(tuple) => Ok(tuple),
-        Err(e) => Err(invalid_node(offset, "C_PRIMITIVE_TUPLE", e)),
-    }
+    built(offset, "C_PRIMITIVE_TUPLE", CPrimitiveTuple::new(items))
 }
 
 /// `c_primitive_tuple_item: '{' c_inline_primitive_object '}' |
@@ -1218,9 +1242,8 @@ fn c_regular_object(lexer: &mut Lexer<'_>) -> Result<CObject, CadlError> {
     expect_symbol(lexer, '[')?;
     let node_id = expect_node_id(lexer)?;
     expect_symbol(lexer, ']')?;
-    let is_primitive = primitive_kind(&rm_type_name).is_some();
 
-    if is_primitive {
+    if let Some(kind) = primitive_kind(&rm_type_name) {
         let occurrences = parse_occurrences(lexer, false)?;
         let mut constraint = CPrimitive::Boolean {
             allow_true: true,
@@ -1230,15 +1253,14 @@ fn c_regular_object(lexer: &mut Lexer<'_>) -> Result<CObject, CadlError> {
         if peek_keyword(lexer, "matches") || peek_keyword(lexer, "is_in") {
             lexer.next();
             expect_symbol(lexer, '{')?;
-            (constraint, assumed) = parse_inline_primitive(lexer, Some(&rm_type_name))?;
+            (constraint, assumed) = parse_inline_primitive(lexer, Some(kind))?;
             expect_symbol(lexer, '}')?;
         }
-        let mut object = match CPrimitiveObject::new(rm_type_name, occurrences, constraint)
-            .with_node_id(node_id)
-        {
-            Ok(object) => object,
-            Err(e) => return Err(invalid_node(offset, "C_PRIMITIVE_OBJECT", e)),
-        };
+        let mut object = built(
+            offset,
+            "C_PRIMITIVE_OBJECT",
+            CPrimitiveObject::new(rm_type_name, occurrences, constraint).with_node_id(node_id),
+        )?;
         if let Some(value) = assumed {
             object = object.with_assumed_value(value);
         }
@@ -1357,13 +1379,13 @@ fn c_archetype_root(lexer: &mut Lexer<'_>) -> Result<CObject, CadlError> {
     expect_symbol(lexer, ']')?;
     let occurrences = parse_occurrences(lexer, false)?;
 
-    let root = match CArchetypeRoot::new(rm_type_name, archetype_ref, occurrences)
-        .and_then(|r| r.with_node_id(node_id))
-    {
-        Ok(root) => root,
-        Err(e) => return Err(invalid_node(offset, "C_ARCHETYPE_ROOT", e)),
-    };
-    Ok(CObject::ArchetypeRoot(root))
+    let root = CArchetypeRoot::new(rm_type_name, archetype_ref, occurrences)
+        .and_then(|root| root.with_node_id(node_id));
+    Ok(CObject::ArchetypeRoot(built(
+        offset,
+        "C_ARCHETYPE_ROOT",
+        root,
+    )?))
 }
 
 /// `c_complex_object_proxy: SYM_USE_NODE rm_type_id '[' ID_CODE ']'
@@ -1384,11 +1406,11 @@ fn c_complex_object_proxy(lexer: &mut Lexer<'_>) -> Result<CObject, CadlError> {
         )
     })?;
 
-    let proxy =
-        match CComplexObjectProxy::new(rm_type_name, Some(node_id), occurrences, target_path) {
-            Ok(proxy) => proxy,
-            Err(e) => return Err(invalid_node(offset, "C_COMPLEX_OBJECT_PROXY", e)),
-        };
+    let proxy = built(
+        offset,
+        "C_COMPLEX_OBJECT_PROXY",
+        CComplexObjectProxy::new(rm_type_name, Some(node_id), occurrences, target_path),
+    )?;
     Ok(CObject::Proxy(proxy))
 }
 
@@ -1505,18 +1527,18 @@ fn archetype_slot(lexer: &mut Lexer<'_>) -> Result<CObject, CadlError> {
     // (`A-73`), and `effective_occurrences` infers it like any other node.
     if peek_keyword(lexer, "closed") {
         lexer.next();
-        let slot = match ArchetypeSlot::new(rm_type_name, node_id, None) {
-            Ok(slot) => slot.closed(),
-            Err(e) => return Err(invalid_node(offset, "ARCHETYPE_SLOT", e)),
-        };
-        return Ok(CObject::Slot(slot));
+        let slot = ArchetypeSlot::new(rm_type_name, node_id, None);
+        return Ok(CObject::Slot(
+            built(offset, "ARCHETYPE_SLOT", slot)?.closed(),
+        ));
     }
 
     let occurrences = parse_occurrences(lexer, false)?;
-    let mut slot = match ArchetypeSlot::new(rm_type_name, node_id, occurrences) {
-        Ok(slot) => slot,
-        Err(e) => return Err(invalid_node(offset, "ARCHETYPE_SLOT", e)),
-    };
+    let mut slot = built(
+        offset,
+        "ARCHETYPE_SLOT",
+        ArchetypeSlot::new(rm_type_name, node_id, occurrences),
+    )?;
 
     if peek_keyword(lexer, "matches") {
         lexer.next();
@@ -1549,19 +1571,8 @@ fn archetype_slot(lexer: &mut Lexer<'_>) -> Result<CObject, CadlError> {
             loop {
                 let before = lexer.offset();
                 let assertion = parse_slot_assertion(lexer)?;
-                // A sub-parser that returned `Ok` without consuming anything
-                // would make this loop infinite: nothing below advances the
-                // lexer, so the same text would be "parsed" forever. Real
-                // `parse_slot_assertion` always consumes at least a path, so
-                // this is unreachable today — cargo-mutants reached it by
-                // replacing that function's body with a constant, and the
-                // job timed out rather than failed (CI run 33775455452).
-                if lexer.offset() == before {
-                    return Err(CadlError::at(
-                        before,
-                        "an ARCHETYPE_SLOT assertion consumed no input",
-                    ));
-                }
+                // Nothing below advances the lexer.
+                expect_progress(before, lexer.offset(), "an ARCHETYPE_SLOT assertion")?;
                 slot = if including {
                     slot.including(assertion)
                 } else {
@@ -1584,6 +1595,23 @@ fn archetype_slot(lexer: &mut Lexer<'_>) -> Result<CObject, CadlError> {
 // c_inline_primitive_object and its per-kind productions
 // ---------------------------------------------------------------------
 
+/// The nine kinds `c_inline_primitive_object` names.
+///
+/// An enum and not the name, so that [`parse_inline_primitive`] matches every
+/// kind there is and needs no arm for a name that is none of them (`W-23`).
+#[derive(Clone, Copy)]
+enum PrimitiveKind {
+    Boolean,
+    String,
+    Integer,
+    Real,
+    Date,
+    Time,
+    DateTime,
+    Duration,
+    TerminologyCode,
+}
+
 /// The `CPrimitive` kind a wrapped `rm_type_id` names, if it is one of the
 /// nine foundation-type names this parser recognises (`org.openehr.base
 /// .foundation_types`) — matched **exactly**, not case-insensitively.
@@ -1601,19 +1629,19 @@ fn archetype_slot(lexer: &mut Lexer<'_>) -> Result<CObject, CadlError> {
 /// primitive constraint in *any* casing of these nine names at all — every
 /// real archetype uses the unwrapped shorthand — so exact matching costs
 /// nothing measured and removes a real misparse.
-fn primitive_kind(rm_type_name: &str) -> Option<&'static str> {
-    const KINDS: &[&str] = &[
-        "Boolean",
-        "String",
-        "Integer",
-        "Real",
-        "Date",
-        "Time",
-        "Date_time",
-        "Duration",
-        "Terminology_code",
-    ];
-    KINDS.iter().find(|k| **k == rm_type_name).copied()
+fn primitive_kind(rm_type_name: &str) -> Option<PrimitiveKind> {
+    Some(match rm_type_name {
+        "Boolean" => PrimitiveKind::Boolean,
+        "String" => PrimitiveKind::String,
+        "Integer" => PrimitiveKind::Integer,
+        "Real" => PrimitiveKind::Real,
+        "Date" => PrimitiveKind::Date,
+        "Time" => PrimitiveKind::Time,
+        "Date_time" => PrimitiveKind::DateTime,
+        "Duration" => PrimitiveKind::Duration,
+        "Terminology_code" => PrimitiveKind::TerminologyCode,
+        _ => return None,
+    })
 }
 
 /// `c_inline_primitive_object: c_integer | c_real | c_date | c_time |
@@ -1636,27 +1664,21 @@ fn primitive_kind(rm_type_name: &str) -> Option<&'static str> {
 /// `parse_terminology_code_primitive` itself.
 fn parse_inline_primitive(
     lexer: &mut Lexer<'_>,
-    rm_type_hint: Option<&str>,
+    rm_type_hint: Option<PrimitiveKind>,
 ) -> Result<(CPrimitive, Option<PrimitiveValue>), CadlError> {
-    // A `match` on the lowered name, not a chain of `if` guards: a guard
-    // can be mutated to `true` and route every kind to one parser, and the
-    // last guard's mutant was reachable by no test because `primitive_kind`
-    // only ever hands over these nine names.
+    // A `match` on the kind, not a chain of `if` guards: a guard can be
+    // mutated to `true` and route every kind to one parser.
     if let Some(kind) = rm_type_hint {
-        return match kind.to_ascii_lowercase().as_str() {
-            "boolean" => parse_boolean_primitive(lexer),
-            "string" => parse_string_primitive(lexer),
-            "integer" => parse_integer_primitive(lexer),
-            "real" => parse_real_primitive(lexer),
-            "date" => parse_date_primitive(lexer),
-            "time" => parse_time_primitive(lexer),
-            "date_time" => parse_date_time_primitive(lexer),
-            "duration" => parse_duration_primitive(lexer),
-            "terminology_code" => parse_terminology_code_primitive(lexer),
-            other => Err(CadlError::at(
-                lexer.offset(),
-                format!("`{other}` is not a primitive kind this parser recognises"),
-            )),
+        return match kind {
+            PrimitiveKind::Boolean => parse_boolean_primitive(lexer),
+            PrimitiveKind::String => parse_string_primitive(lexer),
+            PrimitiveKind::Integer => parse_integer_primitive(lexer),
+            PrimitiveKind::Real => parse_real_primitive(lexer),
+            PrimitiveKind::Date => parse_date_primitive(lexer),
+            PrimitiveKind::Time => parse_time_primitive(lexer),
+            PrimitiveKind::DateTime => parse_date_time_primitive(lexer),
+            PrimitiveKind::Duration => parse_duration_primitive(lexer),
+            PrimitiveKind::TerminologyCode => parse_terminology_code_primitive(lexer),
         };
     }
     // `A-75`: a temporal literal or pattern is checked before any
@@ -2466,6 +2488,61 @@ mod tests {
         for c in cases {
             assert!(parse_definition(c).is_err(), "should be refused: {c:?}");
         }
+    }
+
+    /// `W-23`: these two arms were excluded from coverage as unreachable, and
+    /// both are reached by text an archetype can hold.
+    #[test]
+    fn a_number_and_a_duration_no_value_can_hold_are_refused() {
+        let refusal = |value: &str| {
+            let source = format!("ELEMENT[id1] matches {{ value matches {{ {value} }} }}");
+            parse_definition(&source).unwrap_err().to_string()
+        };
+        // `REAL` in ADL allows a leading zero; a JSON number, which is what
+        // `Real` holds, does not (`A-169`).
+        for real in ["007.5", "|007.5..10.0|"] {
+            let message = refusal(real);
+            assert!(message.contains("`007.5` is not a valid REAL"), "{message}");
+        }
+        // 400 nines overflow `f64`, so the length is unknown and cannot be
+        // shown equal to itself, which a one-value interval needs.
+        let endless = format!("PT{}S", "9".repeat(400));
+        for duration in [endless.clone(), format!("PT1S, {endless}")] {
+            let message = refusal(&duration);
+            assert!(message.contains("Limits_consistent"), "{message}");
+        }
+    }
+
+    /// `A-168`: a tuple's attribute names are held to what `c_attribute`'s own
+    /// name is, and refused by name at the name's own offset.
+    #[test]
+    fn a_tuple_over_something_that_is_not_an_attribute_name_is_refused() {
+        for (name, offset) in [("/", 24), ("a.b", 24)] {
+            let source = format!(
+                "ELEMENT[id1] matches {{ [{name}, magnitude] matches {{ [{{1}}, {{1}}] }} }}"
+            );
+            let error = parse_definition(&source).unwrap_err();
+            assert_eq!(error.offset, offset, "{error}");
+            let message = error.to_string();
+            assert!(
+                message.contains(&format!("`{name}` is not an attribute name")),
+                "{message}"
+            );
+        }
+        let second = "ELEMENT[id1] matches { [units,/] matches { [{1}, {1}] } }";
+        assert_eq!(parse_definition(second).unwrap_err().offset, 30);
+    }
+
+    /// `W-23`: both parser loops end because of this, and no input reaches it.
+    #[test]
+    fn a_sub_parser_that_stood_still_is_refused() {
+        assert!(expect_progress(3, 4, "a thing").is_ok());
+        let error = expect_progress(3, 3, "a thing").unwrap_err();
+        assert_eq!(error.offset, 3);
+        assert!(
+            error.to_string().contains("a thing consumed no input"),
+            "{error}"
+        );
     }
 
     #[test]

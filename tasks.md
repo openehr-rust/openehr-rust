@@ -54,8 +54,9 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
 
 ### P0 — land what exists, and stop saying stale things
 
-- [ ] **Reach and hold 100% production-source test coverage** (`W0.41`,
-      `W-23`). Baseline measured 2026-11-19 with `cargo llvm-cov 0.9.1
+- [x] **Reach and hold 100% production-source test coverage** (`W0.41`,
+      `W-23`). *Done 2026-12-23: every buildable crate is at 100%, gated, and
+      five lines are excluded.* Baseline measured 2026-11-19 with `cargo llvm-cov 0.9.1
       --all-targets`: `openehr` 94.29% lines / 93.14% functions;
       `openehr-store` 53.88% / 69.71%; `openehr-sqlite` 82.08% / 51.49%.
       Those initial figures include inline test support; the normative command

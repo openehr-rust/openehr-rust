@@ -15,11 +15,11 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**166 findings, 166 in the table below: 20 High, 82 Medium, 64 Low. 158 fixed or
-classified, 8 open.** These counts are checked against the table by CI
+**168 findings, 168 in the table below: 20 High, 82 Medium, 66 Low. 159 fixed or
+classified, 9 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
-verified), and the check should have failed. Every one of the 8 open findings
+verified), and the check should have failed. Every one of the 9 open findings
 is open by a stated reason rather than by omission — **A-40** is the largest,
 an entire specification section in force with no code behind it — **A-87**
 is a decode that names the record subject for an untyped party, open pending
@@ -29,7 +29,9 @@ pending a decision on which name `R4.12`'s own rule reports under — **A-152**
 is an AQL literal `Display` cannot write faithfully, open pending a decision on
 where a non-finite number is refused — **A-162** is an RM invariant the
 published model states and the BMM the accounting reads omits, open pending a
-decision on the invariant source — and the rest: **A-02** and **A-08**
+decision on the invariant source — **A-169** is an ADL number with a leading
+zero, refused because a JSON number cannot have one, open pending a decision on
+whether to drop the zero — and the rest: **A-02** and **A-08**
 are declared departures the crate does not intend to close (**A-19** is the same
 kind of departure, and is *classified*, which the count above treats as closed, as
 **A-05** now is); **A-10** is a recorded limitation with the reasoning
@@ -261,6 +263,8 @@ in the documentation, which is the class this register most exists to catch.
 | A-165 | Low | The invariant scanner (`openehr-assets`, `A-24`, `A-31`) read a character literal `'"'` as a string's opening quote. `openehr/src` holds several (the cADL and AQL lexers, `path.rs`), and each put every literal after it out of phase until another stray quote put it back, which is how forty rules were once silently un-named (`A-25`). It also refused `br"…"` and `cr"…"` as raw strings, because it looked behind the `r` for an identifier character. Neither changed the committed report: `check` regenerated it byte for byte, so no citation had yet been lost. Found 2026-12-21 by a whole-crate `cargo mutants` run, in which 40 of 87 mutants survived because no test compared what `build` produces with what is committed. | **fixed** 2026-12-21: a character literal is skipped whole and a lifetime or label left alone; any `r` followed by hashes and a quote opens a raw string. New tests run `check` itself, the staleness comparison, the three spellings an invariant is named by, stale dispositions, and `lib:L10.11`'s register table. 1 of 98 mutants survives: `main`, excluded with its reason |
 | A-166 | High | A time with a missing minute or second was compared as if the missing part were zero, so `09:00Z` ordered before `09:00:30Z`, though it may be any second of that minute (`D3.14`). An encounter from `09:00:30Z` to `09:00Z`, ended in the minute it began, was refused as ending before it started, and a store would not commit it. An event at `09:00Z` under an origin of `09:00:30Z` was reported as `Time_after_origin`. `version_at_time` answered with a version committed at `09:00Z` when asked about `09:00:30Z`, before it is known to exist. First recorded in an audit of 2026-12-07; the refusals and the as-of reads found 2026-12-22. | **fixed** 2026-12-22: `D3.14` and `V8.6` clarified; a time covers all its precision leaves open and is ordered only where every reading agrees. `DateTime::earliest_cmp` added for choosing among versions that already qualify. The stores widen their candidate query to match (`db:H5.13`). An `INTERVAL` whose bounds have no order was already refused, so one from `09:00Z` to `09:00:30Z` now is. Not released |
 | A-167 | High | `IntervalEvent::interval_start_time` dropped the time's fraction of a second and rounded the width: `09:00:03` less `PT1.5S` was `09:00:01`, and less `PT0.4S` was `09:00:03`, the end itself. `History::is_period_consistent` did the same and answered `Some(true)` for an offset of 2 s under a period of `PT1.5S`, where `R4.12c` requires no verdict. All of it returned success. First recorded in an audit of 2026-12-07; reproduced 2026-12-22. | **fixed** 2026-12-22: `R4.12c` and `R4.16` clarified; both work in decimal digits, not `f64`. The start is exact to the last digit, or refused past what 128 bits count. `History::offset_seconds` answers `None` for a difference that is not whole. Not released |
+| A-168 | Low | `parse_definition` did not check the attribute names of a `C_ATTRIBUTE_TUPLE`: `[/, magnitude] matches {…}` built a tuple over an attribute called `/`, and `a.b` passed too. The same names on an ordinary attribute have been refused since `A-70`. No attribute has such a name, so the tuple could constrain nothing. Found 2026-12-23 rewriting an arm excluded from coverage as unreachable (`W-23`). | **fixed** 2026-12-23: both go through one check and are refused by name at the name (`K15.6`). Not released |
+| A-169 | Low | `parse_definition` refuses a real number with a leading zero, `007.5`, as "not a valid REAL". ADL's grammar allows it (`REAL` is digits, a point, digits); `Real` holds the text of a JSON number, which does not. `C_INTEGER` reads `007` as 7. Refused by name and never misread. Found 2026-12-23, behind an arm recorded as unreachable (`W-23`). | **open** — needs a decision: drop the zeros, which changes the text the author wrote and `Real` promises to keep (`D3.18d`), or state the refusal as a departure |
 
 
 ---

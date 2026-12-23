@@ -885,10 +885,7 @@ impl Duration {
             // a duration states only the components it has).
             return Some(0.0);
         };
-        text.replace(',', ".")
-            .parse::<f64>()
-            .ok()
-            .filter(|seconds| seconds.is_finite())
+        text.replace(',', ".").parse().ok()
     }
 
     /// The exact text this duration was parsed from.
@@ -943,6 +940,8 @@ impl Duration {
             + f64::from(self.hours) * 3_600.0
             + f64::from(self.minutes) * 60.0
             + self.seconds_value()?;
+        // The one check for a length no `f64` holds. Only the seconds can bring
+        // one: every other component is a `u32`.
         if !secs.is_finite() {
             return None;
         }
@@ -978,6 +977,20 @@ impl Duration {
             ord => Some(ord),
         }
     }
+}
+
+/// What a duration designator counts. Paired with its letter where the letters
+/// are listed, so that the two `M`s cannot be confused and no letter is left for
+/// a "none of these" arm (`W-23`).
+#[derive(Clone, Copy)]
+enum Component {
+    Years,
+    Months,
+    Weeks,
+    Days,
+    Hours,
+    Minutes,
+    Seconds,
 }
 
 impl FromStr for Duration {
@@ -1025,64 +1038,76 @@ impl FromStr for Duration {
         // Designators must appear in order and at most once. `P1D1D` and `P1M1Y`
         // are both rejected: the first double-counts, the second means a reader
         // that scans left to right and one that sums by designator disagree.
-        let mut scan =
-            |part: &str, designators: &[char], is_time: bool| -> Result<(), ParseError> {
-                let mut next_allowed = 0usize;
-                let mut number = String::new();
-                for ch in part.chars() {
-                    // `D3.10b`: `,` alongside `.` as the decimal sign — see
-                    // `Time::from_str`'s own comment; `number` keeps
-                    // whichever character was actually written, since
-                    // `out.seconds`' own callers (never `Display`, which
-                    // uses `text`) see it verbatim too.
-                    if ch.is_ascii_digit() || ((ch == '.' || ch == ',') && is_time) {
-                        number.push(ch);
-                        continue;
-                    }
-                    let Some(pos) = designators.iter().position(|d| *d == ch) else {
-                        return Err(bad("unknown duration designator"));
-                    };
-                    if pos < next_allowed {
-                        return Err(bad("duration designators are out of order or repeated"));
-                    }
-                    if number.is_empty() {
-                        return Err(bad("designator with no number"));
-                    }
-                    next_allowed = pos + 1;
-                    any = true;
-                    if is_time && ch == 'S' {
-                        if number.replace(',', ".").parse::<f64>().is_err() {
-                            return Err(bad("seconds is not a number"));
-                        }
-                        out.seconds = Some(core::mem::take(&mut number));
-                    } else {
-                        if number.contains(['.', ',']) {
-                            return Err(bad("only seconds may be fractional"));
-                        }
-                        let value: u32 = number
-                            .parse()
-                            .map_err(|_| bad("component does not fit in u32"))?;
-                        number.clear();
-                        match ch {
-                            'Y' => out.years = value,
-                            'M' if is_time => out.minutes = value,
-                            'M' => out.months = value,
-                            'W' => out.weeks = value,
-                            'D' => out.days = value,
-                            'H' => out.hours = value,
-                            _ => return Err(bad("unknown duration designator")),
-                        }
-                    }
+        let mut scan = |part: &str,
+                        designators: &[(char, Component)],
+                        is_time: bool|
+         -> Result<(), ParseError> {
+            let mut next_allowed = 0usize;
+            let mut number = String::new();
+            for ch in part.chars() {
+                // `D3.10b`: `,` alongside `.` as the decimal sign — see
+                // `Time::from_str`'s own comment; `number` keeps
+                // whichever character was actually written, since
+                // `out.seconds`' own callers (never `Display`, which
+                // uses `text`) see it verbatim too.
+                if ch.is_ascii_digit() || ((ch == '.' || ch == ',') && is_time) {
+                    number.push(ch);
+                    continue;
+                }
+                let Some(pos) = designators.iter().position(|(d, _)| *d == ch) else {
+                    return Err(bad("unknown duration designator"));
+                };
+                if pos < next_allowed {
+                    return Err(bad("duration designators are out of order or repeated"));
                 }
                 if number.is_empty() {
-                    Ok(())
-                } else {
-                    Err(bad("number with no designator"))
+                    return Err(bad("designator with no number"));
                 }
-            };
+                next_allowed = pos + 1;
+                any = true;
+                let written = core::mem::take(&mut number);
+                let whole = match designators[pos].1 {
+                    Component::Seconds => {
+                        if written.replace(',', ".").parse::<f64>().is_err() {
+                            return Err(bad("seconds is not a number"));
+                        }
+                        out.seconds = Some(written);
+                        continue;
+                    }
+                    Component::Years => &mut out.years,
+                    Component::Months => &mut out.months,
+                    Component::Weeks => &mut out.weeks,
+                    Component::Days => &mut out.days,
+                    Component::Hours => &mut out.hours,
+                    Component::Minutes => &mut out.minutes,
+                };
+                if written.contains(['.', ',']) {
+                    return Err(bad("only seconds may be fractional"));
+                }
+                *whole = written
+                    .parse()
+                    .map_err(|_| bad("component does not fit in u32"))?;
+            }
+            if number.is_empty() {
+                Ok(())
+            } else {
+                Err(bad("number with no designator"))
+            }
+        };
 
-        scan(date_part, &['Y', 'M', 'W', 'D'], false)?;
-        scan(time_part, &['H', 'M', 'S'], true)?;
+        let date = [
+            ('Y', Component::Years),
+            ('M', Component::Months),
+            ('W', Component::Weeks),
+            ('D', Component::Days),
+        ];
+        let time = [
+            ('H', Component::Hours),
+            ('M', Component::Minutes),
+            ('S', Component::Seconds),
+        ];
+        scan(date_part, &date, false)?;
+        scan(time_part, &time, true)?;
 
         if !any {
             return Err(bad("no components"));

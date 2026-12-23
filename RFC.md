@@ -109,7 +109,7 @@ determine what gets built next as much as any feature request.
 
 ### 8. The open findings, if any of them affect you
 
-Eight are open in the library register, and each is open by a stated reason rather
+Nine are open in the library register, and each is open by a stated reason rather
 than by omission. If one of them is a real problem for you rather than a
 theoretical one, say so — that changes its priority:
 
@@ -123,6 +123,7 @@ theoretical one, say so — that changes its priority:
 | `lib:A-151` | A zero `HISTORY.period` is reported under openEHR's `Periodic_validity`, which it does not break |
 | `lib:A-152` | An AQL literal holding a non-finite number is written as text that reads back as a path |
 | `lib:A-162` | The RM invariant accounting reads the BMM, which omits `FOLDER.Folders_valid` |
+| `lib:A-169` | A real number with a leading zero (`007.5`) in an archetype is refused, though ADL allows it |
 
 ### 9. Naming: this project uses the openEHR mark, and is not openEHR
 
