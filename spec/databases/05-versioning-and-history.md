@@ -150,9 +150,11 @@ Requirement prefix: `H5`.
   `09:05:00.900Z`, a query at `09:05:00.500Z` on that date returns the
   first version. The second becomes eligible at its commit time. The cutoff
   uses all authored fractional digits. Existing databases already hold them
-  in the authoritative text. Use the UTC index to bound the candidates to
-  the query second and the most recent occupied earlier second, then compare
-  their parsed instants. *(amended 2026-12-04, `lib:A-89`)* For equal eligible
+  in the authoritative text. *(amended 2026-12-22, `lib:A-166`)* Use the UTC
+  index to bound the candidates to the hour up to the query second and the most
+  recent occupied second before that hour, then compare their parsed instants.
+  An hour, because a commit time of `09Z` is not known to have passed until
+  `10:00`. *(amended 2026-12-04, `lib:A-89`)* For equal eligible
   instants prefer the later tree position, trunk then branch, as `lib:V8.6`
   states it; the trunk number alone cannot order a branch against its trunk
   version.
@@ -286,7 +288,10 @@ Added 2026-08-02, when `openehr-axa` gained an update endpoint. These bind a
   writes the `EHR`, the `CONTRIBUTION` that declares the status, and the
   status version together, or writes none of them. Every refusal the three
   steps make on their own still applies, and any of them, or an engine
-  failure part-way, leaves no row behind.
+  failure part-way, leaves no row behind. *(clarified 2026-12-22, `D-56`)* The
+  `COMMIT` itself is one of those steps. When it fails, the store MUST end the
+  transaction before it reports the failure, so that it neither reads back what
+  it did not save nor refuses the next write.
 
   `S1.22` requires a service to create the record and its status together,
   and nothing else repairs a record left without one: its status cannot be
@@ -341,7 +346,7 @@ Added 2026-08-02, when `openehr-axa` gained an update endpoint. These bind a
   other way to avoid leaving, after a refused or failed commit, a contribution
   that declares a version which does not exist. Each part refuses as it does on
   its own (`H5.20`, `H5.22`), and a record that does not exist is reported as
-  absent.
+  absent. A failed `COMMIT` leaves nothing open, as in `H5.23`.
 
 ## Withdrawn
 

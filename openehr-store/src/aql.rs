@@ -31,9 +31,11 @@ use openehr::aql::{
     AqlQuery, ClassExpr, CompareOp, Direction, Expr, From as AqlFrom, IdentifiedPath, Literal,
     Operand, Predicate,
 };
+use openehr::base::iso8601::{Date, DateTime, Duration, Time};
 use openehr::base::{HierObjectId, ObjectVersionId};
-use openehr::path::{Pathable as _, Scalar};
+use openehr::path::{Node, Pathable as _, Scalar};
 use openehr::rm::common::Locatable as _;
+use openehr::rm::data_types::DataValue;
 use openehr::rm::ehr::Composition;
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -74,6 +76,103 @@ fn scalar_to_cell(value: Scalar<'_>, version_uid: &str) -> Result<Cell> {
         ))),
     }
 }
+
+/// A date, time, date-time or duration a path ended at, kept beside its text so
+/// that it is compared as what it means and not as characters (`db:P6.27`).
+///
+/// Decided by the class of the value the path names, never by whether the text
+/// looks like a date: a `DV_TEXT` of `2024` stays text.
+#[derive(Debug, Clone, PartialEq)]
+enum Temporal {
+    Date(Date),
+    Time(Time),
+    DateTime(DateTime),
+    Duration(Duration),
+}
+
+impl Temporal {
+    /// The temporal value a node is, if it is one.
+    fn of(node: &Node<'_>) -> Option<Self> {
+        match *node {
+            Node::DateTime(t) | Node::DataValue(DataValue::DateTime(t)) => {
+                Some(Self::DateTime(t.value().clone()))
+            }
+            Node::Duration(d) | Node::DataValue(DataValue::Duration(d)) => {
+                Some(Self::Duration(d.value().clone()))
+            }
+            Node::DataValue(DataValue::Date(d)) => Some(Self::Date(d.value().clone())),
+            Node::DataValue(DataValue::Time(t)) => Some(Self::Time(t.value().clone())),
+            _ => None,
+        }
+    }
+
+    /// Reads a caller's text as the same kind of value as `self`.
+    fn read_alike(&self, text: &str) -> Option<Self> {
+        match self {
+            Self::Date(_) => text.parse().ok().map(Self::Date),
+            Self::Time(_) => text.parse().ok().map(Self::Time),
+            Self::DateTime(_) => text.parse().ok().map(Self::DateTime),
+            Self::Duration(_) => text.parse().ok().map(Self::Duration),
+        }
+    }
+
+    /// The library's own partial order (`lib:D3.14`): `None` where none is
+    /// established, values of two different classes included.
+    fn semantic_cmp(&self, other: &Self) -> Option<Ordering> {
+        match (self, other) {
+            (Self::Date(a), Self::Date(b)) => a.semantic_cmp(b),
+            (Self::Time(a), Self::Time(b)) => a.semantic_cmp(b),
+            (Self::DateTime(a), Self::DateTime(b)) => a.semantic_cmp(b),
+            (Self::Duration(a), Self::Duration(b)) => a.semantic_cmp(b),
+            _ => None,
+        }
+    }
+
+    /// Where a class sorts among the others in `ORDER BY`.
+    fn rank(&self) -> u8 {
+        match self {
+            Self::Date(_) => 0,
+            Self::Time(_) => 1,
+            Self::DateTime(_) => 2,
+            Self::Duration(_) => 3,
+        }
+    }
+
+    /// The order `ORDER BY` uses, which must also hold across three values and
+    /// more. A date with no time of day has no offset, so ordering it by its
+    /// calendar day among values ordered by UTC instant can run in a circle;
+    /// that pair is refused.
+    fn sort_cmp(&self, other: &Self) -> Option<Ordering> {
+        match (self, other) {
+            (Self::DateTime(a), Self::DateTime(b)) if a.time().is_some() != b.time().is_some() => {
+                None
+            }
+            _ if self.rank() == other.rank() => self.semantic_cmp(other),
+            _ => Some(self.rank().cmp(&other.rank())),
+        }
+    }
+}
+
+/// A value to compare or sort by: what a column would show, and what it means
+/// when that is a date or time.
+#[derive(Debug, Clone, PartialEq)]
+struct Operated {
+    cell: Cell,
+    temporal: Option<Temporal>,
+}
+
+impl From<Cell> for Operated {
+    fn from(cell: Cell) -> Self {
+        Self {
+            cell,
+            temporal: None,
+        }
+    }
+}
+
+/// Two dates or times that have no established order (`lib:D3.14`).
+#[derive(Debug, PartialEq)]
+struct Unordered;
 
 /// The result of executing a query.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -324,7 +423,7 @@ pub fn execute_with_budget(
     }
     let candidates = page.rows;
 
-    let mut matched: Vec<(Vec<Cell>, Vec<Cell>)> = Vec::new();
+    let mut matched: Vec<(Vec<Cell>, Vec<Operated>)> = Vec::new();
     // Containers already answered. The index has one row per content-bearing
     // *version* (its primary key is `version_uid`), so an amended container
     // appears once per version it has had; each row resolves, below, to the
@@ -399,7 +498,7 @@ pub fn execute_with_budget(
         }
         let mut key = Vec::with_capacity(query.order_by.len());
         for term in &query.order_by {
-            key.push(resolve_scalar(&composition, &term.path, &version.uid)?);
+            key.push(resolve(&composition, &term.path, &version.uid)?);
         }
         matched.push((row, key));
     }
@@ -407,14 +506,21 @@ pub fn execute_with_budget(
     // Sort the least significant term first. Each stable pass preserves
     // the preceding order among rows tied on the current term.
     for (i, term) in query.order_by.iter().enumerate().rev() {
-        matched.sort_by(|a, b| {
-            let ord = compare_cells(&a.1[i], &b.1[i]);
-            if term.direction == Direction::Descending {
+        matched = sort_established(matched, &|a, b| {
+            let ord = sort_order(&a.1[i], &b.1[i])?;
+            Some(if term.direction == Direction::Descending {
                 ord.reverse()
             } else {
                 ord
-            }
-        });
+            })
+        })
+        .ok_or_else(|| {
+            unsupported(format!(
+                "ORDER BY `{}` meets two dates or times with no established order: they \
+                 differ in precision, or only one has a UTC offset (db:P6.27)",
+                named(&term.path)
+            ))
+        })?;
     }
 
     // RCA-IN-2: an OFFSET or LIMIT that does not fit `usize` is refused, not
@@ -607,7 +713,19 @@ fn eval_expr(
         Expr::Compare { lhs, op, rhs } => {
             let l = eval_operand(lhs, composition, params, version_uid)?;
             let r = eval_operand(rhs, composition, params, version_uid)?;
-            compare(&l, *op, &r)
+            compare_operands(&l, *op, &r)?.map_err(|Unordered| {
+                // By path, never by value: either side may be clinical content.
+                let path = [lhs, rhs].into_iter().find_map(|operand| match operand {
+                    Operand::Path(p) => Some(named(p)),
+                    _ => None,
+                });
+                unsupported(format!(
+                    "WHERE compares `{}` on version {version_uid} with a value it has no \
+                     established order against: give both in the same form, to the same \
+                     precision, and both with a UTC offset or both without (db:P6.27)",
+                    path.unwrap_or_default()
+                ))
+            })
         }
         Expr::And(a, b) => Ok(eval_expr(a, composition, params, version_uid)?
             && eval_expr(b, composition, params, version_uid)?),
@@ -625,11 +743,13 @@ fn eval_operand(
     composition: &Composition,
     params: &HashMap<String, Literal>,
     version_uid: &str,
-) -> Result<Cell> {
+) -> Result<Operated> {
     match operand {
-        Operand::Path(p) => resolve_scalar(composition, p, version_uid),
-        Operand::Literal(l) => Ok(literal_to_cell(l)),
-        Operand::Parameter(name) => bound_parameter(params, name).map(literal_to_cell),
+        Operand::Path(p) => resolve(composition, p, version_uid),
+        Operand::Literal(l) => Ok(literal_to_cell(l).into()),
+        Operand::Parameter(name) => {
+            bound_parameter(params, name).map(|literal| literal_to_cell(literal).into())
+        }
         Operand::Function { .. } => {
             unreachable!("refused by check_operand before any composition was read")
         }
@@ -643,6 +763,27 @@ fn literal_to_cell(literal: &Literal) -> Cell {
         Literal::Number(n) => Cell::Number(*n),
         Literal::Boolean(b) => Cell::Boolean(*b),
     }
+}
+
+/// Resolves `path` as [`resolve_scalar`] does, and keeps the date or time it
+/// ended at. openEHR writes `…/start_time/value`, whose own node is only the
+/// text, so the class is read from the node one step up.
+///
+/// # Errors
+///
+/// As [`resolve_scalar`].
+fn resolve(
+    composition: &Composition,
+    path: &IdentifiedPath,
+    version_uid: &str,
+) -> Result<Operated> {
+    let cell = resolve_scalar(composition, path, version_uid)?;
+    let temporal = path.path.as_deref().and_then(|text| {
+        let owner = text.strip_suffix("/value").unwrap_or(text);
+        let nodes = composition.items_at_path(owner).ok()?;
+        nodes.iter().find_map(Temporal::of)
+    });
+    Ok(Operated { cell, temporal })
 }
 
 /// Resolves `path` against `composition`, per `db:P6.22`'s three outcomes:
@@ -719,7 +860,46 @@ fn compare(lhs: &Cell, op: CompareOp, rhs: &Cell) -> Result<bool> {
     if matches!(lhs, Cell::Null) || matches!(rhs, Cell::Null) {
         return Ok(false);
     }
-    let order = scalar_order(lhs, rhs);
+    holds(op, scalar_order(lhs, rhs))
+}
+
+/// Compares two operands for `WHERE`, as instants, dates or lengths of time
+/// where either is one, and by [`compare`] otherwise.
+///
+/// The inner `Err` says two dates or times have no established order. The
+/// caller refuses the query, naming the path (`db:P6.27`): answering `false`
+/// would leave a matching record out without a word.
+fn compare_operands(
+    lhs: &Operated,
+    op: CompareOp,
+    rhs: &Operated,
+) -> Result<std::result::Result<bool, Unordered>> {
+    let order = match (&lhs.temporal, &rhs.temporal) {
+        (Some(a), Some(b)) => a.semantic_cmp(b),
+        (Some(a), None) => match &rhs.cell {
+            Cell::Str(text) => a.read_alike(text).and_then(|b| a.semantic_cmp(&b)),
+            // Absent, a number or a boolean: `db:P6.22` already says.
+            _ => return compare(&lhs.cell, op, &rhs.cell).map(Ok),
+        },
+        (None, Some(b)) => match &lhs.cell {
+            Cell::Str(text) => b.read_alike(text).and_then(|a| a.semantic_cmp(b)),
+            _ => return compare(&lhs.cell, op, &rhs.cell).map(Ok),
+        },
+        (None, None) => return compare(&lhs.cell, op, &rhs.cell).map(Ok),
+    };
+    match order {
+        Some(_) => holds(op, order).map(Ok),
+        None => Ok(Err(Unordered)),
+    }
+}
+
+/// Whether `op` holds for two values in this order. `None` is two values that
+/// can never be equal or ordered, such as text and a number.
+///
+/// # Errors
+///
+/// As [`compare`].
+fn holds(op: CompareOp, order: Option<Ordering>) -> Result<bool> {
     match op {
         CompareOp::Equal => Ok(order == Some(Ordering::Equal)),
         CompareOp::NotEqual => Ok(order != Some(Ordering::Equal)),
@@ -794,13 +974,56 @@ fn compare_cells(a: &Cell, b: &Cell) -> Ordering {
     scalar_order(a, b).unwrap_or_else(|| rank(a).cmp(&rank(b)))
 }
 
+/// The `ORDER BY` order of two values. Dates and times follow every other
+/// family, in the order of [`Temporal::rank`]; `None` where two of them have no
+/// established order (`db:P6.27`).
+fn sort_order(a: &Operated, b: &Operated) -> Option<Ordering> {
+    match (&a.temporal, &b.temporal) {
+        (Some(a), Some(b)) => a.sort_cmp(b),
+        (Some(_), None) => Some(Ordering::Greater),
+        (None, Some(_)) => Some(Ordering::Less),
+        (None, None) => Some(compare_cells(&a.cell, &b.cell)),
+    }
+}
+
+/// A stable merge sort that gives up, with `None`, at the first pair that has
+/// no established order.
+///
+/// `slice::sort_by` cannot do this: its comparison must answer, and a made-up
+/// answer is both a wrong order and a licence for it to panic. Every two
+/// neighbours in the result were compared with each other, so none of them is
+/// a guess.
+fn sort_established<T>(
+    mut rows: Vec<T>,
+    order: &dyn Fn(&T, &T) -> Option<Ordering>,
+) -> Option<Vec<T>> {
+    if rows.len() < 2 {
+        return Some(rows);
+    }
+    let mut merged = Vec::with_capacity(rows.len());
+    let right = sort_established(rows.split_off(rows.len() / 2), order)?;
+    let left = sort_established(rows, order)?;
+    let (mut left, mut right) = (left.into_iter().peekable(), right.into_iter().peekable());
+    while let (Some(l), Some(r)) = (left.peek(), right.peek()) {
+        let next = if order(l, r)? == Ordering::Greater {
+            right.next()
+        } else {
+            left.next()
+        };
+        merged.extend(next);
+    }
+    merged.extend(left);
+    merged.extend(right);
+    Some(merged)
+}
+
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::{
-        Cell, compare, compare_cells, compare_integer_with_number, eval_expr, eval_operand,
-        execute, literal_to_cell, resolve_scalar, row_count, scalar_to_cell, scoped_ehr,
-        single_containment,
+        Cell, Operated, Temporal, Unordered, compare, compare_cells, compare_integer_with_number,
+        compare_operands, eval_expr, eval_operand, execute, literal_to_cell, resolve_scalar,
+        row_count, scalar_to_cell, scoped_ehr, single_containment, sort_established, sort_order,
     };
     #[test]
     fn a_count_that_does_not_fit_usize_is_refused_naming_its_clause() {
@@ -818,9 +1041,9 @@ mod tests {
         AqlQuery, CompareOp, Expr, From as AqlFrom, IdentifiedPath, Literal, Operand,
     };
     use openehr::base::{HierObjectId, ObjectVersionId};
-    use openehr::path::Scalar;
+    use openehr::path::{Node, Scalar};
     use openehr::rm::common::{Contribution, Version};
-    use openehr::rm::data_types::DvDateTime;
+    use openehr::rm::data_types::{DataValue, DvDateTime};
     use openehr::rm::ehr::{Composition, Ehr, EhrStatus};
     use std::collections::HashMap;
 
@@ -1543,6 +1766,186 @@ mod tests {
             for (j, rhs) in &ordered {
                 assert_eq!(compare_cells(lhs, rhs), i.cmp(j), "{lhs:?}, {rhs:?}");
             }
+        }
+    }
+
+    fn temporal(value: Temporal, text: &str) -> Operated {
+        Operated {
+            cell: Cell::Str(text.to_owned()),
+            temporal: Some(value),
+        }
+    }
+
+    fn at(text: &str) -> Operated {
+        temporal(Temporal::DateTime(text.parse().unwrap()), text)
+    }
+
+    fn date(text: &str) -> Operated {
+        temporal(Temporal::Date(text.parse().unwrap()), text)
+    }
+
+    fn time(text: &str) -> Operated {
+        temporal(Temporal::Time(text.parse().unwrap()), text)
+    }
+
+    fn lasting(text: &str) -> Operated {
+        temporal(Temporal::Duration(text.parse().unwrap()), text)
+    }
+
+    /// The class of the value decides, and a `DV_TEXT` that looks like a date is
+    /// text.
+    #[test]
+    fn a_temporal_value_is_known_by_its_class() {
+        let is = |json: &str| {
+            let value: DataValue = serde_json::from_str(json).expect(json);
+            Temporal::of(&Node::DataValue(&value))
+        };
+        assert_eq!(
+            is(r#"{"_type":"DV_DATE","value":"2024-05"}"#),
+            date("2024-05").temporal
+        );
+        assert_eq!(
+            is(r#"{"_type":"DV_TIME","value":"09:00"}"#),
+            time("09:00").temporal
+        );
+        assert_eq!(
+            is(r#"{"_type":"DV_DATE_TIME","value":"2024-05-17T09:00Z"}"#),
+            at("2024-05-17T09:00Z").temporal
+        );
+        assert_eq!(
+            is(r#"{"_type":"DV_DURATION","value":"PT1H"}"#),
+            lasting("PT1H").temporal
+        );
+        assert_eq!(is(r#"{"_type":"DV_TEXT","value":"2024"}"#), None);
+    }
+
+    /// `db:P6.27`: each class is compared as what it means, against a path or a
+    /// caller's text on either side, and every pair here is wrong as text.
+    #[test]
+    fn dates_and_times_compare_by_meaning_on_either_side() {
+        let text = |s: &str| Operated::from(Cell::Str(s.to_owned()));
+        for (earlier, later) in [
+            // 07:00Z and 08:00Z.
+            (at("2026-08-01T09:00:00+02:00"), at("2026-08-01T08:00:00Z")),
+            (time("09:00:00+02:00"), time("08:00:00Z")),
+            (lasting("PT90S"), lasting("PT2M")),
+        ] {
+            let (Cell::Str(e), Cell::Str(l)) = (&earlier.cell, &later.cell) else {
+                panic!("both are text");
+            };
+            assert!(e > l, "{e} and {l} would pass as text");
+            for (lhs, rhs) in [
+                (earlier.clone(), later.clone()),
+                (earlier.clone(), text(l)),
+                (text(e), later.clone()),
+            ] {
+                for (op, expected) in [
+                    (CompareOp::Less, true),
+                    (CompareOp::LessOrEqual, true),
+                    (CompareOp::NotEqual, true),
+                    (CompareOp::Equal, false),
+                    (CompareOp::Greater, false),
+                    (CompareOp::GreaterOrEqual, false),
+                ] {
+                    assert_eq!(
+                        compare_operands(&lhs, op, &rhs).unwrap(),
+                        Ok(expected),
+                        "{lhs:?} {op} {rhs:?}"
+                    );
+                }
+            }
+        }
+        assert_eq!(
+            compare_operands(&date("2024-05"), CompareOp::Less, &text("2024-06-01")).unwrap(),
+            Ok(true)
+        );
+    }
+
+    #[test]
+    fn dates_and_times_with_no_established_order_are_never_answered() {
+        let text = |s: &str| Operated::from(Cell::Str(s.to_owned()));
+        for (lhs, rhs) in [
+            (date("2024-05"), text("2024-05-17")),
+            (at("2026-08-01T09:00Z"), text("2026-08-01T09:00:30Z")),
+            (at("2026-08-01T09:00:00"), text("2026-08-01T09:00:00Z")),
+            // Not a value of the class: text that is no date, and the ISO 8601
+            // basic format, which this library refuses (`lib:D3.13a`).
+            (at("2026-08-01T09:00:00Z"), text("yesterday")),
+            (text("20260801T090000Z"), at("2026-08-01T09:00:00Z")),
+            // Two classes.
+            (date("2026-08-01"), at("2026-08-01T09:00:00Z")),
+        ] {
+            for op in [CompareOp::Equal, CompareOp::NotEqual, CompareOp::Less] {
+                assert_eq!(
+                    compare_operands(&lhs, op, &rhs).unwrap(),
+                    Err(Unordered),
+                    "{lhs:?} {op} {rhs:?}"
+                );
+            }
+        }
+        // Absent, and another family of scalar, keep `db:P6.22`'s answers.
+        let when = at("2026-08-01T09:00:00Z");
+        for (other, not_equal) in [(Cell::Null, false), (Cell::Integer(1), true)] {
+            let other = Operated::from(other);
+            for (lhs, rhs) in [(&when, &other), (&other, &when)] {
+                assert_eq!(
+                    compare_operands(lhs, CompareOp::NotEqual, rhs).unwrap(),
+                    Ok(not_equal)
+                );
+                assert_eq!(
+                    compare_operands(lhs, CompareOp::Less, rhs).unwrap(),
+                    Ok(false)
+                );
+            }
+        }
+        assert!(compare_operands(&when, CompareOp::Like, &when).is_err());
+    }
+
+    #[test]
+    fn sorting_dates_and_times_is_stable_total_or_refused() {
+        let sort = |rows: &[(u8, Operated)]| {
+            sort_established(rows.to_vec(), &|a, b| sort_order(&a.1, &b.1))
+                .map(|rows| rows.into_iter().map(|(n, _)| n).collect::<Vec<_>>())
+        };
+        // Every family once, and two spellings of one instant, which keep the
+        // order they arrived in.
+        let text = Operated::from(Cell::Str("zzz".to_owned()));
+        assert_eq!(
+            sort(&[
+                (8, lasting("PT1S")),
+                (5, at("2026-08-01T09:00:00+02:00")),
+                (6, at("2026-08-01T07:00:00Z")),
+                (7, at("2026-08-01T07:00:01Z")),
+                (3, date("2026-08-02")),
+                (4, time("10:00:00")),
+                (2, date("2026-08-01")),
+                (1, text),
+                (0, Operated::from(Cell::Null)),
+            ]),
+            Some(vec![0, 1, 2, 3, 4, 5, 6, 7, 8])
+        );
+        // And from the other side: text before a time, whichever comes first.
+        let text = Operated::from(Cell::Str("zzz".to_owned()));
+        assert_eq!(
+            sort(&[(1, text), (2, date("2026-08-01"))]),
+            Some(vec![1, 2])
+        );
+        for unordered in [
+            [
+                at("2026-08-01T09:00Z"),
+                at("2026-08-01T08:00:00Z"),
+                at("2026-08-01T09:00:30Z"),
+            ],
+            // Each neighbour decides by calendar day, and together they run in
+            // a circle: the last is before the first in UTC.
+            [
+                at("2024-12-30T23:59:00-14:00"),
+                at("2024-12-31"),
+                at("2025-01-01T00:00:00+14:00"),
+            ],
+        ] {
+            let rows: Vec<_> = (0..).zip(unordered).collect();
+            assert_eq!(sort(&rows), None, "{rows:?}");
         }
     }
 

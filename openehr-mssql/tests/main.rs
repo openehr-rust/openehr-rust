@@ -110,3 +110,10 @@ fn the_readme_fragment_prints_the_ddl() {
 
     println!("{}", ddl_script(&MssqlDialect));
 }
+
+/// The parameter spelling this engine's drivers bind (`db:P6.8`). A wrong one
+/// fails only when a query runs, and nothing in this crate runs one.
+#[test]
+fn a_parameter_is_spelled_as_the_engine_reads_it() {
+    assert_eq!(MssqlDialect.placeholder().render(2), "@p2");
+}

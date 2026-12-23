@@ -33,6 +33,8 @@ serde = { version = "1", features = ["derive"] }
 
 [lints.rust]
 unsafe_code = "forbid"
+# `cargo llvm-cov` sets it, and the test module is then left out (`W0.41`).
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage_nightly)'] }
 
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }

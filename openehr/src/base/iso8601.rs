@@ -375,6 +375,20 @@ impl Time {
         let fraction = self.fraction().unwrap_or("").trim_end_matches('0');
         (minute, self.second.unwrap_or(0), fraction)
     }
+
+    /// The first position after everything this time could mean, on the scale of
+    /// [`Time::ordering_key`]: `09:00` covers the minute up to `09:01`. `None`
+    /// for a time written with a fraction, which names one position.
+    fn ordering_end(&self, day: i64) -> Option<(i64, u8, &'static str)> {
+        let (minute, second, _) = self.ordering_key(day);
+        match self.precision() {
+            TimePrecision::Hour => Some((minute + 60, 0, "")),
+            TimePrecision::Minute => Some((minute + 1, 0, "")),
+            // A leap second included: `:61` still sorts before the next minute.
+            TimePrecision::Second => Some((minute, second + 1, "")),
+            TimePrecision::Fraction => None,
+        }
+    }
 }
 
 impl Time {
@@ -384,6 +398,20 @@ impl Time {
     /// with no offset is unanchored, and could be up to 26 hours either side of
     /// the offset one. Also returns `None` when the known components agree but
     /// the precisions differ, for the reason given in the module header.
+    ///
+    /// A time covers everything its precision leaves open, so `09:00` against
+    /// `09:00:30` is `None`: the first may be any second of that minute. Until
+    /// `lib:A-166` a missing component was read as zero and the answer was
+    /// `Less`.
+    ///
+    /// ```
+    /// use core::cmp::Ordering;
+    /// use openehr::base::iso8601::Time;
+    ///
+    /// let t = |s: &str| s.parse::<Time>().unwrap();
+    /// assert_eq!(t("09:00Z").semantic_cmp(&t("09:00:30Z")), None);
+    /// assert_eq!(t("09:00Z").semantic_cmp(&t("09:01:00Z")), Some(Ordering::Less));
+    /// ```
     ///
     /// Not [`PartialOrd`] — see [`Date::semantic_cmp`] (`lib:A-32`).
     #[must_use]
@@ -396,10 +424,14 @@ impl Time {
             (Some(_), None) | (None, Some(_)) => return None,
             _ => {}
         }
-        match self.ordering_key(day).cmp(&other.ordering_key(other_day)) {
-            Ordering::Equal if self.precision() != other.precision() => None,
-            ord => Some(ord),
-        }
+        let (a, b) = (self.ordering_key(day), other.ordering_key(other_day));
+        // The earlier one must be over before the later one starts (`D3.14`).
+        let established = match a.cmp(&b) {
+            Ordering::Equal => self.precision() == other.precision(),
+            Ordering::Less => self.ordering_end(day).is_none_or(|end| end <= b),
+            Ordering::Greater => other.ordering_end(other_day).is_none_or(|end| end <= a),
+        };
+        established.then(|| a.cmp(&b))
     }
 }
 
@@ -589,11 +621,15 @@ impl DateTime {
     /// The difference from `other` in whole seconds, positive when `self` is
     /// later.
     ///
-    /// Returns `None` where the difference is not established, for the same
-    /// reasons [`DateTime`]'s ordering is partial: either value lacking a time
-    /// of day or a full date, or exactly one of them carrying a UTC offset. A
-    /// difference computed across an unanchored local time would be wrong by up
-    /// to 26 hours.
+    /// Returns `None` where the difference is not established: either value
+    /// lacking a time of day or a full date, or exactly one of them carrying a
+    /// UTC offset. A difference computed across an unanchored local time would
+    /// be wrong by up to 26 hours.
+    ///
+    /// Each value counts from the earliest second it can mean: a missing minute
+    /// or second is zero, and a fraction is dropped. Ask
+    /// [`DateTime::semantic_cmp`] which of two values came first, not the sign
+    /// of this difference.
     ///
     /// ```
     /// use openehr::base::iso8601::DateTime;
@@ -634,6 +670,48 @@ impl DateTime {
 }
 
 impl DateTime {
+    /// Whether both values carry the same fraction of a second, so that
+    /// [`DateTime::diff_seconds`] is exact and not rounded (`R4.12c`).
+    pub(crate) fn same_fraction(&self, other: &Self) -> bool {
+        let fraction = |value: &Self| {
+            value
+                .time()
+                .and_then(Time::fraction)
+                .map(|digits| digits.trim_end_matches('0').to_owned())
+                .filter(|digits| !digits.is_empty())
+        };
+        fraction(self) == fraction(other)
+    }
+
+    /// Orders two values by the earliest instant each can mean.
+    ///
+    /// For choosing among values already known to qualify, such as "the last
+    /// version committed by this time" (`V8.6`), where some choice must be made
+    /// and must not depend on the order they are read in. It is **not** a claim
+    /// about which came first: that is [`DateTime::semantic_cmp`], and it may
+    /// be unknown. `None` when only one value carries a UTC offset, or when
+    /// either has no time of day and the dates do not decide.
+    ///
+    /// ```
+    /// use core::cmp::Ordering;
+    /// use openehr::base::iso8601::DateTime;
+    ///
+    /// let dt = |s: &str| s.parse::<DateTime>().unwrap();
+    /// let (minute, second) = (dt("2024-05-17T09:00Z"), dt("2024-05-17T09:00:30Z"));
+    /// assert_eq!(minute.semantic_cmp(&second), None);
+    /// assert_eq!(minute.earliest_cmp(&second), Some(Ordering::Less));
+    /// ```
+    #[must_use]
+    pub fn earliest_cmp(&self, other: &Self) -> Option<Ordering> {
+        if let (Some(a), Some(b)) = (&self.time, &other.time)
+            && a.offset.is_some() == b.offset.is_some()
+        {
+            let days = (self.date.epoch_day()?, other.date.epoch_day()?);
+            return Some(a.ordering_key(days.0).cmp(&b.ordering_key(days.1)));
+        }
+        self.semantic_cmp(other)
+    }
+
     /// Compares timed values on a common calendar, accounting for UTC offsets.
     /// Date-only values retain the partial ordering of their known components.
     ///
@@ -817,6 +895,32 @@ impl Duration {
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.text
+    }
+
+    /// The exact length: whole seconds, and the digits of any fraction without
+    /// trailing zeros. `None` where there is no exact answer: a calendar
+    /// duration, a negative one, or more whole seconds than an `i64` holds.
+    pub(crate) fn exact_seconds(&self) -> Option<(i64, &str)> {
+        if self.negative || self.years > 0 || self.months > 0 {
+            return None;
+        }
+        // Fallback: no seconds component means zero seconds, as in
+        // `seconds_value`.
+        let text = self.seconds.as_deref().unwrap_or("0");
+        let (whole, fraction) = text.split_once(['.', ',']).unwrap_or((text, ""));
+        // `.5` has no whole part, which is zero seconds.
+        let whole: i64 = if whole.is_empty() {
+            0
+        } else {
+            whole.parse().ok()?
+        };
+        // Each component is a `u32`, so their sum fits easily; only the seconds
+        // can overflow.
+        let rest = i64::from(self.weeks) * 604_800
+            + i64::from(self.days) * 86_400
+            + i64::from(self.hours) * 3_600
+            + i64::from(self.minutes) * 60;
+        Some((whole.checked_add(rest)?, fraction.trim_end_matches('0')))
     }
 
     /// An **approximate** length in seconds, using 365.2425-day years and
@@ -1266,6 +1370,91 @@ mod tests {
                 dt(right).semantic_cmp(&dt(left)),
                 expected.map(Ordering::reverse)
             );
+        }
+    }
+
+    /// `D3.14`, `lib:A-166`: a time covers everything its precision leaves
+    /// open. Every pair is asked both ways round.
+    #[test]
+    fn a_partial_time_is_ordered_only_where_every_reading_agrees() {
+        use Ordering::{Equal, Greater, Less};
+        let dt = |s: &str| format!("2026-08-01T{s}").parse::<DateTime>().unwrap();
+        for (left, right, expected) in [
+            // The same hour, minute or second: unknown.
+            ("09Z", "09:30Z", None),
+            ("09Z", "09:59:59.9Z", None),
+            ("09:00Z", "09:00:30Z", None),
+            ("09:00Z", "09:00:59.999Z", None),
+            ("09:00Z", "09:00:60Z", None),
+            ("09:00:00Z", "09:00:00.5Z", None),
+            // The next one: known.
+            ("09Z", "10Z", Some(Less)),
+            ("09Z", "10:00:00.0Z", Some(Less)),
+            ("09:00Z", "09:01:00Z", Some(Less)),
+            ("09:00:00.9Z", "09:00:01Z", Some(Less)),
+            ("09:00:60Z", "09:01Z", Some(Less)),
+            // The one before, whatever the precision.
+            ("09:00Z", "08:59:59.9Z", Some(Greater)),
+            ("09Z", "08:59Z", Some(Greater)),
+            // Offsets are normalised first, half-hour ones included: these two
+            // hours overlap by thirty minutes.
+            ("11:00+02:00", "09:00Z", Some(Equal)),
+            ("11:00+02:00", "09:00:30Z", None),
+            ("09+00:30", "09Z", None),
+            ("09+00:30", "08:15Z", Some(Greater)),
+        ] {
+            let (a, b) = (dt(left), dt(right));
+            assert_eq!(a.semantic_cmp(&b), expected, "{left} vs {right}");
+            assert_eq!(
+                b.semantic_cmp(&a),
+                expected.map(Ordering::reverse),
+                "{right} vs {left}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_earliest_reading_orders_what_the_comparison_leaves_open() {
+        use Ordering::{Equal, Less};
+        let cmp = |a: &str, b: &str| {
+            a.parse::<DateTime>()
+                .unwrap()
+                .earliest_cmp(&b.parse().unwrap())
+        };
+        let minute = "2026-08-01T09:00Z";
+        assert_eq!(cmp(minute, "2026-08-01T09:00:30Z"), Some(Less));
+        assert_eq!(cmp(minute, "2026-08-01T11:00:00+02:00"), Some(Equal));
+        assert_eq!(cmp("2026-07-31T23:00Z", minute), Some(Less));
+        // An offset on one side only is still no answer.
+        assert_eq!(cmp(minute, "2026-08-01T09:00:30"), None);
+        // Without a time of day, the dates decide or nothing does.
+        assert_eq!(cmp("2026-07-31", minute), Some(Less));
+        assert_eq!(cmp("2026-08-01", minute), None);
+    }
+
+    #[test]
+    fn an_exact_length_keeps_its_fraction_or_is_refused() {
+        let exact = |s: &str| {
+            s.parse::<Duration>()
+                .unwrap()
+                .exact_seconds()
+                .map(|(whole, fraction)| (whole, fraction.to_owned()))
+        };
+        let some = |whole, fraction: &str| Some((whole, fraction.to_owned()));
+        assert_eq!(exact("P1W2DT3H4M5S"), some(788_645, ""));
+        assert_eq!(exact("PT1.50S"), some(1, "5"));
+        assert_eq!(exact("PT1,5S"), some(1, "5"));
+        assert_eq!(exact("PT.5S"), some(0, "5"));
+        assert_eq!(exact("PT2.0S"), some(2, ""));
+        assert_eq!(exact("PT9223372036854775807S"), some(i64::MAX, ""));
+        for none in [
+            "PT9223372036854775808S",
+            "PT1M9223372036854775807S",
+            "P1M",
+            "P1Y",
+            "-PT1S",
+        ] {
+            assert_eq!(exact(none), None, "{none}");
         }
     }
 

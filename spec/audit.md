@@ -26,11 +26,11 @@ generated DDL of all six dialects compared byte for byte; the three engines that
 can be provisioned locally actually provisioned and the DDL run against them;
 crates.io queried for what is already published.
 
-Thirty-two findings: three High (**W-01**, **W-02**, **W-04**), sixteen Medium
+Thirty-three findings: three High (**W-01**, **W-02**, **W-04**), seventeen Medium
 (**W-03**, **W-05**, **W-06**, **W-09**, **W-11**, **W-12**, **W-13**,
-**W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**, **W-32**), thirteen Low (**W-07**, **W-08**, **W-10**,
+**W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**, **W-32**, **W-33**), thirteen Low (**W-07**, **W-08**, **W-10**,
 **W-15**, **W-17**, **W-19**, **W-21**, **W-22**, **W-26**, **W-27**,
-**W-28**, **W-30**, **W-31**). **Twenty-nine are fixed**; **W-03** is fixed going forward only, because the
+**W-28**, **W-30**, **W-31**). **Thirty are fixed**; **W-03** is fixed going forward only, because the
 published `openehr` 0.1.0 is immutable and keeps its wrong `repository` field.
 
 **W-09 through W-18 were added on 2026-08-20 and -21**, outside the original audit date
@@ -163,9 +163,9 @@ exists. It runs, on every push and pull request:
 | `supply-chain` | `cargo deny check` and `cargo audit`, against all eighteen crates including the eight fuzz crates, one shared `deny.toml` at the repository root — added 2026-09-06 to close **SECURITY.md**'s own "no SBOM, no cargo-deny/audit" line |
 | `fuzz` | a bounded run of every fuzz target (`W0.27`); a crash, panic, or abort fails the build |
 | `layering` | that `openehr` and `openehr-store` depend inward only, dev-dependencies included, against a crate list **derived** from the tree (**W-13**) |
-| `claims` | that no engine crate claims Schema or above without a `schema` job backing it (the check list emptied 2026-09-06, once `openehr-oracle` and then `openehr-mssql` each got one); that the **library** matrix covers every requirement exactly once, and that both conformance matrices do not contradict themselves — the databases matrix has no exactly-once check: it is five topic tables in which one requirement can legitimately appear more than once; that every one of the databases matrix's 221 requirements is mentioned at least once (`scripts/check-databases-matrix-coverage.py`, wired in 2026-09-10 once `db:D-11`'s own ten-batch assessment closed it — a mention is not a mark, so this floor does not replace reading the matrix); that this file's summary paragraph counts itself correctly; that the licence expression is harmonized across every crate (`W0.22`); that no requirement marked satisfied calls itself unverified (**W-17**); that the documentation's countable claims match the tree (`scripts/check-docs.py`); and that `openehr/spec/corpus-index.md` — a reverse index from a requirement or finding id to where a corpus run cites it — is current (`scripts/generate-corpus-index.py`) |
+| `claims` | that no engine crate claims Schema or above without a `schema` job backing it (the check list emptied 2026-09-06, once `openehr-oracle` and then `openehr-mssql` each got one); that the **library** matrix covers every requirement exactly once, and that both conformance matrices do not contradict themselves — the databases matrix has no exactly-once check: it is five topic tables in which one requirement can legitimately appear more than once; that every `spec/databases/` requirement is mentioned in the databases matrix at least once (`scripts/check-databases-matrix-coverage.py`, wired in 2026-09-10 once `db:D-11`'s own ten-batch assessment closed it — a mention is not a mark, so this floor does not replace reading the matrix); that this file's summary paragraph counts itself correctly; that the licence expression is harmonized across every crate (`W0.22`); that no requirement marked satisfied calls itself unverified (**W-17**); that the documentation's countable claims match the tree (`scripts/check-docs.py`); and that `openehr/spec/corpus-index.md` — a reverse index from a requirement or finding id to where a corpus run cites it — is current (`scripts/generate-corpus-index.py`) |
 | `trademarks` | `scripts/check-trademarks.py`: every root document and every published crate's rustdoc that uses the openEHR mark in prose carries the professionalization rule 5 notice verbatim (added 2026-08-26, once the changes it was deferred behind had landed) |
-| `coverage` | Production-source line and function coverage of `openehr`, `openehr-store`, `openehr-sqlite`, `openehr-postgresql` and `openehr-axa`, each in its own workspace under nightly `cargo llvm-cov` (`W0.41`); `openehr-postgresql` is measured against live servers that its `verify-store.sh` provisions. A crate in `coverage-floor.tsv` may not fall below its floor and must lower it when it improves (`W0.41a`, a ratchet toward 100%); a crate not listed owes 100%. Only the crate's own `src/` counts. Does not yet cover the other crates (`W-23`) |
+| `coverage` | Production-source line and function coverage of every crate but the fuzz harnesses, each in its own workspace under nightly `cargo llvm-cov` (`W0.41`); `openehr-postgresql` is measured against live servers that its `verify-store.sh` provisions. A crate in `coverage-floor.tsv` may not fall below its floor and must lower it when it improves (`W0.41a`, a ratchet toward 100%); a crate not listed owes 100%. Only the crate's own `src/` counts. `check-docs.py` compares the job's list with the tree. Only `openehr-postgresql` still has a floor (`W-23`) |
 | `format` | `cargo fmt --check` in all eighteen workspaces against a crate list derived from the tree; added 2026-11-26, after two fuzz targets were found unformatted by an external review although `test` installed rustfmt |
 | `mutants` | `cargo-mutants --in-diff` over the lines a push or a pull request changed, scoped to the diff because a full run is hours per crate. `openehr-postgresql` is mutated against live servers, its ignored tests included. Pull-request-only until **W-18**. `openehr-sqlite` uses `--in-place`, not the isolated copy every other crate in the matrix gets, since its sibling dev-dependencies do not resolve inside one (**W-20**) |
 
@@ -1102,7 +1102,7 @@ is exactly the cross-crate-only shape mutation testing has already shown is not
 evidence for the crate that owns a function. No coverage command exists in CI,
 and nothing prevents either number falling.
 
-Close only when all ten buildable workspaces meet `W0.41`, a tree-derived CI
+Close only when every buildable workspace meets `W0.41`, a tree-derived CI
 gate checks both 100% line and function coverage, and the locally documented
 command is the command CI invokes. Do not close by excluding reachable
 production code or by counting a downstream workspace's test as the owner's.
@@ -1238,6 +1238,15 @@ surface; the gap is recorded so that the description is not read as one.
 uncovered lines and 54 uncovered functions (`W0.41a`), measured three times with
 the same lines each time, on macOS aarch64 only. The floor admits no regression:
 it is the crate's first measurement.
+
+**Progress 2026-12-23.** Every buildable workspace is measured and gated. Five
+were in neither the CI matrix nor the script: `openehr-mysql`,
+`openehr-mariadb`, `openehr-mssql`, `openehr-oracle` and `openehr-assets`, at
+90.32% to 94.47% of lines, measured on 2026-12-22. All five now meet `W0.41`.
+`bin/test-coverage` takes its list from the tree, and `check-docs.py` fails when
+CI's matrix differs from it. Thirteen of the fourteen workspaces are at 100%.
+What keeps this open is `openehr-postgresql`, at 1,030 of 1,060 lines and 119 of
+143 functions, on its floor of 30 and 24.
 
 ## W-24 — Published statements are behind the tree — **Medium, open**
 
@@ -1410,6 +1419,18 @@ dependency at its floor. `SJ3` states the `serde_json` floor and `RV9` the
 general rule; the `minimal-versions` CI job checks it on every push. The
 crates already published (0.15.0 and earlier) keep their `"1"` bounds, which
 cannot be changed after the fact.
+
+## W-33 — The cryptography inventory missed a package an advisory named — **Medium, fixed**
+
+**Found 2026-12-07 and again 2026-12-22**, the second time beside
+`RUSTSEC-2026-0705`, which names it. `fiat-crypto` is built into `openehr-axa`
+and `openehr-server`, under `orion`. It was in neither the inventory nor the
+checker's list of names, so `check-crypto-inventory.py` passed (`W0.42`). A list
+of names finds only what somebody thought of, which is **W-13** again.
+
+**Fixed 2026-12-22.** `fiat-crypto` is inventoried, and so are `cmov` and
+`ctutils`, which the new rule found: every direct dependency of a cryptographic
+package must be classified as one or as plain.
 
 ## Publish-age waivers
 

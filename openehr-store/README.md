@@ -144,6 +144,12 @@ date-time or a duration — reads as that code or text. A path that ends at any
 other structure (`c/composer`, `c/context`) is refused as naming a whole
 structure, not answered with nothing.
 
+A date, time or duration is compared and sorted by what it means, not as text,
+so `09:00:00+02:00` is before `08:00:00Z` (`db:P6.27`). Where the record does not
+settle the order, the query is refused and names the path: a time written
+`09:00Z` against a limit of `09:00:15Z`, or a time with no offset against one
+with. Write limits as full ISO 8601 with an offset.
+
 `conformance::run_aql` is the shared test, run against every engine that has
 a `Store` — `SQLite` and `PostgreSQL` today, both passing. `conformance::run_aql_paths`
 runs the paths openEHR's own examples write through the same executor.

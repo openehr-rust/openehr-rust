@@ -427,6 +427,26 @@ def check_ci_jobs() -> int:
     return bad
 
 
+def check_coverage_matrix() -> int:
+    """CI measures the coverage of every crate but the fuzz harnesses (`W0.41`).
+
+    The list was written by hand and named nine of fourteen, so five crates
+    below 100% were measured by nothing and reported by nothing.
+    """
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+    job = workflow.split("\n  coverage:\n", 1)[1]
+    listed = set(re.search(r"^ +crate: \[([^\]]+)\]", job, re.MULTILINE).group(1).split(", "))
+    crates = {p.parent.name for p in ROOT.glob("*/Cargo.toml") if not p.parent.name.endswith("-fuzz")}
+    bad = 0
+    for problem, names in (("not measured", crates - listed), ("not a crate", listed - crates)):
+        for name in sorted(names):
+            print(f"::error file=.github/workflows/ci.yml::coverage matrix: {name} is {problem}")
+            bad = 1
+    if not bad:
+        print(f"all {len(crates)} buildable crates are in the coverage matrix")
+    return bad
+
+
 # --------------------------------------------------------------------------
 # Shared blocks: one owner, many copies, checked byte for byte
 # --------------------------------------------------------------------------
@@ -1446,6 +1466,7 @@ def main() -> int:
         | check_versions()
         | check_dependency_snippets()
         | check_ci_jobs()
+        | check_coverage_matrix()
         | check_audit_summary()
         | check_database_audit_summary()
         | check_agent_file_sizes()

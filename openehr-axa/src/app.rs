@@ -627,20 +627,39 @@ mod tests {
             );
         }
 
-        let response = router
-            .oneshot(
-                Request::builder()
-                    .uri("/x")
-                    .body(Body::empty())
-                    .expect("request"),
-            )
-            .await
-            .expect("infallible");
-        assert_eq!(
-            response.status(),
-            StatusCode::TOO_MANY_REQUESTS,
-            "the request past the burst was not limited"
-        );
+        // Past the burst, at one request a second rather than the default 25: the
+        // default earns another every 40 ms, so a loop slower than that was
+        // never refused and this failed on a loaded machine.
+        let limit = one_a_second(3);
+        let base = Router::new().route("/x", get(|| async { "ok" }));
+        let router = super::with_rate_limit_config(base, limit).expect("with_rate_limit_config");
+        let refused = first_refusal(&router, "/x").await;
+        assert_eq!(refused.status(), StatusCode::TOO_MANY_REQUESTS);
+    }
+
+    /// A limit no test machine is slow enough to outrun.
+    fn one_a_second(burst: u32) -> super::RateLimit {
+        super::RateLimit {
+            per_second: std::num::NonZeroU32::MIN,
+            burst: std::num::NonZeroU32::new(burst).expect("not zero"),
+        }
+    }
+
+    /// Sends requests until one is not served, and returns that response.
+    async fn first_refusal(router: &axum::Router, uri: &str) -> axum::response::Response {
+        use tower::ServiceExt as _;
+
+        for _ in 0..100 {
+            let request = axum::http::Request::builder()
+                .uri(uri)
+                .body(axum::body::Body::empty())
+                .expect("request");
+            let response = router.clone().oneshot(request).await.expect("infallible");
+            if response.status() == axum::http::StatusCode::TOO_MANY_REQUESTS {
+                return response;
+            }
+        }
+        panic!("100 requests at one a second were never limited");
     }
 
     /// The defaults are the ones the Loco configuration carried, stated once in
@@ -694,7 +713,9 @@ mod tests {
         };
         use tower::ServiceExt as _;
 
-        let app = router(&axa::AppContext::for_test(()).expect("test context")).expect("router");
+        let ctx = axa::AppContext::for_test(()).expect("test context");
+        ctx.shared_store.insert(one_a_second(1));
+        let app = router(&ctx).expect("router");
         let get = |uri: &str| {
             Request::builder()
                 .uri(uri)
@@ -709,17 +730,7 @@ mod tests {
             .expect("infallible");
         assert_eq!(live.status(), StatusCode::OK);
 
-        let mut last = None;
-        for _ in 0..=super::RATE_LIMIT_BURST {
-            last = Some(
-                app.clone()
-                    .oneshot(get("/openehr/v1/metadata"))
-                    .await
-                    .expect("infallible"),
-            );
-        }
-        let refused = last.expect("requests were sent");
-        assert_eq!(refused.status(), StatusCode::TOO_MANY_REQUESTS);
+        let refused = first_refusal(&app, "/openehr/v1/metadata").await;
         assert!(
             refused.headers().contains_key("x-request-id"),
             "the 429 has no request id: the limiter sits outside the standard middleware"

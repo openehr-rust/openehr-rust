@@ -64,7 +64,7 @@ resolving.
 
 ## Open findings
 
-**55 findings: 28 High, 21 Medium, 6 Low. 51 fixed, 1 closed by decision, 3 open.** The
+**58 findings: 30 High, 21 Medium, 7 Low. 54 fixed, 1 closed by decision, 3 open.** The
 documentation check counts these from the headings below.
 
 ### D-14 — The shared conformance suite never exercises a keyed chain — **Low, open**
@@ -155,6 +155,52 @@ dialect annex to the form and names the three topic documents as the exceptions
 this finding covers.
 
 ## Closed
+
+### D-56 — A failed SQLite commit left the store inside the transaction — **High, fixed** (2026-12-22)
+
+**Required.** `H5.23`, `H5.25`: all of the change or none of it.
+
+**Found** by holding a read transaction on a second connection while
+`create_ehr_with_status` ran. SQLite refuses the `COMMIT` ("database is
+locked") and keeps the transaction open, and `as_one_change` returned the error
+without ending it. From then on the store read back the `EHR` it had not saved,
+answered every later write with "cannot start a transaction within a
+transaction", and held the write lock against every other connection.
+`openehr-axa` keeps one store for the life of the process, so this lasted until
+a restart, which discarded the record. A backup that reads for longer than the
+five-second busy timeout is enough to cause it.
+`commit_ehr_status_with_contribution` had the same defect. Composition commits
+did not: `rusqlite`'s transaction guard rolls back. PostgreSQL ends a
+transaction whose `COMMIT` fails.
+
+**Fixed.** `as_one_change` rolls back when the connection is still in a
+transaction. `concurrency::a_commit_another_reader_blocks_leaves_no_trace_and_can_be_retried`
+fails without it. The earlier evidence for `H5.23` covered failures before the
+commit and none at it.
+
+### D-57 — AQL filtered and sorted dates and times as text — **High, fixed** (2026-12-22)
+
+**Required.** `P6.14` forbids the lexical form for a time-ranged query. The
+executor's own requirements did not repeat it, and `P6.22` named only string,
+numeric and boolean scalars.
+
+**Found** by committing three encounters at 08:30Z, 07:00Z (written `+02:00`)
+and 12:00Z (written `-05:00`). `start_time >= '2026-08-01T08:00:00Z'` returned
+the 07:00Z encounter and left out the 12:00Z one, `= '2026-08-01T07:00:00Z'`
+returned nothing, and `ORDER BY … DESC LIMIT 1` returned the earliest. No error
+was given. A record that uses one offset and one precision throughout sorts
+correctly as text, which is why no test showed it.
+
+**Fixed** against the new `P6.27`. The class of the value at the path decides
+that it is a time; a caller's text is read as the same class; and where no order
+is established the query is refused, naming the path. `conformance::run_aql_times`
+runs on every engine with a `Store`.
+
+### D-58 — `S1.22` said creating an `EHR` was not atomic — **Low, fixed** (2026-12-22)
+
+`S1.22` still said "Not atomic across the three writes" after `D-33` was fixed
+and `H5.23` required the opposite. The code follows `H5.23`. The paragraph now
+cites it.
 
 ### D-54 — A stored row that did not read back put its clinical content into the error — **High, fixed** (2026-12-14)
 

@@ -230,7 +230,7 @@ Process requirements; they govern this specification rather than the code.
 | D3.12 | • | `invariants::a_leap_second_is_accepted_and_a_sixty_first_is_not` |
 | D3.13 | • | `iso8601::tests::durations_round_trip_and_reject_disorder` |
 | D3.13a | doc | recorded as a limitation, **A-02** |
-| D3.14 | • | `guarantees::every_undecidable_comparison_answers_none`; `rm::data_types::tests::every_comparable_variant_of_a_data_value_compares`, which covers the **decidable** half — six arms of `semantic_cmp` were deletable in silence until **A-39** |
+| D3.14 | • | `guarantees::every_undecidable_comparison_answers_none`; `iso8601::tests::a_partial_time_is_ordered_only_where_every_reading_agrees` (`A-166`); `rm::data_types::tests::every_comparable_variant_of_a_data_value_compares`, which covers the **decidable** half — six arms of `semantic_cmp` were deletable in silence until **A-39** |
 | D3.14a | • | `guarantees::a_reference_range_is_unmoved_by_how_an_instant_is_spelled`, which asserts an incomparable value is excluded rather than admitted (**A-39**) |
 | D3.14b | • | `tests/range_position.rs`: the `A-86` audit table row for row, ray-meets-bound inclusion on closed and open bounds, half-open ranges, `~`, incomparable at one bound only, no range, `DV_COUNT`, a two-state fallback for an implementation outside the crate, and the `D3.24b` flag check on decided and undecided positions. Every `position_in` mutant caught (15/15, one unviable) |
 | D3.15 | • | `quantity::tests::different_units_are_not_comparable_in_either_direction` |
@@ -285,9 +285,9 @@ Process requirements; they govern this specification rather than the code.
 | R4.12 | • | `invariants::a_periodic_history_needs_a_positive_period` |
 | R4.13 | • | `validation::tests::an_event_before_its_history_origin_is_reported` |
 | R4.14 | doc | `data_structures` module header and `IntervalEvent::time` |
-| R4.12a–R4.12c | • | `invariants::a_periodic_history_checks_that_its_events_fall_on_the_period`; `iso8601::tests::differencing_two_instants_crosses_months_and_offsets` |
+| R4.12a–R4.12c | • | `invariants::a_periodic_history_checks_that_its_events_fall_on_the_period`; `iso8601::tests::differencing_two_instants_crosses_months_and_offsets`; `data_structures::tests::a_fractional_offset_or_period_is_not_answerable` (`A-167`) |
 | R4.15, R4.15a | • | `invariants::an_interval_event_checks_its_width_and_math_function` |
-| R4.16 | • | `data_structures::tests::interval_start_time_is_derived_where_it_can_be_and_refused_where_it_cannot`, `…::interval_start_time_crosses_a_day_boundary_correctly` |
+| R4.16 | • | `data_structures::tests::interval_start_time_is_derived_where_it_can_be_and_refused_where_it_cannot`, `…::interval_start_time_crosses_a_day_boundary_correctly`, `…::an_interval_start_keeps_fractions_of_a_second` (`A-167`) |
 | R4.16a | • | `data_structures::tests::a_start_before_year_zero_is_refused_where_it_is_reached` (`A-164`): the width that took 395 s, and year 0000 either side |
 | R4.17 | type | `state` and `data` are separate attributes; exercised by the round-trip fixture |
 
@@ -369,7 +369,7 @@ Process requirements; they govern this specification rather than the code.
 | V8.2 | • | `common::tests::a_duplicate_version_id_is_refused` |
 | V8.3 | • | doctest on `VersionedObject` |
 | V8.4–V8.5 | • | `common::tests::concurrent_writes_are_refused_rather_than_silently_ordered` |
-| V8.6 | • | `common::tests::version_at_time_skips_incomparable_commit_times`, `common::tests::version_at_time_takes_the_greatest_instant_not_the_last_committed`; agreement with the stores held by `openehr_store::conformance::run_historical_agreement` |
+| V8.6 | • | `common::tests::version_at_time_skips_incomparable_commit_times`, `common::tests::version_at_time_takes_the_greatest_instant_not_the_last_committed`; agreement with the stores held by `openehr_store::conformance::run_historical_agreement`; partial commit times by `run_partial_history` (`A-166`) |
 | V8.7, V8.7a, V8.7b | • | `invariants::an_empty_history_has_no_revision_history_at_all` — order, most-recent, and commit time |
 | V8.8–V8.9 | • | `common::tests::a_deleted_version_may_have_no_data_and_others_may_not` |
 | V8.10 | • | `canonical_json::a_versioned_composition_round_trips_with_its_audit_trail` |
