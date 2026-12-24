@@ -5,10 +5,11 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
-## 0.18.0 — unreleased
+## 0.18.0 — partly released
 
-All eight crates move to 0.18.0. Not yet published. A minor release because the
-minimum Rust version and a public signature changed.
+`openehr` 0.18.0 was published 2026-12-24. The other seven crates move to 0.18.0
+too and are not yet published. A minor release because the minimum Rust version
+and a public signature changed.
 
 **If you validate records against archetypes read from ADL, upgrade.** Versions
 through 0.17.0 report conforming records as violations, and pass some that are

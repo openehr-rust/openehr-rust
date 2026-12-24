@@ -2396,6 +2396,9 @@ already at 18, so no upgrade was made.
 
 What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
 
+- [ ] **Release 0.18.0.** `openehr` was published 2026-12-24 from `de45d03`. Seven
+      crates, the tag, the SBOMs and the site remain; `agents/publishing.md`,
+      *State today*, has the dates and steps.
 - [x] **Release 0.17.0.** Published 2026-12-24 from `a41a381` (CI run
       51463413934). The tag `v0.17.0` is signed, the SBOMs are on its GitHub
       release, and the site is live from `54c8abd` (`W-24`).
