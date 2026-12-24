@@ -8,7 +8,7 @@
 //! like a complete one and is not.
 
 use crate::am::archetype::Archetype;
-use crate::am::archetype_hrid::answers;
+use crate::am::archetype_hrid::{ArchetypeHrid, answers};
 use crate::am::flatten::{FlattenError, flatten};
 use crate::am::repository::{ArchetypeRepository, RepositoryError, Resolved};
 use crate::am::validate::RepositoryOptions;
@@ -153,6 +153,51 @@ pub(super) fn retrieve(
     Ok(resolved)
 }
 
+/// The parent a specialised archetype names.
+fn named_parent(child: &Archetype) -> Result<String, LineageError> {
+    child
+        .parent_archetype_id()
+        .map(ToString::to_string)
+        .ok_or_else(|| LineageError::Merge {
+            archetype: child.archetype_id().to_string(),
+            error: FlattenError::NotItsParent {
+                reason: "the archetype does not say which one it specialises",
+            },
+        })
+}
+
+/// Follows the parents of the archetype named `id` up to the first for which
+/// `slots` answers with any, and gives those: a slot that names a nearer parent is
+/// meant before one that names a farther. Also whether that rests on an archetype
+/// of unestablished provenance.
+///
+/// An archetype marked flat still says what it specialises, so it is followed too.
+pub(super) fn slots_for_a_parent(
+    id: &str,
+    slots: &dyn Fn(&ArchetypeHrid) -> Vec<usize>,
+    repository: &dyn ArchetypeRepository,
+    options: RepositoryOptions,
+) -> Result<(Vec<usize>, bool), LineageError> {
+    let (mut found, mut on_trust) = (Vec::new(), false);
+    let mut at = retrieve(id, repository, options)?;
+    for above in (0..at.archetype().specialisation_depth()).rev() {
+        on_trust |= at.provenance().is_none();
+        let parent = named_parent(at.archetype())?;
+        found = parent
+            .parse::<ArchetypeHrid>()
+            .iter()
+            .flat_map(slots)
+            .collect();
+        if !found.is_empty() {
+            break;
+        }
+        if above > 0 {
+            at = retrieve(&parent, repository, options)?;
+        }
+    }
+    Ok((found, on_trust))
+}
+
 /// Merges `archetype` with its parent, that one with its own, and so on, taking
 /// each from `repository` (`K15.44`).
 ///
@@ -233,11 +278,7 @@ pub fn flatten_with_repository(
         if top.is_flat() {
             break;
         }
-        let Some(reference) = top.parent_archetype_id() else {
-            let reason = "the archetype does not say which one it specialises";
-            return Err(not_merged(&top, FlattenError::NotItsParent { reason }));
-        };
-        let resolved = retrieve(&reference.to_string(), repository, options)?;
+        let resolved = retrieve(&named_parent(&top)?, repository, options)?;
         let parent = resolved.archetype();
         if parent.specialisation_depth() != depth {
             return Err(wrong_depth(&top));

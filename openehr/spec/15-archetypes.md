@@ -177,8 +177,10 @@ before the code does.
   - The root of an archetype carries that archetype's identifier in place of a
     code ([Architecture Overview](https://specifications.openehr.org/releases/BASE/latest/architecture_overview.html),
     *Archetype-enabling of Reference Model Data*). It MUST be matched to a filled
-    slot that names the archetype, at any version with the same major number, or
-    else to an open slot for its class.
+    slot that names the archetype, at any version with the same major number; or
+    else, where a repository has its parents, to one that names the nearest of them
+    (amended 2026-12-24); or else to an open slot for its class. It MUST be checked
+    against its own archetype, which asks for all that its parents do.
   - A data value carries neither. It MUST be checked against the alternatives for
     the class nearest its own: one for `DV_CODED_TEXT` holds a coded text, though
     another allows any `DV_TEXT` (`A-181`). Where several are for that class each
@@ -192,7 +194,8 @@ before the code does.
     the verdict depends on it, the node MUST be reported unchecked (`K15.20`).
 
   Limits, and so declared: an archetype in a slot filled with another one may
-  specialise it. That is not looked up, and is reported unchecked. Whether the
+  specialise it. Without a repository, or where one does not have its parents, that
+  is not known, and is reported unchecked. Whether the
   record's root names the archetype it is checked against is left to the caller.
   Added 2026-12-24 (`A-177`, `A-179`, `A-180`).
 - **K15.42** **A specialised archetype MUST NOT pass a record by itself.** It

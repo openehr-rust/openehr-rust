@@ -24,7 +24,8 @@
 //!
 //! The one with its code. The root of an archetype carries that archetype's
 //! identifier instead, so it is matched to a filled slot that names the archetype
-//! or to an open one for its class. A data value carries neither, so each
+//! (or, with a repository, the nearest archetype it specialises), or to an open one
+//! for its class. A data value carries neither, so each
 //! alternative that allows its class is tried, and one it satisfies is enough
 //! (`K15.41`). A constraint on a class allows the classes that inherit from it.
 //!
@@ -107,7 +108,7 @@ use crate::am::constraint::{
     ArchetypeSlot, CAttribute, CAttributeTuple, CComplexObject, CObject, CPrimitive,
     CPrimitiveObject, CPrimitiveTuple, ConstraintStatus, NodeIdSyntax, is_c_string_pattern,
 };
-use crate::am::lineage::{LineageError, flatten_with_repository, retrieve};
+use crate::am::lineage::{LineageError, flatten_with_repository, retrieve, slots_for_a_parent};
 use crate::am::multiplicity::MultiplicityInterval;
 use crate::am::repository::ArchetypeRepository;
 use crate::am::rm_classes::rm_class_conforms_to;
@@ -867,6 +868,8 @@ struct Candidates {
     /// Slots filled with another archetype than the member names. It may
     /// specialise the one they name, and only its own text could say.
     perhaps: Vec<usize>,
+    /// Why that text was not to be had.
+    unknown: Option<LineageError>,
 }
 
 /// Finds them by the member's code, by the archetype it names where it is the
@@ -890,13 +893,13 @@ fn candidates(alternatives: &[CObject], node: Node<'_>) -> Candidates {
                     }),
                 )
             },
-            perhaps: Vec::new(),
+            ..Candidates::default()
         };
     };
     if let Some(at) = alternatives.iter().position(|a| a.node_id() == Some(id)) {
         return Candidates {
             matched: vec![at],
-            perhaps: Vec::new(),
+            ..Candidates::default()
         };
     }
     // The root of an archetype carries that archetype's identifier, not the code
@@ -904,18 +907,67 @@ fn candidates(alternatives: &[CObject], node: Node<'_>) -> Candidates {
     let (Some(_), Ok(filler)) = (node.archetype_details(), id.parse::<ArchetypeHrid>()) else {
         return Candidates::default();
     };
-    let named = those(
-        &|a| matches!(a, CObject::ArchetypeRoot(root) if names(root.archetype_ref(), &filler)),
-    );
+    let named = slots_naming(alternatives, &filler);
     if !named.is_empty() {
         return Candidates {
             matched: named,
-            perhaps: Vec::new(),
+            ..Candidates::default()
         };
     }
     Candidates {
         matched: those(&|a| matches!(a, CObject::Slot(_)) && allows_class(a, node)),
         perhaps: those(&|a| matches!(a, CObject::ArchetypeRoot(_)) && allows_class(a, node)),
+        unknown: None,
+    }
+}
+
+/// The slots filled with the archetype `filler` names.
+fn slots_naming(alternatives: &[CObject], filler: &ArchetypeHrid) -> Vec<usize> {
+    (0..alternatives.len())
+        .filter(|&at| {
+            matches!(&alternatives[at], CObject::ArchetypeRoot(root)
+                if names(root.archetype_ref(), filler))
+        })
+        .collect()
+}
+
+/// Asks the repository, where there is one, whether the archetype `node` names
+/// specialises one that a slot in `found.perhaps` does (`K15.41`). If so that is the
+/// slot it fills, and not an open one beside it. If not, it fills none of them.
+fn settle(
+    found: Candidates,
+    alternatives: &[CObject],
+    node: Node<'_>,
+    attr_path: &str,
+    ctx: &mut Ctx<'_>,
+) -> Candidates {
+    let (Some(repository), Some(id), false) = (
+        ctx.repository,
+        node.archetype_node_id(),
+        found.perhaps.is_empty(),
+    ) else {
+        return found;
+    };
+    let slots = |parent: &ArchetypeHrid| slots_naming(alternatives, parent);
+    let (named, on_trust) = match slots_for_a_parent(id, &slots, repository, ctx.options) {
+        Ok(answer) => answer,
+        Err(error) => {
+            return Candidates {
+                unknown: Some(error),
+                ..found
+            };
+        }
+    };
+    if on_trust {
+        ctx.on_trust(attr_path);
+    }
+    Candidates {
+        matched: if named.is_empty() {
+            found.matched
+        } else {
+            named
+        },
+        ..Candidates::default()
     }
 }
 
@@ -942,18 +994,28 @@ fn walk_child(
     const INHERITED: &str = "no alternative here accepts this node, and the parent archetype, \
                              which is not merged in, may have one that does (K15.11)";
 
-    let Candidates { matched, perhaps } = candidates(alternatives, child);
+    let found = settle(
+        candidates(alternatives, child),
+        alternatives,
+        child,
+        attr_path,
+        ctx,
+    );
+    let Candidates {
+        matched, perhaps, ..
+    } = found;
     for &at in &perhaps {
         counts[at].possible += 1;
     }
     let coded = child.archetype_node_id().is_some();
     if matched.is_empty() {
         if !perhaps.is_empty() {
-            ctx.unchecked(
-                attr_path,
-                "this node is the root of an archetype other than the one named here, and \
-                 whether that one specialises it is not known",
-            );
+            ctx.unchecked.push(Unchecked {
+                archetype_path: attr_path.to_owned(),
+                reason: "this node is the root of an archetype other than the one named here, \
+                         and whether it specialises that one is not known",
+                detail: found.unknown.map(|error| error.to_string()),
+            });
         } else if ctx.may_be_inherited(child) {
             ctx.unchecked(attr_path, INHERITED);
         } else if coded {
@@ -1193,7 +1255,14 @@ fn walk_archetype_root(
 
     // `K15.27`: a filler that cannot be had, or is not the one asked for, is a
     // refusal, never a pass.
-    let resolved = match retrieve(filled.archetype_ref(), repository, ctx.options) {
+    // The root of another archetype is here because that one specialises the one
+    // named (`settle`), and its own text asks for all this one does and more.
+    let own = node.archetype_node_id().filter(|id| {
+        id.parse::<ArchetypeHrid>()
+            .is_ok_and(|id| !names(filled.archetype_ref(), &id))
+    });
+    let reference = own.unwrap_or(filled.archetype_ref());
+    let resolved = match retrieve(reference, repository, ctx.options) {
         Ok(resolved) => resolved,
         Err(error) => {
             let reason = match &error {
