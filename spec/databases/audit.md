@@ -2053,7 +2053,7 @@ the row read back `is_deleted = true` with `data_json`, and `aql::execute`
 returned it as current. From an external audit (Codex, 2026-12-03); reproduced
 on SQLite 2026-12-04. In the published 0.12.0.
 
-Fixed 2026-12-04, not released. `VersionRow::project`, which every engine
+Fixed 2026-12-04, released in 0.13.0. `VersionRow::project`, which every engine
 passes through before writing, refuses the shape; the AQL executor and
 `openehr-axa` treat a row marked deleted as having no content. Held by
 `conformance::run_deletion_content`, which failed on SQLite before the change.
@@ -2072,7 +2072,7 @@ were all accepted. `latest_version` then answered 3 and `verify_versions`
 reported `PreviousMismatch` at version 2. Same audit; reproduced on SQLite
 2026-12-04. In the published 0.12.0.
 
-Fixed 2026-12-04, not released. `check_commit_rules` takes the incoming
+Fixed 2026-12-04, released in 0.13.0. `check_commit_rules` takes the incoming
 identifier and refuses one that does not sort after the head
 (`CommitError::NotAfterLatest`); `H5.8` states the order. Held by
 `conformance::run_append_order`, which failed on SQLite before the change.
@@ -2089,7 +2089,7 @@ the one passed as an argument, which is what the row records. `H5.22` checked
 membership only. Same audit; reproduced on SQLite 2026-12-04. In the published
 0.12.0.
 
-Fixed 2026-12-04, not released. `VersionRow::project` requires the reference to
+Fixed 2026-12-04, released in 0.13.0. `VersionRow::project` requires the reference to
 be of type `CONTRIBUTION` and to name the contribution committed into, and
 refuses with `NotInContribution`. Held by
 `conformance::run_contribution_identity`, which failed on SQLite before the
@@ -2107,7 +2107,7 @@ an `unknown` namespace were read back as none and `local`; a `GenericId` status
 reference was accepted and every later `get_ehr` failed to parse. Same audit;
 reproduced on SQLite 2026-12-04. In the published 0.12.0.
 
-Fixed 2026-12-04, not released, by refusal: `H5.24`, `require_storable_ehr`,
+Fixed 2026-12-04, released in 0.13.0, by refusal: `H5.24`, `require_storable_ehr`,
 `StoreError::Unsupported`. Held by `conformance::run_ehr_round_trip`, which
 failed on SQLite before the change. The shapes are **refused, not preserved**.
 
@@ -2216,7 +2216,7 @@ A refusal now names the construct or the column position, and a path only up to 
 
 Identifiers the caller wrote (an alias, a class name, a function or parameter name, an attribute name) are still named, so the refusal can be acted on, and are truncated as `lib:X11.7a` asks, in `openehr-axa`'s parameter refusals too. Held by `aql::tests::a_refusal_truncates_every_identifier_it_names`; the library's own alias check is `lib:A-97`. A short value typed without its quotes parses as an alias, and is named as one.
 
-**Fixed 2026-12-06**, not released. The published 0.10.0 to 0.13.0 were not each re-run.
+**Fixed 2026-12-06**, released in 0.13.1. The published 0.10.0 to 0.13.0 were not each re-run.
 
 ### D-51 — The archetype parsers and the AQL executor are not fuzzed — **Medium, fixed**
 

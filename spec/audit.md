@@ -26,11 +26,11 @@ generated DDL of all six dialects compared byte for byte; the three engines that
 can be provisioned locally actually provisioned and the DDL run against them;
 crates.io queried for what is already published.
 
-Thirty-four findings: three High (**W-01**, **W-02**, **W-04**), eighteen Medium
+Thirty-five findings: three High (**W-01**, **W-02**, **W-04**), eighteen Medium
 (**W-03**, **W-05**, **W-06**, **W-09**, **W-11**, **W-12**, **W-13**,
-**W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**, **W-32**, **W-33**, **W-34**), thirteen Low (**W-07**, **W-08**, **W-10**,
+**W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**, **W-32**, **W-33**, **W-34**), fourteen Low (**W-07**, **W-08**, **W-10**,
 **W-15**, **W-17**, **W-19**, **W-21**, **W-22**, **W-26**, **W-27**,
-**W-28**, **W-30**, **W-31**). **Thirty-two are fixed**; **W-03** is fixed going forward only, because the
+**W-28**, **W-30**, **W-31**, **W-35**). **Thirty-three are fixed**; **W-03** is fixed going forward only, because the
 published `openehr` 0.1.0 is immutable and keeps its wrong `repository` field.
 
 **W-09 through W-18 were added on 2026-08-20 and -21**, outside the original audit date
@@ -1498,6 +1498,19 @@ its log on, and the chain is checked only when someone runs the check.
 `check-docs.py` now fails on "not implemented" beside a requirement a matrix marks
 satisfied, in every document. A denial that names no requirement next to it is
 still not seen.
+
+## W-35 — The registers called released fixes unreleased — **Low, fixed**
+
+Found 2026-12-24. A finding's entry is written when it is fixed, before the fix
+ships, so it ends "not released". Sixty-four entries still said that: fifty-nine
+in `openehr/spec/audit.md` and five in `spec/databases/audit.md`, about fixes
+that went out in 0.13.0 to 0.17.0. A reader deciding whether an upgrade fixes a
+problem was told that it does not.
+
+**Fixed.** Each now names the first release whose tagged tree records the finding
+as fixed. `check-docs.py` fails when an entry that said "not released" in the
+commit that recorded the last release still says it, so that commit has to
+correct them (`agents/publishing.md`).
 
 ## Publish-age waivers
 
