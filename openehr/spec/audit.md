@@ -15,7 +15,7 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**181 findings, 181 in the table below: 24 High, 91 Medium, 66 Low. 173 fixed or
+**182 findings, 182 in the table below: 24 High, 92 Medium, 66 Low. 174 fixed or
 classified, 8 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
@@ -134,7 +134,7 @@ in the documentation, which is the class this register most exists to catch.
 | A-15 | High | Append-only was enforced in the schema on two engines of five | **fixed**, verified on PostgreSQL 18 and MySQL 8.4 |
 | A-16 | High | `Time`/`DateTime` panicked on a multi-byte character in the offset | **fixed**, regression pinned |
 | A-17 | Medium | The first property tests passed vacuously | **fixed**, mutation-verified |
-| A-40 | Medium | The Archetype Model is specified and mostly not implemented: §15 and `S1.21` are in force, 13 of the 43 archetype requirements with no code | open — object model, in-memory-archetype validation, and repository resolution of a filled slot built 2026-08-26/30; since 2026-12-24 an ADL 2 file's header, `language`, `definition` and `terminology` build an `Archetype` (`K15.35`) and its `description` is read (`K15.37`); an archetype is merged with its parent, one level at a time and refusing what it cannot (`K15.43`); `rules` and `annotations`, ADL 1.4 bodies, merging through a repository and template expansion are not built |
+| A-40 | Medium | The Archetype Model is specified and mostly not implemented: §15 and `S1.21` are in force, 13 of the 44 archetype requirements with no code | open — object model, in-memory-archetype validation, and repository resolution of a filled slot built 2026-08-26/30; since 2026-12-24 an ADL 2 file's header, `language`, `definition` and `terminology` build an `Archetype` (`K15.35`) and its `description` is read (`K15.37`); an archetype is merged with its parents, refusing what it cannot (`K15.43`, `K15.44`); `rules` and `annotations`, ADL 1.4 bodies and template expansion are not built |
 | A-41 | Low | The conformance matrix's own totals went stale a second time — 291 claimed, 300 in one sentence, 311 in the rows | **fixed** — re-derived mechanically to 344 on 2026-08-26 |
 | A-42 | Medium | Three invariants checked at construction and nowhere else: `AUDIT_DETAILS.System_id_valid`/`Change_type_valid` on a `VERSION`'s own `commit_audit`, `ISM_TRANSITION.Transition_valid`, `INTERVAL_EVENT.Math_function_validity` — `A-23`'s exact shape, recurring | **fixed** — a shared `check_audit_details` helper, and one group-membership check each beside the sibling check already there |
 | A-43 | Low | `base::Interval<T>` had only the BASE foundation type's element-membership function (`has`, named `contains` here); `intersects` and interval-vs-interval `contains` did not exist | **fixed** — `contains_interval` and `intersects`, both checked exactly at shared open/closed boundaries rather than approximated |
@@ -276,6 +276,7 @@ in the documentation, which is the class this register most exists to catch.
 | A-180 | Medium | `am::validate` never decided a choice of data values. A value has no `archetype_node_id`, so with two alternatives it was unchecked even when its class allowed only one, and an alternative with `occurrences matches {1}` was reported missing though the value was there. Found 2026-12-24. | **fixed** 2026-12-24 (`K15.41`): the class decides, and within one class each alternative is tried. 0.18.0 and earlier are affected. Released in 0.19.0 |
 | A-181 | Medium | The fix for `A-180` accepted a value under any alternative whose class allows it. Where an archetype limits `DV_CODED_TEXT` and also allows `DV_TEXT`, a coded text that broke its own limit passed as a `DV_TEXT`. The same code counted `id2` and an `id2.1` beside it apart, so a record could hold more of the two than the one limit allows. Found 2026-12-24 by checking records against merged archetypes. | **fixed** 2026-12-24 (`K15.41`): the alternatives for the nearest class are the ones tried, and a node's count includes those that redefine it. Never released: 0.18.0 has `A-180` instead |
 | A-182 | Medium | `am::parse_definition` misread the strength of a terminology constraint. ADL 2 writes `defining_code matches {preferred [ac1]}`; it was read as a node of class `preferred` with the code `ac1`, and nothing said so. The published grammar has no rule for the four words, only the text does. No file of the public corpus uses one. Found 2026-12-24 by a test that compares two constraints. | **fixed** 2026-12-24: `required`, `extensible`, `preferred` and `example` are read into `constraint_status`. 0.18.0 and earlier are affected. Released in 0.19.0 |
+| A-183 | Medium | An archetype in a filled slot was resolved only where the repository held one with exactly the version text the slot wrote. A slot that names `…device.v1` got "a different archetype than the one requested" for `…device.v1.0.3`, so its content was left unchecked. 315 of the 350 such references in the public ADL 2 corpus state the major version alone. No record passed because of it. A slot that names an archetype with a namespace was never resolved either. Found 2026-12-24 while finding parents by the same rule. | **fixed** 2026-12-24: the answer is held to each part of the version, the maturity and the namespace the reference states (`K15.26`). 0.19.0 and earlier are affected |
 
 
 ---
@@ -2459,14 +2460,13 @@ and the two header readers are the parsers this crate has, and each is
 tested for exactly that discipline (the matrix names the tests). Still fully
 absent: ADL 1.4 ingestion (`K15.8`–`K15.10`) and template expansion or
 operational template (`K15.14`–`K15.17`). Flattening is partly built since
-2026-12-24: `am::flatten` merges an archetype with its parent and refuses what it
-cannot merge (`K15.43`). For a caller, the practically important
+2026-12-24: an archetype is merged with its parents, and what cannot be merged is
+refused (`K15.43`, `K15.44`). For a caller, the practically important
 sentence is now narrower still: this crate can tell you whether a
 `COMPOSITION` conforms to an archetype it already holds in memory or can
 retrieve through a repository it is given, and still cannot tell you whether
 it conforms to the *published* archetype named on the instance, because
-nothing here reads a whole ADL source into an `Archetype` or fetches and merges
-the parents of a specialised one. A filled `ARCHETYPE_SLOT`
+nothing here reads a whole ADL source into an `Archetype`. A filled `ARCHETYPE_SLOT`
 is checked against `is_closed`/`any_allowed()` since `A-60`, which closed
 the `crate::path` residual this paragraph used to name (`Node` did not
 expose `ARCHETYPED.archetype_id` at all); a *restricted* slot's filler —

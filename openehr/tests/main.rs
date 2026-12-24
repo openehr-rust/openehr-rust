@@ -9,6 +9,7 @@ mod adl_corpus;
 mod archetype_containers;
 mod archetype_existence;
 mod archetype_flattening;
+mod archetype_lineage;
 mod archetype_matching;
 mod archetype_model;
 mod archetype_sections;

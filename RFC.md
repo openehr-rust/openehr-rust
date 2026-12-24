@@ -82,7 +82,7 @@ is by magnitude, and Rust does not permit both through the standard traits.
 
 `lib:S1.4` excluded it; the exclusion was withdrawn on 2026-08-26 and
 [§15](openehr/spec/15-archetypes.md) now specifies it. `openehr::am` is the AOM2
-object model; 13 of the 43 archetype requirements have no code (`lib:A-40`).
+object model; 13 of the 44 archetype requirements have no code (`lib:A-40`).
 
 - **Which comes first for you: validating data against an operational template
   you already have, or parsing ADL to produce one?** Deployed tooling emits
@@ -118,7 +118,7 @@ theoretical one, say so — that changes its priority:
 | `lib:A-02` | ISO 8601 basic format (`20240501`) is refused, by decision |
 | `lib:A-08` | The `property` and `extract_*` terminology groups are not carried |
 | `lib:A-10` | `X11.24`'s fail-closed default has no provokable error path to test |
-| `lib:A-40` | The Archetype Model is specified and 13 of the 43 archetype requirements have no code |
+| `lib:A-40` | The Archetype Model is specified and 13 of the 44 archetype requirements have no code |
 | `lib:A-87` | A party with no `_type` and no other member is read as the record's subject (`PARTY_SELF`) |
 | `lib:A-151` | A zero `HISTORY.period` is reported under openEHR's `Periodic_validity`, which it does not break |
 | `lib:A-152` | An AQL literal holding a non-finite number is written as text that reads back as a path |

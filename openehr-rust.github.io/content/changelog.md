@@ -5,6 +5,20 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
+## Unreleased
+
+- **A record is checked against a specialised archetype and all of its parents**
+  (`lib:K15.44`). `validate_with_repository` takes the parents from the repository
+  you give it, for the archetype itself and for one that fills a slot. When a parent
+  cannot be found or merged, the report says why and does not pass.
+- `am::flatten_with_repository` does the merge alone. To check many records against
+  one archetype, merge it once and give the result.
+- **A slot that names `v1` accepts `v1.0.3` from the repository** (`lib:A-183`). Before,
+  the version had to match as text, so a slot that names only a major version, as most
+  published ones do, was reported unchecked.
+  If your repository returns a release for a major version, records now get a verdict
+  there, and can have new violations.
+
 ## 0.19.0 — 2026-12-24
 
 All eight crates move to 0.19.0. A minor release because

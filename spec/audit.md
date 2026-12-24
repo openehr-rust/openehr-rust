@@ -1328,6 +1328,10 @@ open for the same reason.
 `openehr-rust.github.io/` at `4230176`. The deploy run (51661622317) succeeded, and
 the live home page reads `openehr = "0.18"`. Still open for the same reason.
 
+**2026-12-24, 0.19.0.** The sibling repository is at `458c8aa`, whose tree is
+`openehr-rust.github.io/` at `6baeeb3`. The deploy run (51682866547) succeeded, and
+the live home page reads `openehr = "0.19"`. Still open for the same reason.
+
 ## W-25 — CI does not run some checks the tree provides — **Medium, fixed**
 
 Found 2026-12-04, the same way. In `.github/workflows/ci.yml`:

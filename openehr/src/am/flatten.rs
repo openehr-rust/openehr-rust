@@ -11,6 +11,10 @@
 //! merge yet is refused too, with the reason, and [`FlattenError`] keeps the two
 //! apart.
 //!
+//! This takes the parent, and merges one level.
+//! [`flatten_with_repository`](crate::am::flatten_with_repository) finds every
+//! parent and merges them all.
+//!
 //! # What is refused as not supported
 //!
 //! - A slot whose filler, or whose narrower definition, has to be compared with

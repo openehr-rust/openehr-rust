@@ -114,7 +114,7 @@
 //! were excluded outright until 2026-08-26; `S1.4` is now withdrawn and §15
 //! requires them. [`am`] is the AOM2 object model, readers for most of an ADL 2
 //! file, a check of a record against an archetype, and a merge of a specialised
-//! archetype with its parent. **There is no reader for a whole ADL file or for
+//! archetype with its parents. **There is no reader for a whole ADL file or for
 //! ADL 1.4, and no template expansion.** [`validation`] is Reference-Model-level,
 //! and a pass there says nothing about an archetype (`K15.30`). See `spec/15-archetypes.md` and finding `A-40`.
 //!

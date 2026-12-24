@@ -39,7 +39,7 @@ substitution.
 | FHIR | openEHR | Note |
 | --- | --- | --- |
 | Resource | `COMPOSITION`, `EHR_STATUS`, `FOLDER`, … | openEHR has ~90 RM classes, not resource types |
-| Profile / StructureDefinition | **Archetype** (ADL), **Template** | partly implemented: the object model, validating an instance against one already in memory, and readers for an ADL 2 file's header, `language`, `description`, `definition` and `terminology`, which build an `Archetype` from 1,008 of 1,379 published files as of 2026-12-24 (`openehr::am`, `openehr/spec/corpus.md`); a specialised archetype is merged with its parent (`openehr::am::flatten`); no `rules` or `annotations` reader, or template expansion (`lib:A-40`) |
+| Profile / StructureDefinition | **Archetype** (ADL), **Template** | partly implemented: the object model, validating an instance against one already in memory, and readers for an ADL 2 file's header, `language`, `description`, `definition` and `terminology`, which build an `Archetype` from 1,008 of 1,379 published files as of 2026-12-24 (`openehr::am`, `openehr/spec/corpus.md`); a specialised archetype is merged with its parents (`openehr::am::flatten_with_repository`); no `rules` or `annotations` reader, or template expansion (`lib:A-40`) |
 | FHIRPath | **openEHR path**, and **AQL** for query | paths are implemented; `openehr` parses AQL, and `openehr-store` runs a bounded subset (`db:P6.20`) |
 | Search parameter | — | the composition index, filtered as an AQL `FROM` would |
 | `meta.versionId` | `OBJECT_VERSION_ID` — `object::system::tree` | carries the *creating system*, which is what keeps two offline systems' "version 2" distinct |

@@ -1551,8 +1551,12 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
 - [x] **Merging an archetype with its parent** (`K15.12`, `K15.13`, `K15.43`).
       2026-12-24: `am::flatten`, one level for each call. 207 of the corpus's 267
       specialised archetypes merge (`openehr/spec/corpus.md`, run 16).
-- [ ] **The rest of flattening** (`K15.11`): merge a lineage through
-      `ArchetypeRepository` and have `validate_with_repository` use it; compare slot
+- [x] **Merging a whole lineage through a repository** (`K15.44`, `A-183`).
+      2026-12-24: `am::flatten_with_repository`, which `validate_with_repository`
+      uses for the archetype it is given and for each filler.
+- [ ] **A filler that specialises the archetype a slot names**: it is reported
+      unchecked, and with a repository its lineage would say. — **M**
+- [ ] **The rest of flattening** (`K15.11`): compare slot
       assertions (`K15.10`), which three corpus fixtures need. — **L**
 - [ ] **Template expansion and the operational template** (`K15.14`,
       `K15.15`, `K15.17`). — **XL**
@@ -2402,7 +2406,7 @@ What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
 
 - [x] **Release 0.19.0.** Published 2026-12-24 from `f1f908c` (CI run
       51677223450). The tag `v0.19.0` is signed and is on that commit, and the
-      SBOMs are on its GitHub release.
+      SBOMs are on its GitHub release. The site is live from `6baeeb3` (`W-24`).
 - [x] **Release 0.18.0.** Published 2026-12-24 from `de45d03` (CI run
       51628750958). The tag `v0.18.0` is signed and is on that commit, and the
       SBOMs are on its GitHub release. The site is live from `4230176` (`W-24`).
