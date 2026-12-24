@@ -41,8 +41,9 @@ this afternoon, one of the projects below is the better answer.
   header, `language`, `description`, `definition` and `terminology` — and nothing above those. Until
   2026-08-26 the Archetype Model was excluded by decision (`lib:S1.4`); it is
   now specified by `lib:S1.21` and `openehr/spec/15-archetypes.md`, and
-  15 of the 42 archetype requirements are unbuilt (`lib:A-40`): no parser for a whole ADL
-  archetype, no ADL 1.4, no OPT, no flattening, no template expansion. The
+  13 of the 43 archetype requirements are unbuilt (`lib:A-40`): no parser for a whole ADL
+  archetype, no ADL 1.4, no OPT, no template expansion. A specialised archetype is
+  merged with its parent one level at a time, and some are refused (`lib:K15.43`). The
   readers build an `Archetype` from 1,008 of the 1,379 ADL 2 files in
   `openEHR/adl-archetypes` as of 2026-12-24 and refuse the rest by name
   (`openehr/spec/corpus.md`) — a parser, not archetype support. Archie

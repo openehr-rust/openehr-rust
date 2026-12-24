@@ -32,7 +32,7 @@ Doctests count as tests: they compile and run in CI (`T13.8`).
 ## Totals
 
 Counted mechanically from the tables below, with every requirement id in
-`spec/*.md` checked to appear exactly once — **402 ids, 402 covered, none
+`spec/*.md` checked to appear exactly once — **403 ids, 403 covered, none
 missing**. CI checks this sentence and the newest column of the status table
 against the rows (`A-117`).
 
@@ -94,19 +94,19 @@ with `A-133` and `A-134`: 377 ids, 302 **•**; then `L10.24`, with `A-135`: 378
 `A-139`: 382 ids, 307 **•**; then `Q12.7h`, with `A-140`: 383 ids, 308 **•**; then `Q12.7i`, with
 `A-141`: 384 ids, 309 **•**; then `Q12.7j`, with `A-142`: 385 ids, 310 **•**; then `Q12.7k`, with
 `A-143`: 386 ids, 311 **•**; then `Q12.7l`, with `A-144`: 387 ids, 312 **•**; then `Q12.7m`, with
-`A-146`: 388 ids, 313 **•**; then `Q12.9f`, with `A-154`: 389 ids, 314 **•**; then `Q12.9g` and `Q12.9h`, the `VERSION` class and root predicates: 391 ids, 316 **•**; then `Q12.9i`, with `A-157`: 392 ids, 317 **•**; then `Q12.9j`, with `A-163`: 393 ids, 318 **•**; then `K15.35` and `K15.36`, with `A-170`–`A-172`, 2026-12-24: 396 ids, 321 **•**; then `K15.37`: 397 ids, 322 **•**; then `K15.38`, with `A-173`–`A-176`: 398 ids, 323 **•**; then `K15.39`: 399 ids, 324 **•**; then `K15.40`: 400 ids, 325 **•**; then `K15.41` and `K15.42`, with `A-177`–`A-180`: 402 ids, 327 **•**.
+`A-146`: 388 ids, 313 **•**; then `Q12.9f`, with `A-154`: 389 ids, 314 **•**; then `Q12.9g` and `Q12.9h`, the `VERSION` class and root predicates: 391 ids, 316 **•**; then `Q12.9i`, with `A-157`: 392 ids, 317 **•**; then `Q12.9j`, with `A-163`: 393 ids, 318 **•**; then `K15.35` and `K15.36`, with `A-170`–`A-172`, 2026-12-24: 396 ids, 321 **•**; then `K15.37`: 397 ids, 322 **•**; then `K15.38`, with `A-173`–`A-176`: 398 ids, 323 **•**; then `K15.39`: 399 ids, 324 **•**; then `K15.40`: 400 ids, 325 **•**; then `K15.41` and `K15.42`, with `A-177`–`A-180`: 402 ids, 327 **•**; then `K15.43`, with `K15.12` and `K15.13`: 403 ids, 330 **•**.
 
 | Status | 2026-12-13 | 2026-12-12 | 2026-09-03 | 2026-08-30 | 2026-08-26 | 2026-07-31 |
 | --- | --- | --- | --- | --- | --- | --- |
-| • verified | 327 | 288 | 271 | 268 | 258 | 175 |
+| • verified | 330 | 288 | 271 | 268 | 258 | 175 |
 | doc | 33 | 33 | 33 | 33 | 33 | 30 |
-| **spec** — in force, unimplemented | 16 | 16 | 16 | 18 | 28 | — |
+| **spec** — in force, unimplemented | 14 | 16 | 16 | 18 | 28 | — |
 | type | 13 | 13 | 13 | 13 | 13 | — |
 | — out of scope | 9 | 8 | 8 | 8 | 8 | 6 |
 | ? implemented, untested | 3 | 3 | 3 | 3 | 3 | 54 |
 | withdrawn | 1 | 1 | 1 | 1 | 1 | — |
 | open | 0 | 0 | 0 | 0 | 0 | 4 |
-| **total requirements** | **402** | **362** | **346** | **344** | **344** | 269 |
+| **total requirements** | **403** | **362** | **346** | **344** | **344** | 269 |
 
 The **spec** rows are §15 plus `S1.21`, added on 2026-08-26 when `S1.4` was
 withdrawn and the Archetype Model brought into scope. There were 32 of them that
@@ -123,7 +123,8 @@ it (`A-62`–`A-67`), leaving **16**. `K15.32` — an unstated `occurrences`
 stays unstated and is inferred only by AOM2's own rule — was added later
 that day and satisfied in the same commit (`A-71`), so it never joined the
 block. `K15.33` likewise arrived satisfied with `A-85`, and `K15.34` with
-`A-98`: 35 ids in §15, 16 of them still **spec**.
+`A-98`: 35 ids in §15, 16 of them still **spec**. On 2026-12-24 `K15.12` and
+`K15.13` followed, with `K15.43`, leaving **14**.
 They remain a large block of unsatisfied requirements this crate has carried
 since 2026-08-26, and they are counted here rather than described elsewhere so
 that the size of the gap is a number a reader can see.
@@ -529,7 +530,7 @@ Process requirements; they govern this specification rather than the code.
 ## §15 Archetypes and templates — `K15`
 
 The section was added on 2026-08-26 when `S1.4` was withdrawn. **Nineteen
-ids are satisfied and sixteen are not** (thirty-five since `K15.34`):
+ids were satisfied and sixteen were not** at `K15.34`; the rows below are current:
 `openehr::am` is the AOM2 object model,
 `openehr::am::validate` (2026-08-30) checks a Reference Model instance against
 an `Archetype` already held in memory, `openehr::am::repository` plus
@@ -538,8 +539,8 @@ filler through a caller-supplied repository — `openehr` performs no I/O
 itself (`K15.25`) — and `openehr::am::cadl` (2026-09-02, `A-62`–`A-67`) reads
 an archetype's `definition` section, refusing what it does not implement by
 name (`K15.6`, `K15.7`). No code in this crate reads a *whole* ADL archetype
-into an `Archetype`, reads an ADL 1.4 body, flattens a specialised archetype,
-or expands a template — so what `validate_with_repository` checks is the
+into an `Archetype`, reads an ADL 1.4 body, or expands a template, and
+`am::flatten` (`K15.43`) runs only when a caller asks — so what `validate_with_repository` checks is the
 definition each resolved archetype gives as its own, not as a flattened OPT2
 would be, and that scope limit is stated in its own module documentation
 rather than left for the row below to imply more. A filled `ARCHETYPE_SLOT` is
@@ -562,7 +563,9 @@ off **spec** when the code implements it *and* a named test exercises it
 | K15.5 | spec | ADL 2 in full. `am::adl2::parse_header` (the header) and `am::cadl::parse_definition` (`definition`'s own `c_complex_object` — every node kind, `A-62`–`A-67`, `A-72`–`A-77`, `A-148`–`A-150`, `K15.40`) read two sections, `K15.35` two more and `K15.37` the `description`; the first four build an `Archetype`. No reader for `rules`, `annotations` or `component_terminologies`, and no function that reads a file whole — **A-40** |
 | K15.6–K15.7 | • | `am::cadl::tests::a_slot_assertion_using_a_quoted_string_instead_of_a_regex_is_refused`, `…an_unterminated_contained_regexp_is_refused_naming_it`, `…an_unwrapped_intervals_kind_is_decided_by_its_first_bounds_token` (its three refusals; three temporal ones became parses with `A-149`), `…malformed_primitives_and_slots_are_refused` (malformed generic types and ADL 1.4's ODIN block, `A-150`), `…trailing_content_after_the_root_is_refused`, `…a_name_that_is_not_an_identifier_is_refused_by_name`, `…a_tuple_over_something_that_is_not_an_attribute_name_is_refused` (`A-168`), `…a_number_and_a_duration_no_value_can_hold_are_refused` (the declared departure, `A-169`), `…a_relop_interval_is_read_as_one_open_ended_bound` (its two refusals); `am::adl2::tests::a_trailing_concept_section_is_refused_not_silently_accepted`; `am::adl14::tests::missing_concept_section_is_refused_not_defaulted`. **Scope:** proven for the parsers that exist — `am::cadl` and the two header readers — each refusing an unimplemented construct by name at its offset and returning no partial tree; binding on any parser `K15.5` later adds |
 | K15.8–K15.10 | spec | ADL 1.4 ingestion, provenance, and the assertion subset |
-| K15.11–K15.13 | spec | specialisation, flattening, and the narrowing check |
+| K15.11 | spec | Built in part, as `am::flatten` (`K15.43`): one level for each call, and what it cannot merge is refused. It becomes **•** when a lineage is merged in one step and the refusals `K15.43` lists are gone |
+| K15.12 | • | `archetype_flattening::a_lineage_is_merged_from_the_top_down`, `…an_archetype_not_a_level_below_its_parent_is_refused` |
+| K15.13 | • | `archetype_flattening::a_count_only_narrows`, `…an_attribute_only_narrows`, `…a_value_only_narrows`, `…a_class_may_become_one_that_inherits_from_it`, `…an_added_choice_is_one_the_parent_allows`, `…a_node_keeps_its_kind_unless_it_said_nothing`; `am::narrowing::tests` (primitive values). **Scope:** where neither constraint can be shown to be the narrower, the child is refused as not supported, not as a defect |
 | K15.14–K15.17 | spec | template expansion and operational templates, both directions |
 | K15.18–K15.23 | • | `am::validate::tests::a_matching_instance_is_conformant`, `…a_missing_mandatory_element_is_a_violation`, `…an_unrecognised_node_id_is_a_violation`, `…an_alternative_below_its_own_mandatory_occurrences_is_a_violation`, `…a_closed_slot_that_was_filled_anyway_is_a_violation`, `…a_restricted_open_slots_filler_is_unchecked_not_silently_passed`, `…an_attribute_tuple_matching_no_row_is_a_violation`, `…a_c_integer_range_rejects_a_value_outside_it`, `…a_c_string_pattern_is_unchecked_even_with_no_literals_to_check`, `…a_c_terminology_code_checks_against_the_archetypes_own_value_set`, `…the_wrong_root_rm_class_is_a_single_violation_not_a_cascade`. **Scope:** against an `Archetype` already in memory, not a flattened OPT2 (`K15.11`, `K15.15` are not implemented) — see `openehr::am::validate`'s own module documentation |
 | K15.24–K15.27 | • | `am::repository::tests::a_resolved_archetype_without_provenance_says_so`, `…a_resolved_archetype_with_provenance_carries_it`, `…each_failure_kind_names_what_happened`, `…a_fixed_repository_can_stand_in_for_a_real_one_in_a_test`; `am::validate::tests::a_repository_resolved_filler_validates_the_same_subtree`, `…a_retrieval_failure_is_unchecked_and_names_what_happened`, `…a_repository_returning_a_different_archetype_is_unchecked_not_used`, `…unestablished_provenance_is_unchecked_unless_the_caller_opts_in`. **Scope:** resolves `C_ARCHETYPE_ROOT` fillers only. An `ARCHETYPE_SLOT` is checked against its own `is_closed`/`any_allowed()` rule through `crate::path::Node::archetype_details` (`A-60`, `…a_closed_slot_that_was_filled_anyway_is_a_violation`); a slot restricted by `include`/`exclude` assertions carries them (`A-66`) and does not evaluate them — `K15.10`'s remainder — so its filler is reported unchecked, naming the filler's archetype id |
@@ -577,5 +580,6 @@ off **spec** when the code implements it *and* a named test exercises it
 | K15.38 | • | `archetype_existence::an_attribute_with_no_stated_existence_may_be_absent`, `…a_prohibited_attribute_that_is_present_is_a_violation`, `…a_required_child_of_an_absent_attribute_is_a_violation`, `…a_container_with_no_stated_cardinality_holds_as_many_as_the_model_allows`, `…a_container_not_declared_as_one_still_holds_as_many_as_the_model_allows`, `…an_attribute_with_no_child_constraints_allows_any_value`, `…a_cardinality_applies_to_an_empty_container_only_where_the_model_requires_it` |
 | K15.39 | • | `archetype_containers::a_repeatable_child_of_a_container_needs_no_cardinality`, `…a_repeatable_child_of_a_single_value_is_refused`, `…an_inherited_attribute_and_a_generic_class_are_known`, `…a_differential_path_is_answered_as_far_as_it_can_be`, `…a_child_of_an_unlimited_container_is_unlimited`, `…the_json_form_keeps_what_is_a_container`; `openehr-assets`: `an_attribute_is_a_container_exactly_where_the_reference_model_says`, every class and attribute of RM 1.1.0 |
 | K15.40 | • | `archetype_sibling_order::a_marker_is_carried_by_the_node_it_is_written_before`, `…a_marker_names_a_node_identifier`, `…a_malformed_marker_is_refused_where_it_goes_wrong`, `…every_kind_of_node_can_carry_a_marker`, `…a_marker_survives_json_and_its_absence_adds_nothing`, `…a_marker_that_cannot_name_a_node_of_the_parent_is_refused`, `…a_marker_the_parent_could_satisfy_is_accepted`. **Scope:** whether the parent has the node is not checked |
-| K15.41 | • | `archetype_matching::a_subclass_is_accepted_where_its_parent_is_allowed`, `…a_choice_of_classes_is_decided_by_the_class`, `…a_choice_within_one_class_is_decided_by_trying_each`, `…a_choice_that_cannot_be_checked_in_full_is_unchecked`, `…an_archetype_in_an_open_slot_is_matched_to_it`, `…an_archetype_in_a_filled_slot_is_matched_by_the_archetype_it_names`, `…a_namespace_does_not_keep_a_filler_from_its_slot`, `…a_required_slot_is_not_missing_while_a_node_may_fill_it`; `openehr-assets`: `a_class_conforms_to_exactly_the_classes_the_reference_model_says` |
+| K15.41 | • | `archetype_matching::a_subclass_is_accepted_where_its_parent_is_allowed`, `…a_choice_of_classes_is_decided_by_the_class`, `…a_choice_within_one_class_is_decided_by_trying_each`, `archetype_flattening::a_value_is_checked_against_the_choice_for_its_own_class`, `…a_choice_removed_does_not_hide_another_for_its_class`, `…an_excluded_node_does_not_count_those_that_replace_it`, `…a_choice_that_cannot_be_checked_in_full_is_unchecked`, `…an_archetype_in_an_open_slot_is_matched_to_it`, `…an_archetype_in_a_filled_slot_is_matched_by_the_archetype_it_names`, `…a_namespace_does_not_keep_a_filler_from_its_slot`, `…a_required_slot_is_not_missing_while_a_node_may_fill_it`; `openehr-assets`: `a_class_conforms_to_exactly_the_classes_the_reference_model_says` |
 | K15.42 | • | `archetype_matching::a_specialised_archetype_alone_never_passes_a_record`, `…what_a_specialised_archetype_states_itself_is_still_checked`, `…a_specialised_filler_is_unchecked_and_nothing_around_it_is`, `…an_archetype_is_flat_unless_it_specialises_another`. **Scope:** `Archetype::as_flat` is the caller's word, and is not checked |
+| K15.43 | • | `archetype_flattening::what_is_not_changed_is_inherited_and_what_is_added_goes_last`, `…a_node_that_occurs_once_is_replaced_and_one_that_repeats_stays`, `…an_excluded_node_is_kept_with_nothing_below_it`, `…a_shared_count_that_cannot_be_stated_is_refused`, `…markers_order_the_merged_nodes`, `…a_path_reaches_the_node_it_names`, `…a_path_to_nothing_is_refused`, `…a_reference_to_a_node_is_kept_or_written_out`, `…a_slot_is_closed_narrowed_or_filled`, `…the_terminology_is_the_sum_of_both`, `…only_languages_both_have_are_kept`, `…a_record_is_checked_against_what_the_parent_asks_too`, `…an_archetype_built_in_memory_is_refused_rather_than_guessed_at`. **Scope:** one level, and the refusals the requirement lists |

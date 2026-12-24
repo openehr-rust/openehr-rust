@@ -26,7 +26,8 @@
 //! extraction that misses the boundary is a refusal, not a pass (`K15.7`).
 
 use openehr::am::{
-    Archetype, parse_adl2_header, parse_definition, parse_language, parse_terminology,
+    Archetype, FlattenError, flatten, parse_adl2_header, parse_definition, parse_language,
+    parse_terminology,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -101,8 +102,12 @@ fn build(source: &str) -> Result<Archetype, String> {
         languages.original_language().code_string(),
     )
     .map_err(|e| format!("terminology: {}", e.reason))?;
-    Archetype::new(header.archetype_id, definition, terminology)
-        .map_err(|e| format!("archetype: {} {}", e.reason, e.input))
+    let archetype = Archetype::new(header.archetype_id, definition, terminology)
+        .map_err(|e| format!("archetype: {} {}", e.reason, e.input))?;
+    Ok(match header.specializes {
+        Some(parent) => archetype.specialising(parent),
+        None => archetype,
+    })
 }
 
 fn walk(dir: &Path, ext: &str, out: &mut Vec<PathBuf>) {
@@ -281,6 +286,124 @@ fn every_adl2_corpus_file_is_built_or_refused_by_stage() {
         "no .adls files under {}",
         corpus.display()
     );
+}
+
+/// The key a parent is looked up by: the identifier without its namespace, minor
+/// and patch versions.
+fn key(id: &str) -> String {
+    let bare = id.rsplit_once("::").map_or(id, |(_, bare)| bare);
+    let parts: Vec<&str> = bare.splitn(4, '.').take(3).collect();
+    parts.join(".").to_lowercase()
+}
+
+/// The archetype `id` names. The corpus holds copies of some under one name, so
+/// it is the copy nearest to the file that names it.
+fn nearest<'a>(
+    built: &'a [(PathBuf, Archetype)],
+    id: &str,
+    near: &Path,
+) -> Option<&'a (PathBuf, Archetype)> {
+    let shared = |path: &Path| {
+        let steps = path.components().zip(near.components());
+        steps.take_while(|(a, b)| a == b).count()
+    };
+    built
+        .iter()
+        .filter(|(_, archetype)| key(&archetype.archetype_id().to_string()) == key(id))
+        .max_by_key(|(path, _)| shared(path))
+}
+
+/// One archetype merged with its whole lineage, each parent looked up by name.
+fn flat(
+    (path, archetype): &(PathBuf, Archetype),
+    built: &[(PathBuf, Archetype)],
+    depth: usize,
+) -> Result<Archetype, String> {
+    if archetype.is_flat() {
+        return Ok(archetype.clone());
+    }
+    let parent = archetype
+        .parent_archetype_id()
+        .and_then(|id| nearest(built, &id.to_string(), path))
+        .filter(|_| depth < 10)
+        .ok_or("no parent: not in the corpus, or not built")?;
+    let parent = flat(parent, built, depth + 1).map_err(|why| {
+        let why = why.trim_start_matches("parent: ");
+        format!("parent: {why}")
+    })?;
+    flatten(archetype, &parent).map_err(|error| match error {
+        FlattenError::Invalid { rule, path } => format!("invalid: {rule}\t{path}"),
+        FlattenError::Unsupported { reason, path } => format!("not supported: {reason}\t{path}"),
+        other => format!("other: {other}"),
+    })
+}
+
+/// The rule a corpus file says it breaks, or `PASS`.
+fn expected(path: &Path) -> String {
+    let bytes = fs::read(path).unwrap_or_default();
+    String::from_utf8_lossy(&bytes)
+        .lines()
+        .find_map(|line| {
+            line.trim()
+                .strip_prefix("[\"regression\"] = <\"")?
+                .split('"')
+                .next()
+        })
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// How many specialised archetypes merge with their parents, and what stops the
+/// others. A discovery run like those above.
+#[test]
+#[ignore = "needs OPENEHR_ADL_CORPUS=<directory of .adls/.adl files>; see the module documentation"]
+fn every_specialised_corpus_archetype_is_merged_or_refused_by_reason() {
+    let corpus = PathBuf::from(
+        std::env::var("OPENEHR_ADL_CORPUS")
+            .expect("OPENEHR_ADL_CORPUS must name the corpus directory"),
+    );
+    let mut report = std::env::var("OPENEHR_ADL_CORPUS_FLAT_REPORT")
+        .ok()
+        .map(|p| fs::File::create(p).expect("report file"));
+    let mut files = Vec::new();
+    walk(&corpus, "adls", &mut files);
+    files.sort();
+    let built: Vec<(PathBuf, Archetype)> = files
+        .iter()
+        .filter_map(|path| {
+            let bytes = fs::read(path).ok()?;
+            let archetype = build(&String::from_utf8_lossy(&bytes)).ok()?;
+            Some((path.clone(), archetype))
+        })
+        .collect();
+    let (mut specialised, mut merged) = (0, 0);
+    let mut refusals: BTreeMap<String, usize> = BTreeMap::new();
+    for one in built.iter().filter(|(_, archetype)| !archetype.is_flat()) {
+        specialised += 1;
+        let path = &one.0;
+        let verdict = match flat(one, &built, 0) {
+            Ok(_) => {
+                merged += 1;
+                "merged".to_owned()
+            }
+            Err(why) => {
+                let reason = why.split('\t').next().unwrap_or_default().to_owned();
+                *refusals.entry(reason).or_default() += 1;
+                format!("refused\t{why}")
+            }
+        };
+        if let Some(r) = report.as_mut() {
+            let rel = path.strip_prefix(&corpus).unwrap_or(path).display();
+            writeln!(r, "{rel}\t{}\t{verdict}", expected(path)).expect("report write");
+        }
+    }
+    println!("\n== {specialised} specialised archetypes built, {merged} merged ==");
+    let mut by_count: Vec<_> = refusals.iter().collect();
+    by_count.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+    for (reason, n) in by_count {
+        println!("{n:>6}  {reason}");
+    }
+    assert!(specialised > 0, "no specialised archetype was built");
 }
 
 #[test]

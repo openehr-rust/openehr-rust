@@ -1324,6 +1324,10 @@ script that would make it repeatable is on the unmerged branch.
 (51478403580) succeeded, and the live home page reads `openehr = "0.17"`. Still
 open for the same reason.
 
+**2026-12-24, 0.18.0.** The sibling repository is at `2c4c9ab`, whose tree is
+`openehr-rust.github.io/` at `4230176`. The deploy run (51661622317) succeeded, and
+the live home page reads `openehr = "0.18"`. Still open for the same reason.
+
 ## W-25 — CI does not run some checks the tree provides — **Medium, fixed**
 
 Found 2026-12-04, the same way. In `.github/workflows/ci.yml`:

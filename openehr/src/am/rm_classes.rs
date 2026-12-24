@@ -7,6 +7,14 @@
 //! The table is RM 1.1.0. `openehr-assets/tests/rm_classes.rs` compares it with
 //! openEHR's own machine-readable model, so an entry wrong or missing fails there.
 
+/// Whether `class` is one of the Reference Model's, as far as the table tells: one
+/// that inherits, or that another inherits from.
+pub(super) fn is_known(class: &str) -> bool {
+    PARENTS
+        .iter()
+        .any(|(name, parents)| *name == class || parents.contains(&class))
+}
+
 /// Each class that inherits from another, with the classes it names as parents.
 const PARENTS: &[(&str, &[&str])] = &[
     ("ACCESS_GROUP_REF", &["OBJECT_REF"]),

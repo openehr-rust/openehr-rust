@@ -11,11 +11,12 @@
 //! primitive value outside what its `C_PRIMITIVE` permits.
 //!
 //! **A specialised archetype is not enough by itself, and the report says so.**
-//! It states only what it changes, and this crate does not merge its parent in
-//! (`K15.11`–`K15.13`) or expand a template (`K15.14`–`K15.17`). So the root
+//! It states only what it changes, and this function neither merges its parent in
+//! nor expands a template (`K15.14`–`K15.17`). So the root
 //! is reported unchecked, and so is a node its parent may define; what the
-//! archetype itself states is still checked (`K15.42`). A caller who has a
-//! flattened form says so with [`Archetype::as_flat`]. This function validates
+//! archetype itself states is still checked (`K15.42`). Merge the two first with
+//! [`crate::am::flatten()`], or say with [`Archetype::as_flat`] that the archetype
+//! is merged already. This function validates
 //! against an archetype, not against an operational template (`K15.15`), because
 //! this crate does not produce one (`K15.31`).
 //!
@@ -96,7 +97,7 @@
 //! is no I/O to make non-deterministic in the first place.
 
 use crate::am::archetype::Archetype;
-use crate::am::archetype_hrid::ArchetypeHrid;
+use crate::am::archetype_hrid::{ArchetypeHrid, names};
 use crate::am::constraint::{
     ArchetypeSlot, CAttribute, CAttributeTuple, CComplexObject, CObject, CPrimitive,
     CPrimitiveObject, CPrimitiveTuple, ConstraintStatus, NodeIdSyntax, is_c_string_pattern,
@@ -696,6 +697,30 @@ fn walk_attribute(
         );
     }
 
+    // A flat archetype keeps a node beside those that redefine it, and each of
+    // those is one of its kind: `occurrences` on it limits them all together
+    // (`VSONCO`). One that is excluded says only that nothing else may be there.
+    let counts: Vec<Count> = alternatives
+        .iter()
+        .zip(&counts)
+        .map(|(alternative, own)| {
+            let Some(id) = alternative.node_id().filter(|_| !alternative.is_excluded()) else {
+                return *own;
+            };
+            alternatives
+                .iter()
+                .zip(&counts)
+                .filter(|(other, _)| {
+                    other.node_id().is_some_and(|other| {
+                        other != id && NodeIdSyntax::is_or_redefines(other, id)
+                    })
+                })
+                .fold(*own, |total, (_, count)| Count {
+                    sure: total.sure + count.sure,
+                    possible: total.possible + count.possible,
+                })
+        })
+        .collect();
     for (alternative, count) in alternatives.iter().zip(counts) {
         let node_path = match alternative.node_id() {
             Some(id) => format!("{attr_path}[{id}]"),
@@ -761,6 +786,25 @@ impl Count {
     }
 }
 
+/// Of the alternatives that allow a value's class, those it is meant for. One for
+/// a subclass comes before one for its parent, which is for every *other*
+/// subclass (ADL 2 §9, *Reference Model Type Refinement*). And one that excludes
+/// a class says nothing of a value another, for the same class, allows.
+fn most_specific(alternatives: &[CObject], allowed: &[usize]) -> Vec<usize> {
+    let class = |at: usize| {
+        let name = alternatives[at].rm_type_name();
+        name.split_once('<').map_or(name, |(class, _)| class)
+    };
+    let meant = |&at: &usize| {
+        !allowed.iter().any(|&other| {
+            rm_class_conforms_to(class(other), class(at))
+                && (class(other) != class(at)
+                    || alternatives[at].is_excluded() && !alternatives[other].is_excluded())
+        })
+    };
+    allowed.iter().copied().filter(meant).collect()
+}
+
 /// Which of the alternatives under one attribute a member of a record can be,
 /// before any of them is checked.
 #[derive(Default)]
@@ -784,9 +828,13 @@ fn candidates(alternatives: &[CObject], node: Node<'_>) -> Candidates {
             matched: if alternatives.len() == 1 {
                 vec![0]
             } else {
-                those(&|alternative| {
-                    matches!(alternative, CObject::Primitive(_)) || allows_class(alternative, node)
-                })
+                most_specific(
+                    alternatives,
+                    &those(&|alternative| {
+                        matches!(alternative, CObject::Primitive(_))
+                            || allows_class(alternative, node)
+                    }),
+                )
             },
             perhaps: Vec::new(),
         };
@@ -815,22 +863,6 @@ fn candidates(alternatives: &[CObject], node: Node<'_>) -> Candidates {
         matched: those(&|a| matches!(a, CObject::Slot(_)) && allows_class(a, node)),
         perhaps: those(&|a| matches!(a, CObject::ArchetypeRoot(_)) && allows_class(a, node)),
     }
-}
-
-/// Whether `reference` names the archetype `filler`, at any version compatible
-/// with it. A namespace is not compared: `ARCHETYPED.archetype_id` has no place
-/// for one, so a record cannot state it.
-fn names(reference: &str, filler: &ArchetypeHrid) -> bool {
-    let key = |id: &ArchetypeHrid| {
-        let semantic = id.semantic_id();
-        match semantic.rsplit_once("::") {
-            Some((_, bare)) => bare.to_owned(),
-            None => semantic,
-        }
-    };
-    reference
-        .parse::<ArchetypeHrid>()
-        .is_ok_and(|named| key(&named) == key(filler))
 }
 
 /// Whether `node` is of the class `constraint` names, or of one that inherits

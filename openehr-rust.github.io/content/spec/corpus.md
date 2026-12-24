@@ -686,6 +686,34 @@ Two of the 57 are openEHR's own examples of a fault, `VSSM_added_nodes_ordered`
 and `address-VSSM_invalid_order_node_id`. Each names a node its parent lacks,
 which cannot be seen without the parent (`K15.40`).
 
+## Run 16 — 2026-12-24, merging with the parent (`K15.43`)
+
+- Corpus: unchanged, `093c77ea003742b9540e3dd377d615e2b26f2996`.
+- Crate: 0.18.0 plus `K15.39`–`K15.43`.
+- Tool: `every_specialised_corpus_archetype_is_merged_or_refused_by_reason`, which
+  takes the nearest copy of the parent in the tree and merges from the top down.
+
+| Specialised archetypes that build | 267 |
+| --- | ---: |
+| merged | 207 |
+| refused under an AOM2 rule | 34 |
+| refused as not supported | 9 |
+| the parent is not in the corpus, or does not build | 12 |
+| the parent is itself not merged | 5 |
+
+The corpus marks some files with the verdict it expects. Of the 65 marked `PASS`,
+64 merge. The other, `CLUSTER.use_node-occ_override`, replaces a node by several
+where the count can no longer be stated. Of the 20 marked with a fault, 13 are
+refused under that rule. Three about slots (`VARXID`, `VARXR`, `VARXS`) are not
+supported, two marked `VCORMT` are refused under other rules (`VPOV`, `VSONCT`),
+and two marked `VDIFP` merge ([ambiguities](ambiguities.md)).
+
+Of the 19 refused under a rule with no mark, 11 are `VSONIN`: a code of the
+parent used where the parent has no such node, as `id10` is in
+`CLUSTER.exam-ears`. Five more widen the parent's choices: an added `DV_TEXT`
+where it allows only `DV_CODED_TEXT` (`CLUSTER.inspection-skin`), or a unit it does
+not list (`OBSERVATION.body_weight-birth`).
+
 ## Trademarks
 
 openEHR® is the registered trademark of the openEHR Foundation and is used

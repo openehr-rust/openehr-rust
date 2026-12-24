@@ -507,6 +507,22 @@ impl FromStr for ArchetypeHrid {
     }
 }
 
+/// Whether `reference` names the archetype `filler`, at any version compatible
+/// with it. A namespace is not compared: `ARCHETYPED.archetype_id` has no place
+/// for one, so a record cannot state it.
+pub(super) fn names(reference: &str, filler: &ArchetypeHrid) -> bool {
+    let key = |id: &ArchetypeHrid| {
+        let semantic = id.semantic_id();
+        match semantic.rsplit_once("::") {
+            Some((_, bare)) => bare.to_owned(),
+            None => semantic,
+        }
+    };
+    reference
+        .parse::<ArchetypeHrid>()
+        .is_ok_and(|named| key(&named) == key(filler))
+}
+
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {

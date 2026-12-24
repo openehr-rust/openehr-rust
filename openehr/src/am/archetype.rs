@@ -171,8 +171,7 @@ impl Archetype {
     ///
     /// **`VASID` and `VACSD` are not checked**: both compare this artefact with
     /// the parent artefact, and retrieving it is `K15.24`, which does not
-    /// exist. The identifier is recorded so that a later flattening step has
-    /// something to resolve, and so that a reader can see the claim.
+    /// exist. [`flatten`](crate::am::flatten()) checks both, given the parent.
     #[must_use]
     pub fn specialising(mut self, parent: ArchetypeId) -> Self {
         self.parent_archetype_id = Some(parent);
@@ -205,14 +204,30 @@ impl Archetype {
     /// States that this specialised archetype already holds everything its
     /// ancestors ask, not only what it changes.
     ///
-    /// Nothing here can check that: this crate does not flatten (`K15.11`). An
-    /// archetype read from a source file is not flat, and saying it is lets
-    /// [`crate::am::validate_against_archetype`] pass a record its parent
-    /// refuses.
+    /// For one merged elsewhere: [`flatten`](crate::am::flatten()) says it of its own
+    /// result. Nothing here checks the claim. An archetype read from a source file
+    /// is not flat, and saying it is lets
+    /// [`crate::am::validate_against_archetype`] pass a record its parent refuses.
     #[must_use]
     pub const fn as_flat(mut self) -> Self {
         self.flattened = true;
         self
+    }
+
+    /// This archetype with `definition` and `terminology` as its flat form.
+    pub(super) fn with_flat_form(
+        &self,
+        definition: CComplexObject,
+        terminology: ArchetypeTerminology,
+    ) -> Result<Self, ParseError> {
+        let flat = Self {
+            flattened: true,
+            definition,
+            terminology,
+            ..self.clone()
+        };
+        flat.check()?;
+        Ok(flat)
     }
 
     /// Attaches authoring-tool visibility/aliasing statements
@@ -425,9 +440,10 @@ impl Archetype {
         // A code less specialised than the archetype was introduced by an
         // ancestor, whose terminology is not in hand. AOM2 states these two
         // rules over the flattened form, so such a code is not decided here
-        // (`undefined_codes` lists it).
+        // (`undefined_codes` lists it). A flat archetype has every ancestor's.
         let missing = |code: &str| {
-            !self.terminology.defines(code) && NodeIdSyntax::specialisation_depth(code) >= depth
+            !self.terminology.defines(code)
+                && (self.is_flat() || NodeIdSyntax::specialisation_depth(code) >= depth)
         };
         let mut required = Vec::new();
         codes_needing_a_definition(self.definition.attributes(), &mut required);
@@ -557,7 +573,7 @@ fn codes_needing_a_definition<'a>(attributes: &'a [crate::am::CAttribute], out: 
 /// in a tuple's rows included: an ordinal's codes are written there. Any other
 /// text is not one of the archetype's own codes and is left to the caller of
 /// `validate`.
-fn terminology_constraints<'a>(
+pub(super) fn terminology_constraints<'a>(
     attributes: &'a [crate::am::CAttribute],
     tuples: &'a [crate::am::CAttributeTuple],
 ) -> Vec<&'a str> {

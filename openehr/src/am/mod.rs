@@ -20,7 +20,7 @@
 //! | ADL 2's `description` section | `K15.37` | **here** ([`parse_description`]) |
 //! | Refusal discipline: an unimplemented construct is refused by name at its offset, never skipped or returned as a partial tree | `K15.6`–`K15.7` | **here**, for the parsers that exist (`cadl`, `adl2`, `adl14`) and binding on any `K15.5` adds |
 //! | ADL 1.4 ingestion and conversion | `K15.8`–`K15.10` | not implemented — [`adl14::parse_header`](self::parse_adl14_header) reads the header and concept line only, and is not a step toward `K15.8`'s conversion (see its own module docs) |
-//! | Specialisation and flattening | `K15.11`–`K15.13` | not implemented |
+//! | Merging a specialised archetype with its parent | `K15.12`, `K15.13`, `K15.43` | **here** ([`flatten()`]), one level for each call; what it cannot merge is refused, so `K15.11` is still open |
 //! | Template expansion, operational templates | `K15.14`–`K15.17` | not implemented |
 //! | Validating data against an archetype | `K15.18`–`K15.23` | **here** (`validate`) |
 //! | Retrieval, CKM included | `K15.24`–`K15.27` | **here** (`repository`, `validate`) |
@@ -32,9 +32,9 @@
 //! archetype you already have in memory, or to a `C_ARCHETYPE_ROOT` filler
 //! resolved through a repository you supply — not whether it conforms to the
 //! `rules` of one read from ADL, which nothing here reads, and not to one
-//! specialised from a parent it has not merged in.** [`validate::validate_against_archetype`] and
+//! specialised from a parent, until the caller merges the two.** [`validate::validate_against_archetype`] and
 //! [`validate::validate_with_repository`] validate the definition as given,
-//! without flattening (`K15.11`, not implemented) or template expansion
+//! without flattening ([`flatten()`] is a separate step) or template expansion
 //! (`K15.14`, not implemented) first; a construct they cannot check — a
 //! restricted slot's filler, an unresolved filler, an unmodelled primitive
 //! kind — is reported
@@ -108,7 +108,9 @@ mod cadl;
 mod cadl_lexer;
 mod constraint;
 mod description;
+mod flatten;
 mod multiplicity;
+mod narrowing;
 mod odin;
 mod repository;
 mod rm_classes;
@@ -129,6 +131,7 @@ pub use constraint::{
     NodeIdSyntax, PrimitiveValue, SiblingOrder,
 };
 pub use description::{ResourceDescription, ResourceDescriptionItem, parse_description};
+pub use flatten::{FlattenError, flatten};
 pub use multiplicity::{Cardinality, MultiplicityInterval};
 pub use odin::OdinError;
 pub use repository::{ArchetypeRepository, Provenance, RepositoryError, Resolved};

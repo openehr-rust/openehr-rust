@@ -171,7 +171,7 @@ use super::{
     CComplexObjectProxy, CObject, Cardinality, MultiplicityInterval, NodeIdSyntax,
     ROOT_OCCURRENCES, SiblingOrder,
 };
-use crate::am::{CPrimitive, CPrimitiveObject, CPrimitiveTuple, PrimitiveValue};
+use crate::am::{CPrimitive, CPrimitiveObject, CPrimitiveTuple, ConstraintStatus, PrimitiveValue};
 use crate::base::{Date, DateTime, Duration, Interval, Real, SemanticOrd, Time};
 use core::str::FromStr;
 
@@ -1059,6 +1059,7 @@ fn starts_inline_primitive(lexer: &mut Lexer<'_>) -> bool {
         Some(Token::Str(_) | Token::Integer(_) | Token::Real(_) | Token::Symbol('[' | '|'))
     ) || peek_keyword(lexer, "true")
         || peek_keyword(lexer, "false")
+        || peek_strength(lexer).is_some()
         || lexer.peek_iso8601().is_some_and(|raw| classify_temporal(raw).is_some())
         // `A-77`: a negative `integer_value`/`real_value` (`-3`, `-3.5`) —
         // `-PT1H`, the negative duration, is already covered by the
@@ -1066,6 +1067,24 @@ fn starts_inline_primitive(lexer: &mut Lexer<'_>) -> bool {
         // ("-P")` arm; this one is only reached for a genuine negative
         // number.
         || matches!(lexer.peek_after_sign(), Some(Token::Integer(_) | Token::Real(_)))
+}
+
+/// The constraint strength that comes next, as in `{preferred [ac1]}` (ADL 2,
+/// *Soft Terminology Constraint*). The published grammar has no rule for it.
+///
+/// A class name begins with a capital letter, so none is one of these words. Read
+/// as a class, `preferred [ac1]` became a node of class `preferred` (`A-182`).
+fn peek_strength(lexer: &mut Lexer<'_>) -> Option<ConstraintStatus> {
+    let Some(Token::Word(word)) = lexer.peek() else {
+        return None;
+    };
+    match word.as_str() {
+        "required" => Some(ConstraintStatus::Required),
+        "extensible" => Some(ConstraintStatus::Extensible),
+        "preferred" => Some(ConstraintStatus::Preferred),
+        "example" => Some(ConstraintStatus::Example),
+        _ => None,
+    }
 }
 
 /// Which of the four temporal `c_inline_primitive_object` kinds `raw` is —
@@ -1771,6 +1790,7 @@ fn parse_inline_primitive(
                 "expected a number after `-`, found end of input",
             )),
         },
+        _ if peek_strength(lexer).is_some() => parse_terminology_code_primitive(lexer),
         _ if peek_keyword(lexer, "true") || peek_keyword(lexer, "false") => {
             parse_boolean_primitive(lexer)
         }
@@ -2038,7 +2058,8 @@ fn parse_real_interval(lexer: &mut Lexer<'_>) -> Result<Interval<Real>, CadlErro
     parse_numeric_interval(lexer, expect_signed_real)
 }
 
-/// `c_terminology_code: '[' ( AC_CODE ( ';' AT_CODE )? | AT_CODE ) ']' ;`
+/// `c_terminology_code: '[' ( AC_CODE ( ';' AT_CODE )? | AT_CODE ) ']' ;`, after
+/// an optional strength ([`peek_strength`]).
 ///
 /// The assumed value is read here rather than through
 /// [`parse_assumed_boolean`]'s siblings: it is a second code *inside* the
@@ -2049,6 +2070,10 @@ fn parse_real_interval(lexer: &mut Lexer<'_>) -> Result<Interval<Real>, CadlErro
 fn parse_terminology_code_primitive(
     lexer: &mut Lexer<'_>,
 ) -> Result<(CPrimitive, Option<PrimitiveValue>), CadlError> {
+    let constraint_status = peek_strength(lexer);
+    if constraint_status.is_some() {
+        lexer.next();
+    }
     expect_symbol(lexer, '[')?;
     let offset = lexer.offset();
     let code = expect_word(lexer, "an at- or ac-code")?;
@@ -2081,7 +2106,7 @@ fn parse_terminology_code_primitive(
     Ok((
         CPrimitive::TerminologyCode {
             constraint: Some(code),
-            constraint_status: None,
+            constraint_status,
         },
         assumed,
     ))
@@ -2614,6 +2639,42 @@ mod tests {
                 list: vec!["a".to_owned(), "b".to_owned()],
             }
         );
+    }
+
+    #[test]
+    fn a_terminology_constraint_may_state_its_strength() {
+        let read = |text: &str| {
+            let source =
+                format!("DV_CODED_TEXT[id1] matches {{ defining_code matches {{{text}}} }}");
+            let root = parse_definition(&source).map_err(|error| error.to_string())?;
+            let CObject::Primitive(code) = &root.attributes()[0].children()[0] else {
+                panic!("expected a primitive for {text}");
+            };
+            let CPrimitive::TerminologyCode {
+                constraint,
+                constraint_status,
+            } = code.constraint()
+            else {
+                panic!("expected a terminology code for {text}");
+            };
+            Ok::<_, String>((constraint.clone().unwrap(), *constraint_status))
+        };
+        for (word, status) in [
+            ("", None),
+            ("required ", Some(ConstraintStatus::Required)),
+            ("extensible ", Some(ConstraintStatus::Extensible)),
+            ("preferred ", Some(ConstraintStatus::Preferred)),
+            ("example ", Some(ConstraintStatus::Example)),
+        ] {
+            for text in [
+                format!("{word}[ac1]"),
+                format!("Terminology_code[id2] matches {{{word}[ac1]}}"),
+            ] {
+                assert_eq!(read(&text), Ok(("ac1".to_owned(), status)), "{text}");
+            }
+        }
+        assert!(read("preferred").is_err());
+        assert!(read(r#"preferred "a""#).is_err());
     }
 
     #[test]
