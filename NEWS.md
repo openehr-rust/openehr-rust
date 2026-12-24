@@ -3,6 +3,23 @@
 Release notes with their reasoning live in [`CHANGELOG.md`](CHANGELOG.md); this
 page is the short form, plus what is coming and how to reach a human.
 
+## 0.18.0, not yet published
+
+All eight crates move to 0.18.0, a minor release with breaking changes.
+
+**If you validate records against archetypes read from ADL, upgrade.** Versions
+through 0.17.0 gave wrong answers. An archetype that only mentioned an optional
+attribute made it required, so ordinary records were reported as violations. A
+prohibited attribute, and a required item inside an absent attribute, were not
+reported at all.
+
+**A whole ADL 2 file can become an `Archetype`.** The language, description and
+terminology sections are now read. 926 of the 1,379 ADL 2 files in openEHR's
+public archetype collection build one.
+
+The minimum Rust version is 1.99. [`CHANGELOG.md`](CHANGELOG.md) lists every
+breaking change at the top of the release.
+
 ## 0.17.0, 2026-12-24
 
 All eight crates are published at 0.17.0, a minor release with breaking changes.
