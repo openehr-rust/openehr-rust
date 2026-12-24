@@ -26,9 +26,11 @@
 //! extraction that misses the boundary is a refusal, not a pass (`K15.7`).
 
 use openehr::am::{
-    Archetype, FlattenError, flatten, parse_adl2_header, parse_definition, parse_language,
-    parse_terminology,
+    Archetype, ArchetypeRepository, FlattenError, Flattened, LineageError, RepositoryError,
+    RepositoryOptions, Resolved, flatten_with_repository, parse_adl2_header, parse_definition,
+    parse_language, parse_terminology,
 };
+use openehr::base::ArchetypeId;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write as _;
@@ -313,29 +315,51 @@ fn nearest<'a>(
         .max_by_key(|(path, _)| shared(path))
 }
 
+/// The corpus as a repository, for the lineage of the archetype at `path`.
+struct Corpus<'a> {
+    built: &'a [(PathBuf, Archetype)],
+    path: &'a Path,
+}
+
+impl ArchetypeRepository for Corpus<'_> {
+    fn resolve(&self, id: &ArchetypeId) -> Result<Resolved, RepositoryError> {
+        nearest(self.built, &id.to_string(), self.path)
+            .map(|(_, found)| Resolved::without_provenance(found.clone()))
+            .ok_or_else(|| RepositoryError::NotFound { id: id.clone() })
+    }
+}
+
 /// One archetype merged with its whole lineage, each parent looked up by name.
 fn flat(
     (path, archetype): &(PathBuf, Archetype),
     built: &[(PathBuf, Archetype)],
-    depth: usize,
 ) -> Result<Archetype, String> {
-    if archetype.is_flat() {
-        return Ok(archetype.clone());
-    }
-    let parent = archetype
-        .parent_archetype_id()
-        .and_then(|id| nearest(built, &id.to_string(), path))
-        .filter(|_| depth < 10)
-        .ok_or("no parent: not in the corpus, or not built")?;
-    let parent = flat(parent, built, depth + 1).map_err(|why| {
-        let why = why.trim_start_matches("parent: ");
-        format!("parent: {why}")
-    })?;
-    flatten(archetype, &parent).map_err(|error| match error {
-        FlattenError::Invalid { rule, path } => format!("invalid: {rule}\t{path}"),
-        FlattenError::Unsupported { reason, path } => format!("not supported: {reason}\t{path}"),
-        other => format!("other: {other}"),
-    })
+    let options = RepositoryOptions::default().allow_unestablished_provenance();
+    flatten_with_repository(archetype, &Corpus { built, path }, options)
+        .map(Flattened::into_archetype)
+        .map_err(|error| match error {
+            LineageError::Retrieval { .. } => "no parent: not in the corpus, or not built".into(),
+            LineageError::Merge {
+                archetype: at,
+                error,
+            } => {
+                let parent = if at == archetype.archetype_id().to_string() {
+                    ""
+                } else {
+                    "parent: "
+                };
+                match error {
+                    FlattenError::Invalid { rule, path } => {
+                        format!("{parent}invalid: {rule}\t{path}")
+                    }
+                    FlattenError::Unsupported { reason, path } => {
+                        format!("{parent}not supported: {reason}\t{path}")
+                    }
+                    other => format!("{parent}other: {other}"),
+                }
+            }
+            other => format!("other: {other}"),
+        })
 }
 
 /// The rule a corpus file says it breaks, or `PASS`.
@@ -381,7 +405,7 @@ fn every_specialised_corpus_archetype_is_merged_or_refused_by_reason() {
     for one in built.iter().filter(|(_, archetype)| !archetype.is_flat()) {
         specialised += 1;
         let path = &one.0;
-        let verdict = match flat(one, &built, 0) {
+        let verdict = match flat(one, &built) {
             Ok(_) => {
                 merged += 1;
                 "merged".to_owned()

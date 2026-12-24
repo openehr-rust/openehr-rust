@@ -20,8 +20,8 @@ and never a pass. A partial constraint engine is still prohibited. What changed
 is that the refusal now lives inside an implementation instead of standing in
 for one.
 
-**30 are implemented, and 13 of the 43 archetype requirements are not**
-(`K15.32`–`K15.43` were each satisfied in the change that added them).
+**31 are implemented, and 13 of the 44 archetype requirements are not**
+(`K15.32`–`K15.44` were each satisfied in the change that added them).
 `K15.1`–`K15.4` — the AOM2 object model — landed as `openehr::am` on
 2026-08-26; `K15.18`–`K15.23` — validating a Reference Model instance against
 an archetype, as a separate verdict from Reference-Model validation, never a
@@ -38,10 +38,9 @@ parser that reads a *whole* ADL archetype (the header, `language`,
 `Archetype`; `description` is read beside it, `K15.37`; `rules` and
 `annotations` are not read), no
 ADL 1.4 body, no template expansion, no
-operational template, and flattening in part: `am::flatten` merges an
-archetype with its parent, one level for each call, and refuses what it cannot
-merge (`K15.43`). `validate_with_repository` does not call it. It validates each
-resolved `Archetype` **as given**, not as a flattened OPT2 would be. An `ARCHETYPE_SLOT` is
+operational template, and flattening in part: an archetype is merged with its
+parents, and what cannot be merged is refused (`K15.43`, `K15.44`).
+`validate_with_repository` does that first. It does not check against an OPT2. An `ARCHETYPE_SLOT` is
 checked against its own `is_closed` rule through the instance's
 `ARCHETYPED.archetype_id`, which `crate::path::Node::archetype_details`
 exposes since `A-60`; a slot restricted by `include`/`exclude` assertions
@@ -49,8 +48,8 @@ carries them (`A-66`) and does not evaluate them (`K15.10`), so its filler
 is reported unchecked rather than passed. So the crate can now tell you
 whether a `COMPOSITION` conforms to an archetype you built, already have,
 or can retrieve through a repository you supply, and still cannot tell you
-whether it conforms to the *published* archetype unless whatever produced
-or retrieved that `Archetype` already merged it with its parents. [`audit.md`](audit.md) **A-40** keeps the remaining
+whether it conforms to a *published* archetype whose slots are limited by
+assertions, whose parents it cannot merge, or that states `rules`. [`audit.md`](audit.md) **A-40** keeps the remaining
 gap visible until the code closes it (`C0.9`), and `K15.30` is what stops the
 documentation from moving
 before the code does.
@@ -402,7 +401,23 @@ before the code does.
   Reference Model overlays. A path in the child that adds an attribute the parent does not state is
   accepted, though one of openEHR's own examples calls that a fault
   ([ambiguities](ambiguities.md)). No repository is read: the caller finds the
-  parent. Added 2026-12-24.
+  parent, or uses `K15.44`. Added 2026-12-24.
+- **K15.44** **An archetype MUST be merged with its whole lineage or not at all.**
+  `am::flatten_with_repository` takes each parent from the repository, up to one
+  that is flat, and merges them from the top down (`K15.12`).
+
+  - Each parent MUST be the one named, by `K15.26`'s rule, and one level less
+    deep than its child, so a lineage that names itself is refused and does not
+    loop.
+  - A parent whose provenance is not established is refused unless the caller opts
+    in, and the result names each one used so (`K15.26`).
+  - The error MUST name the archetype at fault, which may be a parent.
+  - `validate_with_repository` MUST check a record against the merged archetype,
+    for the one it is given and for each filler. Where that fails, the report says
+    why, and `K15.42` applies: the root is unchecked, and never a pass.
+
+  Limits, and so declared: the merge is done again for each call and each filler
+  in the record. Added 2026-12-24.
 
 ## 15.4 Templates and operational templates
 
@@ -466,7 +481,8 @@ before the code does.
   capability and readers reasonably infer one (`db:W16.4`); an `openehr` that
   pulled in an HTTP client would be claiming retrieval it does not do.
 - **K15.26** A retrieved artefact MUST be verified to be the one requested —
-  identifier and revision — and MUST be cached with its provenance: source,
+  identifier and revision, as far as the request states them, so `v1` is answered
+  by `v1.0.3` and `v1.0.2` is not (amended 2026-12-24, `A-183`) — and MUST be cached with its provenance: source,
   revision, retrieval time, and content digest. An artefact whose provenance
   cannot be established MUST NOT be used for validation unless the caller opts
   in explicitly, and the verdict MUST record that it did.

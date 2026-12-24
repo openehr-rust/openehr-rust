@@ -37,6 +37,11 @@
 //! id), resolves it and validates the same subtree against the filler's own
 //! `definition` and terminology.
 //!
+//! It also takes the parents of a specialised archetype from there, whether that
+//! is the one given or a filler, and checks the record against them all merged
+//! (`K15.44`). Where they cannot be had or merged, the root is unchecked with the
+//! reason, and what the archetype states itself is still checked (`K15.42`).
+//!
 //! A bare `ARCHETYPE_SLOT` is different in kind: **which** archetype filled it
 //! is recorded on the *instance*'s `ARCHETYPED.archetype_id`, which
 //! [`crate::path::Node::archetype_details`] exposes (`A-60`). That alone
@@ -102,11 +107,12 @@ use crate::am::constraint::{
     ArchetypeSlot, CAttribute, CAttributeTuple, CComplexObject, CObject, CPrimitive,
     CPrimitiveObject, CPrimitiveTuple, ConstraintStatus, NodeIdSyntax, is_c_string_pattern,
 };
+use crate::am::lineage::{LineageError, flatten_with_repository, retrieve};
 use crate::am::multiplicity::MultiplicityInterval;
 use crate::am::repository::ArchetypeRepository;
 use crate::am::rm_classes::rm_class_conforms_to;
 use crate::am::terminology::ArchetypeTerminology;
-use crate::base::{ArchetypeId, Interval, Real};
+use crate::base::{Interval, Real};
 use crate::path::{Node, Scalar};
 use core::cmp::Ordering;
 use core::fmt;
@@ -218,8 +224,8 @@ impl ArchetypeReport {
         &self.unchecked
     }
 
-    /// Archetype paths validated using a filler archetype whose provenance
-    /// could not be established, because the caller opted in
+    /// Archetype paths validated using an archetype, a filler or a parent, whose
+    /// provenance could not be established, because the caller opted in
     /// (`RepositoryOptions::allow_unestablished_provenance`, `K15.26`).
     /// Recorded, not hidden, even though the caller allowed it.
     #[must_use]
@@ -254,6 +260,10 @@ impl RepositoryOptions {
     pub const fn allow_unestablished_provenance(mut self) -> Self {
         self.allow_unestablished_provenance = true;
         self
+    }
+
+    pub(super) const fn allows_unestablished_provenance(self) -> bool {
+        self.allow_unestablished_provenance
     }
 }
 
@@ -311,6 +321,15 @@ impl Ctx<'_> {
             reason,
             detail: Some(detail.into()),
         });
+    }
+
+    /// Records that what is at `path` was checked with an archetype whose
+    /// provenance is not established (`K15.26`).
+    fn on_trust(&mut self, path: &str) {
+        // A filler and its parent can both be on trust.
+        if !self.unverified_provenance.iter().any(|known| known == path) {
+            self.unverified_provenance.push(path.to_owned());
+        }
     }
 
     fn finish(self) -> ArchetypeReport {
@@ -409,7 +428,13 @@ pub fn validate_against_archetype(archetype: &Archetype, root: Node<'_>) -> Arch
 }
 
 /// Validates `root` against `archetype`'s definition, resolving any
-/// `C_ARCHETYPE_ROOT` filler through `repository` (`K15.18`, `K15.24`).
+/// `C_ARCHETYPE_ROOT` filler, and every parent of a specialised archetype, through
+/// `repository` (`K15.18`, `K15.24`, `K15.44`).
+///
+/// A specialised archetype is merged again on each call. To check many records
+/// against one, merge it once with
+/// [`flatten_with_repository`] and give the
+/// result.
 ///
 /// See the module documentation for exactly what is and is not resolved: a
 /// filled slot (`C_ARCHETYPE_ROOT`) is; a bare `ARCHETYPE_SLOT` is not, even
@@ -445,16 +470,45 @@ fn run(archetype: &Archetype, root: Node<'_>, ctx: &mut Ctx<'_>) {
 }
 
 /// Checks `node` against the whole of `archetype`, whose root it is.
+///
+/// A specialised one is merged with its parents first, where there is a repository
+/// to have them from (`K15.44`). Where that fails the root is unchecked, and what
+/// the archetype states itself is still checked (`K15.42`).
 fn walk_definition(archetype: &Archetype, node: Node<'_>, path: &str, ctx: &mut Ctx<'_>) {
+    let merged = ctx
+        .repository
+        .filter(|_| !archetype.is_flat())
+        .map(|repository| flatten_with_repository(archetype, repository, ctx.options));
+    let archetype = match &merged {
+        Some(Ok(flattened)) => {
+            if !flattened.unverified_provenance().is_empty() {
+                ctx.on_trust(path);
+            }
+            flattened.archetype()
+        }
+        Some(Err(error)) => {
+            ctx.unchecked_detail(
+                path,
+                "a specialised archetype could not be merged with its parents",
+                error.to_string(),
+            );
+            archetype
+        }
+        None => {
+            if !archetype.is_flat() {
+                ctx.unchecked_detail(
+                    path,
+                    "a specialised archetype states only what it changes, and its parent's \
+                     constraints are not merged in (flatten, or validate_with_repository)",
+                    archetype.archetype_id().to_string(),
+                );
+            }
+            archetype
+        }
+    };
     let unmerged_depth = if archetype.is_flat() {
         0
     } else {
-        ctx.unchecked_detail(
-            path,
-            "a specialised archetype states only what it changes, and its parent's \
-             constraints are not merged in (flattening, K15.11)",
-            archetype.archetype_id().to_string(),
-        );
         archetype.specialisation_depth().max(1)
     };
     let outer = core::mem::replace(&mut ctx.unmerged_depth, unmerged_depth);
@@ -1137,62 +1191,31 @@ fn walk_archetype_root(
         return;
     };
 
-    let Ok(filler_id) = filled.archetype_ref().parse::<ArchetypeId>() else {
-        ctx.unchecked_detail(
-            path,
-            "C_ARCHETYPE_ROOT names an archetype reference that is not a well-formed \
-             archetype id",
-            filled.archetype_ref(),
-        );
-        return;
-    };
-
-    let resolved = match repository.resolve(&filler_id) {
+    // `K15.27`: a filler that cannot be had, or is not the one asked for, is a
+    // refusal, never a pass.
+    let resolved = match retrieve(filled.archetype_ref(), repository, ctx.options) {
         Ok(resolved) => resolved,
         Err(error) => {
-            // `K15.27`: a retrieval failure is a refusal, never a pass —
-            // `Unchecked` (not `is_conformant`), never silently skipped.
-            ctx.unchecked_detail(
-                path,
-                "C_ARCHETYPE_ROOT's filler archetype could not be retrieved",
-                error.to_string(),
-            );
+            let reason = match &error {
+                LineageError::Reference { .. } => {
+                    "C_ARCHETYPE_ROOT names an archetype reference that is not a well-formed \
+                     archetype id"
+                }
+                LineageError::NotTheOneRequested { .. } => {
+                    "the repository returned a different archetype than the one requested"
+                }
+                LineageError::UnestablishedProvenance { .. } => {
+                    "the filler archetype's provenance is not established, and the caller did \
+                     not opt in (RepositoryOptions::allow_unestablished_provenance)"
+                }
+                _ => "C_ARCHETYPE_ROOT's filler archetype could not be retrieved",
+            };
+            ctx.unchecked_detail(path, reason, error.to_string());
             return;
         }
     };
-
-    if resolved.archetype().archetype_id().to_string() != filler_id.to_string() {
-        // The repository is required to answer the identifier asked for
-        // (`K15.26`); returning a different one is a repository defect this
-        // crate refuses to build on rather than validate against silently.
-        // Compared by text, not by type: `Archetype::archetype_id` is an
-        // `ArchetypeHrid` (`ARCHETYPE.archetype_id` in AOM2 itself), and
-        // `filler_id` is an `ArchetypeId` — the narrower, namespace-free
-        // form `filled.archetype_ref().parse::<ArchetypeId>()` above
-        // already required, so nothing here loses precision the earlier
-        // parse had not already discarded; `ArchetypeHrid::physical_id`
-        // and `ArchetypeId::to_string` share one textual convention
-        // (`rm_publisher-rm_package-rm_class.concept_id.vVERSION`) for
-        // exactly this reason.
-        ctx.unchecked_detail(
-            path,
-            "the repository returned a different archetype than the one requested",
-            resolved.archetype().archetype_id().to_string(),
-        );
-        return;
-    }
-
     if resolved.provenance().is_none() {
-        if ctx.options.allow_unestablished_provenance {
-            ctx.unverified_provenance.push(path.to_owned());
-        } else {
-            ctx.unchecked(
-                path,
-                "the filler archetype's provenance is not established, and the caller did \
-                 not opt in (RepositoryOptions::allow_unestablished_provenance)",
-            );
-            return;
-        }
+        ctx.on_trust(path);
     }
 
     if !rm_class_conforms_to(node.type_name(), resolved.archetype().rm_type_name()) {
@@ -1467,7 +1490,7 @@ mod tests {
         Cardinality, ConstraintStatus, MultiplicityInterval, Provenance, RepositoryError, Resolved,
         TermDefinition,
     };
-    use crate::base::Interval;
+    use crate::base::{ArchetypeId, Interval};
     use crate::path::Pathable as _;
     use crate::rm::common::{Archetyped, LocatableAttrs};
     use crate::rm::data_structures::{Element, ItemList};

@@ -457,7 +457,7 @@ A construct the check cannot evaluate is reported as unchecked, and an
 unchecked node makes the report non-conformant: there is no partial pass
 (`K15.20`). This crate reads an ADL 2 file's header and its `language`,
 `definition` and `terminology` sections, not the whole file, and does not build a template (`lib:A-40`). A specialised archetype
-states only its changes: merge it with its parent first, with `openehr::am::flatten`.
+states only its changes: `openehr::am::validate_with_repository` merges it with its parents, which it takes from a repository you supply.
 
 Runnable: `cargo run --example 06_check_against_an_archetype`
 
@@ -602,15 +602,15 @@ sections are read too, and 1,008 of those files build a whole `Archetype`
 (`lib:K15.35`), with the `description` beside it when it is well formed (`lib:K15.37`;
 [`openehr/spec/corpus.md`](openehr/spec/corpus.md) has the counts, the
 corpus commit, and what is still refused). The conformance matrix marks
-**13 of the 43 archetype requirements** `spec`: no parser for a whole ADL archetype (`rules` and
+**13 of the 44 archetype requirements** `spec`: no parser for a whole ADL archetype (`rules` and
 `annotations` are not read), no ADL 1.4
 body, no template expansion, no operational template, and no
 evaluation of a slot's own `include`/`exclude` assertions. So this crate
 can tell you whether a composition conforms to an archetype you built, already
 have, or can retrieve, and still cannot tell you whether it conforms to the
-*published* archetype it names unless whatever produced or retrieved that
-archetype already merged in what its parents ask. `openehr::am::flatten` merges
-one with its parent, a level at a time, and refuses what it cannot (`lib:K15.43`).
+*published* archetype it names where that has `rules`, a slot limited by
+assertions, or parents that cannot be merged. `validate_with_repository` merges a
+specialised archetype with its parents, and reports what it cannot (`lib:K15.44`).
 `lib:A-40` keeps the gap countable.
 
 This table is the **library's** scope. `openehr-axa` (above) is a separate,

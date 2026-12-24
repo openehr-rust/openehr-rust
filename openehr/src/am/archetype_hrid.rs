@@ -523,10 +523,69 @@ pub(super) fn names(reference: &str, filler: &ArchetypeHrid) -> bool {
         .is_ok_and(|named| key(&named) == key(filler))
 }
 
+/// Whether `found` is what a request for `reference` should be answered with
+/// (`K15.26`): that archetype, at every part of the version the reference states.
+/// `v1` is answered by `v1.0.3`, and `v1.0.2` is not. Nor is a full version
+/// answered by a draft of it.
+pub(super) fn answers(found: &ArchetypeHrid, reference: &str) -> bool {
+    let Ok(asked) = reference.parse::<ArchetypeHrid>() else {
+        return false;
+    };
+    let same_part = |asked: Option<u32>, found: Option<u32>| asked.is_none() || asked == found;
+    let states_maturity =
+        asked.patch_version().is_some() || asked.version_status != VersionStatus::Released;
+    names(reference, found)
+        && (asked.namespace.is_none() || asked.namespace == found.namespace)
+        && same_part(asked.minor_version(), found.minor_version())
+        && same_part(asked.patch_version(), found.patch_version())
+        && (!states_maturity
+            || (asked.version_status, &asked.build_count)
+                == (found.version_status, &found.build_count))
+}
+
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
-    use super::{ArchetypeHrid, VersionStatus, is_identifier};
+    use super::{ArchetypeHrid, VersionStatus, answers, is_identifier};
+
+    /// `K15.26`: every part of the version that is asked for is held to.
+    #[test]
+    fn a_request_is_answered_at_the_version_it_states() {
+        let answered = |found: &str, reference: &str| {
+            let id = |rest: &str| match rest.split_once("::") {
+                Some((namespace, rest)) => format!("{namespace}::openEHR-EHR-CLUSTER.{rest}"),
+                None => format!("openEHR-EHR-CLUSTER.{rest}"),
+            };
+            answers(&id(found).parse().unwrap(), &id(reference))
+        };
+        for (found, reference) in [
+            ("x.v1.0.3", "x.v1"),
+            ("x.v1.4.0", "x.v1.4"),
+            ("x.v1.4.0", "x.v1.4.0"),
+            ("x.v1.0.0-alpha", "x.v1"),
+            ("x.v1.0.0-rc.2", "x.v1.0.0-rc.2"),
+            ("org.a::x.v1.0.0", "x.v1"),
+            ("org.a::x.v1.0.0", "org.a::x.v1"),
+        ] {
+            assert!(answered(found, reference), "{found} for {reference}");
+        }
+        for (found, reference) in [
+            ("y.v1.0.0", "x.v1"),
+            ("x.v2.0.0", "x.v1"),
+            ("x.v1.3.0", "x.v1.4"),
+            ("x.v1", "x.v1.4"),
+            ("x.v1.0.3", "x.v1.0.2"),
+            ("x.v1.0.0-alpha", "x.v1.0.0"),
+            ("x.v1.0.0", "x.v1.0.0-alpha"),
+            ("x.v1.0.0", "x.v1-alpha"),
+            ("x.v1.0.0-rc.1", "x.v1.0.0-rc.2"),
+            ("x.v1.0.0", "org.a::x.v1"),
+            ("org.b::x.v1.0.0", "org.a::x.v1"),
+            ("x.v1.0.0", "x.latest"),
+        ] {
+            assert!(!answered(found, reference), "{found} for {reference}");
+        }
+    }
 
     /// `IDENTIFIER: ALPHA_CHAR WORD_CHAR*`: an underscore is a word
     /// character, a hyphen or a dot is not, and the first byte is a letter.

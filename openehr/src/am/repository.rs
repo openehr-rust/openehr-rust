@@ -193,6 +193,13 @@ impl core::error::Error for RepositoryError {}
 pub trait ArchetypeRepository {
     /// Resolves an archetype by identifier.
     ///
+    /// An identifier may state the major version alone, as most references in
+    /// published archetypes do. `v1` is answered by any release of version 1, and
+    /// which one is the implementation's choice, or
+    /// [`RepositoryError::AmbiguousRevision`]. A minor or patch version it does
+    /// state is held to: another one is refused (`K15.26`). An `ArchetypeId` has
+    /// no place for a namespace, so none is passed.
+    ///
     /// # Errors
     ///
     /// Returns [`RepositoryError`] naming what happened. An implementation
