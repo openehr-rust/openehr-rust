@@ -17,10 +17,11 @@ is a different skill: openEHR concepts, not this repository's conventions.
 ## Layout
 
 Twenty-two crates, **each its own Cargo workspace**. There is no root workspace —
-run cargo from inside a crate directory. Eight are published at 0.16.0; the other
+run cargo from inside a crate directory. Eight are published at 0.17.0; the other
 fourteen are `publish = false`.
 
-**0.17.0 is staged locally. 0.16.0 was published on 2026-12-16**: paths reach the whole record (`lib:A-136`–`lib:A-147`),
+**0.17.0 was published on 2026-12-24**: times are compared by what they mean, in AQL too (`lib:A-166`,
+`db:D-57`), and `aql::IdentifiedPath` gained a field. **0.16.0 (2026-12-16)**: paths reach the whole record (`lib:A-136`–`lib:A-147`),
 `CONTRIBUTION.versions` holds references (`lib:A-103`), and every crate requires `serde_json` 1.0.149
 (`spec/audit.md` **W-32**). **0.15.0 (2026-12-10)**: reading a document no longer drops attributes
 (`lib:A-101`) and `validate()` is stricter (`lib:A-102`, `lib:A-105`). **0.14.0 (2026-12-08)**:

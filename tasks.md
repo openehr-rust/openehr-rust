@@ -2396,6 +2396,8 @@ already at 18, so no upgrade was made.
 
 What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
 
+- [x] **Release 0.17.0.** Published 2026-12-24 from `a41a381` (CI run
+      51463413934).
 - [x] **Release 0.16.0.** Published 2026-12-16 from `28a699a` (CI run
       49678934068). Left, owner: the signed tag `v0.16.0` (the signing key is not
       on the machine that published) and the SBOMs.

@@ -5,9 +5,9 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
-## 0.17.0 — unreleased
+## 0.17.0 — 2026-12-24
 
-All eight crates move to 0.17.0. Not yet published. A minor release because
+All eight crates move to 0.17.0, published 2026-12-24. A minor release because
 public types changed and some input that used to be accepted is now refused.
 
 What can stop your code compiling:
