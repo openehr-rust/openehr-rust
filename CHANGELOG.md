@@ -7,10 +7,12 @@ together.
 
 ## Unreleased
 
+1,008 of the 1,379 ADL 2 files in openEHR's public collection now build an
+`Archetype`, up from 926.
+
 - **An archetype may leave the `cardinality` of a list unwritten** (`lib:K15.39`).
   A child allowed more than once under `items`, `events` or another openEHR list
-  was refused (`VACSO`) unless the archetype wrote one. 951 of the 1,379 ADL 2
-  files in openEHR's public collection now build an `Archetype`, up from 926.
+  was refused (`VACSO`) unless the archetype wrote one.
 - `CAttribute::is_multiple` says whether an attribute is a list, and
   `CAttribute::multiple` builds one with no stated size. The JSON form carries
   `is_multiple` for such a list only.
@@ -18,6 +20,11 @@ together.
   no `occurrences` of its own. It answered `0..1`.
 - `Archetype::new` and `check` ask for a term on each node directly under such a
   list (`VATID`). Before, they listed it in `undefined_codes`.
+- **Ordering markers are read** (`lib:K15.40`). `after [id3]` and `before [id3]`, by
+  which a specialised archetype places its nodes among its parent's, were refused.
+  `CObject::sibling_order` returns the marker as a `SiblingOrder`. `Archetype::new`
+  and `check` refuse one that cannot be right (`VSSM`); whether the parent has the
+  node it names is not checked.
 
 ## 0.18.0 — partly released
 

@@ -135,6 +135,9 @@ A reverse index from a requirement or finding id to where [`corpus.md`](corpus.m
 | `K15.36` | `corpus.md` | Run 12 — 2026-12-24, whole archetypes (`K15.35`, `K15.36`) | whose cardinality is not written (`K15.36`), and `VOTM` (`K15.35`). |
 | `K15.37` | `corpus.md` | Run 13 — 2026-12-24, descriptions (`K15.37`) | - Crate: 0.17.0 plus `K15.35`–`K15.37` and `A-170`–`A-172`. |
 | `K15.39` | `corpus.md` | Run 14 — 2026-12-24, containers with no `cardinality` (`K15.39`) | - Crate: 0.18.0 plus `K15.39`. |
+| `K15.39` | `corpus.md` | Run 15 — 2026-12-24, ordering markers (`K15.40`) | - Crate: 0.18.0 plus `K15.39` and `K15.40`. |
+| `K15.40` | `corpus.md` | Run 15 — 2026-12-24, ordering markers (`K15.40`) | - Crate: 0.18.0 plus `K15.39` and `K15.40`. |
+| `K15.40` | `corpus.md` | Run 15 — 2026-12-24, ordering markers (`K15.40`) | which cannot be seen without the parent (`K15.40`). |
 | `Q12.9a` | `aql_corpus.md` | (introduction) | (`Q12.9a`), templates with placeholders, or text the extractor picked up |
 | `Q12.9a` | `aql_corpus.md` | Run 1 — 2026-12-20, four sources, after `A-163` | an archetype predicate with a name \| \| 4 \| 2 \| 11 \| refused by decision, `Q12.9a` (`[openEHR-EHR-... |
 | `Q12.9a` | `aql_corpus.md` | Run 1 — 2026-12-20, four sources, after `A-163` | a parameter as the whole predicate \| \| 8 \| \| 2 \| refused by decision, `Q12.9a` (`[$archetype]`); ... |

@@ -16,6 +16,7 @@
 //! | `VTLC`, `VTVSID`, `VTVSMD` — the terminology agrees with itself | yes | [`ArchetypeTerminology`]'s own rules, re-run for one that arrived as JSON |
 //! | `VATCD` — code specialisation depth within the archetype's own | yes | derived from the root node's code (`A-171`) |
 //! | `Inv_valid_assumed_value` — a `C_PRIMITIVE_OBJECT`'s `assumed_value` conforms to its own `constraint` | yes | needs the terminology, for a `C_TERMINOLOGY_CODE` naming an `ac`-code — `A-48`'s own residual, closed here rather than at `CPrimitiveObject::with_assumed_value`, which builds a node in isolation |
+//! | `VSSM` — an ordering marker names a sibling the parent archetype has | partly | the marker needs a specialised archetype, and a sibling redefined here must be beside it; whether the parent has any other is not looked up (`K15.40`) |
 //! | `VASID` — the `specialise` clause names the immediate parent | **no** | needs the parent artefact, which needs retrieval (`K15.24`) |
 //! | `VACSD` — concept depth is one greater than the parent's | **no** | as above |
 //!
@@ -108,6 +109,8 @@ impl Archetype {
     /// - `VATDF`, `VACDF` — a `C_TERMINOLOGY_CODE` names an `at`- or `ac`-code
     ///   that is not defined.
     /// - `VATCD` — a code is specialised more deeply than the archetype is.
+    /// - `VSSM` — an ordering marker (`after [id3]`) is in an archetype that is
+    ///   not specialised, or names a node this one shows cannot be meant.
     /// - `VTLC`, `VTVSID`, `VTVSMD` — the terminology disagrees with itself.
     ///
     /// A code an ancestor could define is not refused for being undefined
@@ -378,6 +381,11 @@ impl Archetype {
             }
         }
 
+        // VSSM: AOM2 states it over the parent's flat form, which is not in hand.
+        if let Some(code) = misplaced_order(self.definition.attributes(), depth) {
+            return Err(ParseError::new("ARCHETYPE", "VSSM", code));
+        }
+
         // VARCN: the root's code has the one form AOM2 allows, and is defined
         // here, whatever a parent defines.
         if let Some(root) = self.definition.node_id()
@@ -445,6 +453,44 @@ fn collect_from_attributes<'a>(attributes: &'a [crate::am::CAttribute], out: &mu
             collect_from_attributes(child.attributes(), out);
         }
     }
+}
+
+/// The first ordering marker that cannot be right whatever the parent holds
+/// (`K15.40`). `depth` is the archetype's own.
+///
+/// The marker names a node of the parent, or that node redefined here. So there
+/// is a parent; the code is no deeper than this archetype; and one at this
+/// archetype's own depth is a redefinition beside the marker, not an addition.
+fn misplaced_order(attributes: &[crate::am::CAttribute], depth: usize) -> Option<&str> {
+    attributes.iter().find_map(|attribute| {
+        let siblings = attribute.children();
+        siblings.iter().find_map(|child| {
+            let wrong = child
+                .sibling_order()
+                .map(crate::am::SiblingOrder::sibling_node_id)
+                .filter(
+                    |code| match NodeIdSyntax::specialisation_depth(code).cmp(&depth) {
+                        Ordering::Less => false,
+                        Ordering::Greater => true,
+                        Ordering::Equal => {
+                            is_added(code) || !siblings.iter().any(|s| s.node_id() == Some(code))
+                        }
+                    },
+                );
+            wrong.or_else(|| misplaced_order(child.attributes(), depth))
+        })
+    })
+}
+
+/// Whether `code` names a node its own archetype added, not one it redefined:
+/// every level above its own is zero (`id0.32`). A code of an archetype that is
+/// not specialised is always an addition.
+fn is_added(code: &str) -> bool {
+    let inherited = code.rsplit_once('.').map_or("", |(above, _)| above);
+    inherited
+        .trim_start_matches(|c: char| c.is_ascii_alphabetic())
+        .split('.')
+        .all(|level| level.trim_start_matches('0').is_empty())
 }
 
 /// Whether `code` can be an archetype's concept code: `id1` or `at0000`, then

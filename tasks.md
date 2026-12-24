@@ -2459,9 +2459,9 @@ What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
 - [ ] **Whether to re-create the unverified tags** `v0.13.1` and `v0.14.0` (a
       force-push) — owner.
 - [ ] **The rest of an ADL 2 file** (`K15.5`): `rules`, `annotations`, and
-      `template` files (`description` was done 2026-12-24, `K15.37`). The first two of what
-      `openehr/spec/corpus.md` run 12 lists as refused are the largest groups:
-      `SIBLING_ORDER` and the ADL 1.5 forms. — **M**
+      `template` files (`description` was done 2026-12-24, `K15.37`; ordering markers
+      too, `K15.40`). The largest groups still refused are the ADL 1.5 forms
+      (`openehr/spec/corpus.md`, run 15). — **M**
 - [x] **Containers with no written `cardinality`** (`K15.39`). 2026-12-24: the
       parser knows openEHR's containers, and the 25 corpus files refused as
       `VACSO` build. `openehr-assets/tests/rm_containers.rs` checks the table

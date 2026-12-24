@@ -74,10 +74,10 @@ ontology
     terminologies_available = <>
 ";
 
-/// [`ADL2_OK`] with a `SIBLING_ORDER`, which `parse_definition` refuses by
+/// [`ADL2_OK`] with a `default_value`, which `parse_definition` refuses by
 /// name.
-pub fn adl2_sibling_order() -> String {
-    ADL2_OK.replace("ELEMENT[id2]", "after[id1] ELEMENT[id2]")
+pub fn adl2_default_value() -> String {
+    ADL2_OK.replace("ELEMENT[id2]", "ELEMENT[id2] matches {_default = <1>}")
 }
 
 /// A template header, which the ADL 2 header reader refuses.

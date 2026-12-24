@@ -542,12 +542,12 @@ fn dialect_of(header: &str, adl_version: Option<&str>) -> Dialect {
 /// assert_eq!(file.dialect, Dialect::Adl14);
 /// assert_eq!(file.concept.as_deref(), Some("at0000"));
 ///
-/// // `SIBLING_ORDER` is refused by `parse_definition`, by name, and the
+/// // `_default` is refused by `parse_definition`, by name, and the
 /// // refusal keeps the parser's own reason.
-/// let refused = read(&adl14.replace("ELEMENT[at0001]", "after[at0000] ELEMENT[at0001]")).unwrap_err();
+/// let refused = read(&adl14.replace("ELEMENT[at0001]", "ELEMENT[at0001] matches {_default = <1>}")).unwrap_err();
 /// assert_eq!(refused.stage(), Stage::Definition);
 /// assert!(refused.is_refusal_by_name());
-/// assert!(refused.reason().contains("SIBLING_ORDER"));
+/// assert!(refused.reason().contains("default_value"));
 /// # Ok::<(), ReadError>(())
 /// ```
 pub fn read(source: &str) -> Result<ArchetypeFile, ReadError> {

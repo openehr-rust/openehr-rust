@@ -6,7 +6,7 @@ use openehr_archetype::{
     Dialect, Position, ReadError, Stage, definition_section, header_section, position, read,
 };
 
-use crate::fixtures::{ADL2_OK, ADL14_OK, HEADER_ONLY, TEMPLATE, adl2_sibling_order};
+use crate::fixtures::{ADL2_OK, ADL14_OK, HEADER_ONLY, TEMPLATE, adl2_default_value};
 
 #[test]
 fn an_adl2_file_reads_header_and_definition() {
@@ -138,7 +138,7 @@ fn an_indented_definition_keyword_is_not_a_section() {
 
 #[test]
 fn a_definition_refusal_carries_a_file_offset() {
-    let source = adl2_sibling_order();
+    let source = adl2_default_value();
     let error = read(&source).unwrap_err();
     let ReadError::Definition {
         dialect,
@@ -149,11 +149,11 @@ fn a_definition_refusal_carries_a_file_offset() {
         panic!("{error:?}");
     };
     assert_eq!(*dialect, Dialect::Adl2);
-    assert!(inner.reason.contains("SIBLING_ORDER"), "{inner}");
+    assert!(inner.reason.contains("default_value"), "{inner}");
     let offset = error.offset().unwrap();
     assert_eq!(offset, section_start + inner.offset);
     assert!(
-        source[offset..].starts_with("after"),
+        source[offset..].starts_with("_default"),
         "{}",
         &source[offset..]
     );
@@ -170,7 +170,7 @@ fn a_definition_refusal_carries_a_file_offset() {
         position(&source, offset),
         Some(Position {
             line: 13,
-            column: 13
+            column: 35
         })
     );
 }

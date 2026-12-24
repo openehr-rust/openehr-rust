@@ -55,10 +55,6 @@
 //! - **A real number with a leading zero** (`007.5`) — ADL allows one and a
 //!   JSON number, which is what [`crate::base::Real`] holds, does not. A
 //!   declared departure (`K15.6`, `A-169`).
-//! - **`SIBLING_ORDER`** (`after [at0004]` / `before [at0004]` prefixing a
-//!   node) — meaningless outside a specialised archetype
-//!   (`crate::am::rm_overlay`'s own `SIBLING_ORDER` note in `A-50`/`A-52`),
-//!   and this parser builds unspecialised archetypes only.
 //! - **`default_value`** (`_default = <...>`) — needs the ODIN grammar,
 //!   which this parser does not implement any part of.
 //! - **A `C_STRING` regex** (`CONTAINED_REGEXP`, `{/…/}` or `{^…^}`) is now
@@ -173,7 +169,7 @@ use super::rm_containers::{is_always_a_container, is_container};
 use super::{
     ArchetypeSlot, CArchetypeRoot, CAttribute, CAttributeTuple, CComplexObject,
     CComplexObjectProxy, CObject, Cardinality, MultiplicityInterval, NodeIdSyntax,
-    ROOT_OCCURRENCES,
+    ROOT_OCCURRENCES, SiblingOrder,
 };
 use crate::am::{CPrimitive, CPrimitiveObject, CPrimitiveTuple, PrimitiveValue};
 use crate::base::{Date, DateTime, Duration, Interval, Real, SemanticOrd, Time};
@@ -230,8 +226,8 @@ impl CadlError {
 /// assert_eq!(definition.attributes()[0].rm_attribute_name(), "data");
 ///
 /// // Outside this parser's scope: refused by name, never skipped (`K15.6`).
-/// let sibling_order = "CLUSTER[id1] matches { items matches { after[id2] ELEMENT[id3] } }";
-/// assert!(parse_definition(sibling_order).is_err_and(|e| e.reason.contains("SIBLING_ORDER")));
+/// let default_value = "CLUSTER[id1] matches { _default = <1> }";
+/// assert!(parse_definition(default_value).is_err_and(|e| e.reason.contains("default_value")));
 /// // Malformed: the refusal names where reading stopped.
 /// let unclosed = parse_definition("CLUSTER[id1] matches {").unwrap_err();
 /// assert_eq!(unclosed.offset, "CLUSTER[id1] matches {".len());
@@ -1230,14 +1226,22 @@ fn matches_optional_letters(s: &str, letters: &[char]) -> bool {
 }
 
 /// `c_regular_object_ordered: sibling_order? c_regular_object ;`
+/// `sibling_order: ( SYM_AFTER | SYM_BEFORE ) '[' ID_CODE ']' ;` (`K15.40`)
 fn c_regular_object_ordered(lexer: &mut Lexer<'_>) -> Result<CObject, CadlError> {
-    if peek_keyword(lexer, "after") || peek_keyword(lexer, "before") {
-        return Err(CadlError::at(
-            lexer.offset(),
-            "SIBLING_ORDER (`after`/`before [at0004]`) is not implemented by this parser",
-        ));
-    }
-    c_regular_object(lexer)
+    let offset = lexer.offset();
+    let place = if peek_keyword(lexer, "after") {
+        SiblingOrder::after
+    } else if peek_keyword(lexer, "before") {
+        SiblingOrder::before
+    } else {
+        return c_regular_object(lexer);
+    };
+    lexer.next();
+    expect_symbol(lexer, '[')?;
+    let sibling = expect_node_id(lexer)?;
+    expect_symbol(lexer, ']')?;
+    let order = built(offset, "SIBLING_ORDER", place(sibling))?;
+    Ok(c_regular_object(lexer)?.with_sibling_order(order))
 }
 
 /// `c_regular_object: c_complex_object | c_archetype_root |

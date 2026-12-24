@@ -667,6 +667,25 @@ refused now. One is still refused as `VACSO`, rightly: openEHR's own
 `VACSO_attribute_wrong_cardinality`, written to break that rule. The `.adl` files
 are unchanged at 33.
 
+## Run 15 — 2026-12-24, ordering markers (`K15.40`)
+
+- Corpus: unchanged, `093c77ea003742b9540e3dd377d615e2b26f2996`.
+- Crate: 0.18.0 plus `K15.39` and `K15.40`.
+- Tools: as in run 14.
+
+| `.adls` files, of 1,379 | Run 14 | Run 15 |
+| --- | ---: | ---: |
+| `definition` parses | 1,079 | 1,136 |
+| an `Archetype` is built | 951 | 1,008 |
+| built with a code left undefined | 758 | 812 |
+
+All 58 files refused for a marker get past it. 57 build, and one is refused
+further on for a code it writes as `local`. No file that built before is refused.
+
+Two of the 57 are openEHR's own examples of a fault, `VSSM_added_nodes_ordered`
+and `address-VSSM_invalid_order_node_id`. Each names a node its parent lacks,
+which cannot be seen without the parent (`K15.40`).
+
 ## Trademarks
 
 openEHR® is the registered trademark of the openEHR Foundation and is used
