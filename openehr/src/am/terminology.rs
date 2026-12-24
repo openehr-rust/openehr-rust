@@ -260,6 +260,54 @@ impl ArchetypeTerminology {
         Ok(self)
     }
 
+    /// The terminology of a flat archetype (`K15.11`): what the parent defines and
+    /// what this one adds or redefines, in the languages both have. `None` where
+    /// they have none in common.
+    ///
+    /// A value set the child redefined is left out unless `in_use` says the
+    /// definition still names it (ADL 2 §9, *Terminology Section*).
+    pub(super) fn merged_onto(&self, parent: &Self, in_use: &dyn Fn(&str) -> bool) -> Option<Self> {
+        let term_definitions: BTreeMap<_, _> = self
+            .term_definitions
+            .iter()
+            .filter_map(|(language, own)| {
+                let mut terms = parent.term_definitions.get(language)?.clone();
+                terms.extend(own.clone());
+                Some((language.clone(), terms))
+            })
+            .collect();
+        let shared = |language: &&String| term_definitions.contains_key(*language);
+        let original_language = [&self.original_language, &parent.original_language]
+            .into_iter()
+            .find(shared)
+            .or_else(|| term_definitions.keys().next())?
+            .clone();
+
+        let mut value_sets = parent.value_sets.clone();
+        value_sets.retain(|code, _| {
+            let redefined = self
+                .value_sets
+                .keys()
+                .any(|own| own != code && NodeIdSyntax::is_or_redefines(own, code));
+            !redefined || in_use(code)
+        });
+        value_sets.extend(self.value_sets.clone());
+
+        let mut term_bindings = parent.term_bindings.clone();
+        for (terminology, own) in &self.term_bindings {
+            term_bindings
+                .entry(terminology.clone())
+                .or_default()
+                .extend(own.clone());
+        }
+        Some(Self {
+            original_language,
+            term_definitions,
+            value_sets,
+            term_bindings,
+        })
+    }
+
     /// Re-runs every rule the builders apply, for a terminology that arrived
     /// through `Deserialize`, which calls no constructor (`L10.1a`).
     pub(super) fn check(&self) -> Result<(), ParseError> {

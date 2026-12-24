@@ -283,6 +283,38 @@ spellings are read, since the text is the same.
 **Filed upstream:** not yet. The question is whether the example or the class is
 to be corrected.
 
+## An unstated constraint strength in a specialised archetype
+
+**AOM2 gives two answers in one class.** `C_TERMINOLOGY_CODE.constraint_status`
+says that when it is `Void` "in a specialised (source) archetype, the meaning is
+to inherit the value from the corresponding node in the parent". The note on
+`effective_constraint_status`, a few lines on, says that for an instance that
+"redefines another such instance in the flat parent", "no stated
+`constraint_status` means `required`". Read from `openEHR/specifications-AM` at
+`5423f25`, 2026-12-24.
+
+**Disposition.** They differ only where the parent's constraint is
+`extensible`, `preferred` or `example`: one reading leaves any code valid, the
+other does not. `am::flatten` refuses that case as not supported (`K15.43`) rather
+than choose. No file of the public corpus writes a strength.
+
+**Filed upstream:** not yet. The question is which of the two holds.
+
+## A path to an attribute the parent does not state
+
+**openEHR's own examples disagree.** AOM2's `VDIFP` asks that a differential path
+exist in the flat parent. Two of its test archetypes for a fault,
+`VDIFP_path_not_in_parent` and `VDIFP_non_matching_path`, use a path whose last
+attribute the parent does not constrain. Archetypes marked `PASS` do the same, for
+example through `/data[id2]/events[id3]/state`.
+
+**Disposition.** `am::flatten` asks that every node on the path exist, and accepts
+an attribute the parent leaves open: adding a constraint there narrows it. So the
+two examples above merge (`corpus.md`, run 16).
+
+**Filed upstream:** not yet. The question is whether the last attribute of the
+path must be constrained by the parent.
+
 ---
 
 Part of the [openEHR library specification](index.md).

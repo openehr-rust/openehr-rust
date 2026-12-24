@@ -20,8 +20,8 @@ and never a pass. A partial constraint engine is still prohibited. What changed
 is that the refusal now lives inside an implementation instead of standing in
 for one.
 
-**27 are implemented, and 15 of the 42 archetype requirements are not**
-(`K15.32`–`K15.42` were each satisfied in the change that added them).
+**30 are implemented, and 13 of the 43 archetype requirements are not**
+(`K15.32`–`K15.43` were each satisfied in the change that added them).
 `K15.1`–`K15.4` — the AOM2 object model — landed as `openehr::am` on
 2026-08-26; `K15.18`–`K15.23` — validating a Reference Model instance against
 an archetype, as a separate verdict from Reference-Model validation, never a
@@ -37,11 +37,11 @@ parser that reads a *whole* ADL archetype (the header, `language`,
 `definition` and `terminology` of an ADL 2 file are read, and together build an
 `Archetype`; `description` is read beside it, `K15.37`; `rules` and
 `annotations` are not read), no
-ADL 1.4 body, no flattening, no template expansion, no
-operational template. `validate_with_repository` validates each resolved
-`Archetype` **as given**, not as a flattened OPT2 would be — flattening
-(`K15.11`) and template expansion (`K15.14`) do not exist to merge a
-specialisation's inherited constraints in first. An `ARCHETYPE_SLOT` is
+ADL 1.4 body, no template expansion, no
+operational template, and flattening in part: `am::flatten` merges an
+archetype with its parent, one level for each call, and refuses what it cannot
+merge (`K15.43`). `validate_with_repository` does not call it. It validates each
+resolved `Archetype` **as given**, not as a flattened OPT2 would be. An `ARCHETYPE_SLOT` is
 checked against its own `is_closed` rule through the instance's
 `ARCHETYPED.archetype_id`, which `crate::path::Node::archetype_details`
 exposes since `A-60`; a slot restricted by `include`/`exclude` assertions
@@ -50,7 +50,7 @@ is reported unchecked rather than passed. So the crate can now tell you
 whether a `COMPOSITION` conforms to an archetype you built, already have,
 or can retrieve through a repository you supply, and still cannot tell you
 whether it conforms to the *published* archetype unless whatever produced
-or retrieved that `Archetype` already did the flattening by hand. [`audit.md`](audit.md) **A-40** keeps the remaining
+or retrieved that `Archetype` already merged it with its parents. [`audit.md`](audit.md) **A-40** keeps the remaining
 gap visible until the code closes it (`C0.9`), and `K15.30` is what stops the
 documentation from moving
 before the code does.
@@ -167,9 +167,10 @@ before the code does.
     record, so validation MUST NOT read it.
 
   Limits, and so declared: whether the parent has the node is not known without
-  the parent, so `VSSM` is checked in part. Nor is a marker refused for being
-  under an attribute that is not an ordered container. Nothing applies the order
-  yet: that is flattening (`K15.11`). Added 2026-12-24.
+  the parent, so `VSSM` is checked in part here and in full when the two are
+  merged, which is also when the order is applied (`K15.43`). Nor is a marker
+  refused for being under an attribute that is not an ordered container. Added
+  2026-12-24.
 - **K15.41** **A node of a record MUST be checked against the constraint that is
   meant for it.**
 
@@ -179,9 +180,13 @@ before the code does.
     *Archetype-enabling of Reference Model Data*). It MUST be matched to a filled
     slot that names the archetype, at any version with the same major number, or
     else to an open slot for its class.
-  - A data value carries neither. Where several alternatives allow its class each
+  - A data value carries neither. It MUST be checked against the alternatives for
+    the class nearest its own: one for `DV_CODED_TEXT` holds a coded text, though
+    another allows any `DV_TEXT` (`A-181`). Where several are for that class each
     MUST be tried, and one it satisfies is enough. It is a violation only when it
     breaks them all.
+  - A node's count MUST include the nodes beside it that redefine it: one limit
+    covers `id2` and its `id2.1`.
   - A constraint on a class MUST accept a class that inherits from it, for every
     class of openEHR's own model. The root is no exception.
   - Where the record does not settle which constraint a node is meant for, and
@@ -370,6 +375,34 @@ before the code does.
 - **K15.13** The crate MUST check **specialisation conformance**: a specialised
   archetype narrows its parent and never widens it. A specialisation that widens
   MUST be reported as a defect in the artefact, not silently flattened.
+- **K15.43** **Merging an archetype with its parent MUST give the whole result or
+  none.** `am::flatten` takes the two, and the parent MUST be flat already, so a
+  lineage is merged from the top down (`K15.12`).
+
+  - What the child does not state is inherited. A node that redefines one of
+    the parent's replaces it if the parent's occurs at most once, or if it is the
+    only one to redefine it and itself occurs at most once. Otherwise it stands
+    beside it. A node it excludes stays, with nothing below it.
+  - Nodes are placed by their ordering markers (`K15.40`), and otherwise beside
+    the node they redefine, or last.
+  - The result MUST hold every rule an unspecialised archetype does, over all of
+    its codes, and its terminology MUST define them in each language that both
+    archetypes have.
+  - A child that widens its parent, or changes what the parent does not have, MUST
+    be refused, with the AOM2 rule and the path (`K15.13`).
+  - A case this crate cannot decide or cannot state MUST be refused by its reason,
+    apart from a defect.
+
+  Limits, and so declared. These are refused as not supported, though each may be
+  valid: a slot whose `include` or `exclude` assertions would have to be compared
+  (`K15.10`); a change inside an archetype used by name; two constraints whose
+  order is not known, such as two different regular expressions; nodes that
+  replace one the parent counts, where that count can no longer be stated; a
+  `use_node` to a node the child replaces; a node with no code; and a parent with
+  Reference Model overlays. A path in the child that adds an attribute the parent does not state is
+  accepted, though one of openEHR's own examples calls that a fault
+  ([ambiguities](ambiguities.md)). No repository is read: the caller finds the
+  parent. Added 2026-12-24.
 
 ## 15.4 Templates and operational templates
 

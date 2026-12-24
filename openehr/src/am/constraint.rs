@@ -86,6 +86,39 @@ impl NodeIdSyntax {
     pub fn specialisation_depth(code: &str) -> usize {
         code.matches('.').count()
     }
+
+    /// The code `code` redefines, or `None` where it redefines none: a code of an
+    /// archetype that specialises nothing, or one a specialised archetype adds.
+    ///
+    /// A redefinition may skip levels, which it writes as `0`: `id2.0.1`
+    /// redefines `id2`, two levels down.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::am::NodeIdSyntax;
+    ///
+    /// assert_eq!(NodeIdSyntax::redefined("id4.1"), Some("id4"));
+    /// assert_eq!(NodeIdSyntax::redefined("id4.1.2"), Some("id4.1"));
+    /// assert_eq!(NodeIdSyntax::redefined("id4.0.2"), Some("id4"));
+    /// // Added at the first level, and at the second.
+    /// assert_eq!(NodeIdSyntax::redefined("id0.7"), None);
+    /// assert_eq!(NodeIdSyntax::redefined("id0.0.7"), None);
+    /// ```
+    #[must_use]
+    pub fn redefined(code: &str) -> Option<&str> {
+        let (mut parent, _) = code.rsplit_once('.')?;
+        while let Some(shorter) = parent.strip_suffix(".0") {
+            parent = shorter;
+        }
+        (!matches!(parent, "id0" | "at0" | "ac0")).then_some(parent)
+    }
+
+    /// Whether `code` is `ancestor`, or redefines it at any distance.
+    pub(super) fn is_or_redefines(code: &str, ancestor: &str) -> bool {
+        code == ancestor
+            || Self::redefined(code).is_some_and(|parent| Self::is_or_redefines(parent, ancestor))
+    }
 }
 
 /// Where a node goes among those its parent archetype defines: `SIBLING_ORDER`.
@@ -177,18 +210,19 @@ pub struct CAttribute {
     /// answers for one that does.
     #[serde(default, skip_serializing_if = "core::ops::Not::not")]
     is_multiple: bool,
-    children: Vec<CObject>,
+    pub(super) children: Vec<CObject>,
     /// `C_ATTRIBUTE.differential_path`: "Path to the parent object of this
     /// attribute (i.e. doesn't include the name of this attribute). Used
     /// only for attributes in differential form, specialised archetypes"
     /// (`org.openehr.am.aom2.c_attribute.adoc`). `None` for an attribute
     /// written directly under its owning object — every attribute this
-    /// crate built before `A-70`. Carried, not resolved: walking to the
-    /// object it names is flattening (`K15.11`), so `am::validate` reports
+    /// crate built before `A-70`. Walking to the
+    /// object it names needs the parent ([`flatten`](crate::am::flatten())), so
+    /// `am::validate` reports
     /// an attribute carrying one *unchecked* rather than reading
     /// `rm_attribute_name` under the wrong object.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    differential_path: Option<String>,
+    pub(super) differential_path: Option<String>,
 }
 
 impl CAttribute {
@@ -663,6 +697,12 @@ impl CObject {
         Some(MultiplicityInterval::from_zero_to(upper))
     }
 
+    /// Whether `occurrences` is `{0}`: the node may not be there.
+    pub(super) fn is_excluded(&self) -> bool {
+        self.occurrences()
+            .is_some_and(MultiplicityInterval::is_prohibited)
+    }
+
     /// The attributes beneath this node, empty for a leaf.
     #[must_use]
     pub fn attributes(&self) -> &[CAttribute] {
@@ -693,8 +733,8 @@ impl CObject {
 /// A constrained RM object: `C_COMPLEX_OBJECT`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CComplexObject {
-    rm_type_name: String,
-    node_id: Option<String>,
+    pub(super) rm_type_name: String,
+    pub(super) node_id: Option<String>,
     /// `C_OBJECT.occurrences`, `0..1` in AOM2: "only set if it overrides
     /// the parent archetype in the case of specialised archetypes, or else
     /// the occurrences inferred from the underlying reference model
@@ -705,15 +745,15 @@ pub struct CComplexObject {
     /// not invent what an author omitted (`K15.3`), and specialisation
     /// conformance reads "set" as "overrides" (`K15.13`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    occurrences: Option<MultiplicityInterval>,
-    attributes: Vec<CAttribute>,
+    pub(super) occurrences: Option<MultiplicityInterval>,
+    pub(super) attributes: Vec<CAttribute>,
     /// `0..1`, like `attributes` — absent is `Vec::new()`, not a distinct
     /// state. See [`Self::with_attribute_tuples`].
     #[serde(default)]
-    attribute_tuples: Vec<CAttributeTuple>,
+    pub(super) attribute_tuples: Vec<CAttributeTuple>,
     /// `C_OBJECT.sibling_order`. See [`CObject::sibling_order`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    sibling_order: Option<SiblingOrder>,
+    pub(super) sibling_order: Option<SiblingOrder>,
 }
 
 impl CComplexObject {
@@ -1003,11 +1043,11 @@ pub enum PrimitiveValue {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CPrimitiveObject {
     rm_type_name: String,
-    node_id: Option<String>,
+    pub(super) node_id: Option<String>,
     /// See [`CComplexObject`]'s field of the same name: `None` is inferred,
     /// not absent (`A-71`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    occurrences: Option<MultiplicityInterval>,
+    pub(super) occurrences: Option<MultiplicityInterval>,
     constraint: CPrimitive,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     assumed_value: Option<PrimitiveValue>,
@@ -1015,7 +1055,7 @@ pub struct CPrimitiveObject {
     is_enumerated_type_constraint: Option<bool>,
     /// `C_OBJECT.sibling_order`. See [`CObject::sibling_order`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    sibling_order: Option<SiblingOrder>,
+    pub(super) sibling_order: Option<SiblingOrder>,
 }
 
 impl CPrimitiveObject {
@@ -1309,10 +1349,10 @@ pub enum CPrimitive {
         /// Whether the constraint is strictly binding, or a preference or
         /// example (`org.openehr.am.aom2.c_terminology_code.adoc`'s
         /// `constraint_status`). `None` reads as [`ConstraintStatus::Required`]
-        /// — AOM2's own default for a top-level archetype, which is the only
-        /// kind this crate builds (`K15.11` covers the specialised case,
-        /// where `Void` instead means "inherit the parent's value", not
-        /// modelled here).
+        /// — AOM2's own default for a top-level archetype. For a specialised one
+        /// AOM2 gives two meanings (`spec/ambiguities.md`), so
+        /// [`flatten`](crate::am::flatten()) refuses one left unstated over a
+        /// constraint that is not required.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         constraint_status: Option<ConstraintStatus>,
     },
@@ -1395,15 +1435,15 @@ pub(crate) fn is_c_string_pattern(item: &str) -> bool {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ArchetypeSlot {
     rm_type_name: String,
-    node_id: String,
+    pub(super) node_id: String,
     /// See [`CComplexObject`]'s field of the same name: `None` is inferred,
     /// not absent (`A-71`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    occurrences: Option<MultiplicityInterval>,
+    pub(super) occurrences: Option<MultiplicityInterval>,
     /// Assertions carried as written. `K15.10`: parsed and evaluated is a later
     /// requirement, and until then a slot's fillers are unchecked, not open.
-    includes: Vec<String>,
-    excludes: Vec<String>,
+    pub(super) includes: Vec<String>,
+    pub(super) excludes: Vec<String>,
     /// `ARCHETYPE_SLOT.is_closed`: "True if this slot specification in this
     /// artefact is closed to further filling either in further
     /// specialisations or at runtime" (`org.openehr.am.aom2.archetype_slot`).
@@ -1420,10 +1460,10 @@ pub struct ArchetypeSlot {
     /// `is_closed` cannot say is *which* fillers an open slot admits — that
     /// is `includes`/`excludes`, carried and not evaluated (`K15.10`).
     #[serde(default)]
-    is_closed: bool,
+    pub(super) is_closed: bool,
     /// `C_OBJECT.sibling_order`. See [`CObject::sibling_order`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    sibling_order: Option<SiblingOrder>,
+    pub(super) sibling_order: Option<SiblingOrder>,
 }
 
 impl ArchetypeSlot {
@@ -1538,7 +1578,7 @@ impl ArchetypeSlot {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CArchetypeRoot {
     rm_type_name: String,
-    node_id: Option<String>,
+    pub(super) node_id: Option<String>,
     /// The archetype used here, as an identifier. Resolving it to an artefact
     /// is retrieval (`K15.24`) — `crate::am::validate::validate_with_repository`
     /// does it, given an `ArchetypeRepository`; this type only carries the
@@ -1547,11 +1587,11 @@ pub struct CArchetypeRoot {
     /// See [`CComplexObject`]'s field of the same name: `None` is inferred,
     /// not absent (`A-71`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    occurrences: Option<MultiplicityInterval>,
+    pub(super) occurrences: Option<MultiplicityInterval>,
     attributes: Vec<CAttribute>,
     /// `C_OBJECT.sibling_order`. See [`CObject::sibling_order`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    sibling_order: Option<SiblingOrder>,
+    pub(super) sibling_order: Option<SiblingOrder>,
 }
 
 impl CArchetypeRoot {
@@ -1679,12 +1719,12 @@ impl CArchetypeRoot {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CComplexObjectProxy {
     rm_type_name: String,
-    node_id: Option<String>,
-    occurrences: Option<MultiplicityInterval>,
+    pub(super) node_id: Option<String>,
+    pub(super) occurrences: Option<MultiplicityInterval>,
     target_path: String,
     /// `C_OBJECT.sibling_order`. See [`CObject::sibling_order`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    sibling_order: Option<SiblingOrder>,
+    pub(super) sibling_order: Option<SiblingOrder>,
 }
 
 impl CComplexObjectProxy {

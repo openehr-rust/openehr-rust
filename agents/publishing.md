@@ -30,7 +30,7 @@ breaking changes are listed at the top of its entry in
 
 **`main` was ahead of the release when the last seven went out.** The tag
 `v0.18.0` is on `de45d03`, the published tree, not on the commit that finished
-these records. `lib:A-177`–`lib:A-180` are fixed on `main` and not in 0.18.0.
+these records. `lib:A-177`–`lib:A-182` are fixed on `main` and not in 0.18.0.
 
 **Published 2026-12-24.** All eight publishable crates went live at 0.17.0
 on crates.io. Verified against the registry API:

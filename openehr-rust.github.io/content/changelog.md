@@ -24,6 +24,19 @@ checked against a specialised archetype alone (`lib:A-177`–`A-180`).
   each alternative. A value that breaks them all is the new violation
   `Alternatives`.
 
+**A specialised archetype can be merged with its parent** (`lib:K15.43`), so records
+can be checked against both.
+
+- `am::flatten(child, parent)` returns an archetype that states everything. The
+  parent must be flat, so merge a longer lineage from the top down.
+- A child that widens its parent is refused, with the openEHR rule and the path. One
+  this crate cannot merge yet is refused with the reason: `FlattenError` keeps the
+  two apart. 207 of the 267 specialised archetypes in openEHR's public collection
+  merge.
+- `am::NodeIdSyntax::redefined` gives the code that a specialised code redefines.
+- **The strength of a terminology constraint is read** (`lib:A-182`).
+  `{preferred [ac1]}` was misread as a node of class `preferred`, without an error.
+
 1,008 of the 1,379 ADL 2 files in openEHR's public collection now build an
 `Archetype`, up from 926.
 
@@ -40,8 +53,8 @@ checked against a specialised archetype alone (`lib:A-177`–`A-180`).
 - **Ordering markers are read** (`lib:K15.40`). `after [id3]` and `before [id3]`, by
   which a specialised archetype places its nodes among its parent's, were refused.
   `CObject::sibling_order` returns the marker as a `SiblingOrder`. `Archetype::new`
-  and `check` refuse one that cannot be right (`VSSM`); whether the parent has the
-  node it names is not checked.
+  and `check` refuse one that cannot be right (`VSSM`); `am::flatten` checks that the
+  parent has the node it names.
 
 ## 0.18.0 — 2026-12-24
 

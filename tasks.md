@@ -39,7 +39,7 @@ tasks below are ordered by these gaps.
 | **Runs in sixty seconds**: `podman compose up`, a Codespace, a hosted sandbox with Swagger, and a *correct* quickstart | #9, #10, #11, #13, #21 | `Containerfile`, compose file, and devcontainer exist and are verified (`curl /openehr/v1/metadata` → 200); no OpenAPI document yet, and `openehr-axa` is still `publish = false`, SQLite-only |
 | **A REST surface tools can talk to**: ITS-REST 1.1.0, AQL over HTTP, templates, EHR_STATUS, an admin scheme — openEHR Explorer added FerroEHR as a server type within three days | #1, #21 | Eleven endpoints: EHR, contribution, composition commit/read/history/vread, one index search. No `/query/aql`, no template endpoints, no `EHR_STATUS`, `DELETE` answers `501` |
 | **AQL that executes** | #1 | AQL is parsed and statically checked and **not executed** — a deliberate rule (`S1.5`, reaffirmed `K15.29`) that a CDR reader will read as the headline gap |
-| **Templates**: OPT 1.4, ADL 2.4, WebTemplate, FLAT/STRUCTURED, validated at upload | #1 | AOM2 types, `am::validate` against an in-memory archetype, and a `definition`-only cADL reader (`A-40`, `A-62`–`A-69`). No OPT, no template, no flattening, no ADL 1.4 body |
+| **Templates**: OPT 1.4, ADL 2.4, WebTemplate, FLAT/STRUCTURED, validated at upload | #1 | AOM2 types, `am::validate` against an in-memory archetype, and a `definition`-only cADL reader (`A-40`, `A-62`–`A-69`). No OPT, no template, no ADL 1.4 body |
 | **Strict readers and typed errors**: undeclared/duplicate JSON keys refused, every error naming path and rule | #1, #21 | Constructors validate and `validate()` runs on JSON ingress (`lib:A-23`); duplicate keys **are** already refused (`serde`'s own derived behavior, unconditionally). Undeclared keys are not — and a stated posture already exists, the opposite way: `J9.9` requires ignoring them, deliberately, for forward compatibility with future openEHR minor releases |
 | **One edition, security included**: RBAC/ABAC, ATNA audit, multi-tenancy all in the open-source build | #18 | Tamper-evident audit chain, PHI redaction, PASETO auth; no RBAC, no read audit at the store (`db:D-04`), no SBOM, no TLS statement |
 | **Upstreaming spec defects** — SEC asked for the 228 inconsistencies rather than let them be discarded | #18, #19 | This repository adjudicates spec silences inside its audit registers and has reported none of them upstream |
@@ -1548,10 +1548,14 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
 - [ ] **ADL 1.4 body parsing and conversion** (`K15.8`, `K15.9`): the header
       reader exists; the body does not, and CKM's published archetypes are
       ADL 1.4 first. Same "smallest real slice" discipline as `am::cadl`. — **L**
-- [ ] **Flattening and specialisation conformance** (`K15.11`–`K15.13`),
-      then **template expansion and the operational template** (`K15.14`,
-      `K15.15`, `K15.17`). Each is its own track; `SIBLING_ORDER` and
-      `closed` slots (`A-62`) are gated on the first. — **XL**
+- [x] **Merging an archetype with its parent** (`K15.12`, `K15.13`, `K15.43`).
+      2026-12-24: `am::flatten`, one level for each call. 207 of the corpus's 267
+      specialised archetypes merge (`openehr/spec/corpus.md`, run 16).
+- [ ] **The rest of flattening** (`K15.11`): merge a lineage through
+      `ArchetypeRepository` and have `validate_with_repository` use it; compare slot
+      assertions (`K15.10`), which three corpus fixtures need. — **L**
+- [ ] **Template expansion and the operational template** (`K15.14`,
+      `K15.15`, `K15.17`). — **XL**
 - [ ] **RBAC/ABAC and multi-tenancy** — decide, in `plan.md` §Non-goals or
       as a `db:` requirement, whether this repository will ever carry them.
       Thread #18's argument for one open edition applies to whatever *is*
@@ -2398,7 +2402,7 @@ What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
 
 - [x] **Release 0.18.0.** Published 2026-12-24 from `de45d03` (CI run
       51628750958). The tag `v0.18.0` is signed and is on that commit, and the
-      SBOMs are on its GitHub release.
+      SBOMs are on its GitHub release. The site is live from `4230176` (`W-24`).
 - [x] **Release 0.17.0.** Published 2026-12-24 from `a41a381` (CI run
       51463413934). The tag `v0.17.0` is signed, the SBOMs are on its GitHub
       release, and the site is live from `54c8abd` (`W-24`).
