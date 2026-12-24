@@ -92,6 +92,7 @@ fn a_tree_gives_every_adl_file_a_verdict_in_sorted_order() {
         Totals {
             files: 4,
             parsed: 2,
+            built: 0,
             refused: 1,
             failed: 1,
             unreadable: 0

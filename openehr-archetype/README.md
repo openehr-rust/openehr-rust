@@ -3,9 +3,9 @@
 Whole-file reading and checking of openEHR® ADL archetypes (`.adls` for
 ADL 2, `.adl` for ADL 1.4), over the readers in [`openehr::am`](../openehr).
 It picks the dialect from the header, reads the header with that dialect's
-reader, cuts the `definition` section out at the column-zero section keywords,
-and parses it with `openehr::am::parse_definition`, and it says which of those
-stages refused and why. It adds no rule of its own: every verdict comes from
+reader, cuts the sections out at the column-zero section keywords, and hands
+each to its reader. `read` stops after `definition`; `build` goes on to an
+`openehr::am::Archetype`, for ADL 2. Both say which stage refused and why. It adds no rule of its own: every verdict comes from
 `openehr`.
 
 > openEHR® is the registered trademark of the openEHR Foundation and is used
@@ -13,16 +13,17 @@ stages refused and why. It adds no rule of its own: every verdict comes from
 > constitute endorsement of this product by openEHR International or openEHR
 > Foundation.
 
-Not published (`FC8`). The requirements are `FC1`–`FC3`, `FC6` and `FC6a` in
+Not published (`FC8`). The requirements are `FC1`–`FC3` and `FC6`–`FC6b` in
 [`spec/focused-crates/index.md`](../spec/focused-crates/index.md).
 
-## What "parsed" means, and does not
+## What "parsed" and "built" mean, and do not
 
-The header and the `definition` section were read, and nothing else. `language`,
-`description`, `rules`, `terminology`, `annotations`, `invariant` and
-`ontology` are not read, because `openehr` has no reader for them yet
-(`lib:K15.5`). Without a terminology no `openehr::am::Archetype` can be built,
-so `Archetype::check` is not run, and "parsed" does not mean "valid". An ADL 1.4
+**Parsed**: the header and the `definition` section were read, and nothing else.
+**Built** (`check --build`): `language` and `terminology` were read too, and
+`Archetype::new` found no fault with the whole. Neither means "valid".
+`description`, `rules`, `annotations` and `component_terminologies` have no
+reader in `openehr` yet (`lib:K15.5`), so nothing in them was checked, and each
+built file's line names those it has. An ADL 1.4 file is never built, and its
 `definition` goes to the same parser as ADL 2's, which refuses by name what the
 two dialects do not share (`lib:K15.8` is not implemented).
 
@@ -31,8 +32,9 @@ two dialects do not share (`lib:K15.8` is not implemented).
 | Verdict | Meaning |
 | --- | --- |
 | `parsed` | the header and the `definition` section were read |
-| `refused` | an `openehr` reader refused the header or the definition, naming the construct at an offset (`lib:K15.6`) |
-| `failed` | no reader was reached: the file is not UTF-8, or it has no `definition` line at column zero |
+| `built` | an `Archetype` was built (`--build` only) |
+| `refused` | an `openehr` reader refused a section, naming the construct at an offset (`lib:K15.6`), or `Archetype::new` refused the whole, naming the AOM2 rule |
+| `failed` | no reader was reached: the file is not UTF-8, a section it needs is missing, or it is ADL 1.4 and `--build` was given |
 | `unreadable` | the file or directory could not be read, or a directory named holds no `.adls` or `.adl` file |
 
 ## Library
@@ -62,6 +64,7 @@ assert_eq!(summary.totals().unreadable, 1);
 
 ```sh
 cargo run -- check path/to/archetypes            # one line per file, then totals
+cargo run -- check --build path/to/archetypes    # go on to build each ADL 2 archetype
 cargo run -- check --json one.adls two.adl       # JSON: {"files": [...], "totals": {...}}
 cargo run -- check --tsv report.tsv path/to/dir  # also a tab-separated row per file
 ```
@@ -71,7 +74,7 @@ symbolic links followed, each directory once); a file named directly is read
 whatever its extension. Files are reported in sorted path order, so two runs
 over the same tree compare line by line.
 
-Exit status (`FC2`): **0** every file parsed; **1** a file was refused or failed;
+Exit status (`FC2`): **0** every file parsed, or was built; **1** a file was refused or failed;
 **2** a usage error, a path or file that could not be read, or a report that
 could not be written.
 

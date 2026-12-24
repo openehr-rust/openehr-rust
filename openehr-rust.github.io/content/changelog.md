@@ -33,6 +33,7 @@ What changed, in detail:
   hyphens in the name.
 - **A leading byte-order mark is read past** by both header readers
   (`lib:A-172`).
+- The `VARDT` error names the class the definition constrains; it named nothing.
 - `ArchetypeTerminology` gained `with_translation`, `definition_in`,
   `languages` and `value_set_codes`.
 

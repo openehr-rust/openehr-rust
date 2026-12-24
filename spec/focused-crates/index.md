@@ -101,8 +101,16 @@ is: it is one decision that four crates share, and no existing section owns it.
   definition) and keeps the underlying error, so a refusal by name
   (`lib:K15.6`) stays distinguishable from a failure. A partial parse is never
   accepted (`lib:K15.7`).
-- **FC6a** Checking a tree of files gives **every** file a verdict: parsed,
-  refused by name, failed, or unreadable. Files are listed in a stable, sorted
+- **FC6b** *(added 2026-12-24)* `build` goes on from `read` to an
+  `openehr::am::Archetype`, for an ADL 2 file. It hands the `language` and
+  `terminology` sections to `openehr`'s readers (`lib:K15.35`) and the parts to
+  `Archetype::new`, and keeps each refusal's stage and error as `read` does. An
+  ADL 1.4 file is refused whole, not converted (`lib:K15.8`). The result
+  **MUST** list every section the file has that was not read, and its
+  `check --build` line **MUST** show that list and the codes left undefined
+  (`lib:K15.36`): "built" is not "valid".
+- **FC6a** Checking a tree of files gives **every** file a verdict: parsed (or
+  built, `FC6b`), refused by name, failed, or unreadable. Files are listed in a stable, sorted
   order, so two runs over the same tree can be compared line by line. The
   archetype corpus is read where it is and never vendored, and test fixtures
   are written for the purpose.

@@ -360,7 +360,12 @@ impl Archetype {
     pub fn check(&self) -> Result<(), ParseError> {
         // VARDT: the outer type name is the class the identifier names.
         if self.definition.rm_type_name() != self.archetype_id.rm_class() {
-            return Err(ParseError::invariant("ARCHETYPE", "VARDT"));
+            // A class name is design-time vocabulary, so the error may say it.
+            return Err(ParseError::new(
+                "ARCHETYPE",
+                "VARDT",
+                self.definition.rm_type_name(),
+            ));
         }
 
         self.terminology.check()?;
@@ -680,7 +685,7 @@ mod tests {
             ArchetypeTerminology::new("en", terms(&["id1"])).unwrap(),
         )
         .unwrap_err();
-        assert_eq!(err.reason, "VARDT");
+        assert_eq!((err.reason, err.input.as_str()), ("VARDT", "EVALUATION"));
     }
 
     /// An `OBSERVATION` whose root is `root` and whose `data` attribute is a

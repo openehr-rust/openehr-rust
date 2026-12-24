@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use openehr::am::ArchetypeHrid;
 
+use crate::build::build;
 use crate::read::{Dialect, Position, ReadError, Stage, position, read};
 
 /// The extensions a directory walk collects: ADL 2's `.adls` and ADL 1.4's
@@ -26,6 +27,17 @@ pub enum Verdict {
         /// The archetype's identifier.
         archetype_id: ArchetypeHrid,
     },
+    /// An [`openehr::am::Archetype`] was built. Only the `build_*` functions
+    /// answer this; it does not mean the file is wholly valid (`unread`).
+    Built {
+        /// The archetype's identifier.
+        archetype_id: ArchetypeHrid,
+        /// The codes its definition uses and its terminology does not define,
+        /// each allowed to be (`lib:K15.36`).
+        undefined_codes: Vec<String>,
+        /// The sections the file has that nothing here read.
+        unread: Vec<&'static str>,
+    },
     /// An `openehr` reader refused, naming what it refused (`lib:K15.6`).
     Refused {
         /// The refusal, with the stage and the reader's own error.
@@ -33,10 +45,10 @@ pub enum Verdict {
         /// Where in the file, when the offset can be placed.
         position: Option<Position>,
     },
-    /// No reader was reached: the bytes are not UTF-8, or there is no
-    /// `definition` section to give one.
+    /// No reader was reached: the bytes are not UTF-8, a section is missing, or
+    /// (for the `build_*` functions) the file is ADL 1.4.
     Failed {
-        /// [`Stage::Encoding`] or [`Stage::DefinitionSection`].
+        /// The stage that had nothing to give a reader.
         stage: Stage,
         /// What was wrong.
         reason: String,
@@ -55,6 +67,8 @@ pub enum Verdict {
 pub enum VerdictKind {
     /// [`Verdict::Parsed`].
     Parsed,
+    /// [`Verdict::Built`].
+    Built,
     /// [`Verdict::Refused`].
     Refused,
     /// [`Verdict::Failed`].
@@ -69,6 +83,7 @@ impl VerdictKind {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Parsed => "parsed",
+            Self::Built => "built",
             Self::Refused => "refused",
             Self::Failed => "failed",
             Self::Unreadable => "unreadable",
@@ -82,6 +97,7 @@ impl Verdict {
     pub const fn kind(&self) -> VerdictKind {
         match self {
             Self::Parsed { .. } => VerdictKind::Parsed,
+            Self::Built { .. } => VerdictKind::Built,
             Self::Refused { .. } => VerdictKind::Refused,
             Self::Failed { .. } => VerdictKind::Failed,
             Self::Unreadable { .. } => VerdictKind::Unreadable,
@@ -108,14 +124,54 @@ pub fn check_source(source: &str) -> Verdict {
             dialect: file.dialect,
             archetype_id: file.archetype_id,
         },
-        Err(error) if error.is_refusal_by_name() => {
-            let position = error.offset().and_then(|offset| position(source, offset));
-            Verdict::Refused { error, position }
-        }
-        Err(error) => Verdict::Failed {
+        Err(error) => stopped(source, error),
+    }
+}
+
+/// The verdict for a read or a build that stopped at `error`.
+fn stopped(source: &str, error: ReadError) -> Verdict {
+    if error.is_refusal_by_name() {
+        let position = error.offset().and_then(|offset| position(source, offset));
+        Verdict::Refused { error, position }
+    } else {
+        Verdict::Failed {
             stage: error.stage(),
             reason: error.reason().to_owned(),
+        }
+    }
+}
+
+/// The verdict for one file's text when an archetype is wanted, not only a
+/// parse: [`build()`], sorted as [`check_source`] sorts [`read`] (`FC6b`).
+///
+/// # Examples
+///
+/// ```
+/// use openehr_archetype::{Stage, Verdict, build_source, check_source};
+///
+/// // `check_source` reads this; there is no terminology to build it with.
+/// let source = "archetype\n    openEHR-EHR-CLUSTER.x.v1.0.0\nlanguage\n    \
+///     original_language = <[ISO_639-1::en]>\ndefinition\n    CLUSTER[id1]\n";
+/// assert!(matches!(check_source(source), Verdict::Parsed { .. }));
+/// assert!(matches!(
+///     build_source(source),
+///     Verdict::Failed { stage: Stage::TerminologySection, .. }
+/// ));
+/// ```
+#[must_use]
+pub fn build_source(source: &str) -> Verdict {
+    match build(source) {
+        Ok(built) => Verdict::Built {
+            archetype_id: built.archetype.archetype_id().clone(),
+            undefined_codes: built
+                .archetype
+                .undefined_codes()
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+            unread: built.unread,
         },
+        Err(error) => stopped(source, error),
     }
 }
 
@@ -142,9 +198,20 @@ pub fn check_source(source: &str) -> Verdict {
 /// ```
 #[must_use]
 pub fn check_bytes(bytes: &[u8]) -> Verdict {
+    decoded(bytes, check_source)
+}
+
+/// [`build_source`] for one file's bytes, decoded as [`check_bytes`] decodes
+/// them.
+#[must_use]
+pub fn build_bytes(bytes: &[u8]) -> Verdict {
+    decoded(bytes, build_source)
+}
+
+fn decoded(bytes: &[u8], verdict: fn(&str) -> Verdict) -> Verdict {
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
     match core::str::from_utf8(bytes) {
-        Ok(source) => check_source(source),
+        Ok(source) => verdict(source),
         Err(error) => Verdict::Failed {
             stage: Stage::Encoding,
             reason: format!("not UTF-8: {error}"),
@@ -168,6 +235,8 @@ pub struct Totals {
     pub files: usize,
     /// [`VerdictKind::Parsed`].
     pub parsed: usize,
+    /// [`VerdictKind::Built`].
+    pub built: usize,
     /// [`VerdictKind::Refused`].
     pub refused: usize,
     /// [`VerdictKind::Failed`].
@@ -197,6 +266,7 @@ impl Summary {
         Totals {
             files: self.files.len(),
             parsed: count(VerdictKind::Parsed),
+            built: count(VerdictKind::Built),
             refused: count(VerdictKind::Refused),
             failed: count(VerdictKind::Failed),
             unreadable: count(VerdictKind::Unreadable),
@@ -297,6 +367,16 @@ fn walk(dir: &Path, visited: &mut BTreeSet<PathBuf>, out: &mut Vec<(PathBuf, Fou
 /// ```
 #[must_use]
 pub fn check_paths<P: AsRef<Path>>(paths: &[P]) -> Summary {
+    every_file(paths, check_bytes)
+}
+
+/// [`check_paths`], with [`build_bytes`]'s verdict for each file (`FC6b`).
+#[must_use]
+pub fn build_paths<P: AsRef<Path>>(paths: &[P]) -> Summary {
+    every_file(paths, build_bytes)
+}
+
+fn every_file<P: AsRef<Path>>(paths: &[P], verdict: fn(&[u8]) -> Verdict) -> Summary {
     let mut found = Vec::new();
     let mut visited = BTreeSet::new();
     for path in paths {
@@ -322,7 +402,7 @@ pub fn check_paths<P: AsRef<Path>>(paths: &[P]) -> Summary {
             let verdict = match found {
                 Found::Unreadable(reason) => Verdict::Unreadable { reason },
                 Found::File => match fs::read(&path) {
-                    Ok(bytes) => check_bytes(&bytes),
+                    Ok(bytes) => verdict(&bytes),
                     Err(error) => Verdict::Unreadable {
                         reason: error.to_string(),
                     },
@@ -352,6 +432,7 @@ mod tests {
     fn kinds_have_stable_names() {
         let names: Vec<_> = [
             VerdictKind::Parsed,
+            VerdictKind::Built,
             VerdictKind::Refused,
             VerdictKind::Failed,
             VerdictKind::Unreadable,
@@ -359,6 +440,9 @@ mod tests {
         .iter()
         .map(|k| k.as_str())
         .collect();
-        assert_eq!(names, ["parsed", "refused", "failed", "unreadable"]);
+        assert_eq!(
+            names,
+            ["parsed", "built", "refused", "failed", "unreadable"]
+        );
     }
 }
