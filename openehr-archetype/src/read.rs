@@ -77,7 +77,7 @@ impl fmt::Display for Dialect {
     }
 }
 
-/// The stage of [`read`], [`crate::build`] or [`crate::check_bytes`] that
+/// The stage of [`read`], [`crate::build()`] or [`crate::check_bytes`] that
 /// stopped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Stage {
@@ -90,13 +90,13 @@ pub enum Stage {
     DefinitionSection,
     /// [`openehr::am::parse_definition`] refused the `definition` section.
     Definition,
-    /// The file is ADL 1.4, which [`crate::build`] does not convert.
+    /// The file is ADL 1.4, which [`crate::build()`] does not convert.
     Dialect,
-    /// No column-zero `language` line was found. [`crate::build`] only.
+    /// No column-zero `language` line was found. [`crate::build()`] only.
     LanguageSection,
     /// [`openehr::am::parse_language`] refused the `language` section.
     Language,
-    /// No column-zero `terminology` line was found. [`crate::build`] only.
+    /// No column-zero `terminology` line was found. [`crate::build()`] only.
     TerminologySection,
     /// [`openehr::am::parse_terminology`] refused the `terminology` section.
     Terminology,
@@ -132,7 +132,7 @@ impl fmt::Display for Stage {
 }
 
 /// What [`read`] read: the header and the `definition` section, and nothing
-/// else. [`crate::build`] goes on to an [`openehr::am::Archetype`].
+/// else. [`crate::build()`] goes on to an [`openehr::am::Archetype`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct ArchetypeFile {
     /// The dialect the header was read as.
@@ -153,7 +153,7 @@ pub struct ArchetypeFile {
     pub definition: CComplexObject,
 }
 
-/// Why [`read`] or [`crate::build`] stopped: the stage, and the reader's own error unchanged.
+/// Why [`read`] or [`crate::build()`] stopped: the stage, and the reader's own error unchanged.
 ///
 /// Keeping the stage and the error apart is the point (`FC6`). A header or
 /// definition refusal is `openehr` naming a construct at an offset

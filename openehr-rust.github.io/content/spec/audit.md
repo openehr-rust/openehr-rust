@@ -15,13 +15,13 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**168 findings, 168 in the table below: 20 High, 82 Medium, 66 Low. 160 fixed or
+**171 findings, 171 in the table below: 21 High, 84 Medium, 66 Low. 163 fixed or
 classified, 8 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
 verified), and the check should have failed. Every one of the 8 open findings
 is open by a stated reason rather than by omission — **A-40** is the largest,
-an entire specification section in force with no code behind it — **A-87**
+a specification section in force and partly built — **A-87**
 is a decode that names the record subject for an untyped party, open pending
 a decision on the library's inference rule — **A-151** reports a zero period
 under openEHR's `Periodic_validity`, which a zero period does not break, open
