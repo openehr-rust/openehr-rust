@@ -11,6 +11,10 @@ together.
   (`lib:K15.44`). `validate_with_repository` takes the parents from the repository
   you give it, for the archetype itself and for one that fills a slot. When a parent
   cannot be found or merged, the report says why and does not pass.
+- **A slot accepts an archetype that specialises the one it names** (`lib:K15.41`),
+  such as a pump where the slot names a device. `validate_with_repository` looks its
+  parents up, and checks the content against its own archetype. One that does not
+  specialise it is now a violation. Both were reported unchecked.
 - `am::flatten_with_repository` does the merge alone. To check many records against
   one archetype, merge it once and give the result.
 - **A slot that names `v1` accepts `v1.0.3` from the repository** (`lib:A-183`). Before,

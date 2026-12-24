@@ -1554,8 +1554,8 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
 - [x] **Merging a whole lineage through a repository** (`K15.44`, `A-183`).
       2026-12-24: `am::flatten_with_repository`, which `validate_with_repository`
       uses for the archetype it is given and for each filler.
-- [ ] **A filler that specialises the archetype a slot names**: it is reported
-      unchecked, and with a repository its lineage would say. — **M**
+- [x] **A filler that specialises the archetype a slot names** (`K15.41`).
+      2026-12-24: `validate_with_repository` follows its parents to find out.
 - [ ] **The rest of flattening** (`K15.11`): compare slot
       assertions (`K15.10`), which three corpus fixtures need. — **L**
 - [ ] **Template expansion and the operational template** (`K15.14`,

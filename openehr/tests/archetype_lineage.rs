@@ -63,7 +63,8 @@ fn small() -> Archetype {
     .specialising("openEHR-EHR-CLUSTER.device-pump.v1".parse().unwrap())
 }
 
-/// Finds an archetype by the major version asked for, and records what was.
+/// Finds an archetype by its major version or its whole one, and records what it
+/// was asked for.
 struct Shelf {
     held: Vec<Archetype>,
     provenance: bool,
@@ -84,7 +85,10 @@ impl ArchetypeRepository for Shelf {
         let found = self
             .held
             .iter()
-            .find(|held| held.archetype_id().semantic_id() == id.to_string())
+            .find(|held| {
+                let held = held.archetype_id();
+                [held.semantic_id(), held.physical_id()].contains(&id.to_string())
+            })
             .ok_or_else(|| RepositoryError::NotFound { id: id.clone() })?;
         Ok(if self.provenance {
             let from = Provenance::new("test", "1", "2026-12-24T00:00:00Z", "digest");
@@ -377,4 +381,119 @@ fn a_reference_that_cannot_be_asked_for_is_unchecked() {
         Some("`openEHR-EHR-CLUSTER.device.v1.0.0-alpha` is not an archetype identifier")
     );
     assert!(held.asked.borrow().is_empty());
+}
+
+/// What is said of a cluster whose `items` are constrained by `slots` and hold
+/// the root of one archetype.
+fn filled(
+    slots: &str,
+    (id, items): (&str, &[String]),
+    held: &Shelf,
+    options: RepositoryOptions,
+) -> ArchetypeReport {
+    let outer = archetype(
+        "openEHR-EHR-CLUSTER.outer.v1.0.0",
+        &["id1", "id5", "id6", "id7"],
+        &format!("CLUSTER[id1] matches {{ items matches {{ {slots} }} }}"),
+    );
+    let json = cluster_json("openEHR-EHR-CLUSTER.outer.v1", &[cluster_json(id, items)]);
+    check(&outer, &json, held, options)
+}
+
+const FOR_A_DEVICE: &str =
+    "use_archetype CLUSTER[id5, openEHR-EHR-CLUSTER.device.v1] occurrences matches {1}";
+
+/// The slot names the device, and the record holds a pump or a small pump.
+#[test]
+fn a_filler_may_specialise_the_archetype_its_slot_names() {
+    let held = shelf(&[device(), pump(), small()]);
+    let of = |id, items: &[String]| filled(FOR_A_DEVICE, (id, items), &held, STRICT());
+    let (name, count) = (element("id2", TEXT), element("id0.5.1", COUNT));
+    for id in [PUMP, "openEHR-EHR-CLUSTER.device-pump.v1"] {
+        let report = of(id, std::slice::from_ref(&name));
+        assert!(report.is_conformant(), "{report:?}");
+    }
+    let report = of(SMALL, &[name.clone(), count.clone()]);
+    assert!(report.is_conformant(), "{report:?}");
+
+    // It is held to its own rules and to those it inherits.
+    assert_eq!(
+        said(&of(SMALL, &[name])),
+        ["! /items[id5]/items[id0.5.1] Occurrences"]
+    );
+    assert_eq!(
+        said(&of(SMALL, &[count])),
+        ["! /items[id5]/items[id2] Occurrences"]
+    );
+}
+
+#[test]
+fn a_filler_goes_to_the_slot_that_names_its_nearest_parent() {
+    let slots = "allow_archetype CLUSTER[id6] occurrences matches {0} \
+                 use_archetype CLUSTER[id5, openEHR-EHR-CLUSTER.device.v1] \
+                   occurrences matches {0} \
+                 use_archetype CLUSTER[id7, openEHR-EHR-CLUSTER.device-pump.v1] \
+                   occurrences matches {1}";
+    let held = shelf(&[device(), pump(), small()]);
+    let items = [element("id2", TEXT), element("id0.5.1", COUNT)];
+    let report = filled(slots, (SMALL, &items), &held, STRICT());
+    assert!(report.is_conformant(), "{report:?}");
+}
+
+/// Its parents are known, and the slot names none of them.
+#[test]
+fn a_filler_that_does_not_specialise_the_one_named_is_a_violation() {
+    let id = "openEHR-EHR-CLUSTER.other.v1.0.0";
+    let specialised = "openEHR-EHR-CLUSTER.other-kind.v1.0.0";
+    let other = archetype(id, &["id1"], "CLUSTER[id1]");
+    let kind = archetype(specialised, &["id1.1"], "CLUSTER[id1.1]")
+        .specialising("openEHR-EHR-CLUSTER.other.v1".parse().unwrap());
+    let held = shelf(&[other, kind]);
+    let refused = ["! /items Unrecognised_node_id", "! /items[id5] Occurrences"];
+    for id in [id, specialised] {
+        held.asked.borrow_mut().clear();
+        let report = filled(FOR_A_DEVICE, (id, &[]), &held, STRICT());
+        assert_eq!(said(&report), refused, "{id}");
+        // What its last parent says is not needed.
+        assert_eq!(held.asked.borrow().len(), 1, "{id}");
+    }
+
+    // An open slot takes it, and the other stays empty.
+    let open = format!("{FOR_A_DEVICE} allow_archetype CLUSTER[id6]");
+    let report = filled(&open, (id, &[]), &held, STRICT());
+    assert_eq!(said(&report), ["! /items[id5] Occurrences"]);
+}
+
+/// Whether it specialises the one named cannot be known, so nothing is claimed.
+#[test]
+fn a_filler_whose_parents_are_not_known_is_unchecked() {
+    let of = |held: &Shelf, id, options| filled(FOR_A_DEVICE, (id, &[]), held, options);
+    let report = of(&shelf(&[]), PUMP, STRICT());
+    assert_eq!(said(&report), ["? /items", "? /items[id5]"]);
+    let detail = report.unchecked()[0].detail().unwrap();
+    assert!(detail.contains("could not be retrieved"), "{detail}");
+
+    let report = of(&shelf(&[small()]), SMALL, STRICT());
+    assert_eq!(said(&report), ["? /items", "? /items[id5]"]);
+
+    let orphan = archetype(PUMP, &["id1.1"], "CLUSTER[id1.1]");
+    let report = of(&shelf(&[orphan]), PUMP, STRICT());
+    assert_eq!(said(&report), ["? /items", "? /items[id5]"]);
+    let detail = report.unchecked()[0].detail().unwrap();
+    assert!(detail.contains("does not say"), "{detail}");
+}
+
+/// A verdict that rests on an archetype of unestablished provenance says so.
+#[test]
+fn what_a_filler_specialises_may_be_taken_on_trust() {
+    let mut held = shelf(&[device(), pump()]);
+    held.provenance = false;
+    let items = [element("id2", TEXT)];
+    let report = filled(FOR_A_DEVICE, (PUMP, &items), &held, STRICT());
+    assert_eq!(said(&report), ["? /items", "? /items[id5]"]);
+
+    let opted = RepositoryOptions::default().allow_unestablished_provenance();
+    let report = filled(FOR_A_DEVICE, (PUMP, &items), &held, opted);
+    assert!(report.is_conformant(), "{report:?}");
+    assert_eq!(report.unverified_provenance(), ["/items", "/items[id5]"]);
 }
