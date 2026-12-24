@@ -5,10 +5,14 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
-## Unreleased
+## 0.19.0 — unreleased
 
-**If you validate records against archetypes, check your results again.** Versions
-through 0.18.0 report some conforming records as violations, and pass a record
+All eight crates move to 0.19.0. Not yet published. A minor release because
+checking a record against an archetype gives different answers. No public signature
+changed.
+
+**If you validate records against archetypes, upgrade and check your results
+again.** Versions through 0.18.0 report some conforming records as violations, and pass a record
 checked against a specialised archetype alone (`lib:A-177`–`A-180`).
 
 - **A specialised archetype no longer passes a record by itself** (`lib:K15.42`,

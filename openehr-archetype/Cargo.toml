@@ -6,7 +6,7 @@
 # own: every verdict comes from a function of `openehr` (FC1).
 [package]
 name = "openehr-archetype"
-version = "0.18.0"
+version = "0.19.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0"
@@ -22,7 +22,7 @@ autotests = false
 publish = false
 
 [dependencies]
-openehr = { path = "../openehr", version = "0.18.0" }
+openehr = { path = "../openehr", version = "0.19.0" }
 # For `--json` only (FC3). The same features `openehr` itself enables, so the
 # two crates never resolve `serde_json` to differently-behaving builds.
 serde_json = { version = "1.0.149", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
