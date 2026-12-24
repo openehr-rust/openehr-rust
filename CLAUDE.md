@@ -20,7 +20,7 @@ Twenty-two crates, **each its own Cargo workspace**. There is no root workspace 
 run cargo from inside a crate directory. Eight are published at 0.18.0; the other
 fourteen are `publish = false`.
 
-**0.18.0 was published on 2026-12-24**: an unstated `existence` is `None`
+**0.19.0 is staged locally. 0.18.0 was published on 2026-12-24**: an unstated `existence` is `None`
 (`lib:A-173`), and the MSRV is 1.99. **0.17.0 (2026-12-24)**: times are compared by what they mean, in AQL too (`lib:A-166`,
 `db:D-57`), and `aql::IdentifiedPath` gained a field. **0.16.0 (2026-12-16)**: paths reach the whole record (`lib:A-136`–`lib:A-147`),
 `CONTRIBUTION.versions` holds references (`lib:A-103`), and every crate requires `serde_json` 1.0.149

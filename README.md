@@ -49,7 +49,7 @@ Try the published library in a new project:
 
 ```sh
 cargo new try-openehr && cd try-openehr
-cargo add openehr@0.18
+cargo add openehr@0.19
 ```
 
 Put this in `src/main.rs`, then `cargo run`:
@@ -120,11 +120,11 @@ Full definitions in [`spec/index.md`](spec/index.md); current status in
 
 ```toml
 [dependencies]
-openehr = "0.18"
+openehr = "0.19"
 
 # and, if you want persistence:
-openehr-store = "0.18"
-openehr-sqlite = "0.18"
+openehr-store = "0.19"
+openehr-sqlite = "0.19"
 ```
 
 Requires Rust 1.99+ (edition 2024). There are no Cargo features to choose, and

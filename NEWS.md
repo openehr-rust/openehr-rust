@@ -3,6 +3,20 @@
 Release notes with their reasoning live in [`CHANGELOG.md`](CHANGELOG.md); this
 page is the short form, plus what is coming and how to reach a human.
 
+## 0.19.0, not yet published
+
+All eight crates move to 0.19.0, a minor release.
+
+**If you validate records against archetypes, upgrade and check your results
+again.** Versions through 0.18.0 passed a record against a specialised archetype
+without saying that its parent was never looked at. They also reported correctly
+filled slots, and coded text where plain text is allowed, as violations.
+
+**A specialised archetype can be merged with its parent**, with
+`openehr::am::flatten`, and records checked against the result. It refuses what it
+cannot merge. 207 of the 267 specialised archetypes in openEHR's public collection
+merge, and 1,008 of its 1,379 ADL 2 files now build an `Archetype`.
+
 ## 0.18.0, 2026-12-24
 
 All eight crates are published at 0.18.0, a minor release with breaking changes.
