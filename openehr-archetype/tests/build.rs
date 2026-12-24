@@ -23,7 +23,9 @@ fn an_adl2_file_builds_an_archetype() {
     assert_eq!(term.text(), "Serial number");
     assert_eq!(archetype.parent_archetype_id(), None);
     assert_eq!(built.languages.original_language().code_string(), "en");
-    assert_eq!(built.unread, ["description", "rules"]);
+    let description = built.description.unwrap().unwrap();
+    assert_eq!(description.original_author()["name"], "A. Author");
+    assert_eq!(built.unread, ["rules"]);
 
     // The versions the header declares are carried (`lib:K15.2`).
     let json = serde_json::to_value(archetype).unwrap();
@@ -143,6 +145,34 @@ fn each_refusal_names_its_stage_and_its_place() {
     }
 }
 
+/// `lib:K15.37`: metadata that is refused leaves the archetype built, and the
+/// refusal is reported at its place in the file.
+#[test]
+fn a_refused_description_is_reported_beside_the_archetype() {
+    let source = ADL2_BUILDS.replace("lifecycle_state", "state");
+    let error = build(&source).unwrap().description.unwrap().unwrap_err();
+    assert_eq!(error.stage(), Stage::Description);
+    assert_eq!(error.dialect(), Dialect::Adl2);
+    assert!(error.is_refusal_by_name() && error.source().is_some());
+    assert!(source[error.offset().unwrap()..].starts_with("state ="));
+    assert!(error.reason().contains("`state`"), "{error}");
+    let Verdict::Built {
+        description_refused,
+        unread,
+        ..
+    } = build_source(&source)
+    else {
+        panic!("expected an archetype");
+    };
+    assert_eq!(description_refused, Some(error));
+    assert_eq!(unread, ["rules"]);
+
+    // No section is not a refusal: AOM2 makes it optional.
+    let (before, rest) = ADL2_BUILDS.split_once("description\n").unwrap();
+    let without = format!("{before}{}", &rest[rest.find("definition\n").unwrap()..]);
+    assert_eq!(build(&without).unwrap().description, None);
+}
+
 /// `VARDT` alone would not say which code or class broke the rule.
 #[test]
 fn an_archetype_wide_refusal_names_what_broke_the_rule() {
@@ -167,7 +197,7 @@ fn bytes_are_decoded_before_they_are_built() {
     else {
         panic!("expected an archetype");
     };
-    assert_eq!(unread, ["description", "rules"]);
+    assert_eq!(unread, ["rules"]);
     assert_eq!(undefined_codes, ["id3"]);
     assert!(matches!(
         build_bytes(b"archetype \xa9"),

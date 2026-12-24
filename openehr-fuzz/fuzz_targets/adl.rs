@@ -1,6 +1,6 @@
 #![no_main]
 //! Archetype text: the cADL definition parser, both ADL header readers, and
-//! ADL 2's `language` and `terminology` sections (`db:T11.9`, `db:D-51`).
+//! ADL 2's `language`, `description` and `terminology` sections (`db:T11.9`, `db:D-51`).
 //!
 //! Archetypes are files from outside the process. The first obligation is that
 //! none of them can end it: `lib:A-98` was a stack overflow here.
@@ -9,8 +9,8 @@
 
 use libfuzzer_sys::fuzz_target;
 use openehr::am::{
-    ArchetypeHrid, parse_adl2_header, parse_adl14_header, parse_definition, parse_language,
-    parse_terminology,
+    ArchetypeHrid, parse_adl2_header, parse_adl14_header, parse_definition, parse_description,
+    parse_language, parse_terminology,
 };
 
 fuzz_target!(|text: &str| {
@@ -39,6 +39,12 @@ fuzz_target!(|text: &str| {
     }
 
     if let Err(error) = parse_language(text) {
+        assert!(
+            error.offset <= text.len(),
+            "offset past the end of the source"
+        );
+    }
+    if let Err(error) = parse_description(text) {
         assert!(
             error.offset <= text.len(),
             "offset past the end of the source"

@@ -35,6 +35,9 @@ pub enum Verdict {
         /// The codes its definition uses and its terminology does not define,
         /// each allowed to be (`lib:K15.36`).
         undefined_codes: Vec<String>,
+        /// Why the `description` section was refused, if it has one and it
+        /// was ([`crate::Built::description`]).
+        description_refused: Option<ReadError>,
         /// The sections the file has that nothing here read.
         unread: Vec<&'static str>,
     },
@@ -169,6 +172,7 @@ pub fn build_source(source: &str) -> Verdict {
                 .into_iter()
                 .map(str::to_owned)
                 .collect(),
+            description_refused: built.description.and_then(Result::err),
             unread: built.unread,
         },
         Err(error) => stopped(source, error),

@@ -598,10 +598,10 @@ here wrote: 1,052 of the 1,379 ADL 2 files in `openEHR/adl-archetypes` have a
 `definition` that parses, and the rest are refused by name, up from 178 at the
 first run on 2026-09-03. Since 2026-12-24 the `language` and `terminology`
 sections are read too, and 926 of those files build a whole `Archetype`
-(`lib:K15.35`;
+(`lib:K15.35`), with the `description` beside it when it is well formed (`lib:K15.37`;
 [`openehr/spec/corpus.md`](openehr/spec/corpus.md) has the counts, the
 corpus commit, and what is still refused). The conformance matrix marks
-**15 of the 36 archetype requirements** `spec`: no parser for a whole ADL archetype (`description`, `rules` and
+**15 of the 37 archetype requirements** `spec`: no parser for a whole ADL archetype (`rules` and
 `annotations` are not read), no ADL 1.4
 body, no flattening, no template expansion, no operational template, and no
 evaluation of a slot's own `include`/`exclude` assertions. So this crate

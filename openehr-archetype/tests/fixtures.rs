@@ -25,7 +25,7 @@ terminology
 ";
 
 /// An ADL 2 archetype that builds. `id3` has no term, which AOM2 allows, and
-/// `description` and `rules` have no reader.
+/// `rules` has no reader.
 pub const ADL2_BUILDS: &str = "archetype (adl_version=2.0.6; rm_release=1.1.0)
     openEHR-EHR-CLUSTER.device.v1.0.0
 
@@ -33,6 +33,7 @@ language
     original_language = <[ISO_639-1::en]>
 
 description
+    original_author = <[\"name\"] = <\"A. Author\">>
     lifecycle_state = <\"unmanaged\">
 
 definition

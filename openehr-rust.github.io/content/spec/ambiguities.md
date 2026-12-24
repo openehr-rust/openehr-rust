@@ -244,6 +244,24 @@ caller that wants the stricter reading can apply it.
 **Filed upstream:** not yet. The question is which of the two sentences is
 meant.
 
+## What a `description` section may hold
+
+**ADL 2's own example breaks the classes it illustrates.** ADL 2 §7.8 writes an
+author's `["date"] = <2003-08-03>`, an ODIN date, and `original_resource_uri` as
+one string. BASE types `original_author` as `Hash<String, String>` and
+`original_resource_uri` as `Hash<String, String>`, keyed by meaning. Separately,
+`resource_package_uri` is a `String` and the same example writes one, while
+openEHR's test archetype `full_meta_data` writes an ODIN URI. Read from
+`openEHR/specifications-AM` at `5423f25` and the BASE class definitions,
+2026-12-24.
+
+**Disposition.** `K15.37` follows the classes and refuses the first two by name.
+No file of the public corpus writes either. For `resource_package_uri` both
+spellings are read, since the text is the same.
+
+**Filed upstream:** not yet. The question is whether the example or the class is
+to be corrected.
+
 ---
 
 Part of the [openEHR library specification](index.md).

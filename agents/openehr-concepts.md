@@ -39,7 +39,7 @@ substitution.
 | FHIR | openEHR | Note |
 | --- | --- | --- |
 | Resource | `COMPOSITION`, `EHR_STATUS`, `FOLDER`, … | openEHR has ~90 RM classes, not resource types |
-| Profile / StructureDefinition | **Archetype** (ADL), **Template** | partly implemented: the object model, validating an instance against one already in memory, and readers for an ADL 2 file's header, `language`, `definition` and `terminology`, which build an `Archetype` from 926 of 1,379 published files as of 2026-12-24 (`openehr::am`, `openehr/spec/corpus.md`); no `description`, `rules` or `annotations` reader, flattening, or template expansion (`lib:A-40`) |
+| Profile / StructureDefinition | **Archetype** (ADL), **Template** | partly implemented: the object model, validating an instance against one already in memory, and readers for an ADL 2 file's header, `language`, `description`, `definition` and `terminology`, which build an `Archetype` from 926 of 1,379 published files as of 2026-12-24 (`openehr::am`, `openehr/spec/corpus.md`); no `rules` or `annotations` reader, flattening, or template expansion (`lib:A-40`) |
 | FHIRPath | **openEHR path**, and **AQL** for query | paths are implemented; `openehr` parses AQL, and `openehr-store` runs a bounded subset (`db:P6.20`) |
 | Search parameter | — | the composition index, filtered as an AQL `FROM` would |
 | `meta.versionId` | `OBJECT_VERSION_ID` — `object::system::tree` | carries the *creating system*, which is what keeps two offline systems' "version 2" distinct |
@@ -121,7 +121,7 @@ file's header, `language`, `definition` and `terminology` into an
 `Archetype` — 926 of the 1,379 files in `openEHR/adl-archetypes` as of
 2026-12-24, the rest refused by name
 ([`../openehr/spec/corpus.md`](../openehr/spec/corpus.md)). No reader for
-`description`, `rules` or `annotations`, no ADL 1.4 body, no flattening, no template
+`rules` or `annotations`, no ADL 1.4 body, no flattening, no template
 expansion — that gap is real and tracked as `A-40`
 in [`../openehr/spec/audit.md`](../openehr/spec/audit.md), not asserted as a
 permanent decision the way the four rows above are.

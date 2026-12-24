@@ -21,7 +21,10 @@ What changed, in detail:
   and `am::parse_terminology` read the two sections that had no reader; with
   `parse_adl2_header` and `parse_definition` they supply all of
   `Archetype::new`. 926 of the 1,379 ADL 2 files in openEHR's public collection
-  build one. `description`, `rules` and `annotations` still have no reader.
+  build one. `rules` and `annotations` still have no reader.
+- **The `description` section is read** (`lib:K15.37`). `am::parse_description`
+  returns a `ResourceDescription`: authors, licence, lifecycle state, and purpose
+  and use in each language.
 - **Valid archetypes are no longer refused for an undefined code**
   (`lib:A-170`, `lib:K15.36`). A node needs a term under a container, as AOM2
   says, not everywhere. `Archetype::undefined_codes` lists what was let through.

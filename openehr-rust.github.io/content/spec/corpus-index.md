@@ -113,9 +113,11 @@ A reverse index from a requirement or finding id to where [`corpus.md`](corpus.m
 | `A-163` | `aql_corpus.md` | Run 1 — 2026-12-20, four sources, after `A-163` | - **`A-163`** (fixed): a misplaced `ORDER BY`, `TIMEWINDOW`, and an `AS` name used as a root were... |
 | `A-170` | `corpus.md` | Run 12 — 2026-12-24, whole archetypes (`K15.35`, `K15.36`) | - Crate: 0.17.0 plus `K15.35`, `K15.36` and `A-170`–`A-172`. |
 | `A-170` | `corpus.md` | Run 12 — 2026-12-24, whole archetypes (`K15.35`, `K15.36`) | `A-172` for 99 (106 `.adls` files begin with the mark; 7 were refused for another reason first). ... |
+| `A-170` | `corpus.md` | Run 13 — 2026-12-24, descriptions (`K15.37`) | - Crate: 0.17.0 plus `K15.35`–`K15.37` and `A-170`–`A-172`. |
 | `A-171` | `corpus.md` | Run 12 — 2026-12-24, whole archetypes (`K15.35`, `K15.36`) | faults more often than the files': `A-171` accounted for 129 of them and |
 | `A-172` | `corpus.md` | Run 12 — 2026-12-24, whole archetypes (`K15.35`, `K15.36`) | - Crate: 0.17.0 plus `K15.35`, `K15.36` and `A-170`–`A-172`. |
 | `A-172` | `corpus.md` | Run 12 — 2026-12-24, whole archetypes (`K15.35`, `K15.36`) | `A-172` for 99 (106 `.adls` files begin with the mark; 7 were refused for another reason first). ... |
+| `A-172` | `corpus.md` | Run 13 — 2026-12-24, descriptions (`K15.37`) | - Crate: 0.17.0 plus `K15.35`–`K15.37` and `A-170`–`A-172`. |
 | `D3.7a` | `json_corpus.md` | Run 1 — 2026-09-05 | `Value_is_rubric` \| 1 \| `my_spanish_template_v0_COMPOSITION_EXAMPLE.json`, declared `language: es... |
 | `D3.13a` | `json_corpus.md` | Run 1 — 2026-09-05 | 3 \| `all_types_no_multimedia.json` and two siblings: `DV_DATE.value` is `"20190114"`, ISO 8601's ... |
 | `D3.13a` | `json_corpus.md` | Run 1 — 2026-09-05 | - **`A-02`** (classified, open): `D3.13a`'s own supporting claim was false; |
@@ -128,8 +130,10 @@ A reverse index from a requirement or finding id to where [`corpus.md`](corpus.m
 | `K15.32` | `corpus.md` | Run 2 — 2026-09-03, after `A-71` | unstated `occurrences`; `K15.32` written first, then |
 | `K15.35` | `corpus.md` | Run 12 — 2026-12-24, whole archetypes (`K15.35`, `K15.36`) | - Crate: 0.17.0 plus `K15.35`, `K15.36` and `A-170`–`A-172`. |
 | `K15.35` | `corpus.md` | Run 12 — 2026-12-24, whole archetypes (`K15.35`, `K15.36`) | whose cardinality is not written (`K15.36`), and `VOTM` (`K15.35`). |
+| `K15.35` | `corpus.md` | Run 13 — 2026-12-24, descriptions (`K15.37`) | - Crate: 0.17.0 plus `K15.35`–`K15.37` and `A-170`–`A-172`. |
 | `K15.36` | `corpus.md` | Run 12 — 2026-12-24, whole archetypes (`K15.35`, `K15.36`) | - Crate: 0.17.0 plus `K15.35`, `K15.36` and `A-170`–`A-172`. |
 | `K15.36` | `corpus.md` | Run 12 — 2026-12-24, whole archetypes (`K15.35`, `K15.36`) | whose cardinality is not written (`K15.36`), and `VOTM` (`K15.35`). |
+| `K15.37` | `corpus.md` | Run 13 — 2026-12-24, descriptions (`K15.37`) | - Crate: 0.17.0 plus `K15.35`–`K15.37` and `A-170`–`A-172`. |
 | `Q12.9a` | `aql_corpus.md` | (introduction) | (`Q12.9a`), templates with placeholders, or text the extractor picked up |
 | `Q12.9a` | `aql_corpus.md` | Run 1 — 2026-12-20, four sources, after `A-163` | an archetype predicate with a name \| \| 4 \| 2 \| 11 \| refused by decision, `Q12.9a` (`[openEHR-EHR-... |
 | `Q12.9a` | `aql_corpus.md` | Run 1 — 2026-12-20, four sources, after `A-163` | a parameter as the whole predicate \| \| 8 \| \| 2 \| refused by decision, `Q12.9a` (`[$archetype]`); ... |

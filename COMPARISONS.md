@@ -38,10 +38,10 @@ this afternoon, one of the projects below is the better answer.
 - **…you need archetypes, templates, or ADL.** This crate has the AOM2 object
   model (`openehr::am`), validation of data against an archetype already held
   in memory (`openehr::am::validate`), and readers for an ADL 2 archetype's
-  header, `language`, `definition` and `terminology` — and nothing above those. Until
+  header, `language`, `description`, `definition` and `terminology` — and nothing above those. Until
   2026-08-26 the Archetype Model was excluded by decision (`lib:S1.4`); it is
   now specified by `lib:S1.21` and `openehr/spec/15-archetypes.md`, and
-  15 of the 36 archetype requirements are unbuilt (`lib:A-40`): no parser for a whole ADL
+  15 of the 37 archetype requirements are unbuilt (`lib:A-40`): no parser for a whole ADL
   archetype, no ADL 1.4, no OPT, no flattening, no template expansion. The
   readers build an `Archetype` from 926 of the 1,379 ADL 2 files in
   `openEHR/adl-archetypes` as of 2026-12-24 and refuse the rest by name

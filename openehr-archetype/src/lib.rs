@@ -61,9 +61,10 @@
 //! in `openehr/spec/corpus.md`: the header and the `definition` section were
 //! read, and nothing more. "Built" means `language` and `terminology` were read
 //! too, and that [`openehr::am::Archetype::new`] found no fault with the whole.
-//! `description`, `rules`, `annotations` and `component_terminologies` have no
-//! reader in `openehr` (`lib:K15.5`), so nothing in them was checked.
-//! [`Built::unread`] lists those the file has.
+//! `rules`, `annotations` and `component_terminologies` have no reader in
+//! `openehr` (`lib:K15.5`), so nothing in them was checked. [`Built::unread`]
+//! lists those the file has. A `description` that was refused does not stop a
+//! build and is in [`Built::description`].
 //!
 //! **It does not convert ADL 1.4.** An ADL 1.4 header is read by the ADL 1.4
 //! reader, but its `definition` goes to the same [`openehr::am::parse_definition`]

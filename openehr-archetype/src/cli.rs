@@ -31,7 +31,8 @@ reader), failed, or unreadable.
 
   --build     go on to build an archetype from each ADL 2 file: read its
               language and terminology too, check them against the
-              definition, and say which sections were not read
+              definition, and say which sections were not read and
+              why a description was refused
   --json      write the verdicts as JSON instead of text
   --tsv FILE  also write one tab-separated row per file to FILE
   -h, --help  print this text
@@ -186,10 +187,18 @@ struct Row {
 }
 
 /// A built archetype on one line: its id, then what a reader must not assume.
-fn built(archetype_id: &ArchetypeHrid, undefined: &[String], unread: &[&str]) -> String {
+fn built(
+    archetype_id: &ArchetypeHrid,
+    undefined: &[String],
+    description_refused: Option<&ReadError>,
+    unread: &[&str],
+) -> String {
     let mut detail = archetype_id.to_string();
     if !undefined.is_empty() {
         detail = format!("{detail}; undefined here: {}", undefined.join(" "));
+    }
+    if let Some(error) = description_refused {
+        detail = format!("{detail}; refused {error}");
     }
     if !unread.is_empty() {
         detail = format!("{detail}; not read: {}", unread.join(" "));
@@ -202,6 +211,7 @@ fn row(verdict: &Verdict) -> Row {
         Verdict::Built {
             archetype_id,
             undefined_codes,
+            description_refused,
             unread,
         } => Row {
             dialect: Some(Dialect::Adl2.as_str()),
@@ -209,7 +219,12 @@ fn row(verdict: &Verdict) -> Row {
             offset: None,
             line: None,
             column: None,
-            detail: built(archetype_id, undefined_codes, unread),
+            detail: built(
+                archetype_id,
+                undefined_codes,
+                description_refused.as_ref(),
+                unread,
+            ),
         },
         Verdict::Parsed {
             dialect,

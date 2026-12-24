@@ -21,9 +21,10 @@ Not published (`FC8`). The requirements are `FC1`–`FC3` and `FC6`–`FC6b` in
 **Parsed**: the header and the `definition` section were read, and nothing else.
 **Built** (`check --build`): `language` and `terminology` were read too, and
 `Archetype::new` found no fault with the whole. Neither means "valid".
-`description`, `rules`, `annotations` and `component_terminologies` have no
-reader in `openehr` yet (`lib:K15.5`), so nothing in them was checked, and each
-built file's line names those it has. An ADL 1.4 file is never built, and its
+`rules`, `annotations` and `component_terminologies` have no reader in `openehr`
+yet (`lib:K15.5`), so nothing in them was checked, and each built file's line
+names those it has. `description` is read (`lib:K15.37`) and is metadata: when it
+is refused the archetype is still built, and the line says why it was refused. An ADL 1.4 file is never built, and its
 `definition` goes to the same parser as ADL 2's, which refuses by name what the
 two dialects do not share (`lib:K15.8` is not implemented).
 
