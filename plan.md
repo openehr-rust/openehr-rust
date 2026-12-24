@@ -73,15 +73,17 @@ through a repository the caller supplies (`openehr` performs no I/O). Two
 more closed on 2026-09-03 (`K15.6`–`K15.7`, the refusal discipline, once
 `openehr::am::cadl` existed to be held to it), and `K15.32` was added and
 satisfied the same day. `K15.33`, the temporal comma boundary, was added and
-satisfied with `A-85`. That leaves **16 of 34**: no whole-archetype ADL
-parser (the `definition` section and the header are read; they do not
-compose), no ADL 1.4 body, no flattening, no template expansion, no
+satisfied with `A-85`, then `K15.34`, and on 2026-12-24 `K15.35` and `K15.36`.
+That leaves **15 of 36**: no whole-archetype ADL parser (an ADL 2 file's
+header, `language`, `definition` and `terminology` build an `Archetype`;
+`description`, `rules` and `annotations` are not read), no ADL 1.4 body, no flattening, no template expansion, no
 operational template, no evaluation of a slot's own assertions. What
 changed the picture is evidence nobody here wrote: the external corpus
 (`openehr/spec/corpus.md`, `openEHR/adl-archetypes` at `093c77ea`), run
 five times across 2026-09-03 and 2026-09-04, took the `definition` reader
-from 178 to **969 of 1,379** ADL 2 files parsed, through seven findings it
-produced (`A-70`–`A-76`), and left the remaining candidates and one
+from 178 to 969 of 1,379 ADL 2 files parsed, through seven findings it
+produced (`A-70`–`A-76`; 1,052 parse and 926 build an `Archetype` since
+2026-12-24, run 12), and left the remaining candidates and one
 decision written down. That remainder is engineering work tracked by the
 matrix and by `corpus.md`, not by this file.
 
@@ -241,10 +243,10 @@ posture. Open items for each are in `tasks.md`.
   Nothing remains open on this axis.
 - The uncommitted document batch has zero external effect until it lands and
   can rot against the moving tree.
-- A-40's 16 unimplemented requirements (28 on 2026-08-26) are correctly
+- A-40's 15 unimplemented requirements (28 on 2026-08-26) are correctly
   labeled `spec` in the matrix today; the risk is a future page summarizing
-  them as capability — a `definition` reader that parses 969 of 1,379
-  published files is still not archetype support (`K15.31`). The matrix,
+  them as capability — readers that build an `Archetype` from 926 of 1,379
+  published files are still not archetype support (`K15.31`). The matrix,
   not prose, is the status document.
 - The mutation job mutates `event.before..HEAD` on a push, so a survivor in
   an earlier push is never re-checked by CI; run 33775455452 found 14 in

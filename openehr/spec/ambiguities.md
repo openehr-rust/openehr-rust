@@ -20,9 +20,10 @@ FerroEHR thread itself), not something run here. Each entry below says
 gains the issue link and this line changes, rather than either being
 deleted or silently going stale.
 
-**Scope.** Seven entries: the five named when this register was proposed,
-and two added 2026-12-12 from adjudications made since (the ISO 8601 compact
-form, and a party with no `_type`) —
+**Scope.** Eight entries: the five named when this register was proposed,
+two added 2026-12-12 from adjudications made since (the ISO 8601 compact
+form, and a party with no `_type`), and one added 2026-12-24 (which nodes need
+a term definition) —
 not an attempt at the full count SEC's own framing implied. More belong
 here as they turn up; a partial register that says so is the honest
 starting point, not a reason to wait for a complete one that would take
@@ -224,6 +225,24 @@ the contract for producers that omit `_type`.
 
 **Filed upstream:** not yet. The question is whether `_type` is mandatory on
 every value of an abstract type, and if not, what a reader infers.
+
+## Which nodes need a term definition
+
+**ADL 2 and AOM2 disagree about alternatives.** Several nodes under one
+single-valued attribute are alternatives to each other. ADL 2 §4.3 says a term
+definition is mandatory for "the identifiers of nodes defined under container
+attributes, and multiple alternative nodes under single-valued attributes".
+AOM2 §4.2 requires one only for nodes under container attributes, and says it
+is optional for the children of a single-valued attribute. Both were read from
+`openEHR/specifications-AM` at `5423f25`, 2026-12-24.
+
+**Disposition.** `K15.36` follows AOM2, whose document owns the validity rule
+(`VATID`). Following ADL 2 would refuse 82 more files of the public corpus
+(`corpus.md`, run 12). `Archetype::undefined_codes` lists such a node, so a
+caller that wants the stricter reading can apply it.
+
+**Filed upstream:** not yet. The question is which of the two sentences is
+meant.
 
 ---
 

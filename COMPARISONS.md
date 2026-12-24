@@ -37,14 +37,14 @@ this afternoon, one of the projects below is the better answer.
   them is yours to write.
 - **…you need archetypes, templates, or ADL.** This crate has the AOM2 object
   model (`openehr::am`), validation of data against an archetype already held
-  in memory (`openehr::am::validate`), and a reader for an archetype's
-  `definition` section (`openehr::am::cadl`) — and nothing above those. Until
+  in memory (`openehr::am::validate`), and readers for an ADL 2 archetype's
+  header, `language`, `definition` and `terminology` — and nothing above those. Until
   2026-08-26 the Archetype Model was excluded by decision (`lib:S1.4`); it is
   now specified by `lib:S1.21` and `openehr/spec/15-archetypes.md`, and
-  15 of the 34 archetype requirements are unbuilt (`lib:A-40`): no parser for a whole ADL
+  15 of the 36 archetype requirements are unbuilt (`lib:A-40`): no parser for a whole ADL
   archetype, no ADL 1.4, no OPT, no flattening, no template expansion. The
-  `definition` reader parses 969 of the 1,379 ADL 2 files in
-  `openEHR/adl-archetypes` as of 2026-09-04 and refuses the rest by name
+  readers build an `Archetype` from 926 of the 1,379 ADL 2 files in
+  `openEHR/adl-archetypes` as of 2026-12-24 and refuse the rest by name
   (`openehr/spec/corpus.md`) — a parser, not archetype support. Archie
   is the library for that work today, and every CDR above validates a
   composition against an uploaded template, which this project does not.

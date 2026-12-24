@@ -9,10 +9,11 @@
 use core::fmt;
 
 use openehr::am::{
-    Adl2Error, Adl14Error, ArchetypeHrid, CComplexObject, CadlError, parse_adl2_header,
+    Adl2Error, Adl14Error, ArchetypeHrid, CComplexObject, CadlError, OdinError, parse_adl2_header,
     parse_adl14_header, parse_definition,
 };
 use openehr::base::ArchetypeId;
+use openehr::error::ParseError;
 
 /// Every top-level section that can follow `definition` in either ADL
 /// dialect. A column-zero line holding exactly one of these ends the
@@ -76,7 +77,8 @@ impl fmt::Display for Dialect {
     }
 }
 
-/// The stage of [`read`] (or of [`crate::check_bytes`]) that stopped.
+/// The stage of [`read`], [`crate::build()`] or [`crate::check_bytes`] that
+/// stopped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Stage {
     /// The bytes are not UTF-8, which ADL 2 requires. Reported by
@@ -88,11 +90,24 @@ pub enum Stage {
     DefinitionSection,
     /// [`openehr::am::parse_definition`] refused the `definition` section.
     Definition,
+    /// The file is ADL 1.4, which [`crate::build()`] does not convert.
+    Dialect,
+    /// No column-zero `language` line was found. [`crate::build()`] only.
+    LanguageSection,
+    /// [`openehr::am::parse_language`] refused the `language` section.
+    Language,
+    /// No column-zero `terminology` line was found. [`crate::build()`] only.
+    TerminologySection,
+    /// [`openehr::am::parse_terminology`] refused the `terminology` section.
+    Terminology,
+    /// [`openehr::am::Archetype::new`] refused what the sections make
+    /// together.
+    Archetype,
 }
 
 impl Stage {
-    /// The stage's name in the CLI's output: `encoding`, `header`,
-    /// `definition-section` or `definition`.
+    /// The stage's name in the CLI's output, such as `header` or
+    /// `definition-section`.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -100,6 +115,12 @@ impl Stage {
             Self::Header => "header",
             Self::DefinitionSection => "definition-section",
             Self::Definition => "definition",
+            Self::Dialect => "dialect",
+            Self::LanguageSection => "language-section",
+            Self::Language => "language",
+            Self::TerminologySection => "terminology-section",
+            Self::Terminology => "terminology",
+            Self::Archetype => "archetype",
         }
     }
 }
@@ -111,8 +132,7 @@ impl fmt::Display for Stage {
 }
 
 /// What [`read`] read: the header and the `definition` section, and nothing
-/// else (see the crate documentation for what that leaves out, and why no
-/// [`openehr::am::Archetype`] is built).
+/// else. [`crate::build()`] goes on to an [`openehr::am::Archetype`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct ArchetypeFile {
     /// The dialect the header was read as.
@@ -120,6 +140,8 @@ pub struct ArchetypeFile {
     /// The `adl_version` the header's metadata declares, if it declares one.
     /// Carried, not enforced, on the terms `lib:K15.2` sets.
     pub adl_version: Option<String>,
+    /// The `rm_release` the header's metadata declares, on the same terms.
+    pub rm_release: Option<String>,
     /// The archetype's own identifier, from the header.
     pub archetype_id: ArchetypeHrid,
     /// The parent it specialises, from the header's `specialize` clause.
@@ -131,7 +153,7 @@ pub struct ArchetypeFile {
     pub definition: CComplexObject,
 }
 
-/// Why [`read`] stopped: the stage, and the reader's own error unchanged.
+/// Why [`read`] or [`crate::build()`] stopped: the stage, and the reader's own error unchanged.
 ///
 /// Keeping the stage and the error apart is the point (`FC6`). A header or
 /// definition refusal is `openehr` naming a construct at an offset
@@ -159,6 +181,32 @@ pub enum ReadError {
         /// The parser's error, unchanged.
         error: CadlError,
     },
+    /// The file is ADL 1.4, whose `ontology` section and codes are a different
+    /// structure. `openehr` does not convert them (`lib:K15.8`), and nor does
+    /// this crate.
+    NotConverted,
+    /// No column-zero `language` line. ADL 2 requires the section, and it says
+    /// which language's terms are the original ones.
+    NoLanguageSection,
+    /// [`openehr::am::parse_language`] refused the `language` section.
+    Language {
+        /// The byte offset in the file where the section's text starts.
+        section_start: usize,
+        /// The parser's error, unchanged.
+        error: OdinError,
+    },
+    /// No column-zero `terminology` line.
+    NoTerminologySection,
+    /// [`openehr::am::parse_terminology`] refused the `terminology` section.
+    Terminology {
+        /// The byte offset in the file where the section's text starts.
+        section_start: usize,
+        /// The parser's error, unchanged.
+        error: OdinError,
+    },
+    /// [`openehr::am::Archetype::new`] refused the whole, naming an AOM2 rule
+    /// no single section breaks.
+    Archetype(ParseError),
 }
 
 impl ReadError {
@@ -169,6 +217,12 @@ impl ReadError {
             Self::Adl2Header(_) | Self::Adl14Header(_) => Stage::Header,
             Self::NoDefinitionSection { .. } => Stage::DefinitionSection,
             Self::Definition { .. } => Stage::Definition,
+            Self::NotConverted => Stage::Dialect,
+            Self::NoLanguageSection => Stage::LanguageSection,
+            Self::Language { .. } => Stage::Language,
+            Self::NoTerminologySection => Stage::TerminologySection,
+            Self::Terminology { .. } => Stage::Terminology,
+            Self::Archetype(_) => Stage::Archetype,
         }
     }
 
@@ -176,27 +230,38 @@ impl ReadError {
     #[must_use]
     pub const fn dialect(&self) -> Dialect {
         match self {
-            Self::Adl2Header(_) => Dialect::Adl2,
-            Self::Adl14Header(_) => Dialect::Adl14,
+            Self::Adl2Header(_)
+            | Self::NoLanguageSection
+            | Self::Language { .. }
+            | Self::NoTerminologySection
+            | Self::Terminology { .. }
+            | Self::Archetype(_) => Dialect::Adl2,
+            Self::Adl14Header(_) | Self::NotConverted => Dialect::Adl14,
             Self::NoDefinitionSection { dialect } | Self::Definition { dialect, .. } => *dialect,
         }
     }
 
-    /// Whether an `openehr` reader refused, naming what it refused at an
-    /// offset (`lib:K15.6`), rather than this crate finding nothing to read.
+    /// Whether `openehr` refused, naming what it refused (`lib:K15.6`), rather
+    /// than this crate finding nothing to give it.
     ///
     /// Whether the name is the *right* one is a separate question, and not
     /// this crate's to answer: `openehr/spec/corpus.md` records a refusal
     /// under the wrong name as a finding against `openehr` (`lib:A-70`).
     #[must_use]
     pub const fn is_refusal_by_name(&self) -> bool {
-        !matches!(self, Self::NoDefinitionSection { .. })
+        !matches!(
+            self,
+            Self::NoDefinitionSection { .. }
+                | Self::NotConverted
+                | Self::NoLanguageSection
+                | Self::NoTerminologySection
+        )
     }
 
     /// The byte offset in the file where reading stopped, when there is one.
     ///
-    /// `None` for a missing `definition` section, which has no position, and
-    /// for a definition offset that does not fit a `usize` once the
+    /// `None` for a missing section or an unconverted file, which have no
+    /// position; for a rule over the whole archetype; and for an offset that does not fit a `usize` once the
     /// section's own start is added: an unknown position, never an invented
     /// one (`RCA-P-3`).
     #[must_use]
@@ -204,16 +269,30 @@ impl ReadError {
         match self {
             Self::Adl2Header(e) => Some(e.offset),
             Self::Adl14Header(e) => Some(e.offset),
-            Self::NoDefinitionSection { .. } => None,
+            Self::NoDefinitionSection { .. }
+            | Self::NotConverted
+            | Self::NoLanguageSection
+            | Self::NoTerminologySection
+            | Self::Archetype(_) => None,
             Self::Definition {
                 section_start,
                 error,
                 ..
             } => section_start.checked_add(error.offset),
+            Self::Language {
+                section_start,
+                error,
+            }
+            | Self::Terminology {
+                section_start,
+                error,
+            } => section_start.checked_add(error.offset),
         }
     }
 
-    /// The reader's own reason, or this crate's for a missing section.
+    /// The reader's own reason, or this crate's where no reader was reached.
+    /// For [`Self::Archetype`] it is the AOM2 rule's name; the error itself
+    /// also carries the code that broke it.
     #[must_use]
     pub fn reason(&self) -> &str {
         match self {
@@ -223,6 +302,17 @@ impl ReadError {
                 "no `definition` line at column zero, so there is no definition section to read"
             }
             Self::Definition { error, .. } => &error.reason,
+            Self::NotConverted => {
+                "an ADL 1.4 file is not converted to an ADL 2 archetype (lib:K15.8)"
+            }
+            Self::NoLanguageSection => {
+                "no `language` line at column zero, so there is no original language"
+            }
+            Self::NoTerminologySection => {
+                "no `terminology` line at column zero, so there are no terms"
+            }
+            Self::Language { error, .. } | Self::Terminology { error, .. } => &error.reason,
+            Self::Archetype(error) => error.reason,
         }
     }
 }
@@ -231,6 +321,8 @@ impl fmt::Display for ReadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (stage, dialect) = (self.stage(), self.dialect());
         match self.offset() {
+            // The rule's name alone would not say which code broke it.
+            _ if let Self::Archetype(error) = self => write!(f, "{stage} ({dialect}): {error}"),
             Some(offset) => write!(
                 f,
                 "{stage} ({dialect}) at offset {offset}: {}",
@@ -246,8 +338,13 @@ impl std::error::Error for ReadError {
         match self {
             Self::Adl2Header(e) => Some(e),
             Self::Adl14Header(e) => Some(e),
-            Self::NoDefinitionSection { .. } => None,
+            Self::NoDefinitionSection { .. }
+            | Self::NotConverted
+            | Self::NoLanguageSection
+            | Self::NoTerminologySection => None,
             Self::Definition { error, .. } => Some(error),
+            Self::Language { error, .. } | Self::Terminology { error, .. } => Some(error),
+            Self::Archetype(error) => Some(error),
         }
     }
 }
@@ -285,7 +382,7 @@ pub fn position(source: &str, offset: usize) -> Option<Position> {
 
 /// Each line of `source` with the byte offset it starts at, its terminator
 /// included, so offsets stay offsets into the file as written (CRLF too).
-fn lines(source: &str) -> impl Iterator<Item = (usize, &str)> {
+pub(crate) fn lines(source: &str) -> impl Iterator<Item = (usize, &str)> {
     source.split_inclusive('\n').scan(0_usize, |next, line| {
         let at = *next;
         // Cannot overflow: the sum is bounded by `source.len()`. Ending the
@@ -300,7 +397,7 @@ fn lines(source: &str) -> impl Iterator<Item = (usize, &str)> {
 /// `trim_end` and nothing else, as `openehr/tests/adl_corpus.rs` does: a
 /// keyword with leading whitespace is the previous section's text, and a
 /// trailing `\r` or space is a line ending.
-fn is_keyword_line(line: &str, keywords: &[&str]) -> bool {
+pub(crate) fn is_keyword_line(line: &str, keywords: &[&str]) -> bool {
     keywords.contains(&line.trim_end())
 }
 
@@ -342,26 +439,30 @@ pub fn header_section(source: &str) -> &str {
 /// ```
 #[must_use]
 pub fn definition_section(source: &str) -> Option<(usize, &str)> {
+    section(source, "definition", SECTIONS_AFTER_DEFINITION)
+}
+
+/// The section `name`: where its text starts, and the text up to the next
+/// column-zero line in `ends`, or the end.
+pub(crate) fn section<'a>(source: &'a str, name: &str, ends: &[&str]) -> Option<(usize, &'a str)> {
     let mut rest = lines(source);
-    let (at, line) = rest
-        .by_ref()
-        .find(|(_, line)| line.trim_end() == "definition")?;
+    let (at, line) = rest.by_ref().find(|(_, line)| line.trim_end() == name)?;
     let start = at.checked_add(line.len())?;
     let end = rest
-        .find(|(_, line)| is_keyword_line(line, SECTIONS_AFTER_DEFINITION))
+        .find(|(_, line)| is_keyword_line(line, ends))
         .map_or(source.len(), |(at, _)| at);
     Some((start, source.get(start..end)?))
 }
 
-/// The `adl_version` the header's `(...)` metadata declares, if any.
-fn declared_adl_version(header: &str) -> Option<String> {
+/// The value the header's `(...)` metadata declares for `name`, if any.
+fn declared(header: &str, name: &str) -> Option<String> {
     let text = header.trim_start();
     let keyword_end = text.find(|c: char| c.is_whitespace() || c == '(')?;
     let meta = text.get(keyword_end..)?.trim_start().strip_prefix('(')?;
     let (meta, _) = meta.split_once(')')?;
     meta.split(';').find_map(|item| {
         let (key, value) = item.split_once('=')?;
-        (key.trim() == "adl_version").then(|| value.trim().to_owned())
+        (key.trim() == name).then(|| value.trim().to_owned())
     })
 }
 
@@ -428,7 +529,7 @@ fn dialect_of(header: &str, adl_version: Option<&str>) -> Dialect {
 /// ```
 pub fn read(source: &str) -> Result<ArchetypeFile, ReadError> {
     let header = header_section(source);
-    let adl_version = declared_adl_version(header);
+    let adl_version = declared(header, "adl_version");
     let dialect = dialect_of(header, adl_version.as_deref());
     let (archetype_id, specializes, concept) = match dialect {
         Dialect::Adl2 => {
@@ -450,6 +551,7 @@ pub fn read(source: &str) -> Result<ArchetypeFile, ReadError> {
     Ok(ArchetypeFile {
         dialect,
         adl_version,
+        rm_release: declared(header, "rm_release"),
         archetype_id,
         specializes,
         concept,
@@ -464,7 +566,7 @@ mod tests {
 
     #[test]
     fn the_declared_version_is_read_from_the_metadata_only() {
-        let v = |h: &str| declared_adl_version(h);
+        let v = |h: &str| declared(h, "adl_version");
         assert_eq!(
             v("archetype (adl_version=2.0.6; rm_release=1.1.0)\n x\n").as_deref(),
             Some("2.0.6")
@@ -518,11 +620,28 @@ mod tests {
             Stage::Header,
             Stage::DefinitionSection,
             Stage::Definition,
+            Stage::Dialect,
+            Stage::LanguageSection,
+            Stage::Language,
+            Stage::TerminologySection,
+            Stage::Terminology,
+            Stage::Archetype,
         ];
         let names: Vec<String> = stages.iter().map(ToString::to_string).collect();
         assert_eq!(
             names,
-            ["encoding", "header", "definition-section", "definition"]
+            [
+                "encoding",
+                "header",
+                "definition-section",
+                "definition",
+                "dialect",
+                "language-section",
+                "language",
+                "terminology-section",
+                "terminology",
+                "archetype"
+            ]
         );
     }
 

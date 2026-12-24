@@ -7,6 +7,7 @@
 
 mod adl_corpus;
 mod archetype_model;
+mod archetype_sections;
 mod cadl_contract;
 mod canonical_json;
 mod common_paths;

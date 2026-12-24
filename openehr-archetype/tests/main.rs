@@ -10,6 +10,7 @@
 //! into this tree.
 
 mod binary;
+mod build;
 mod check;
 mod cli;
 mod fixtures;

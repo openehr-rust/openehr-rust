@@ -31,11 +31,9 @@
 //!
 //! # Not yet built on this
 //!
-//! `AUTHORED_RESOURCE`, `RESOURCE_DESCRIPTION`, `RESOURCE_DESCRIPTION_ITEM`,
-//! and `TRANSLATION_DETAILS` — the classes that actually use
-//! `Terminology_code` — remain unmodelled. This is the prerequisite type
-//! only, added on its own because it is independently well-formed and small;
-//! it is not a claim that any of the four is now closer to done.
+//! `AUTHORED_RESOURCE`, `RESOURCE_DESCRIPTION` and `RESOURCE_DESCRIPTION_ITEM`
+//! remain unmodelled. `TRANSLATION_DETAILS`, the fourth class that uses
+//! `Terminology_code`, is `openehr::am::TranslationDetails` (`K15.35`).
 
 use serde::{Deserialize, Serialize};
 

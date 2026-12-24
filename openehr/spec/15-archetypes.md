@@ -20,8 +20,8 @@ and never a pass. A partial constraint engine is still prohibited. What changed
 is that the refusal now lives inside an implementation instead of standing in
 for one.
 
-**19 are implemented, and 15 of the 34 archetype requirements are not**
-(`K15.32`–`K15.34` were each satisfied in the change that added them).
+**21 are implemented, and 15 of the 36 archetype requirements are not**
+(`K15.32`–`K15.36` were each satisfied in the change that added them).
 `K15.1`–`K15.4` — the AOM2 object model — landed as `openehr::am` on
 2026-08-26; `K15.18`–`K15.23` — validating a Reference Model instance against
 an archetype, as a separate verdict from Reference-Model validation, never a
@@ -33,9 +33,10 @@ partial pass — landed as `openehr::am::validate` on 2026-08-30;
 discipline — were held to and tested on 2026-09-03, once `openehr::am::cadl`
 existed to be held to them (`A-62`–`A-67`). All four with tests named in the
 [conformance matrix](conformance-matrix.md). What remains is still real: no
-parser that reads a *whole* ADL archetype into an `Archetype` (`am::cadl`
-reads the `definition` section and `am::adl2` the header; they do not
-compose), no ADL 1.4 body, no flattening, no template expansion, no
+parser that reads a *whole* ADL archetype (the header, `language`,
+`definition` and `terminology` of an ADL 2 file are read, and together build an
+`Archetype`; `description`, `rules` and `annotations` are not, `K15.35`), no
+ADL 1.4 body, no flattening, no template expansion, no
 operational template. `validate_with_repository` validates each resolved
 `Archetype` **as given**, not as a flattened OPT2 would be — flattening
 (`K15.11`) and template expansion (`K15.14`) do not exist to merge a
@@ -122,7 +123,13 @@ before the code does.
   specialisation, language, description, definition, rules, terminology, and
   annotations.
 
-  Still not implemented, in this sense, as of the additions below.
+  Still not implemented, in this sense. Since 2026-12-24 the four sections an
+  `Archetype` is built from each have a reader (`K15.35`), so an ADL 2 file
+  can become one. `description`, `rules`, `annotations` and
+  `component_terminologies` have none, and no function here reads a file whole:
+  a caller that joins the sections has to say what it left unread.
+
+  What the first two readers do, as recorded when each was added:
   `am::adl2::parse_header` reads an ADL 2 archetype's `archetype` and
   `specialize` lines only (either spelling, `specialise` too, since
   `A-153`) — an identifier and an optional parent, nothing
@@ -149,12 +156,7 @@ before the code does.
   it is (`A-76`); and a negative unwrapped number (`{-3}`, a
   `C_ATTRIBUTE_TUPLE` item) is read, its sign no longer undispatched
   (`A-77`). It reads
-  `definition` alone, still cannot build an
-  `Archetype` (no `language`, no `terminology`, so a node id it reads names
-  nothing), and does not read the header either — the two additions do not
-  compose into more of `K15.5` together than either is alone. Recorded here
-  for the same reason `K15.8`'s entry below records `am::adl14::parse_header`:
-  so neither addition is later misread as partial progress on `K15.5` itself.
+  `definition` alone.
 - **K15.6** **A construct the parser does not implement MUST be a refusal that
   names it** (`S1.12`), attributed to its position in the source. It MUST NOT be
   skipped, defaulted, or carried as an opaque blob that later reads as "no
@@ -183,7 +185,44 @@ before the code does.
   deeper source with an error rather than recurse into it. The bound is 64
   object blocks below the root. A stack overflow cannot be caught and ends the
   process (`db:T11.9`), and archetype text can come from outside it. `S1.15`
-  is about deserialization and does not cover this parser (`A-98`).
+  is about deserialization and does not cover this parser (`A-98`). The same
+  bound, 64 blocks, applies to the ODIN of `K15.35`.
+- **K15.35** `am::parse_language` and `am::parse_terminology` MUST each read one
+  ADL 2 section, given as the text after its keyword, into the class AOM2 gives
+  it. What they read MUST be whole: anything the ODIN of the section says that
+  the class cannot hold is a refusal by name at its offset (`K15.6`), including
+  ODIN's numbers, dates, intervals, typed objects and paths, an attribute the
+  class does not have, and a `terminology_extracts` block. A key or attribute
+  given twice MUST be refused (`VOKU`), not resolved to the last one. String
+  escapes MUST be decoded, and one ODIN does not define refused. The rules
+  AOM2 states on the terminology MUST be reported at the entry that broke them:
+  `VOLT`, `VTLC`, `VTVSID`, `VTVSMD`, `VTVSUQ`, and for the language section
+  `VDEOL`.
+
+  Not checked, and so declared: `VTSD`, `VTTBK` and `VTCBK` (whether a
+  binding's key and target exist), and `VOTM`, which needs both sections: a
+  caller compares `ArchetypeTerminology::languages` with
+  `ResourceLanguages::translations`. ADL 1.4's `ontology` section is a
+  different structure and is refused, not converted (`K15.9`). Added 2026-12-24.
+- **K15.36** `Archetype` MUST require a term definition where AOM2 does and
+  nowhere else, and MUST say what it could not decide.
+
+  - The **root** has a concept code, `id1` or `at0000` with one `.1` for each
+    level of specialisation, and it is defined (`VARCN`). The archetype's depth
+    is that code's, not a count of hyphens in its name.
+  - A **node** needs a definition if it is under a container attribute
+    (`VATID`). A container is known by its cardinality, as in `K15.32`, so one
+    whose cardinality the author omitted is not recognised.
+  - An **`at`-code or `ac`-code a term constraint names** needs a definition
+    (`VATDF`, `VACDF`), those in a tuple's rows included. An `ac`-code need not
+    have a value set: its members can be in an external terminology or a parent.
+  - A node or `at`-code **less specialised than the archetype** was introduced
+    by an ancestor, whose terminology is not in hand. It is not decided.
+
+  `Archetype::undefined_codes` MUST list every code that was let through
+  undefined, and `am::validate` MUST report a constraint naming an `ac`-code
+  with no value set here as unchecked, neither passed nor violated (`K15.20`).
+  Added 2026-12-24 (`A-170`, `A-171`).
 - **K15.8** The crate MUST parse **ADL 1.4** archetypes and convert them to
   AOM2, because the published corpus is largely still written in it and a
   library that cannot read the corpus cannot validate against it. A converted

@@ -1,0 +1,179 @@
+//! [`openehr_archetype::build`] over archetypes written for the purpose
+//! (`FC6b`).
+
+use std::error::Error as _;
+
+use openehr_archetype::{
+    Dialect, ReadError, Stage, Verdict, build, build_bytes, build_source, position,
+};
+
+use crate::fixtures::{ADL2_BUILDS, ADL2_OK, ADL14_OK, HEADER_ONLY, adl2_sibling_order};
+
+#[test]
+fn an_adl2_file_builds_an_archetype() {
+    let built = build(ADL2_BUILDS).unwrap();
+    let archetype = &built.archetype;
+    assert_eq!(
+        archetype.archetype_id().to_string(),
+        "openEHR-EHR-CLUSTER.device.v1.0.0"
+    );
+    assert_eq!(archetype.node_ids(), ["id1", "id2", "id3"]);
+    assert_eq!(archetype.undefined_codes(), ["id3"]);
+    let term = archetype.terminology().definition("id2").unwrap();
+    assert_eq!(term.text(), "Serial number");
+    assert_eq!(archetype.parent_archetype_id(), None);
+    assert_eq!(built.languages.original_language().code_string(), "en");
+    assert_eq!(built.unread, ["description", "rules"]);
+
+    // The versions the header declares are carried (`lib:K15.2`).
+    let json = serde_json::to_value(archetype).unwrap();
+    assert_eq!(json["adl_version"], "2.0.6");
+    assert_eq!(json["rm_release"], "1.1.0");
+}
+
+#[test]
+fn a_specialised_file_names_its_parent() {
+    let child = ADL2_BUILDS
+        .replace(
+            "\nlanguage",
+            "\nspecialize\n    openEHR-EHR-CLUSTER.item.v1\n\nlanguage",
+        )
+        .replace("id1]", "id1.1]")
+        .replace("\"id1\"", "\"id1.1\"");
+    let archetype = build(&child).unwrap().archetype;
+    assert_eq!(
+        archetype.parent_archetype_id().map(ToString::to_string),
+        Some("openEHR-EHR-CLUSTER.item.v1".to_owned())
+    );
+    assert_eq!(archetype.specialisation_depth(), 1);
+}
+
+/// Each stage, whether `openehr` refused or there was nothing to give it, and
+/// the text at the offset reported.
+#[test]
+fn each_refusal_names_its_stage_and_its_place() {
+    let without = |from: &str, to: &str| {
+        let (before, rest) = ADL2_BUILDS.split_once(from).unwrap();
+        format!("{before}{}", &rest[rest.find(to).unwrap()..])
+    };
+    let cases = [
+        (adl2_sibling_order(), Stage::Definition, true, Some("after")),
+        (
+            HEADER_ONLY.to_owned(),
+            Stage::DefinitionSection,
+            false,
+            None,
+        ),
+        (ADL14_OK.to_owned(), Stage::Dialect, false, None),
+        (
+            without("\nlanguage", "\ndescription"),
+            Stage::LanguageSection,
+            false,
+            None,
+        ),
+        (
+            ADL2_BUILDS.replace("[ISO_639-1::en]", "3"),
+            Stage::Language,
+            true,
+            Some("3>"),
+        ),
+        (
+            ADL2_BUILDS
+                .split("terminology\n")
+                .next()
+                .unwrap()
+                .to_owned(),
+            Stage::TerminologySection,
+            false,
+            None,
+        ),
+        (
+            ADL2_OK.to_owned(),
+            Stage::Terminology,
+            true,
+            Some("term_definitions"),
+        ),
+        (
+            ADL2_BUILDS
+                .replace("OBSERVATION", "CLUSTER")
+                .replace("CLUSTER[id1]", "ELEMENT[id1]"),
+            Stage::Archetype,
+            true,
+            None,
+        ),
+    ];
+    for (source, stage, by_name, at) in cases {
+        let error = build(&source).unwrap_err();
+        assert_eq!(error.stage(), stage, "{error}");
+        assert_eq!(error.is_refusal_by_name(), by_name, "{error}");
+        let dialect = if stage == Stage::Dialect {
+            Dialect::Adl14
+        } else {
+            Dialect::Adl2
+        };
+        assert_eq!(error.dialect(), dialect);
+        match (error.offset(), at) {
+            (Some(offset), Some(at)) => {
+                assert!(source[offset..].starts_with(at), "{error}");
+            }
+            (offset, at) => assert_eq!((offset, at), (None, None), "{error}"),
+        }
+        assert!(error.to_string().contains(error.reason()), "{error}");
+        assert_eq!(error.source().is_some(), by_name, "{error}");
+
+        // The verdict is the same fact, sorted.
+        match build_source(&source) {
+            Verdict::Refused {
+                error: same,
+                position: place,
+            } => {
+                assert!(by_name);
+                assert_eq!(place, error.offset().and_then(|o| position(&source, o)));
+                assert_eq!(same, error);
+            }
+            Verdict::Failed {
+                stage: same,
+                reason,
+            } => {
+                assert!(!by_name);
+                assert_eq!((same, reason.as_str()), (stage, error.reason()));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
+/// `VARDT` alone would not say which code or class broke the rule.
+#[test]
+fn an_archetype_wide_refusal_names_what_broke_the_rule() {
+    let error = build(&ADL2_BUILDS.replace("CLUSTER[id1]", "ELEMENT[id1]")).unwrap_err();
+    assert!(matches!(error, ReadError::Archetype(_)), "{error:?}");
+    assert_eq!(error.reason(), "VARDT");
+    let text = error.to_string();
+    assert!(
+        text.starts_with("archetype (ADL 2): ") && text.contains("ELEMENT"),
+        "{text}"
+    );
+}
+
+#[test]
+fn bytes_are_decoded_before_they_are_built() {
+    let marked = [b"\xEF\xBB\xBF", ADL2_BUILDS.as_bytes()].concat();
+    let Verdict::Built {
+        unread,
+        undefined_codes,
+        ..
+    } = build_bytes(&marked)
+    else {
+        panic!("expected an archetype");
+    };
+    assert_eq!(unread, ["description", "rules"]);
+    assert_eq!(undefined_codes, ["id3"]);
+    assert!(matches!(
+        build_bytes(b"archetype \xa9"),
+        Verdict::Failed {
+            stage: Stage::Encoding,
+            ..
+        }
+    ));
+}

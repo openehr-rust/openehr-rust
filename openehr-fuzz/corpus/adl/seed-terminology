@@ -1,0 +1,32 @@
+
+    term_definitions = <
+        ["en"] = <
+            ["id1"] = <
+                text = <"Posture">
+                description = <"How the patient \"sat\",
+over two lines.\u00e9">
+                comment = <"carried">
+            >
+            ["ac1"] = <text = <"Positions">; description = <"">;>
+            ["at1"] = <text = <"Sitting">>
+            ["at2"] = <text = <"Standing">>
+        >
+        ["de"] = <
+            ["id1"] = <text = <"Haltung">>
+            ["ac1"] = <text = <"Positionen">>
+            ["at1"] = <text = <"Sitzend">>
+            ["at2"] = <text = <"Stehend">>
+        >
+    >
+    term_bindings = <
+        ["SNOMED-CT"] = <
+            ["at1"] = <http://snomed.info/id/33586001>
+            ["/value[id2]"] = < http://snomed.info/id/1?a=b#c >
+        >
+    >
+    value_sets = <
+        ["ac1"] = <
+            id = <"ac1">
+            members = <"at1", "at2">
+        >
+    >

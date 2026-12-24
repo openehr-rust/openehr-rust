@@ -24,6 +24,36 @@ terminology
     term_definitions = <>
 ";
 
+/// An ADL 2 archetype that builds. `id3` has no term, which AOM2 allows, and
+/// `description` and `rules` have no reader.
+pub const ADL2_BUILDS: &str = "archetype (adl_version=2.0.6; rm_release=1.1.0)
+    openEHR-EHR-CLUSTER.device.v1.0.0
+
+language
+    original_language = <[ISO_639-1::en]>
+
+description
+    lifecycle_state = <\"unmanaged\">
+
+definition
+    CLUSTER[id1] matches {
+        items cardinality matches {0..*; unordered} matches {
+            ELEMENT[id2] matches { value matches { DV_TEXT[id3] } }
+        }
+    }
+
+rules
+    x
+
+terminology
+    term_definitions = <
+        [\"en\"] = <
+            [\"id1\"] = <text = <\"Device\">>
+            [\"id2\"] = <text = <\"Serial number\">>
+        >
+    >
+";
+
 /// A minimal ADL 1.4 archetype: header, concept, and an at-coded definition.
 pub const ADL14_OK: &str = "archetype (adl_version=1.4)
     openEHR-EHR-CLUSTER.device-usb.v1

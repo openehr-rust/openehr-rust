@@ -455,8 +455,8 @@ assert!(!report.is_conformant());
 
 A construct the check cannot evaluate is reported as unchecked, and an
 unchecked node makes the report non-conformant: there is no partial pass
-(`K15.20`). This crate reads a `definition` section, not a whole ADL file, and
-does not flatten a specialised archetype or build a template (`lib:A-40`).
+(`K15.20`). This crate reads an ADL 2 file's header and its `language`,
+`definition` and `terminology` sections, not the whole file, and does not flatten a specialised archetype or build a template (`lib:A-40`).
 
 Runnable: `cargo run --example 06_check_against_an_archetype`
 
@@ -593,15 +593,16 @@ a `C_ARCHETYPE_ROOT` filler through a repository the caller supplies
 (`openehr::am::repository`; this crate performs no I/O itself); and since
 2026-09-02, `openehr::am::cadl` reads an archetype's `definition` section
 (`lib:A-62`–`A-67`) and a filled `ARCHETYPE_SLOT` is checked against its own
-`is_closed` rule (`lib:A-60`). Since 2026-09-03 that reader has met
-archetypes nobody here wrote, five times: 969 of the 1,379 ADL 2 files in
-`openEHR/adl-archetypes` parse as of 2026-09-04 and the rest are refused by
-name, up from 178 at the first run through seven findings the runs
-produced (`lib:A-70`–`A-76`;
+`is_closed` rule (`lib:A-60`). That reader is run against archetypes nobody
+here wrote: 1,052 of the 1,379 ADL 2 files in `openEHR/adl-archetypes` have a
+`definition` that parses, and the rest are refused by name, up from 178 at the
+first run on 2026-09-03. Since 2026-12-24 the `language` and `terminology`
+sections are read too, and 926 of those files build a whole `Archetype`
+(`lib:K15.35`;
 [`openehr/spec/corpus.md`](openehr/spec/corpus.md) has the counts, the
 corpus commit, and what is still refused). The conformance matrix marks
-**15 of the 34 archetype requirements** `spec`: no parser for a whole ADL archetype (the `definition` section and
-the header are read; they do not compose into an `Archetype`), no ADL 1.4
+**15 of the 36 archetype requirements** `spec`: no parser for a whole ADL archetype (`description`, `rules` and
+`annotations` are not read), no ADL 1.4
 body, no flattening, no template expansion, no operational template, and no
 evaluation of a slot's own `include`/`exclude` assertions. So this crate
 can tell you whether a composition conforms to an archetype you built, already

@@ -1523,6 +1523,59 @@ def check_changelog_is_current() -> int:
     return 1
 
 
+def check_released_findings_say_so() -> int:
+    """No register calls a finding "not released" once a release has carried it.
+
+    A fix is written up before it ships, so its entry ends "not released", and
+    nothing brought anyone back to it. Sixty-four entries said so on
+    2026-12-24, of fixes up to three weeks and four releases old (`W-35`).
+
+    A finding that already said it in the commit that recorded the last release
+    has shipped, or its entry was not corrected in that commit. Either is wrong.
+    """
+    import subprocess
+
+    registers = ("openehr/spec/audit.md", "spec/audit.md", "spec/databases/audit.md")
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", *args], cwd=ROOT, capture_output=True, text=True, check=False
+        ).stdout
+
+    def unreleased(text: str) -> dict[str, int]:
+        """The findings whose row or section says "not released", by line."""
+        found: dict[str, int] = {}
+        section = ""
+        for number, line in enumerate(text.splitlines(), 1):
+            if head := re.match(r"#+ ([ADW]-\d+)\b", line):
+                section = head.group(1)
+            if re.search(r"\bnot released\b", line, re.IGNORECASE):
+                row = re.match(r"\| ([ADW]-\d+) \|", line)
+                found.setdefault(row.group(1) if row else section, number)
+        return found
+
+    release = git(
+        "log", "--format=%H", "-1", "--grep=^Record that .* is published"
+    ).strip()
+    if not release:
+        print("::warning::no release commit found; no register's release status is checked")
+        return 0
+    bad = 0
+    for register in registers:
+        then = unreleased(git("show", f"{release}:{register}"))
+        for finding, line in unreleased((ROOT / register).read_text()).items():
+            if finding in then:
+                print(
+                    f"::error file={register},line={line}::{finding} says it is not "
+                    "released, and said so when the last release was recorded; name "
+                    "the release that carried it"
+                )
+                bad = 1
+    if not bad:
+        print("no register calls a released fix unreleased")
+    return bad
+
+
 def main() -> int:
     fix = "--fix" in sys.argv
     f = facts()
@@ -1549,6 +1602,7 @@ def main() -> int:
         | check_axa_route_table()
         | check_exclusive_level_claims()
         | check_changelog_is_current()
+        | check_released_findings_say_so()
         | check_readme_fragments()
     )
     checked = 0

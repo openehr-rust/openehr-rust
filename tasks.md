@@ -2400,8 +2400,7 @@ What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
       51463413934). The tag `v0.17.0` is signed, the SBOMs are on its GitHub
       release, and the site is live from `54c8abd` (`W-24`).
 - [x] **Release 0.16.0.** Published 2026-12-16 from `28a699a` (CI run
-      49678934068). Left, owner: the signed tag `v0.16.0` (the signing key is not
-      on the machine that published) and the SBOMs.
+      49678934068). The signed tag `v0.16.0` and the SBOMs were added 2026-12-24.
 - [x] **A SQLite race test can fail on an overloaded runner.**
       `concurrency::racing_non_colliding_successors_preserve_the_hash_chain`
       failed once, in run 49678934068 on `28a699a`: `round 3: loser must fail with
@@ -2450,9 +2449,16 @@ What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
       example, so check before adding. Inserting lines above a row of
       `coverage-exclusions.tsv` fails CI coverage: shift the row and re-hash.
       — **S** each
-- [ ] **SBOMs and GitHub release pages** for 0.13.1, 0.14.0 and 0.15.0, and
-      whether to re-create the unverified tags `v0.13.1` and `v0.14.0` (a
+- [x] **SBOMs and GitHub release pages** for 0.13.1, 0.14.0, 0.15.0 and 0.16.0.
+      *Done 2026-12-24.* Every published package of the four was compared with its
+      tagged tree first, and matched. 0.17.0's SBOMs covered macOS only and were
+      replaced (`agents/publishing.md`).
+- [ ] **Whether to re-create the unverified tags** `v0.13.1` and `v0.14.0` (a
       force-push) — owner.
+- [ ] **The rest of an ADL 2 file** (`K15.5`): `description`, `rules`,
+      `annotations`, and `template` files. The first two of what
+      `openehr/spec/corpus.md` run 12 lists as refused are the largest groups:
+      `SIBLING_ORDER` and the ADL 1.5 forms. — **M**
 
 ## Done (condensed; full evidence in `git show 4761700:tasks.md`)
 

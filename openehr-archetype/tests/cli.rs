@@ -7,9 +7,9 @@ use std::path::PathBuf;
 use openehr_archetype::cli::{
     CheckArgs, Command, USAGE, UsageError, exit_code, parse_args, run, to_json, write_tsv,
 };
-use openehr_archetype::{Totals, check_paths};
+use openehr_archetype::{Totals, build_paths, check_paths};
 
-use crate::fixtures::{ADL2_OK, HEADER_ONLY, Scratch, adl2_sibling_order};
+use crate::fixtures::{ADL2_BUILDS, ADL2_OK, ADL14_OK, HEADER_ONLY, Scratch, adl2_sibling_order};
 
 fn args(list: &[&str]) -> Vec<OsString> {
     list.iter().map(Into::into).collect()
@@ -36,9 +36,10 @@ fn usage_error(list: &[&str]) -> String {
 fn the_parser_reads_options_anywhere_and_paths_after_double_dash() {
     assert_eq!(
         parse_args(args(&[
-            "check", "a", "--json", "--tsv", "t.tsv", "-", "--", "--json", "-x"
+            "check", "a", "--json", "--build", "--tsv", "t.tsv", "-", "--", "--json", "-x"
         ])),
         Ok(Command::Check(CheckArgs {
+            build: true,
             json: true,
             tsv: Some(PathBuf::from("t.tsv")),
             paths: ["a", "-", "--json", "-x"].map(PathBuf::from).to_vec(),
@@ -77,6 +78,10 @@ fn the_parser_names_each_usage_error() {
         "`--json` given twice"
     );
     assert_eq!(
+        usage_error(&["check", "--build", "a", "--build"]),
+        "`--build` given twice"
+    );
+    assert_eq!(
         usage_error(&["check", "a", "--tsv"]),
         "`--tsv` needs a FILE"
     );
@@ -113,6 +118,7 @@ fn exit_codes_follow_fc2() {
     let t = |refused, failed, unreadable| Totals {
         files: 9,
         parsed: 1,
+        built: 1,
         refused,
         failed,
         unreadable,
@@ -174,7 +180,7 @@ fn the_text_report_has_one_line_per_file_and_the_totals() {
     assert_eq!(lines[4], "");
     assert_eq!(
         lines[5],
-        "4 files: 1 parsed, 1 refused by name, 1 failed, 1 unreadable"
+        "4 files: 1 parsed, 0 built, 1 refused by name, 1 failed, 1 unreadable"
     );
 }
 
@@ -188,6 +194,41 @@ fn clean_input_exits_0_and_a_refusal_exits_1() {
         run_with(&["check", ok.to_str().unwrap(), refused.to_str().unwrap()]).0,
         1
     );
+}
+
+/// `FC6b`: a built file says what a reader must not assume of it.
+#[test]
+fn build_reports_what_was_left_undefined_and_unread() {
+    let s = Scratch::new("build");
+    let plain = ADL2_BUILDS
+        .replace("description\n    lifecycle_state = <\"unmanaged\">\n", "")
+        .replace("rules\n    x\n", "")
+        .replace("value matches { DV_TEXT[id3] }", "");
+    s.file("a.adls", ADL2_BUILDS);
+    s.file("b.adls", &plain);
+    s.file("c.adls", ADL2_BUILDS.replace("[\"id2\"]", "[\"id9\"]"));
+    s.file("d.adl", ADL14_OK);
+    let root = s.path().display().to_string();
+    let (code, out, err) = run_with(&["check", "--build", &root]);
+    assert_eq!((code, err.as_str()), (1, ""));
+    let id = "openEHR-EHR-CLUSTER.device.v1.0.0";
+    assert_eq!(
+        out,
+        format!(
+            "built       {root}/a.adls  {id}; undefined here: id3; not read: description rules (ADL 2)\n\
+             built       {root}/b.adls  {id} (ADL 2)\n\
+             refused     {root}/c.adls  archetype (ADL 2): invalid ARCHETYPE: VATID (got \"id2\")\n\
+             failed      {root}/d.adl  dialect: an ADL 1.4 file is not converted to an ADL 2 archetype (lib:K15.8)\n\
+             \n4 files: 0 parsed, 2 built, 1 refused by name, 1 failed, 0 unreadable\n"
+        )
+    );
+    let ok = s.path().join("b.adls");
+    let (code, out, _) = run_with(&["check", "--build", "--json", ok.to_str().unwrap()]);
+    assert_eq!(code, 0);
+    let value: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(value["files"][0]["verdict"], "built");
+    assert_eq!(value["totals"]["built"], 1);
+    assert_eq!(to_json(&build_paths(&[&ok])), value);
 }
 
 #[test]
@@ -215,7 +256,7 @@ fn json_carries_every_field_and_the_totals() {
     assert!(second["offset"].is_u64());
     assert_eq!(
         value["totals"],
-        serde_json::json!({"files": 2, "parsed": 1, "refused": 1, "failed": 0, "unreadable": 0})
+        serde_json::json!({"files": 2, "parsed": 1, "built": 0, "refused": 1, "failed": 0, "unreadable": 0})
     );
     assert_eq!(to_json(&check_paths(&[s.path()])), value);
 }

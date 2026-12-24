@@ -1,11 +1,12 @@
-//! The `openehr-archetype` command: `check [--json] [--tsv FILE] PATH...`.
+//! The `openehr-archetype` command:
+//! `check [--build] [--json] [--tsv FILE] PATH...`.
 //!
 //! Everything the binary does is [`run`], which takes its arguments and its
 //! two output streams as parameters, so tests drive the whole command without
 //! a process; `src/main.rs` only connects it to the real ones.
 //!
 //! Arguments are parsed by hand ([`parse_args`]) rather than with a
-//! command-line library: one command and two options do not justify a
+//! command-line library: one command and three options do not justify a
 //! dependency tree.
 
 use std::ffi::OsString;
@@ -15,21 +16,27 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
-use crate::check::{Summary, Totals, Verdict, check_paths};
+use openehr::am::ArchetypeHrid;
+
+use crate::check::{Summary, Totals, Verdict, build_paths, check_paths};
+use crate::read::{Dialect, ReadError};
 
 /// The usage text, printed for `--help` and after a usage error.
 pub const USAGE: &str = "\
-usage: openehr-archetype check [--json] [--tsv FILE] PATH...
+usage: openehr-archetype check [--build] [--json] [--tsv FILE] PATH...
 
 Reads every file named, and every .adls and .adl file under every directory
 named, and gives each a verdict: parsed, refused (by name, by an openehr
 reader), failed, or unreadable.
 
+  --build     go on to build an archetype from each ADL 2 file: read its
+              language and terminology too, check them against the
+              definition, and say which sections were not read
   --json      write the verdicts as JSON instead of text
   --tsv FILE  also write one tab-separated row per file to FILE
   -h, --help  print this text
 
-exit status: 0 every file parsed; 1 a file was refused or failed;
+exit status: 0 every file parsed (or, with --build, was built); 1 a file was refused or failed;
 2 a usage error, or a path or file that could not be read
 ";
 
@@ -45,6 +52,8 @@ pub enum Command {
 /// `check`'s options and paths.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CheckArgs {
+    /// `--build`.
+    pub build: bool,
     /// `--json`.
     pub json: bool,
     /// `--tsv FILE`.
@@ -115,6 +124,12 @@ pub fn parse_args<I: IntoIterator<Item = OsString>>(args: I) -> Result<Command, 
         match arg.to_str() {
             Some("--") => options_ended = true,
             Some("-h" | "--help") => return Ok(Command::Help),
+            Some("--build") => {
+                if check.build {
+                    return Err(usage("`--build` given twice"));
+                }
+                check.build = true;
+            }
             Some("--json") => {
                 if check.json {
                     return Err(usage("`--json` given twice"));
@@ -141,7 +156,7 @@ pub fn parse_args<I: IntoIterator<Item = OsString>>(args: I) -> Result<Command, 
 
 /// The exit status for a summary (`FC2`): 2 when anything was unreadable,
 /// since then the check did not do what it was asked; 1 when any file was
-/// refused or failed; 0 only when every file parsed.
+/// refused or failed; 0 only when every file parsed or was built.
 #[must_use]
 pub const fn exit_code(totals: &Totals) -> i32 {
     if totals.unreadable > 0 {
@@ -170,8 +185,32 @@ struct Row {
     detail: String,
 }
 
+/// A built archetype on one line: its id, then what a reader must not assume.
+fn built(archetype_id: &ArchetypeHrid, undefined: &[String], unread: &[&str]) -> String {
+    let mut detail = archetype_id.to_string();
+    if !undefined.is_empty() {
+        detail = format!("{detail}; undefined here: {}", undefined.join(" "));
+    }
+    if !unread.is_empty() {
+        detail = format!("{detail}; not read: {}", unread.join(" "));
+    }
+    detail
+}
+
 fn row(verdict: &Verdict) -> Row {
     match verdict {
+        Verdict::Built {
+            archetype_id,
+            undefined_codes,
+            unread,
+        } => Row {
+            dialect: Some(Dialect::Adl2.as_str()),
+            stage: None,
+            offset: None,
+            line: None,
+            column: None,
+            detail: built(archetype_id, undefined_codes, unread),
+        },
         Verdict::Parsed {
             dialect,
             archetype_id,
@@ -189,7 +228,12 @@ fn row(verdict: &Verdict) -> Row {
             offset: error.offset(),
             line: position.map(|p| p.line),
             column: position.map(|p| p.column),
-            detail: error.reason().to_owned(),
+            // An archetype-wide refusal has no position, so the code that broke
+            // the rule is the only way to find it.
+            detail: match error {
+                ReadError::Archetype(error) => error.to_string(),
+                _ => error.reason().to_owned(),
+            },
         },
         Verdict::Failed { stage, reason } => Row {
             dialect: None,
@@ -236,8 +280,8 @@ pub fn write_text(summary: &Summary, out: &mut dyn Write) -> io::Result<()> {
     let t = summary.totals();
     writeln!(
         out,
-        "\n{} files: {} parsed, {} refused by name, {} failed, {} unreadable",
-        t.files, t.parsed, t.refused, t.failed, t.unreadable
+        "\n{} files: {} parsed, {} built, {} refused by name, {} failed, {} unreadable",
+        t.files, t.parsed, t.built, t.refused, t.failed, t.unreadable
     )
 }
 
@@ -268,6 +312,7 @@ pub fn to_json(summary: &Summary) -> Value {
         "totals": {
             "files": t.files,
             "parsed": t.parsed,
+            "built": t.built,
             "refused": t.refused,
             "failed": t.failed,
             "unreadable": t.unreadable,
@@ -341,7 +386,11 @@ pub fn run<I: IntoIterator<Item = OsString>>(
             return 2;
         }
     };
-    let summary = check_paths(&check.paths);
+    let summary = if check.build {
+        build_paths(&check.paths)
+    } else {
+        check_paths(&check.paths)
+    };
     if let Some(path) = &check.tsv
         && let Err(error) = write_tsv_file(&summary, path)
     {

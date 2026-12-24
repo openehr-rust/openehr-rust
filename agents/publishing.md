@@ -246,6 +246,10 @@ the question "are you tracking tasks" prompted a look at what had been missed.
 Tag as part of publishing, not after it — a tag added later points at the right
 commit only because the history was still legible.
 
+The same commit changes "Not released" to "Released in <version>" in the three
+audit registers, for each fix the release carries. `check-docs.py` fails until
+it does (`W-35`).
+
 ```sh
 git tag -a "v$V" "$(git log --format=%H -1 --grep="^Record that $V is published")" \
   -m "openEHR crates $V"
@@ -329,8 +333,13 @@ does:**
 
 ```sh
 cd <crate>
-cargo cyclonedx --format json    # writes <crate>.cdx.json
+cargo cyclonedx --format json --target all    # writes <crate>.cdx.json
 ```
+
+**`--target all` is needed.** Without it the file lists what the crate needs on
+the machine that ran the command. The files first attached to 0.17.0 were made
+that way on macOS and left out 31 of `openehr-postgresql`'s 148 components.
+They were replaced on 2026-12-24.
 
 **The file names local paths.** `cargo cyclonedx` 0.5.10 writes the checkout's
 absolute path, so the home directory, into `bom-ref` and `purl`. Replace the

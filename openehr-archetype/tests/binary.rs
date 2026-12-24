@@ -24,7 +24,7 @@ fn a_clean_file_exits_0() {
     let (code, out, err) = run(&["check", ok.to_str().unwrap()]);
     assert_eq!(code, Some(0), "{out}{err}");
     assert!(
-        out.ends_with("1 files: 1 parsed, 0 refused by name, 0 failed, 0 unreadable\n"),
+        out.ends_with("1 files: 1 parsed, 0 built, 0 refused by name, 0 failed, 0 unreadable\n"),
         "{out}"
     );
 }
