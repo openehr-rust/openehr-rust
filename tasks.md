@@ -2466,6 +2466,9 @@ What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
       parser knows openEHR's containers, and the 25 corpus files refused as
       `VACSO` build. `openehr-assets/tests/rm_containers.rs` checks the table
       against `assets/rm-1.1.0-model.json`.
+- [x] **Which constraint a node is checked against** (`K15.41`, `K15.42`;
+      `A-177`–`A-180`). 2026-12-24: filled slots, subclasses, a choice of values,
+      and a specialised archetype without its parent.
 
 ## Done (condensed; full evidence in `git show 4761700:tasks.md`)
 

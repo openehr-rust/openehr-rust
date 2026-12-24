@@ -28,7 +28,7 @@ in review.
    object model, validation of data against an archetype, retrieval through a
    repository, and readers for an ADL 2 file's header, `language`,
    `description`, `definition` and `terminology` exist.
-   15 of the 40 archetype requirements are still marked `spec`: a whole ADL 2
+   15 of the 42 archetype requirements are still marked `spec`: a whole ADL 2
    parser, ADL 1.4 ingestion, flattening, template expansion and operational
    templates among them. Each is a self-contained piece of work with its
    requirements already stated.

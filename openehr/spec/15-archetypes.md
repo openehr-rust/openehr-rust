@@ -20,8 +20,8 @@ and never a pass. A partial constraint engine is still prohibited. What changed
 is that the refusal now lives inside an implementation instead of standing in
 for one.
 
-**25 are implemented, and 15 of the 40 archetype requirements are not**
-(`K15.32`–`K15.40` were each satisfied in the change that added them).
+**27 are implemented, and 15 of the 42 archetype requirements are not**
+(`K15.32`–`K15.42` were each satisfied in the change that added them).
 `K15.1`–`K15.4` — the AOM2 object model — landed as `openehr::am` on
 2026-08-26; `K15.18`–`K15.23` — validating a Reference Model instance against
 an archetype, as a separate verdict from Reference-Model validation, never a
@@ -170,6 +170,38 @@ before the code does.
   the parent, so `VSSM` is checked in part. Nor is a marker refused for being
   under an attribute that is not an ordered container. Nothing applies the order
   yet: that is flattening (`K15.11`). Added 2026-12-24.
+- **K15.41** **A node of a record MUST be checked against the constraint that is
+  meant for it.**
+
+  - A node with the code of a constraint is checked against that one.
+  - The root of an archetype carries that archetype's identifier in place of a
+    code ([Architecture Overview](https://specifications.openehr.org/releases/BASE/latest/architecture_overview.html),
+    *Archetype-enabling of Reference Model Data*). It MUST be matched to a filled
+    slot that names the archetype, at any version with the same major number, or
+    else to an open slot for its class.
+  - A data value carries neither. Where several alternatives allow its class each
+    MUST be tried, and one it satisfies is enough. It is a violation only when it
+    breaks them all.
+  - A constraint on a class MUST accept a class that inherits from it, for every
+    class of openEHR's own model. The root is no exception.
+  - Where the record does not settle which constraint a node is meant for, and
+    the verdict depends on it, the node MUST be reported unchecked (`K15.20`).
+
+  Limits, and so declared: an archetype in a slot filled with another one may
+  specialise it. That is not looked up, and is reported unchecked. Whether the
+  record's root names the archetype it is checked against is left to the caller.
+  Added 2026-12-24 (`A-177`, `A-179`, `A-180`).
+- **K15.42** **A specialised archetype MUST NOT pass a record by itself.** It
+  states only what it changes, so what its parent asks is unknown until the two
+  are merged (`K15.11`).
+
+  - Validation MUST report its root unchecked, and any node the parent may define:
+    one with a code less deep than the archetype, the root of another archetype,
+    or a value none of its own alternatives accept.
+  - What the archetype states itself MUST still be checked.
+  - A caller with a flattened form MUST be able to say so (`Archetype::as_flat`),
+    and is then answered as for any other archetype. The crate cannot check that
+    claim. Added 2026-12-24 (`A-178`).
 
 ## 15.2 Parsing
 

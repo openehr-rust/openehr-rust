@@ -10,15 +10,22 @@
 //! `occurrences`), a node identifier or RM class that does not match, and a
 //! primitive value outside what its `C_PRIMITIVE` permits.
 //!
-//! **The archetype is used as though it were already flat.** This crate does
-//! not implement specialisation and flattening (`K15.11`–`K15.13`) or template
-//! expansion (`K15.14`–`K15.17`): an [`Archetype`] built with everything the
-//! check needs already in its own `definition` — which `K15.4` guarantees is
-//! constructible without a parser — validates correctly, and a specialised
-//! archetype's constraints inherited from an ancestor are **not** merged in
-//! first. `K15.31` requires this said plainly rather than left for a reader to
-//! discover: this function validates against an archetype, not against an
-//! operational template (`K15.15`), because this crate does not produce one.
+//! **A specialised archetype is not enough by itself, and the report says so.**
+//! It states only what it changes, and this crate does not merge its parent in
+//! (`K15.11`–`K15.13`) or expand a template (`K15.14`–`K15.17`). So the root
+//! is reported unchecked, and so is a node its parent may define; what the
+//! archetype itself states is still checked (`K15.42`). A caller who has a
+//! flattened form says so with [`Archetype::as_flat`]. This function validates
+//! against an archetype, not against an operational template (`K15.15`), because
+//! this crate does not produce one (`K15.31`).
+//!
+//! # Which constraint a node is checked against
+//!
+//! The one with its code. The root of an archetype carries that archetype's
+//! identifier instead, so it is matched to a filled slot that names the archetype
+//! or to an open one for its class. A data value carries neither, so each
+//! alternative that allows its class is tried, and one it satisfies is enough
+//! (`K15.41`). A constraint on a class allows the classes that inherit from it.
 //!
 //! # `ARCHETYPE_SLOT` and `C_ARCHETYPE_ROOT`: resolved only with a repository
 //!
@@ -92,10 +99,11 @@ use crate::am::archetype::Archetype;
 use crate::am::archetype_hrid::ArchetypeHrid;
 use crate::am::constraint::{
     ArchetypeSlot, CAttribute, CAttributeTuple, CComplexObject, CObject, CPrimitive,
-    CPrimitiveObject, CPrimitiveTuple, ConstraintStatus, is_c_string_pattern,
+    CPrimitiveObject, CPrimitiveTuple, ConstraintStatus, NodeIdSyntax, is_c_string_pattern,
 };
 use crate::am::multiplicity::MultiplicityInterval;
 use crate::am::repository::ArchetypeRepository;
+use crate::am::rm_classes::rm_class_conforms_to;
 use crate::am::terminology::ArchetypeTerminology;
 use crate::base::{ArchetypeId, Interval, Real};
 use crate::path::{Node, Scalar};
@@ -263,9 +271,23 @@ struct Ctx<'a> {
     violations: Vec<ArchetypeViolation>,
     unchecked: Vec<Unchecked>,
     unverified_provenance: Vec<String>,
+    /// While the walk is in a specialised archetype whose parent is not merged
+    /// in: its depth. A node with a code less deep than that may be one the
+    /// parent defines. `0` in a flat archetype.
+    unmerged_depth: usize,
 }
 
 impl Ctx<'_> {
+    /// Whether `node`, which the archetype in hand does not account for, may be
+    /// one its parent does.
+    fn may_be_inherited(&self, node: Node<'_>) -> bool {
+        self.unmerged_depth > 0
+            && (node.archetype_details().is_some()
+                || node
+                    .archetype_node_id()
+                    .is_none_or(|id| NodeIdSyntax::specialisation_depth(id) < self.unmerged_depth))
+    }
+
     fn violation(&mut self, archetype_id: &ArchetypeHrid, path: &str, constraint: &'static str) {
         self.violations.push(ArchetypeViolation {
             archetype_path: path.to_owned(),
@@ -301,9 +323,9 @@ impl Ctx<'_> {
 
 /// Validates `root` against `archetype`'s definition (`K15.18`).
 ///
-/// See the module documentation for what "against" means here: `archetype` is
-/// used as an already-flat constraint tree, not as an operational template
-/// this crate does not yet produce.
+/// See the module documentation for what "against" means here. A specialised
+/// `archetype` is never enough for a conformant report unless
+/// [`Archetype::as_flat`] says it is complete.
 ///
 /// **Whether `archetype` is the right archetype for `root` is the caller's
 /// question, not this function's.** The definition's own root node id
@@ -379,6 +401,7 @@ pub fn validate_against_archetype(archetype: &Archetype, root: Node<'_>) -> Arch
         violations: Vec::new(),
         unchecked: Vec::new(),
         unverified_provenance: Vec::new(),
+        unmerged_depth: 0,
     };
     run(archetype, root, &mut ctx);
     ctx.finish()
@@ -403,27 +426,46 @@ pub fn validate_with_repository(
         violations: Vec::new(),
         unchecked: Vec::new(),
         unverified_provenance: Vec::new(),
+        unmerged_depth: 0,
     };
     run(archetype, root, &mut ctx);
     ctx.finish()
 }
 
 fn run(archetype: &Archetype, root: Node<'_>, ctx: &mut Ctx<'_>) {
-    if root.type_name() != archetype.rm_type_name() {
+    if !rm_class_conforms_to(root.type_name(), archetype.rm_type_name()) {
         // A root of the wrong RM class invalidates everything beneath it too
         // — walking further would only produce a cascade of "attribute not
         // found" noise from a class the archetype never described.
         ctx.violation(archetype.archetype_id(), "", "Rm_type_name_matches");
         return;
     }
+    walk_definition(archetype, root, "", ctx);
+}
+
+/// Checks `node` against the whole of `archetype`, whose root it is.
+fn walk_definition(archetype: &Archetype, node: Node<'_>, path: &str, ctx: &mut Ctx<'_>) {
+    let unmerged_depth = if archetype.is_flat() {
+        0
+    } else {
+        ctx.unchecked_detail(
+            path,
+            "a specialised archetype states only what it changes, and its parent's \
+             constraints are not merged in (flattening, K15.11)",
+            archetype.archetype_id().to_string(),
+        );
+        archetype.specialisation_depth().max(1)
+    };
+    let outer = core::mem::replace(&mut ctx.unmerged_depth, unmerged_depth);
     walk_complex(
         archetype.archetype_id(),
         archetype.terminology(),
         archetype.definition(),
-        root,
-        "",
+        node,
+        path,
         ctx,
     );
+    ctx.unmerged_depth = outer;
 }
 
 /// Checks every attribute constraint against the data reachable through it.
@@ -502,6 +544,7 @@ fn walk_attribute_tuple(
             violations: Vec::new(),
             unchecked: Vec::new(),
             unverified_provenance: Vec::new(),
+            unmerged_depth: ctx.unmerged_depth,
         };
         walk_primitive(
             archetype_id,
@@ -641,30 +684,19 @@ fn walk_attribute(
     // `occurrences` can be verified against how many data children actually
     // matched it — not against the attribute's total count.
     let alternatives = attribute.children();
-    let mut matched_counts = vec![0_usize; alternatives.len()];
+    let mut counts = vec![Count::default(); alternatives.len()];
     for child in children {
-        match match_alternative(alternatives, child) {
-            Match::Alternative(index) => {
-                matched_counts[index] += 1;
-                walk_object(
-                    archetype_id,
-                    terminology,
-                    &alternatives[index],
-                    child,
-                    &attr_path,
-                    ctx,
-                );
-            }
-            Match::Unrecognised => ctx.violation(archetype_id, &attr_path, "Unrecognised_node_id"),
-            Match::Ambiguous => ctx.unchecked(
-                &attr_path,
-                "more than one constraint alternative here, and the node carries no \
-                 archetype_node_id to say which one it satisfies",
-            ),
-        }
+        walk_child(
+            (archetype_id, terminology),
+            alternatives,
+            child,
+            &attr_path,
+            &mut counts,
+            ctx,
+        );
     }
 
-    for (alternative, count) in alternatives.iter().zip(matched_counts) {
+    for (alternative, count) in alternatives.iter().zip(counts) {
         let node_path = match alternative.node_id() {
             Some(id) => format!("{attr_path}[{id}]"),
             None => attr_path.clone(),
@@ -680,11 +712,15 @@ fn walk_attribute(
             alternative.occurrences().is_none() && attribute.cardinality().is_none();
         match alternative.effective_occurrences(attribute) {
             Some(_) if inferred_from_the_model => {}
-            Some(occurrences) => {
-                if !permits(&occurrences, count) {
-                    ctx.violation(archetype_id, &node_path, "Occurrences");
-                }
-            }
+            Some(occurrences) => match count.keeps(&occurrences) {
+                Some(true) => {}
+                Some(false) => ctx.violation(archetype_id, &node_path, "Occurrences"),
+                None => ctx.unchecked(
+                    &node_path,
+                    "whether occurrences is kept depends on which of several alternatives a \
+                         node is, and the record does not say",
+                ),
+            },
             // Only a `C_COMPLEX_OBJECT_PROXY` reaches this: `use_target_occurrences()`
             // defers to a target node this crate does not resolve, so the
             // actual permitted count is unknown here, not merely unstated.
@@ -705,28 +741,228 @@ fn permits(interval: &MultiplicityInterval, count: usize) -> bool {
     u32::try_from(count).is_ok_and(|count| interval.contains(count))
 }
 
-/// Which constraint alternative a data child corresponds to.
-enum Match {
-    /// The index into the attribute's alternatives.
-    Alternative(usize),
-    /// The node carries an `archetype_node_id` none of the alternatives
-    /// declare.
-    Unrecognised,
-    /// The node carries no `archetype_node_id`, and more than one
-    /// alternative is present, so which one it must satisfy cannot be
-    /// determined from the data alone.
-    Ambiguous,
+/// How many members of a record one constraint accounts for.
+#[derive(Debug, Clone, Copy, Default)]
+struct Count {
+    /// Those that can be nothing else.
+    sure: usize,
+    /// Those that may be this one or another.
+    possible: usize,
 }
 
-fn match_alternative(alternatives: &[CObject], data: Node<'_>) -> Match {
-    match data.archetype_node_id() {
-        Some(id) => alternatives
-            .iter()
-            .position(|alt| alt.node_id() == Some(id))
-            .map_or(Match::Unrecognised, Match::Alternative),
-        None if alternatives.len() == 1 => Match::Alternative(0),
-        None => Match::Ambiguous,
+impl Count {
+    /// Whether `interval` is kept, or `None` where that depends on what the
+    /// undecided members turn out to be.
+    fn keeps(self, interval: &MultiplicityInterval) -> Option<bool> {
+        let mut readings =
+            (self.sure..=self.sure + self.possible).map(|count| permits(interval, count));
+        let first = readings.next()?;
+        readings.all(|kept| kept == first).then_some(first)
     }
+}
+
+/// Which of the alternatives under one attribute a member of a record can be,
+/// before any of them is checked.
+#[derive(Default)]
+struct Candidates {
+    matched: Vec<usize>,
+    /// Slots filled with another archetype than the member names. It may
+    /// specialise the one they name, and only its own text could say.
+    perhaps: Vec<usize>,
+}
+
+/// Finds them by the member's code, by the archetype it names where it is the
+/// root of one, or by its class where it carries neither (`K15.41`).
+fn candidates(alternatives: &[CObject], node: Node<'_>) -> Candidates {
+    let those = |wanted: &dyn Fn(&CObject) -> bool| -> Vec<usize> {
+        (0..alternatives.len())
+            .filter(|&at| wanted(&alternatives[at]))
+            .collect()
+    };
+    let Some(id) = node.archetype_node_id() else {
+        return Candidates {
+            matched: if alternatives.len() == 1 {
+                vec![0]
+            } else {
+                those(&|alternative| {
+                    matches!(alternative, CObject::Primitive(_)) || allows_class(alternative, node)
+                })
+            },
+            perhaps: Vec::new(),
+        };
+    };
+    if let Some(at) = alternatives.iter().position(|a| a.node_id() == Some(id)) {
+        return Candidates {
+            matched: vec![at],
+            perhaps: Vec::new(),
+        };
+    }
+    // The root of an archetype carries that archetype's identifier, not the code
+    // of the slot it fills.
+    let (Some(_), Ok(filler)) = (node.archetype_details(), id.parse::<ArchetypeHrid>()) else {
+        return Candidates::default();
+    };
+    let named = those(
+        &|a| matches!(a, CObject::ArchetypeRoot(root) if names(root.archetype_ref(), &filler)),
+    );
+    if !named.is_empty() {
+        return Candidates {
+            matched: named,
+            perhaps: Vec::new(),
+        };
+    }
+    Candidates {
+        matched: those(&|a| matches!(a, CObject::Slot(_)) && allows_class(a, node)),
+        perhaps: those(&|a| matches!(a, CObject::ArchetypeRoot(_)) && allows_class(a, node)),
+    }
+}
+
+/// Whether `reference` names the archetype `filler`, at any version compatible
+/// with it. A namespace is not compared: `ARCHETYPED.archetype_id` has no place
+/// for one, so a record cannot state it.
+fn names(reference: &str, filler: &ArchetypeHrid) -> bool {
+    let key = |id: &ArchetypeHrid| {
+        let semantic = id.semantic_id();
+        match semantic.rsplit_once("::") {
+            Some((_, bare)) => bare.to_owned(),
+            None => semantic,
+        }
+    };
+    reference
+        .parse::<ArchetypeHrid>()
+        .is_ok_and(|named| key(&named) == key(filler))
+}
+
+/// Whether `node` is of the class `constraint` names, or of one that inherits
+/// from it (`K15.41`). Generic parameters are not read (`A-150`).
+fn allows_class(constraint: &CObject, node: Node<'_>) -> bool {
+    let named = constraint.rm_type_name();
+    let class = named.split_once('<').map_or(named, |(class, _)| class);
+    rm_class_conforms_to(node.type_name(), class)
+}
+
+/// Decides which alternative one member of a record is, and checks it.
+///
+/// Where several could be meant, each is tried. One that the member satisfies
+/// is what it is. Only when it breaks them all is that a violation.
+fn walk_child(
+    (archetype_id, terminology): (&ArchetypeHrid, &ArchetypeTerminology),
+    alternatives: &[CObject],
+    child: Node<'_>,
+    attr_path: &str,
+    counts: &mut [Count],
+    ctx: &mut Ctx<'_>,
+) {
+    const INHERITED: &str = "no alternative here accepts this node, and the parent archetype, \
+                             which is not merged in, may have one that does (K15.11)";
+
+    let Candidates { matched, perhaps } = candidates(alternatives, child);
+    for &at in &perhaps {
+        counts[at].possible += 1;
+    }
+    let coded = child.archetype_node_id().is_some();
+    if matched.is_empty() {
+        if !perhaps.is_empty() {
+            ctx.unchecked(
+                attr_path,
+                "this node is the root of an archetype other than the one named here, and \
+                 whether that one specialises it is not known",
+            );
+        } else if ctx.may_be_inherited(child) {
+            ctx.unchecked(attr_path, INHERITED);
+        } else if coded {
+            ctx.violation(archetype_id, attr_path, "Unrecognised_node_id");
+        } else {
+            ctx.violation(archetype_id, attr_path, "Rm_type_name_matches");
+        }
+        return;
+    }
+
+    // A value carries no code, so in a specialised archetype it may be meant for
+    // an alternative only the parent states. A primitive constraint replaces
+    // the parent's, so that one decides.
+    let inheritable = !coded
+        && ctx.unmerged_depth > 0
+        && !matches!(alternatives[matched[0]], CObject::Primitive(_));
+    if matched.len() == 1 && !inheritable {
+        counts[matched[0]].sure += 1;
+        let only = &alternatives[matched[0]];
+        walk_object(archetype_id, terminology, only, child, attr_path, ctx);
+        return;
+    }
+
+    let trial = try_each(
+        (archetype_id, terminology),
+        alternatives,
+        &matched,
+        child,
+        attr_path,
+        ctx,
+    );
+    if let [only] = trial.satisfied[..] {
+        counts[only].sure += 1;
+        return;
+    }
+    let open = if !trial.satisfied.is_empty() {
+        trial.satisfied
+    } else if !trial.undecided.is_empty() {
+        ctx.unchecked(
+            attr_path,
+            "none of the alternatives this node could be was checked in full",
+        );
+        trial.undecided
+    } else {
+        if inheritable {
+            ctx.unchecked(attr_path, INHERITED);
+        } else {
+            ctx.violation(archetype_id, attr_path, "Alternatives");
+        }
+        matched
+    };
+    for at in open {
+        counts[at].possible += 1;
+    }
+}
+
+/// What came of checking one node against several alternatives.
+#[derive(Default)]
+struct Trial {
+    satisfied: Vec<usize>,
+    /// Those with nothing against them and something left unchecked.
+    undecided: Vec<usize>,
+}
+
+/// Checks `child` against each of the alternatives `matched` lists, and leaves
+/// nothing of it in the report.
+fn try_each(
+    (archetype_id, terminology): (&ArchetypeHrid, &ArchetypeTerminology),
+    alternatives: &[CObject],
+    matched: &[usize],
+    child: Node<'_>,
+    attr_path: &str,
+    ctx: &mut Ctx<'_>,
+) -> Trial {
+    let mut trial = Trial::default();
+    for &at in matched {
+        let before = (
+            ctx.violations.len(),
+            ctx.unchecked.len(),
+            ctx.unverified_provenance.len(),
+        );
+        let tried = &alternatives[at];
+        walk_object(archetype_id, terminology, tried, child, attr_path, ctx);
+        let violated = ctx.violations.len() > before.0;
+        let unchecked = ctx.unchecked.len() > before.1;
+        ctx.violations.truncate(before.0);
+        ctx.unchecked.truncate(before.1);
+        match (violated, unchecked) {
+            // What it took on trust is still reported.
+            (false, false) => trial.satisfied.push(at),
+            (false, true) => trial.undecided.push(at),
+            (true, _) => ctx.unverified_provenance.truncate(before.2),
+        }
+    }
+    trial
 }
 
 /// One matched `C_OBJECT`: RM class, then its own kind of constraint.
@@ -783,11 +1019,8 @@ fn class_matches(
     // class and then its parameters, and a node answers with its class
     // alone. The class must match; the parameters are carried, not checked,
     // and the report says so rather than passing them silently (`K15.18`).
-    let (class, parameters) = match constraint.rm_type_name().split_once('<') {
-        Some((class, _)) => (class, true),
-        None => (constraint.rm_type_name(), false),
-    };
-    if node.type_name() != class {
+    let parameters = constraint.rm_type_name().contains('<');
+    if !allows_class(constraint, node) {
         ctx.violation(archetype_id, path, "Rm_type_name_matches");
         return false;
     }
@@ -930,7 +1163,7 @@ fn walk_archetype_root(
         }
     }
 
-    if node.type_name() != resolved.archetype().rm_type_name() {
+    if !rm_class_conforms_to(node.type_name(), resolved.archetype().rm_type_name()) {
         ctx.violation(
             resolved.archetype().archetype_id(),
             path,
@@ -938,14 +1171,7 @@ fn walk_archetype_root(
         );
         return;
     }
-    walk_complex(
-        resolved.archetype().archetype_id(),
-        resolved.archetype().terminology(),
-        resolved.archetype().definition(),
-        node,
-        path,
-        ctx,
-    );
+    walk_definition(resolved.archetype(), node, path, ctx);
 }
 
 /// `C_DATE`/`C_TIME`/`C_DATE_TIME`/`C_DURATION` against the scalar's text
@@ -1334,6 +1560,7 @@ mod tests {
                 violations: Vec::new(),
                 unchecked: Vec::new(),
                 unverified_provenance: Vec::new(),
+                unmerged_depth: 0,
             };
             walk_primitive(
                 &id,
@@ -1360,6 +1587,7 @@ mod tests {
                 violations: Vec::new(),
                 unchecked: Vec::new(),
                 unverified_provenance: Vec::new(),
+                unmerged_depth: 0,
             };
             walk_primitive(
                 &id,
@@ -3115,7 +3343,8 @@ mod tests {
             "{unchecked_tuple_report:?}"
         );
 
-        // 7. Match::Ambiguous when two complex alternatives exist under `value` (a DataValue has no node_id).
+        // 7. Two complex alternatives under `value`, where a DataValue has no node
+        //    id: its class says which one it is (`K15.41`).
         let ambiguous_elem = CObject::Complex(
             CComplexObject::new(
                 "ELEMENT",
@@ -3199,13 +3428,7 @@ mod tests {
         )
         .unwrap();
         let ambig_report = validate_against_archetype(&ambig_arch, text_elem.as_node());
-        assert!(
-            ambig_report
-                .unchecked()
-                .iter()
-                .any(|u| u.reason().contains("more than one constraint alternative")),
-            "{ambig_report:?}"
-        );
+        assert!(ambig_report.is_conformant(), "{ambig_report:?}");
 
         // 8. C_DATE validating a non-ISO-8601 string reports a C_DATE violation.
         let date_elem = CObject::Complex(

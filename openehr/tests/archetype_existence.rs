@@ -1,7 +1,10 @@
 //! `K15.38`: what an archetype asks of an attribute it mentions and says
 //! nothing more about, through the public API.
 
-use openehr::am::{Archetype, parse_definition, parse_terminology, validate_against_archetype};
+use openehr::am::{
+    Archetype, CAttribute, CComplexObject, CObject, MultiplicityInterval, parse_definition,
+    parse_terminology, validate_against_archetype,
+};
 use openehr::path::Pathable as _;
 use openehr::rm::data_structures::Cluster;
 
@@ -155,4 +158,31 @@ fn a_cardinality_applies_to_an_empty_container_only_where_the_model_requires_it(
     assert_eq!(violations(any, &[]), [""; 0]);
     let links = "links cardinality matches {1..*}";
     assert_eq!(violations(links, &[ELEMENT]), [""; 0]);
+}
+
+/// `A-175`, for an archetype built without the parser, which need not say that
+/// `items` is a container (`K15.39`).
+#[test]
+fn a_container_not_declared_as_one_still_holds_as_many_as_the_model_allows() {
+    let element = CComplexObject::new("ELEMENT", Some("id2".to_owned()), None, vec![]).unwrap();
+    let items = CAttribute::single(
+        "items",
+        MultiplicityInterval::MANDATORY,
+        vec![CObject::Complex(element)],
+    )
+    .unwrap();
+    assert!(!items.is_multiple());
+    let archetype = Archetype::new(
+        "openEHR-EHR-CLUSTER.x.v1.0.0".parse().unwrap(),
+        CComplexObject::new("CLUSTER", Some("id1".to_owned()), None, vec![items]).unwrap(),
+        parse_terminology(TERMS, "en").unwrap(),
+    )
+    .unwrap();
+    let data: Cluster = serde_json::from_str(&format!(
+        r#"{{"_type": "CLUSTER", "name": {{"value": "c"}},
+            "archetype_node_id": "openEHR-EHR-CLUSTER.x.v1.0.0",
+            "items": [{ELEMENT}, {ELEMENT}]}}"#
+    ))
+    .unwrap();
+    assert!(validate_against_archetype(&archetype, data.as_node()).is_conformant());
 }

@@ -111,6 +111,7 @@ mod description;
 mod multiplicity;
 mod odin;
 mod repository;
+mod rm_classes;
 mod rm_containers;
 mod rm_overlay;
 mod sections;
@@ -131,6 +132,7 @@ pub use description::{ResourceDescription, ResourceDescriptionItem, parse_descri
 pub use multiplicity::{Cardinality, MultiplicityInterval};
 pub use odin::OdinError;
 pub use repository::{ArchetypeRepository, Provenance, RepositoryError, Resolved};
+pub use rm_classes::rm_class_conforms_to;
 pub use rm_overlay::{RmAttributeVisibility, RmOverlay, VisibilityType};
 pub use sections::{ResourceLanguages, TranslationDetails, parse_language, parse_terminology};
 pub use terminology::{ArchetypeTerminology, TermDefinition};

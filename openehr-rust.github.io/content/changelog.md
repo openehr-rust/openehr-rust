@@ -7,6 +7,23 @@ together.
 
 ## Unreleased
 
+**If you validate records against archetypes, check your results again.** Versions
+through 0.18.0 report some conforming records as violations, and pass a record
+checked against a specialised archetype alone (`lib:A-177`–`A-180`).
+
+- **A specialised archetype no longer passes a record by itself** (`lib:K15.42`,
+  `lib:A-178`). It states only what it changes, so the report now lists its root as
+  unchecked and `is_conformant` is false. If yours is already merged with its
+  parent, say so with `Archetype::as_flat`; `Archetype::is_flat` answers which.
+- **An archetype that fills a slot is recognised** (`lib:A-177`). It was always
+  reported as `Unrecognised_node_id`.
+- **A class accepts those that inherit from it** (`lib:A-179`): a `DV_CODED_TEXT`
+  where `DV_TEXT` is allowed, a `POINT_EVENT` for `EVENT`.
+  `am::rm_class_conforms_to` answers the question for any two classes.
+- **A choice of data values is decided** (`lib:A-180`), by class and then by trying
+  each alternative. A value that breaks them all is the new violation
+  `Alternatives`.
+
 1,008 of the 1,379 ADL 2 files in openEHR's public collection now build an
 `Archetype`, up from 926.
 
