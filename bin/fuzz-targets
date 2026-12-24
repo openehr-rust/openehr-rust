@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Run every fuzz target of one crate for a bounded time, several at once.
+#
+#   bin/fuzz-targets openehr              60 seconds per target
+#   bin/fuzz-targets openehr-sqlite 600   ten minutes per target
+#   FUZZ_JOBS=1 bin/fuzz-targets openehr  one at a time
+#
+# CI runs this (`db:T11.9`). libFuzzer is single-threaded, so one target at a
+# time left three of a runner's four processors idle, and the eight Reference
+# Model targets took eight minutes. Each target still gets the full time.
+#
+# The target list is read from the harness manifest, not passed in: a target
+# missing from a hand-written list is a target nobody runs. A target counts as
+# run only when libFuzzer's own closing line is in its log, so a target that
+# exited 0 without fuzzing fails here.
+set -uo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+crate="${1:?usage: bin/fuzz-targets <crate> [seconds per target]}"
+crate="${crate%/}"
+export FUZZ_SECONDS="${2:-60}"
+export FUZZ_DIR="${ROOT}/${crate}-fuzz"
+# Outranks `rust-toolchain.toml`; cargo-fuzz needs nightly.
+export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-nightly}"
+jobs="${FUZZ_JOBS:-4}"
+
+[[ -f "${FUZZ_DIR}/Cargo.toml" ]] || { echo "no fuzz harness at ${FUZZ_DIR}" >&2; exit 1; }
+
+declared="$(awk '/^\[/{bin = ($0 == "[[bin]]")} bin && /^name *=/{gsub(/.*= *"|".*/, ""); print}' \
+  "${FUZZ_DIR}/Cargo.toml" | sort)"
+present="$(cd "${FUZZ_DIR}/fuzz_targets" && ls ./*.rs | sed 's|^\./||; s|\.rs$||' | sort)"
+if [[ -z "${declared}" || "${declared}" != "${present}" ]]; then
+  echo "the [[bin]] names in ${crate}-fuzz/Cargo.toml and the files in fuzz_targets/ differ:" >&2
+  diff <(echo "${declared}") <(echo "${present}") >&2
+  exit 1
+fi
+
+LOGS="$(mktemp -d)"
+export LOGS
+trap 'rm -rf "${LOGS}"' EXIT
+
+run_one() {
+  cargo fuzz run --fuzz-dir "${FUZZ_DIR}" "$1" -- \
+    -max_total_time="${FUZZ_SECONDS}" >"${LOGS}/$1.log" 2>&1
+  echo "$?" >"${LOGS}/$1.status"
+}
+export -f run_one
+
+cd "${ROOT}/${crate}" || exit 1
+echo "${declared}" | xargs -P "${jobs}" -n 1 bash -c 'run_one "$1"' _
+
+failed=()
+n=0
+for target in ${declared}; do
+  n=$((n + 1))
+  echo "::group::fuzz ${target}"
+  cat "${LOGS}/${target}.log"
+  echo "::endgroup::"
+  status="$(cat "${LOGS}/${target}.status" 2>/dev/null || echo "none")"
+  done_line="$(grep -E '^Done [0-9]+ runs in ' "${LOGS}/${target}.log" | tail -1)"
+  echo "${crate}-fuzz ${target}: exit ${status}; ${done_line:-never finished}"
+  if [[ "${status}" != 0 || -z "${done_line}" ]]; then
+    failed+=("${target}")
+  fi
+done
+
+if [[ ${#failed[@]} -gt 0 ]]; then
+  echo "::error::fuzz targets failed in ${crate} (${#failed[@]}/${n}): ${failed[*]}" >&2
+  exit 1
+fi
+echo "ok (${n} targets, ${FUZZ_SECONDS} s each, up to ${jobs} at once)"

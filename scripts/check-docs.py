@@ -149,6 +149,7 @@ def facts() -> dict[str, int]:
         "fuzz_crates": len(fuzz_crates),
         "fuzz_targets": sum(len(list((ROOT / c / "fuzz_targets").glob("*.rs"))) for c in fuzz_crates),
         "tutorials": len(list((ROOT / "openehr/examples").glob("[0-9]*.rs"))),
+        "ci_jobs": len(ci_jobs()),
         "bench_crates": len([c for c in crates if (ROOT / c / "benches").is_dir()]),
         **schema_shape(),
         # `lib:A-126`: openehr-axa's README said 54 tests here when the file
@@ -159,6 +160,14 @@ def facts() -> dict[str, int]:
             re.M,
         )),
     }
+
+
+def ci_jobs() -> set[str]:
+    """The top-level keys under `jobs:` in the workflow."""
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+    # Two-space indent, no deeper.
+    body = workflow.split("\njobs:\n", 1)[1]
+    return set(re.findall(r"^  ([a-z][a-z0-9_-]*):$", body, re.MULTILINE))
 
 
 def schema_shape() -> dict[str, int]:
@@ -197,6 +206,10 @@ PATTERNS: list[tuple[str, str, str]] = [
     ("fuzz_crates", rf"({NUMBER}) fuzz crates are not built by the `msrv` job", "the fuzz-crate count"),
     ("fuzz_targets", rf"({NUMBER}) targets in total", "the fuzz-target count"),
     ("fuzz_targets", rf"({NUMBER}) targets across", "the fuzz-target count"),
+    # AGENTS.md said 21 for 23, and AI_STATEMENT.md twelve CI jobs for fifteen:
+    # neither phrasing was matched (2026-12-24).
+    ("fuzz_targets", rf"[Ee]ight (?:fuzz|harness) crates, ({NUMBER}) targets", "the fuzz-target count"),
+    ("ci_jobs", rf"Continuous integration runs ({NUMBER}) jobs", "the CI job count"),
     ("fuzz_targets", rf"({NUMBER}) targets in all, committed seed corpora", "the fuzz-target count"),
     # "numbered" too: INSTALL.md said "five numbered tutorials" beside a list
     # of six, and only "the N runnable tutorials" was checked (2026-12-15).
@@ -393,10 +406,7 @@ def check_ci_jobs() -> int:
     described nowhere -- is quieter and just as misleading to whoever is
     deciding whether a claim is covered.
     """
-    workflow = (ROOT / ".github/workflows/ci.yml").read_text()
-    # Top-level keys under `jobs:` -- two-space indent, no deeper.
-    body = workflow.split("\njobs:\n", 1)[1]
-    jobs = set(re.findall(r"^  ([a-z][a-z0-9_-]*):$", body, re.MULTILINE))
+    jobs = ci_jobs()
     bad = 0
     for doc in ("AGENTS.md", "spec/audit.md"):
         text = (ROOT / doc).read_text()

@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# `cargo deny check` and `cargo audit` for every crate, fuzz crates included.
+#
+#   bin/check-supply-chain                  all twenty-two
+#   bin/check-supply-chain openehr-axa      named crates
+#
+# CI runs this. It was a job per crate, and each kept its own copy of the two
+# tools in a cache keyed on that crate's Cargo.lock: a dependency update
+# emptied it, and up to twenty-two jobs compiled both tools again, five minutes
+# each, to run five seconds of checks.
+#
+# The crate list is read from the tree (`spec/audit.md` W-13), and every crate
+# is checked before this exits, so one failure does not hide another.
+#
+# Needs cargo-deny 0.20.2 and cargo-audit 0.22.2, the versions ci.yml pins.
+set -uo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "${ROOT}" || exit 1
+
+crates=()
+if [[ $# -gt 0 ]]; then
+  for arg in "$@"; do crates+=("${arg%/}"); done
+else
+  for manifest in */Cargo.toml; do crates+=("${manifest%/Cargo.toml}"); done
+  if [[ ${#crates[@]} -ne 22 ]]; then
+    echo "::error::derived ${#crates[@]} crates, expected 22 — the guard is looking at the wrong tree" >&2
+    exit 1
+  fi
+fi
+
+failed=()
+for crate in "${crates[@]}"; do
+  echo "::group::${crate}"
+  if ! (cd "${crate}" && cargo deny --config ../deny.toml check); then
+    failed+=("${crate} (cargo deny)")
+  fi
+  if ! (cd "${crate}" && cargo audit); then
+    failed+=("${crate} (cargo audit)")
+  fi
+  echo "::endgroup::"
+done
+
+if [[ ${#failed[@]} -gt 0 ]]; then
+  printf '::error::supply-chain check failed: %s\n' "${failed[@]}" >&2
+  exit 1
+fi
+echo "ok (${#crates[@]} crates)"

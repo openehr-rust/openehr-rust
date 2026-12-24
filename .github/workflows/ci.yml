@@ -164,7 +164,7 @@ jobs:
   # then dependency tree (`rkyv`, via `rust_decimal`/`byte-unit`/`loco-rs`)
   # that `cargo deny` did not, even against the same crate and a freshly
   # fetched database. `loco-rs` is gone, and with it every advisory this job
-  # once had to accept (`audit_ignore` is no longer used by any crate).
+  # once had to accept.
   #
   # `deny.toml` lives at the repository root, not per crate: there is no root
   # workspace here (each crate is its own, deliberately), so nothing discovers
@@ -173,34 +173,8 @@ jobs:
   # cannot drift into disagreeing with itself the way `W-16`'s conformance
   # ladder did.
   supply-chain:
-    name: supply-chain / ${{ matrix.crate }}
+    name: supply-chain
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - crate: openehr
-          - crate: openehr-store
-          - crate: openehr-sqlite
-          - crate: openehr-postgresql
-          - crate: openehr-mysql
-          - crate: openehr-mariadb
-          - crate: openehr-mssql
-          - crate: openehr-oracle
-          - crate: openehr-axa
-          - crate: openehr-aql
-          - crate: openehr-json
-          - crate: openehr-archetype
-          - crate: openehr-server
-          - crate: openehr-assets
-          - crate: openehr-fuzz
-          - crate: openehr-postgresql-fuzz
-          - crate: openehr-sqlite-fuzz
-          - crate: openehr-mysql-fuzz
-          - crate: openehr-mariadb-fuzz
-          - crate: openehr-mssql-fuzz
-          - crate: openehr-oracle-fuzz
-          - crate: openehr-store-fuzz
     steps:
       - uses: actions/checkout@v7
 
@@ -209,29 +183,21 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
 
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: ${{ matrix.crate }}
-
-      # Pinned, not `--locked` alone: an unpinned `cargo install` here once
-      # installed 0.20.2 while every local run this was developed and
-      # verified against used 0.19.7, and the two disagree on where `--config`
-      # goes -- `check --config` in 0.19.7, `--config … check` in 0.20.2. The
-      # tool broke the job before it ever ran the check it exists for. Bump
-      # this deliberately, together with the invocation it requires, the same
-      # way a Rust MSRV bump is deliberate rather than incidental.
+      # Pinned: an unpinned install here once took 0.20.2 while every local run
+      # used 0.19.7, and the two disagree on where `--config` goes, so the tool
+      # broke the job before it ran the check it exists for. Bump these
+      # deliberately, together with the invocation in the script.
+      #
+      # Prebuilt, not `cargo install`: compiling the two took five minutes, in
+      # up to twenty-two jobs, every time a lock file changed. The action checks
+      # each download against a hash it carries.
       - name: Install cargo-deny and cargo-audit
-        run: |
-          cargo install cargo-deny --version 0.20.2 --locked
-          cargo install cargo-audit --version 0.22.2 --locked
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.20.2,cargo-audit@0.22.2
 
-      - name: cargo deny check
-        working-directory: ${{ matrix.crate }}
-        run: cargo deny --config ../deny.toml check
-
-      - name: cargo audit
-        working-directory: ${{ matrix.crate }}
-        run: cargo audit ${{ matrix.audit_ignore }}
+      - name: cargo deny and cargo audit, every crate
+        run: bin/check-supply-chain
 
   # Do not make this job `continue-on-error`, and do not relax the equality to a
   # lower bound. Either turns a check into a decoration, which is the defect
@@ -412,7 +378,15 @@ jobs:
                    openehr-axa openehr-aql openehr-json openehr-archetype \
                    openehr-server openehr-assets; do
             echo "::group::$d on ${{ steps.msrv.outputs.msrv }}"
-            ( cd "$d" && cargo +${{ steps.msrv.outputs.msrv }} test --all-features ) \
+            # The four dialects without a store have the same dependencies, so
+            # they share one build directory and compile them once.
+            case "$d" in
+              openehr-mysql|openehr-mariadb|openehr-mssql|openehr-oracle)
+                target="$RUNNER_TEMP/dialects-target" ;;
+              *) target="$PWD/$d/target" ;;
+            esac
+            ( cd "$d" && CARGO_TARGET_DIR="$target" \
+                cargo +${{ steps.msrv.outputs.msrv }} test --all-features ) \
               || { echo "::error::$d does not build or test on ${{ steps.msrv.outputs.msrv }}"; bad=1; }
             # Freed the moment this crate is done, not at the end of the loop.
             # The single `rust-cache` step above has no `workspaces:` and so
@@ -421,7 +395,11 @@ jobs:
             # here is undoing that step's work -- there is no per-crate cache
             # to defeat. Left in place across all fourteen, on the runner freed of
             # bloat above, this loop is the actual budget this job runs on.
-            rm -rf "$d/target"
+            # The shared directory goes with the last crate that uses it.
+            case "$d" in
+              openehr-mysql|openehr-mariadb|openehr-mssql) ;;
+              *) rm -rf "$target" ;;
+            esac
             echo "::endgroup::"
           done
           [ "$bad" -eq 0 ] || exit 1
@@ -636,19 +614,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { engine: postgresql, crate: openehr-postgresql, targets: "quote col_sql" }
-          - { engine: sqlite,     crate: openehr-sqlite,     targets: "quote col_sql aql_execute" }
-          - { engine: mysql,      crate: openehr-mysql,      targets: "quote col_sql" }
-          - { engine: mariadb,    crate: openehr-mariadb,    targets: "quote col_sql" }
-          - { engine: mssql,      crate: openehr-mssql,      targets: "quote col_sql" }
-          - { engine: oracle,     crate: openehr-oracle,     targets: "quote col_sql" }
+          - { engine: postgresql, crate: openehr-postgresql }
+          - { engine: sqlite,     crate: openehr-sqlite }
+          - { engine: mysql,      crate: openehr-mysql }
+          - { engine: mariadb,    crate: openehr-mariadb }
+          - { engine: mssql,      crate: openehr-mssql }
+          - { engine: oracle,     crate: openehr-oracle }
           # The Reference Model parsers -- the untrusted surface the dialect
           # targets do not reach (`lib:A-09`). `uri` was written against
           # `lib:A-36` and finds that panic from an empty corpus.
-          - { engine: openehr,    crate: openehr,            targets: "iso8601 object_id aql path canonical_json uri data_value adl" }
+          - { engine: openehr,    crate: openehr }
           # Projection and the integrity check: neither is a parser, and both
           # take input from outside the process (`W0.26`).
-          - { engine: store,      crate: openehr-store,      targets: "project integrity" }
+          - { engine: store,      crate: openehr-store }
     steps:
       - uses: actions/checkout@v7
 
@@ -680,17 +658,13 @@ jobs:
           RUSTUP_TOOLCHAIN: nightly
         run: cargo fuzz build --fuzz-dir ../${{ matrix.crate }}-fuzz
 
+      # Every target the harness declares, 60 seconds each, four at once: the
+      # runner has four processors and libFuzzer uses one.
       - name: Fuzz
         working-directory: ${{ matrix.crate }}
         env:
           RUSTUP_TOOLCHAIN: nightly
-        run: |
-          set -eu
-          for t in ${{ matrix.targets }}; do
-            echo "::group::fuzz $t"
-            cargo fuzz run --fuzz-dir ../${{ matrix.crate }}-fuzz "$t" -- -max_total_time=60
-            echo "::endgroup::"
-          done
+        run: ../bin/fuzz-targets ${{ matrix.crate }} 60
 
       # A crash leaves an artifact. Upload it, because a fuzz failure whose
       # input is lost is a failure nobody can reproduce.
@@ -1243,39 +1217,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      # `openehr-postgresql`'s store is exercised only against live servers,
-      # which `verify-store.sh` provisions with podman. Fail, never skip
-      # (`C0.13`).
-      - name: Require podman
-        if: matrix.crate == 'openehr-postgresql'
-        run: podman --version
-
-      # `cargo-mutants` builds a separate copy of the crate per mutant it
-      # tests, which is real disk weight independent of anything `rust-cache`
-      # below manages -- freeing the same preinstalled bloat the `msrv` job
-      # frees, for the same reason: none of it is a dependency of this job,
-      # and `df -h` before and after is the evidence rather than an assertion.
-      - name: Free preinstalled runner bloat before building anything
-        run: |
-          echo "::group::disk space before"
-          df -h /
-          echo "::endgroup::"
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
-                      /opt/hostedtoolcache/CodeQL /usr/local/share/boost
-          echo "::group::disk space after"
-          df -h /
-          echo "::endgroup::"
-
-      - name: Install Rust
-        run: rustup toolchain install stable --profile minimal && rustup default stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: ${{ matrix.crate }}
-      - name: Install cargo-mutants
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-mutants
-
       # `--relative` is load-bearing, and its absence fails **silently**.
       # cargo-mutants resolves a diff's paths against the workspace it runs in,
       # and every crate here is its own workspace. A diff naming
@@ -1284,9 +1225,15 @@ jobs:
       # **0**. Measured, not assumed — the wrong-prefix case was run to see
       # which way it failed, and it fails green.
       #
-      # So the paths must come out as `src/integrity.rs`, and the step after
-      # this one checks that they resolve rather than trusting that they did.
+      # So the paths must come out as `src/integrity.rs`, and the last step
+      # checks that they resolve rather than trusting that they did.
+      #
+      # This runs before anything is installed: most pushes touch one or two
+      # crates, and the other jobs spent 80 to 160 seconds freeing disk space
+      # and restoring a cache in order to mutate nothing. The steps below run
+      # only when `changed` is true; a failing `git diff` still fails the job.
       - name: Diff against the base
+        id: diff
         working-directory: ${{ matrix.crate }}
         env:
           # A pull request diffs against its target branch; a push diffs against
@@ -1308,6 +1255,49 @@ jobs:
               git diff --relative "$BASE" -- '*.rs' > /tmp/pr.diff ;;
           esac
           wc -l < /tmp/pr.diff | xargs echo "diff lines:"
+          if grep -q '^+++ b/' /tmp/pr.diff; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::no Rust changes in ${{ matrix.crate }}, so nothing to mutate"
+          fi
+
+      # `openehr-postgresql`'s store is exercised only against live servers,
+      # which `verify-store.sh` provisions with podman. Fail, never skip
+      # (`C0.13`).
+      - name: Require podman
+        if: steps.diff.outputs.changed == 'true' && matrix.crate == 'openehr-postgresql'
+        run: podman --version
+
+      # `cargo-mutants` builds a separate copy of the crate per mutant it
+      # tests, which is real disk weight independent of anything `rust-cache`
+      # below manages -- freeing the same preinstalled bloat the `msrv` job
+      # frees, for the same reason: none of it is a dependency of this job,
+      # and `df -h` before and after is the evidence rather than an assertion.
+      - name: Free preinstalled runner bloat before building anything
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          echo "::group::disk space before"
+          df -h /
+          echo "::endgroup::"
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                      /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          echo "::group::disk space after"
+          df -h /
+          echo "::endgroup::"
+
+      - name: Install Rust
+        if: steps.diff.outputs.changed == 'true'
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        if: steps.diff.outputs.changed == 'true'
+        with:
+          workspaces: ${{ matrix.crate }}
+      - name: Install cargo-mutants
+        if: steps.diff.outputs.changed == 'true'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-mutants
 
       # `--in-diff` mutates only lines the diff touched. `--test-workspace` is
       # not used: each crate is its own workspace, which is the point.
@@ -1319,6 +1309,7 @@ jobs:
       # `Parser::integer`'s unreachable guard turned out to be evidence of a
       # missing feature rather than a missing test (`lib:A-27`).
       - name: Mutate the changed lines
+        if: steps.diff.outputs.changed == 'true'
         working-directory: ${{ matrix.crate }}
         # The global `-D warnings` is dropped here on purpose. A mutant often
         # leaves a variable unused, and under `-D warnings` that build fails —
@@ -1329,11 +1320,6 @@ jobs:
           RUSTFLAGS: ""
         run: |
           set -eu
-          if ! grep -q '^+++ b/' /tmp/pr.diff; then
-            echo "no Rust changes in ${{ matrix.crate }}"
-            exit 0
-          fi
-
           # Every path the diff names must exist relative to this crate. This
           # is the check a mutant count cannot make: a diff whose changed lines
           # are all comments or attributes legitimately yields zero mutants, so
