@@ -5,6 +5,20 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
+## Unreleased
+
+- **An archetype may leave the `cardinality` of a list unwritten** (`lib:K15.39`).
+  A child allowed more than once under `items`, `events` or another openEHR list
+  was refused (`VACSO`) unless the archetype wrote one. 951 of the 1,379 ADL 2
+  files in openEHR's public collection now build an `Archetype`, up from 926.
+- `CAttribute::is_multiple` says whether an attribute is a list, and
+  `CAttribute::multiple` builds one with no stated size. The JSON form carries
+  `is_multiple` for such a list only.
+- `CObject::effective_occurrences` answers `0..*` for a child of such a list with
+  no `occurrences` of its own. It answered `0..1`.
+- `Archetype::new` and `check` ask for a term on each node directly under such a
+  list (`VATID`). Before, they listed it in `undefined_codes`.
+
 ## 0.18.0 — partly released
 
 `openehr` 0.18.0 was published 2026-12-24. The other seven crates move to 0.18.0

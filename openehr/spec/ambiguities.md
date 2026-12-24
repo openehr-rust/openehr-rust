@@ -258,9 +258,9 @@ Archie, openEHR's reference implementation, reports no cardinality error when
 none is stated (`RmMultiplicityValidator`, read 2026-12-24).
 
 **Disposition.** Validation follows AOM2 (`K15.38`): refusing a sound record
-because its archetype left a keyword out is the worse error. The parser follows
-ADL 2 and refuses those 25 files (`VACSO`), since it cannot tell a container from
-a single-valued attribute without a table of the Reference Model.
+because its archetype left a keyword out is the worse error. So does the parser
+(`K15.39`), which knows openEHR's own containers and reads those 25 files. It
+refused them (`VACSO`) through 0.18.0.
 
 **Filed upstream:** not yet. The question is whether ADL 2's sentence still
 stands.

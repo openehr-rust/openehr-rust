@@ -673,8 +673,9 @@ fn walk_attribute(
         // AOM2's `Void`, inferred from this attribute (`K15.32`), and most
         // real archetype nodes leave it unstated (`A-71`). Where the
         // cardinality is unstated too, the inferred upper bound is the
-        // Reference Model's, which the data already keeps (`A-175`):
-        // `effective_occurrences` has no table to read it from and says `1`.
+        // Reference Model's, which the data already keeps (`A-175`). An
+        // attribute not built by the parser may not say it is a container
+        // (`K15.39`), and `effective_occurrences` would then answer `1`.
         let inferred_from_the_model =
             alternative.occurrences().is_none() && attribute.cardinality().is_none();
         match alternative.effective_occurrences(attribute) {

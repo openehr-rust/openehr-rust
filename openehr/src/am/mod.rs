@@ -111,6 +111,7 @@ mod description;
 mod multiplicity;
 mod odin;
 mod repository;
+mod rm_containers;
 mod rm_overlay;
 mod sections;
 mod terminology;
