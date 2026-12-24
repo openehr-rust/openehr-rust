@@ -6,8 +6,13 @@
 #   FUZZ_JOBS=1 bin/fuzz-targets openehr  one at a time
 #
 # CI runs this (`db:T11.9`). libFuzzer is single-threaded, so one target at a
-# time left three of a runner's four processors idle, and the eight Reference
-# Model targets took eight minutes. Each target still gets the full time.
+# time left a processor core idle, and the eight Reference Model targets took
+# eight minutes.
+#
+# Two at once, not four, although the runner reports four processors: they are
+# two cores. Measured 2026-12-24 on two GitHub runners, 60 seconds per target:
+# two at once made 1.02 and 1.00 times the executions of one at a time, and
+# four made 0.61 and 0.63. More at once is a faster job that tests less.
 #
 # The target list is read from the harness manifest, not passed in: a target
 # missing from a hand-written list is a target nobody runs. A target counts as
@@ -22,7 +27,7 @@ export FUZZ_SECONDS="${2:-60}"
 export FUZZ_DIR="${ROOT}/${crate}-fuzz"
 # Outranks `rust-toolchain.toml`; cargo-fuzz needs nightly.
 export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-nightly}"
-jobs="${FUZZ_JOBS:-4}"
+jobs="${FUZZ_JOBS:-2}"
 
 [[ -f "${FUZZ_DIR}/Cargo.toml" ]] || { echo "no fuzz harness at ${FUZZ_DIR}" >&2; exit 1; }
 

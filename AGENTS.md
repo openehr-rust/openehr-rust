@@ -215,8 +215,8 @@ SQLite and PostgreSQL now both run the shared store suite in CI. The
 ### Fuzzing
 
 Eight fuzz crates, 23 targets. They need nightly and `cargo-fuzz`. CI runs
-`bin/fuzz-targets <crate>`: every target of one crate, 60 seconds each, four at
-once. To run one target, start from the crate it fuzzes, with `--fuzz-dir`:
+`bin/fuzz-targets <crate>`: every target of one crate, 60 seconds each, two at
+once (four at once would test 40% less). To run one target, start from the crate it fuzzes, with `--fuzz-dir`:
 
 ```sh
 cargo install cargo-fuzz
