@@ -16,7 +16,7 @@ openehr-store = "0.17"
 openehr = "0.17"
 ```
 
-Requires Rust 1.98+ (edition 2024). SQLite itself is compiled in — no system
+Requires Rust 1.99+ (edition 2024). SQLite itself is compiled in — no system
 library is needed, and none is used.
 
 ## More than one process

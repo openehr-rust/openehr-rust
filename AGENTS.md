@@ -115,7 +115,7 @@ The `#[ignore]`d live-server tests of `openehr-postgresql` stay ignored, as unde
 `cargo test`; `cargo nextest run --run-ignored all` runs them (they need a
 server) in a one-thread `live-db` group so binaries do not share it at once.
 
-The MSRV is **N−2** — two Rust releases behind stable, currently 1.98 (raised
+The MSRV is **N−2** — two Rust releases behind stable, currently 1.99 (raised
 from N−3 on 2026-08-29) — and the `msrv` job re-derives that number rather than
 trusting a constant, so it goes red within six weeks of every Rust release. Fix
 the number; do not pin the toolchain. See

@@ -21,7 +21,7 @@
 # builder's own image would ship a compiler and every crate source tree next
 # to a clinical record service's actual attack surface for no reason.
 
-FROM docker.io/library/rust:1.98-bookworm AS builder
+FROM docker.io/library/rust:1.99-bookworm AS builder
 
 WORKDIR /build
 

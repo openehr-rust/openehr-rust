@@ -27,7 +27,7 @@ openehr = "0.17"
 openehr = "0.17"
 ```
 
-Requires Rust 1.98+ (edition 2024).
+Requires Rust 1.99+ (edition 2024).
 
 ## What it does
 
@@ -225,7 +225,7 @@ cargo clippy --all-targets      # pedantic, with missing_docs/errors/panics deni
 cargo fmt --all -- --check
 ```
 
-MSRV is **N−2** — two Rust releases behind stable, currently **1.98** — and is
+MSRV is **N−2** — two Rust releases behind stable, currently **1.99** — and is
 `rust-version` in every `Cargo.toml`. Rust edition 2024. The policy, and the CI
 job that re-derives the number rather than trusting it, are in
 [`spec/rust-msrv-n-minus-2/index.md`](../spec/rust-msrv-n-minus-2/index.md).

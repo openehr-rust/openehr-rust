@@ -13,6 +13,8 @@ not (`lib:A-173`, `lib:A-174`).
 
 What can stop your code compiling:
 
+- **The minimum Rust version is 1.99**, up from 1.98: two releases behind stable,
+  which is now 1.101 (`RV1`).
 - `am::CAttribute::existence` returns `Option<&MultiplicityInterval>`. `None`
   means the archetype states none.
 

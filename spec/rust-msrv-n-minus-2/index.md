@@ -4,7 +4,7 @@
 [`index.md`](../index.md).
 
 **The minimum supported Rust version (MSRV) of this repository is N−2**, where N
-is the current stable release. N is **1.100**, so the MSRV is **1.98**.
+is the current stable release. N is **1.101**, so the MSRV is **1.99**.
 
 *(Raised from N−3 to N−2 on 2026-08-29. The identifiers below — `RV1`–`RV8` —
 are unchanged, per `C0.5`: identifiers are permanent, and moving the document
@@ -153,7 +153,7 @@ Stated so that "not examined" and "examined and sound" stay distinguishable
   whatever nightly `cargo-fuzz` needs, which no job here pins.
 
 - **CI covers stable and N−2.** The workflow builds exactly two
-  toolchains, stable and N−2. A break that appears only on 1.99 would reach a
+  toolchains, stable and N−2. A break that appears only on 1.100 would reach a
   user before it reached CI. Contributors can exercise that intermediate release
   with `make ci-minimum-supported-rust-version`, which checks all targets and
   runs tests with the committed locks in each non-fuzz workspace on the MSRV
