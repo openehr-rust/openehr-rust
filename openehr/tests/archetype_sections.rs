@@ -167,6 +167,26 @@ fn the_sections_of_one_file_build_an_archetype() {
     }
 }
 
+/// `VATID` reaches a container that states no `cardinality` (`K15.36`, `K15.39`).
+#[test]
+fn a_node_under_a_container_with_no_cardinality_needs_a_term() {
+    let build = |definition: &str| {
+        let header = parse_adl2_header(
+            "archetype (adl_version=2.0.6)\n    openEHR-EHR-CLUSTER.posture.v1.0.0\n",
+        )
+        .unwrap();
+        Archetype::new(
+            header.archetype_id,
+            parse_definition(definition).unwrap(),
+            parse_terminology(TERMINOLOGY, "en").unwrap(),
+        )
+    };
+    let refusal = build("CLUSTER[id1] matches { items matches { ELEMENT[id9] } }").unwrap_err();
+    assert_eq!((refusal.reason, refusal.input.as_str()), ("VATID", "id9"));
+    let single = build("CLUSTER[id1] matches { name matches { DV_TEXT[id9] } }").unwrap();
+    assert_eq!(single.undefined_codes(), ["id9"]);
+}
+
 /// An offset counts from the start of the text given, its mark included.
 #[test]
 fn a_byte_order_mark_is_counted_in_an_offset_and_read_only_at_the_start() {

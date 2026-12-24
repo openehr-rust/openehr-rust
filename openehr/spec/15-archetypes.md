@@ -20,8 +20,8 @@ and never a pass. A partial constraint engine is still prohibited. What changed
 is that the refusal now lives inside an implementation instead of standing in
 for one.
 
-**23 are implemented, and 15 of the 38 archetype requirements are not**
-(`K15.32`–`K15.38` were each satisfied in the change that added them).
+**24 are implemented, and 15 of the 39 archetype requirements are not**
+(`K15.32`–`K15.39` were each satisfied in the change that added them).
 `K15.1`–`K15.4` — the AOM2 object model — landed as `openehr::am` on
 2026-08-26; `K15.18`–`K15.23` — validating a Reference Model instance against
 an archetype, as a separate verdict from Reference-Model validation, never a
@@ -137,6 +137,22 @@ before the code does.
   from an absent one. A stated `cardinality` is checked against an empty one only
   for `CLUSTER.items`, which the Reference Model requires. Added 2026-12-24
   (`A-173`–`A-176`).
+- **K15.39** **Whether an attribute is a container MUST NOT depend on a
+  `cardinality` being written.** AOM2 keeps `C_ATTRIBUTE.is_multiple` apart from
+  the optional `cardinality`.
+
+  - A parser MUST take it from the Reference Model where the archetype does not
+    say, for every class and attribute of openEHR's own model, inherited ones
+    included. The `cardinality` MUST stay absent (`K15.3`).
+  - A child of such a container MAY repeat, and its unstated `occurrences` has
+    no upper bound (`K15.32`).
+  - Elsewhere an attribute holds one value unless it states a `cardinality`, and
+    a child whose upper bound is above 1 is refused (`VACSO`).
+
+  Limits, and so declared: a class of another model is not known. Nor is the
+  class at the end of a longer differential path, which flattening finds
+  (`K15.11`). There `content`, `data` and `reason` are read as single-valued:
+  each is a container in one class and not in another. Added 2026-12-24.
 
 ## 15.2 Parsing
 
@@ -232,8 +248,8 @@ before the code does.
     level of specialisation, and it is defined (`VARCN`). The archetype's depth
     is that code's, not a count of hyphens in its name.
   - A **node** needs a definition if it is under a container attribute
-    (`VATID`). A container is known by its cardinality, as in `K15.32`, so one
-    whose cardinality the author omitted is not recognised.
+    (`VATID`). `K15.39` says which attributes are containers, and its limits
+    apply.
   - An **`at`-code or `ac`-code a term constraint names** needs a definition
     (`VATDF`, `VACDF`), those in a tuple's rows included. An `ac`-code need not
     have a value set: its members can be in an external terminology or a parent.

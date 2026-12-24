@@ -127,6 +127,9 @@ openehr-store = "0.18"
 openehr-sqlite = "0.18"
 ```
 
+Until the other seven crates are published at 0.18, use `0.17` for every crate
+if you take more than `openehr`. Only `openehr` 0.18.0 is on crates.io so far.
+
 Requires Rust 1.99+ (edition 2024). There are no Cargo features to choose, and
 the eight published crates are versioned in lockstep — take the same minor
 version of each. Fuller instructions, including building from source and
@@ -594,14 +597,14 @@ a `C_ARCHETYPE_ROOT` filler through a repository the caller supplies
 2026-09-02, `openehr::am::cadl` reads an archetype's `definition` section
 (`lib:A-62`–`A-67`) and a filled `ARCHETYPE_SLOT` is checked against its own
 `is_closed` rule (`lib:A-60`). That reader is run against archetypes nobody
-here wrote: 1,052 of the 1,379 ADL 2 files in `openEHR/adl-archetypes` have a
+here wrote: 1,079 of the 1,379 ADL 2 files in `openEHR/adl-archetypes` have a
 `definition` that parses, and the rest are refused by name, up from 178 at the
 first run on 2026-09-03. Since 2026-12-24 the `language` and `terminology`
-sections are read too, and 926 of those files build a whole `Archetype`
+sections are read too, and 951 of those files build a whole `Archetype`
 (`lib:K15.35`), with the `description` beside it when it is well formed (`lib:K15.37`;
 [`openehr/spec/corpus.md`](openehr/spec/corpus.md) has the counts, the
 corpus commit, and what is still refused). The conformance matrix marks
-**15 of the 38 archetype requirements** `spec`: no parser for a whole ADL archetype (`rules` and
+**15 of the 39 archetype requirements** `spec`: no parser for a whole ADL archetype (`rules` and
 `annotations` are not read), no ADL 1.4
 body, no flattening, no template expansion, no operational template, and no
 evaluation of a slot's own `include`/`exclude` assertions. So this crate

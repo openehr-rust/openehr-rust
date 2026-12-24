@@ -112,7 +112,7 @@ for what is actually verified:
   rule; where the slot has `include`/`exclude` assertions they are not
   evaluated, and the filler is reported unchecked rather than passed.
 - **Building an `Archetype` from ADL 2 text** takes four readers, one each for
-  the header, `language`, `definition` and `terminology` (`openehr::am`): 926 of
+  the header, `language`, `definition` and `terminology` (`openehr::am`): 951 of
   the 1,379 ADL 2 files in `openEHR/adl-archetypes` build one as of 2026-12-24
   and the rest are refused by name (`openehr/spec/corpus.md`). **Not read:**
   `rules`, `annotations`, and any ADL 1.4 body. Applying a

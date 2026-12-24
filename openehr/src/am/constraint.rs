@@ -95,8 +95,13 @@ pub struct CAttribute {
     /// `None` is AOM2's `Void`: the Reference Model decides (`K15.38`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     existence: Option<MultiplicityInterval>,
-    /// Present only for container attributes.
+    /// The stated size limit of a container. A container need not state one.
     cardinality: Option<Cardinality>,
+    /// `C_ATTRIBUTE.is_multiple`, for a container that states no `cardinality`
+    /// (`K15.39`). Read through [`is_multiple`](Self::is_multiple), which also
+    /// answers for one that does.
+    #[serde(default, skip_serializing_if = "core::ops::Not::not")]
+    is_multiple: bool,
     children: Vec<CObject>,
     /// `C_ATTRIBUTE.differential_path`: "Path to the parent object of this
     /// attribute (i.e. doesn't include the name of this attribute). Used
@@ -133,6 +138,7 @@ impl CAttribute {
             rm_attribute_name,
             existence,
             cardinality: None,
+            is_multiple: false,
             children,
             differential_path: None,
         })
@@ -161,8 +167,8 @@ impl CAttribute {
     ///
     /// # Examples
     ///
-    /// Through [`crate::am::parse_definition`], which builds an attribute with
-    /// no `cardinality` with this constructor:
+    /// Through [`crate::am::parse_definition`], which uses this constructor for an
+    /// attribute that is not a container (`K15.39`):
     ///
     /// ```
     /// use openehr::am::parse_definition;
@@ -194,6 +200,40 @@ impl CAttribute {
                 "a single-valued attribute's child occurrences upper bound exceeds 1",
             ));
         }
+        Ok(attribute)
+    }
+
+    /// Builds a constraint on a container whose `cardinality` the archetype does
+    /// not state. The Reference Model makes it a container (`K15.39`), and nothing
+    /// limits how many members it holds. `existence` is as in [`Self::single`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ParseError`] if the attribute name is empty.
+    ///
+    /// # Examples
+    ///
+    /// [`crate::am::parse_definition`] uses it for an attribute openEHR's model
+    /// makes a container:
+    ///
+    /// ```
+    /// use openehr::am::parse_definition;
+    ///
+    /// let cluster = parse_definition(
+    ///     "CLUSTER[id1] matches { items matches { ELEMENT[id2] occurrences matches {0..3} } }",
+    /// )?;
+    /// let items = &cluster.attributes()[0];
+    /// assert!(items.is_multiple());
+    /// assert!(items.cardinality().is_none());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn multiple(
+        rm_attribute_name: impl Into<String>,
+        existence: impl Into<Option<MultiplicityInterval>>,
+        children: Vec<CObject>,
+    ) -> Result<Self, ParseError> {
+        let mut attribute = Self::new_raw(rm_attribute_name, existence.into(), children)?;
+        attribute.is_multiple = true;
         Ok(attribute)
     }
 
@@ -315,7 +355,16 @@ impl CAttribute {
         self.existence.as_ref()
     }
 
-    /// The container cardinality, if this is a container attribute.
+    /// Whether this constrains a container: AOM2's `is_multiple`. One that states
+    /// a `cardinality` is; one that does not may be, which
+    /// [`crate::am::parse_definition`] reads from the Reference Model (`K15.39`).
+    #[must_use]
+    pub const fn is_multiple(&self) -> bool {
+        self.is_multiple || self.cardinality.is_some()
+    }
+
+    /// The container's size limit, where the archetype states one. `None` does
+    /// not mean a single value: ask [`is_multiple`](Self::is_multiple).
     #[must_use]
     pub const fn cardinality(&self) -> Option<&Cardinality> {
         self.cardinality.as_ref()
@@ -502,6 +551,7 @@ impl CObject {
         }
         let upper = match owner.cardinality() {
             Some(cardinality) => cardinality.interval().upper(),
+            None if owner.is_multiple() => None,
             None => Some(1),
         };
         Some(MultiplicityInterval::from_zero_to(upper))

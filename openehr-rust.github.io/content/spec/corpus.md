@@ -648,6 +648,25 @@ description that was refused.
 The last is openEHR's own, `VRDLA_inconsistent_lang_codes`, written to break
 that rule.
 
+## Run 14 — 2026-12-24, containers with no `cardinality` (`K15.39`)
+
+- Corpus: unchanged, `093c77ea003742b9540e3dd377d615e2b26f2996`.
+- Crate: 0.18.0 plus `K15.39`.
+- Tools: `openehr-archetype check --build` and both tests of
+  `openehr/tests/adl_corpus.rs`.
+
+| `.adls` files, of 1,379 | Run 13 | Run 14 |
+| --- | ---: | ---: |
+| `definition` parses | 1,052 | 1,079 |
+| an `Archetype` is built | 926 | 951 |
+| built with a code left undefined | 736 | 758 |
+
+The parser had taken a list with no written `cardinality` for a single value, and
+refused a child allowed more than once (`VACSO`). No file that built before is
+refused now. One is still refused as `VACSO`, rightly: openEHR's own
+`VACSO_attribute_wrong_cardinality`, written to break that rule. The `.adl` files
+are unchanged at 33.
+
 ## Trademarks
 
 openEHR® is the registered trademark of the openEHR Foundation and is used

@@ -6,6 +6,7 @@
 //! Run one suite with `cargo test --test main <module>::`.
 
 mod adl_corpus;
+mod archetype_containers;
 mod archetype_existence;
 mod archetype_model;
 mod archetype_sections;

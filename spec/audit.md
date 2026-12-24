@@ -1502,14 +1502,15 @@ still not seen.
 ## W-35 — The registers called released fixes unreleased — **Low, fixed**
 
 Found 2026-12-24. A finding's entry is written when it is fixed, before the fix
-ships, so it ends "not released". Sixty-four entries still said that: fifty-nine
+ships, so it ends by saying the fix has yet to go out. Sixty-four entries still
+said that: fifty-nine
 in `openehr/spec/audit.md` and five in `spec/databases/audit.md`, about fixes
 that went out in 0.13.0 to 0.17.0. A reader deciding whether an upgrade fixes a
 problem was told that it does not.
 
 **Fixed.** Each now names the first release whose tagged tree records the finding
-as fixed. `check-docs.py` fails when an entry that said "not released" in the
-commit that recorded the last release still says it, so that commit has to
+as fixed. `check-docs.py` fails when an entry that said so in the
+commit that recorded the last release still does, so that commit has to
 correct them (`agents/publishing.md`).
 
 ## Publish-age waivers

@@ -3,9 +3,11 @@
 Release notes with their reasoning live in [`CHANGELOG.md`](CHANGELOG.md); this
 page is the short form, plus what is coming and how to reach a human.
 
-## 0.18.0, not yet published
+## 0.18.0, partly published
 
-All eight crates move to 0.18.0, a minor release with breaking changes.
+All eight crates move to 0.18.0, a minor release with breaking changes. `openehr`
+was published 2026-12-24. The other seven follow; until then, keep all eight at
+0.17 if you use more than `openehr`.
 
 **If you validate records against archetypes read from ADL, upgrade.** Versions
 through 0.17.0 gave wrong answers. An archetype that only mentioned an optional

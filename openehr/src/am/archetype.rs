@@ -462,11 +462,11 @@ fn is_concept_code(code: &str) -> bool {
 /// are optional. The two disagree, and AOM2 owns the validity rules
 /// (`spec/ambiguities.md`).
 ///
-/// A container is known by its cardinality, as everywhere in this crate
-/// (`K15.32`): there is no table of Reference Model multiplicities to ask.
+/// A container is one that states a cardinality or that the Reference Model makes
+/// one (`K15.39`).
 fn codes_needing_a_definition<'a>(attributes: &'a [crate::am::CAttribute], out: &mut Vec<&'a str>) {
     for attribute in attributes {
-        let needed = attribute.cardinality().is_some();
+        let needed = attribute.is_multiple();
         for child in attribute.children() {
             if needed && let Some(id) = child.node_id() {
                 // AOM2 gives every inline primitive this one code, and no term.

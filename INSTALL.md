@@ -35,6 +35,9 @@ openehr-store = "0.18"
 openehr-sqlite = "0.18"
 ```
 
+Until the other seven crates are published at 0.18, use `0.17` for every crate
+if you take more than `openehr`. Only `openehr` 0.18.0 is on crates.io so far.
+
 The eight published crates are versioned in lockstep and released together, so
 take the same minor version of each. **There are no Cargo features to choose**;
 nothing here is behind a flag.

@@ -153,23 +153,23 @@
 //! The corpus run that motivated this (`openehr/spec/corpus.md`) found the
 //! old refusal to be two thirds of every refusal over 1,972 real files.
 //!
-//! # Container or single: decided by whether `cardinality` was written
+//! # Container or single
 //!
-//! [`crate::am::CAttribute::single`] and
-//! [`crate::am::CAttribute::container`] are different constructors in this
-//! crate, and choosing between them needs to know whether the Reference
-//! Model's own attribute is multiple-valued — a fact this parser has
-//! no table for. The rule here is syntactic instead: an attribute whose text
-//! states `cardinality matches {...}` is built as a container; one that does
-//! not is built as single-valued, even where the underlying RM attribute is
-//! actually a `List` or `Set` whose archetype simply never narrowed its
-//! default cardinality. ADL 2 says to do so; AOM2 and openEHR's own archetypes
-//! do not (`spec/ambiguities.md`). The one consequence is here: a child under
-//! such an attribute that states an upper bound above 1 is refused (`VACSO`).
-//! `am::validate` does not limit the data to one (`K15.38`).
+//! An attribute whose text states `cardinality matches {...}` is a container.
+//! One that does not is a container if openEHR's Reference Model makes it one
+//! ([`CAttribute::multiple`], `K15.39`), and otherwise single-valued. ADL 2 says
+//! a missing `cardinality` always means a single value; AOM2 and openEHR's own
+//! archetypes do not (`spec/ambiguities.md`). A child of a single-valued
+//! attribute that states an upper bound above 1 is refused (`VACSO`).
+//!
+//! A class of another model is not in the table, so its attributes are
+//! single-valued unless they say otherwise. So is `content`, `data` or `reason`
+//! on a longer differential path: each is a container in one class and not in
+//! another, and which class it is only flattening can tell (`K15.11`).
 
 use super::archetype_hrid::is_identifier;
 use super::cadl_lexer::{Lexer, Token};
+use super::rm_containers::{is_always_a_container, is_container};
 use super::{
     ArchetypeSlot, CArchetypeRoot, CAttribute, CAttributeTuple, CComplexObject,
     CComplexObjectProxy, CObject, Cardinality, MultiplicityInterval, NodeIdSyntax,
@@ -574,7 +574,7 @@ fn c_complex_object(lexer: &mut Lexer<'_>, is_root: bool) -> Result<CComplexObje
                      this parser -- ADL 2's own grammar has no such alternative",
                 ));
             }
-            match c_attribute_def(lexer)? {
+            match c_attribute_def(lexer, &rm_type_name)? {
                 AttributeDef::Attribute(a) => attributes.push(a),
                 AttributeDef::Tuple(t) => attribute_tuples.push(t),
             }
@@ -741,9 +741,9 @@ enum AttributeDef {
 /// path mis-parsed into several attributes and was refused later as a
 /// `VOKU` duplicate — a refusal naming the wrong thing (`K15.6`). Now a
 /// name that is not an `IDENTIFIER` is refused by name here.
-fn c_attribute_def(lexer: &mut Lexer<'_>) -> Result<AttributeDef, CadlError> {
+fn c_attribute_def(lexer: &mut Lexer<'_>, owner: &str) -> Result<AttributeDef, CadlError> {
     let before = lexer.offset();
-    let def = c_attribute_def_inner(lexer)?;
+    let def = c_attribute_def_inner(lexer, owner)?;
     // Both callers loop on this function until `}`.
     expect_progress(before, lexer.offset(), "a C_ATTRIBUTE definition")?;
     Ok(def)
@@ -762,7 +762,7 @@ fn expect_attribute_name(offset: usize, name: &str) -> Result<(), CadlError> {
     Ok(())
 }
 
-fn c_attribute_def_inner(lexer: &mut Lexer<'_>) -> Result<AttributeDef, CadlError> {
+fn c_attribute_def_inner(lexer: &mut Lexer<'_>, owner: &str) -> Result<AttributeDef, CadlError> {
     if matches!(lexer.peek(), Some(Token::Symbol('['))) {
         return c_attribute_tuple(lexer).map(AttributeDef::Tuple);
     }
@@ -852,10 +852,17 @@ fn c_attribute_def_inner(lexer: &mut Lexer<'_>) -> Result<AttributeDef, CadlErro
         }
     }
 
+    // `/items` is written on the root object, so its owner is this one. Any
+    // other differential path names an object that only flattening finds.
+    let multiple = match differential_path.as_deref() {
+        None | Some("/") => is_container(owner, &attr_name),
+        Some(_) => is_always_a_container(&attr_name),
+    };
     let result = match cardinality {
         Some(cardinality) => {
             CAttribute::container(attr_name.clone(), existence, cardinality, children)
         }
+        None if multiple => CAttribute::multiple(attr_name.clone(), existence, children),
         None => CAttribute::single(attr_name.clone(), existence, children),
     };
     let result = result.and_then(|attribute| match differential_path {
@@ -1307,7 +1314,7 @@ fn c_regular_object(lexer: &mut Lexer<'_>) -> Result<CObject, CadlError> {
                      this parser -- ADL 2's own grammar has no such alternative",
                 ));
             }
-            match c_attribute_def(lexer)? {
+            match c_attribute_def(lexer, &rm_type_name)? {
                 AttributeDef::Attribute(a) => attributes.push(a),
                 AttributeDef::Tuple(t) => attribute_tuples.push(t),
             }
@@ -2915,7 +2922,8 @@ mod tests {
     /// filled in by the parser either, since a round trip must not invent
     /// what the author omitted. `effective_occurrences` infers it from the
     /// owning attribute when asked: `0..1` under a single-valued attribute,
-    /// `0..upper` under a container.
+    /// `0..upper` under a container, `0..*` under one with no `cardinality`
+    /// written (`K15.39`).
     #[test]
     fn occurrences_omitted_on_a_non_root_node_is_carried_unstated_and_inferred_from_its_owner() {
         let root =
@@ -2925,6 +2933,16 @@ mod tests {
         assert_eq!(items.children()[0].occurrences(), None);
         assert_eq!(
             items.children()[0].effective_occurrences(items),
+            Some(MultiplicityInterval::from_zero_to(None))
+        );
+
+        let root =
+            parse_definition("ELEMENT[id1] matches { value matches { DV_TEXT[id2] matches { } } }")
+                .unwrap();
+        let value = &root.attributes()[0];
+        assert_eq!(value.children()[0].occurrences(), None);
+        assert_eq!(
+            value.children()[0].effective_occurrences(value),
             Some(MultiplicityInterval::from_zero_to(Some(1)))
         );
 
