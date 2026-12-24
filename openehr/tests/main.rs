@@ -10,6 +10,7 @@ mod archetype_containers;
 mod archetype_existence;
 mod archetype_model;
 mod archetype_sections;
+mod archetype_sibling_order;
 mod cadl_contract;
 mod canonical_json;
 mod common_paths;

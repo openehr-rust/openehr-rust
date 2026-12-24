@@ -88,6 +88,81 @@ impl NodeIdSyntax {
     }
 }
 
+/// Where a node goes among those its parent archetype defines: `SIBLING_ORDER`.
+///
+/// A specialised archetype lists only what it adds or redefines, so its own order
+/// cannot say where a new node goes. `before [id3]` and `after [id3]` do.
+///
+/// It places nodes in the flattened archetype. It says nothing about the order of
+/// members in a record, so `am::validate` does not read it (`K15.40`).
+///
+/// ```
+/// use openehr::am::SiblingOrder;
+///
+/// let order = SiblingOrder::after("id26")?;
+/// assert_eq!(order.sibling_node_id(), "id26");
+/// assert!(order.is_after() && !order.is_before());
+/// assert!(SiblingOrder::before("Severity").is_err());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SiblingOrder {
+    is_before: bool,
+    sibling_node_id: String,
+}
+
+impl SiblingOrder {
+    fn new(is_before: bool, sibling_node_id: String) -> Result<Self, ParseError> {
+        if NodeIdSyntax::of(&sibling_node_id).is_none() {
+            return Err(ParseError::new(
+                "SIBLING_ORDER",
+                "malformed node identifier",
+                &sibling_node_id,
+            ));
+        }
+        Ok(Self {
+            is_before,
+            sibling_node_id,
+        })
+    }
+
+    /// The node goes before the sibling with this identifier.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ParseError`] if the text is not a node identifier.
+    pub fn before(sibling_node_id: impl Into<String>) -> Result<Self, ParseError> {
+        Self::new(true, sibling_node_id.into())
+    }
+
+    /// The node goes after the sibling with this identifier.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ParseError`] if the text is not a node identifier.
+    pub fn after(sibling_node_id: impl Into<String>) -> Result<Self, ParseError> {
+        Self::new(false, sibling_node_id.into())
+    }
+
+    /// Whether the node goes before the sibling.
+    #[must_use]
+    pub const fn is_before(&self) -> bool {
+        self.is_before
+    }
+
+    /// Whether the node goes after the sibling.
+    #[must_use]
+    pub const fn is_after(&self) -> bool {
+        !self.is_before
+    }
+
+    /// The identifier of the sibling.
+    #[must_use]
+    pub fn sibling_node_id(&self) -> &str {
+        &self.sibling_node_id
+    }
+}
+
 /// A constraint on one attribute of an RM class.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CAttribute {
@@ -500,6 +575,37 @@ impl CObject {
         }
     }
 
+    /// Where this node goes among its siblings, if the archetype says
+    /// (`K15.40`).
+    ///
+    /// ADL writes `after [id3]` once, for every node up to the next marker. Only
+    /// the first of them carries it here, as written.
+    #[must_use]
+    pub const fn sibling_order(&self) -> Option<&SiblingOrder> {
+        match self {
+            Self::Complex(o) => o.sibling_order.as_ref(),
+            Self::Primitive(o) => o.sibling_order.as_ref(),
+            Self::Slot(o) => o.sibling_order.as_ref(),
+            Self::ArchetypeRoot(o) => o.sibling_order.as_ref(),
+            Self::Proxy(o) => o.sibling_order.as_ref(),
+        }
+    }
+
+    /// Records where this node goes among its siblings. Whether an archetype may
+    /// say so is `VSSM`, which [`crate::am::Archetype::check`] checks.
+    #[must_use]
+    pub fn with_sibling_order(mut self, order: SiblingOrder) -> Self {
+        let slot = match &mut self {
+            Self::Complex(o) => &mut o.sibling_order,
+            Self::Primitive(o) => &mut o.sibling_order,
+            Self::Slot(o) => &mut o.sibling_order,
+            Self::ArchetypeRoot(o) => &mut o.sibling_order,
+            Self::Proxy(o) => &mut o.sibling_order,
+        };
+        *slot = Some(order);
+        self
+    }
+
     /// AOM2's `C_OBJECT.effective_occurrences()`: the stated occurrences
     /// if there are any, else "0 as the lower bound" and, for the upper,
     /// "if the owning `C_ATTRIBUTE.cardinality` is set, use its upper
@@ -605,6 +711,9 @@ pub struct CComplexObject {
     /// state. See [`Self::with_attribute_tuples`].
     #[serde(default)]
     attribute_tuples: Vec<CAttributeTuple>,
+    /// `C_OBJECT.sibling_order`. See [`CObject::sibling_order`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sibling_order: Option<SiblingOrder>,
 }
 
 impl CComplexObject {
@@ -673,6 +782,7 @@ impl CComplexObject {
             occurrences,
             attributes,
             attribute_tuples: Vec::new(),
+            sibling_order: None,
         })
     }
 
@@ -903,6 +1013,9 @@ pub struct CPrimitiveObject {
     assumed_value: Option<PrimitiveValue>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     is_enumerated_type_constraint: Option<bool>,
+    /// `C_OBJECT.sibling_order`. See [`CObject::sibling_order`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sibling_order: Option<SiblingOrder>,
 }
 
 impl CPrimitiveObject {
@@ -920,6 +1033,7 @@ impl CPrimitiveObject {
             constraint,
             assumed_value: None,
             is_enumerated_type_constraint: None,
+            sibling_order: None,
         }
     }
 
@@ -1307,6 +1421,9 @@ pub struct ArchetypeSlot {
     /// is `includes`/`excludes`, carried and not evaluated (`K15.10`).
     #[serde(default)]
     is_closed: bool,
+    /// `C_OBJECT.sibling_order`. See [`CObject::sibling_order`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sibling_order: Option<SiblingOrder>,
 }
 
 impl ArchetypeSlot {
@@ -1349,6 +1466,7 @@ impl ArchetypeSlot {
             includes: Vec::new(),
             excludes: Vec::new(),
             is_closed: false,
+            sibling_order: None,
         })
     }
 
@@ -1431,6 +1549,9 @@ pub struct CArchetypeRoot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     occurrences: Option<MultiplicityInterval>,
     attributes: Vec<CAttribute>,
+    /// `C_OBJECT.sibling_order`. See [`CObject::sibling_order`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sibling_order: Option<SiblingOrder>,
 }
 
 impl CArchetypeRoot {
@@ -1472,6 +1593,7 @@ impl CArchetypeRoot {
             archetype_ref,
             occurrences,
             attributes: Vec::new(),
+            sibling_order: None,
         })
     }
 
@@ -1560,6 +1682,9 @@ pub struct CComplexObjectProxy {
     node_id: Option<String>,
     occurrences: Option<MultiplicityInterval>,
     target_path: String,
+    /// `C_OBJECT.sibling_order`. See [`CObject::sibling_order`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sibling_order: Option<SiblingOrder>,
 }
 
 impl CComplexObjectProxy {
@@ -1630,6 +1755,7 @@ impl CComplexObjectProxy {
             node_id,
             occurrences,
             target_path,
+            sibling_order: None,
         })
     }
 

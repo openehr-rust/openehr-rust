@@ -3,7 +3,7 @@
 
 use std::process::Command;
 
-use crate::fixtures::{ADL2_OK, Scratch, adl2_sibling_order};
+use crate::fixtures::{ADL2_OK, Scratch, adl2_default_value};
 
 fn run(args: &[&str]) -> (Option<i32>, String, String) {
     let output = Command::new(env!("CARGO_BIN_EXE_openehr-archetype"))
@@ -32,7 +32,7 @@ fn a_clean_file_exits_0() {
 #[test]
 fn a_refusal_exits_1() {
     let s = Scratch::new("bin-refused");
-    let refused = s.file("refused.adls", adl2_sibling_order());
+    let refused = s.file("refused.adls", adl2_default_value());
     let (code, out, _) = run(&["check", "--json", refused.to_str().unwrap()]);
     assert_eq!(code, Some(1), "{out}");
     let value: serde_json::Value = serde_json::from_str(&out).unwrap();

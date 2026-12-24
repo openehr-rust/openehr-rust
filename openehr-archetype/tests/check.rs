@@ -6,7 +6,7 @@ use openehr_archetype::{
     Dialect, Position, Stage, Totals, Verdict, VerdictKind, check_bytes, check_paths, check_source,
 };
 
-use crate::fixtures::{ADL2_OK, ADL14_OK, HEADER_ONLY, Scratch, TEMPLATE, adl2_sibling_order};
+use crate::fixtures::{ADL2_OK, ADL14_OK, HEADER_ONLY, Scratch, TEMPLATE, adl2_default_value};
 
 fn kinds(summary: &openehr_archetype::Summary) -> Vec<(String, VerdictKind)> {
     summary
@@ -32,7 +32,7 @@ fn each_verdict_from_text() {
             ..
         }
     ));
-    let Verdict::Refused { error, position } = check_source(&adl2_sibling_order()) else {
+    let Verdict::Refused { error, position } = check_source(&adl2_default_value()) else {
         panic!("expected a refusal");
     };
     assert_eq!(error.stage(), Stage::Definition);
@@ -40,7 +40,7 @@ fn each_verdict_from_text() {
         position,
         Some(Position {
             line: 13,
-            column: 13
+            column: 35
         })
     );
     assert!(matches!(check_source(TEMPLATE), Verdict::Refused { .. }));
@@ -72,7 +72,7 @@ fn a_tree_gives_every_adl_file_a_verdict_in_sorted_order() {
     let s = Scratch::new("tree");
     s.file("b/ok.adls", ADL2_OK);
     s.file("a/deep/er/old.adl", ADL14_OK);
-    s.file("a/refused.adls", adl2_sibling_order());
+    s.file("a/refused.adls", adl2_default_value());
     s.file("a/none.adls", HEADER_ONLY);
     s.file("a/notes.txt", "not an archetype");
     s.file("a/upper.ADLS", ADL2_OK);
@@ -217,7 +217,7 @@ fn a_leading_byte_order_mark_is_decoding_not_text() {
     assert_eq!(check_bytes(&late).kind(), VerdictKind::Refused);
     // `read` takes text and removes nothing: `openehr`'s header reader skips
     // the mark (`lib:A-172`), and an offset past it counts it.
-    let marked = format!("\u{feff}{}", adl2_sibling_order());
+    let marked = format!("\u{feff}{}", adl2_default_value());
     let at = |source: &str| openehr_archetype::read(source).unwrap_err().offset();
     assert_eq!(at(&marked), at(&marked[3..]).map(|offset| offset + 3));
 }

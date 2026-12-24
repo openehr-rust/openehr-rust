@@ -20,8 +20,8 @@ and never a pass. A partial constraint engine is still prohibited. What changed
 is that the refusal now lives inside an implementation instead of standing in
 for one.
 
-**24 are implemented, and 15 of the 39 archetype requirements are not**
-(`K15.32`–`K15.39` were each satisfied in the change that added them).
+**25 are implemented, and 15 of the 40 archetype requirements are not**
+(`K15.32`–`K15.40` were each satisfied in the change that added them).
 `K15.1`–`K15.4` — the AOM2 object model — landed as `openehr::am` on
 2026-08-26; `K15.18`–`K15.23` — validating a Reference Model instance against
 an archetype, as a separate verdict from Reference-Model validation, never a
@@ -153,6 +153,23 @@ before the code does.
   class at the end of a longer differential path, which flattening finds
   (`K15.11`). There `content`, `data` and `reason` are read as single-valued:
   each is a container in one class and not in another. Added 2026-12-24.
+- **K15.40** **An ordering marker MUST be carried on the node it is written
+  before** (`C_OBJECT.sibling_order`). `before [id3]` and `after [id3]` place the
+  nodes a specialised archetype adds or redefines among those of its parent.
+
+  - A marker holds for each node that follows, up to the next marker. Only the
+    first MUST carry it, as written (`K15.3`).
+  - `Archetype` MUST refuse one that cannot be right whatever the parent holds
+    (`VSSM`): in an archetype that is not specialised; naming a code deeper than
+    the archetype; or naming a code of the archetype's own depth that is not a
+    redefined node beside the marker.
+  - It places nodes in the flattened archetype. AOM2 gives it no meaning for a
+    record, so validation MUST NOT read it.
+
+  Limits, and so declared: whether the parent has the node is not known without
+  the parent, so `VSSM` is checked in part. Nor is a marker refused for being
+  under an attribute that is not an ordered container. Nothing applies the order
+  yet: that is flattening (`K15.11`). Added 2026-12-24.
 
 ## 15.2 Parsing
 
@@ -175,9 +192,10 @@ before the code does.
   reads `definition`'s own grammar rule, `c_complex_object`
   (`openEHR/adl-antlr`, `cadl2.g4`) — the constraint tree itself, refusing
   what it does not implement by name (`K15.6`, `K15.7`). As of 2026-09-04
-  (`A-62`–`A-67`, `A-72`–`A-77`) that is every node kind but
-  `SIBLING_ORDER` (a generic `rm_type_id`, `DV_INTERVAL<DV_COUNT>`, is read
-  since `A-150`, its parameters carried and reported unchecked), and every
+  (`A-62`–`A-67`, `A-72`–`A-77`) that is every node kind
+  (an ordering marker since `K15.40`; a generic `rm_type_id`,
+  `DV_INTERVAL<DV_COUNT>`, since `A-150`, its parameters carried and reported
+  unchecked), and every
   primitive form but the `+/-` interval spelling
   (an unwrapped *temporal* interval is read since `A-149`), `default_value`, and more than
   one disjoint numeric or temporal range (see the module's own

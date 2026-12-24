@@ -9,7 +9,7 @@ use openehr_archetype::cli::{
 };
 use openehr_archetype::{Totals, build_paths, check_paths};
 
-use crate::fixtures::{ADL2_BUILDS, ADL2_OK, ADL14_OK, HEADER_ONLY, Scratch, adl2_sibling_order};
+use crate::fixtures::{ADL2_BUILDS, ADL2_OK, ADL14_OK, HEADER_ONLY, Scratch, adl2_default_value};
 
 fn args(list: &[&str]) -> Vec<OsString> {
     list.iter().map(Into::into).collect()
@@ -147,7 +147,7 @@ fn a_usage_error_exits_2_with_the_usage_on_stderr() {
 fn the_text_report_has_one_line_per_file_and_the_totals() {
     let s = Scratch::new("text");
     s.file("a.adls", ADL2_OK);
-    s.file("b.adls", adl2_sibling_order());
+    s.file("b.adls", adl2_default_value());
     s.file("c.adls", HEADER_ONLY);
     let missing = s.path().join("d.adls");
     let root = s.path().display().to_string();
@@ -161,7 +161,7 @@ fn the_text_report_has_one_line_per_file_and_the_totals() {
     );
     assert!(
         lines[1].starts_with(&format!(
-            "refused     {root}/b.adls:13:13  definition (ADL 2): SIBLING_ORDER"
+            "refused     {root}/b.adls:13:35  definition (ADL 2): default_value"
         )),
         "{}",
         lines[1]
@@ -188,7 +188,7 @@ fn the_text_report_has_one_line_per_file_and_the_totals() {
 fn clean_input_exits_0_and_a_refusal_exits_1() {
     let s = Scratch::new("codes");
     let ok = s.file("ok.adls", ADL2_OK);
-    let refused = s.file("refused.adls", adl2_sibling_order());
+    let refused = s.file("refused.adls", adl2_default_value());
     assert_eq!(run_with(&["check", ok.to_str().unwrap()]).0, 0);
     assert_eq!(
         run_with(&["check", ok.to_str().unwrap(), refused.to_str().unwrap()]).0,
@@ -242,7 +242,7 @@ fn build_reports_what_was_left_undefined_and_unread() {
 fn json_carries_every_field_and_the_totals() {
     let s = Scratch::new("json");
     let ok = s.file("a.adls", ADL2_OK);
-    let refused = s.file("b.adls", adl2_sibling_order());
+    let refused = s.file("b.adls", adl2_default_value());
     let (code, out, _) = run_with(&["check", "--json", s.path().to_str().unwrap()]);
     assert_eq!(code, 1);
     let value: serde_json::Value = serde_json::from_str(&out).unwrap();
@@ -259,7 +259,7 @@ fn json_carries_every_field_and_the_totals() {
     assert_eq!(second["verdict"], "refused");
     assert_eq!(second["stage"], "definition");
     assert_eq!(second["line"], 13);
-    assert_eq!(second["column"], 13);
+    assert_eq!(second["column"], 35);
     assert!(second["offset"].is_u64());
     assert_eq!(
         value["totals"],

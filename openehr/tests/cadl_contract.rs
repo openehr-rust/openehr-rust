@@ -203,10 +203,6 @@ fn public_parser_names_malformed_and_unsupported_input() {
             "ordered`, `unordered`, or `unique",
         ),
         (
-            "CLUSTER[id1] matches { items matches { after ELEMENT[id2] } }",
-            "SIBLING_ORDER",
-        ),
-        (
             "CLUSTER[id1] matches { items matches { use_node ELEMENT[id2]",
             "target ADL_PATH",
         ),

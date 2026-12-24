@@ -7,7 +7,7 @@ use openehr_archetype::{
     Dialect, ReadError, Stage, Verdict, build, build_bytes, build_source, position,
 };
 
-use crate::fixtures::{ADL2_BUILDS, ADL2_OK, ADL14_OK, HEADER_ONLY, adl2_sibling_order};
+use crate::fixtures::{ADL2_BUILDS, ADL2_OK, ADL14_OK, HEADER_ONLY, adl2_default_value};
 
 #[test]
 fn an_adl2_file_builds_an_archetype() {
@@ -59,7 +59,12 @@ fn each_refusal_names_its_stage_and_its_place() {
         format!("{before}{}", &rest[rest.find(to).unwrap()..])
     };
     let cases = [
-        (adl2_sibling_order(), Stage::Definition, true, Some("after")),
+        (
+            adl2_default_value(),
+            Stage::Definition,
+            true,
+            Some("_default"),
+        ),
         (
             HEADER_ONLY.to_owned(),
             Stage::DefinitionSection,

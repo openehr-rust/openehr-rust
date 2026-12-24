@@ -15,7 +15,7 @@
 //! | Capability | Requirement | State |
 //! | --- | --- | --- |
 //! | AOM2 as types, with construction-time checking | `K15.1`–`K15.4` | **here** |
-//! | ADL 2 parsing | `K15.5` | not implemented — [`adl2::parse_header`](self::parse_adl2_header) reads the header only, and [`cadl::parse_definition`](self::parse_definition) reads `definition`'s own `c_complex_object` grammar rule for every node kind but `SIBLING_ORDER` (see its own module docs for the exact boundary); neither builds an [`Archetype`]. With the two readers below they supply what [`Archetype::new`] takes, for a file whose `rules` and `annotations` the caller has left unread |
+//! | ADL 2 parsing | `K15.5` | not implemented — [`adl2::parse_header`](self::parse_adl2_header) reads the header only, and [`cadl::parse_definition`](self::parse_definition) reads `definition`'s own `c_complex_object` grammar rule for every node kind (see its own module docs for what else it refuses); neither builds an [`Archetype`]. With the two readers below they supply what [`Archetype::new`] takes, for a file whose `rules` and `annotations` the caller has left unread |
 //! | ADL 2's `language` and `terminology` sections | `K15.35` | **here** ([`parse_language`], [`parse_terminology`]) |
 //! | ADL 2's `description` section | `K15.37` | **here** ([`parse_description`]) |
 //! | Refusal discipline: an unimplemented construct is refused by name at its offset, never skipped or returned as a partial tree | `K15.6`–`K15.7` | **here**, for the parsers that exist (`cadl`, `adl2`, `adl14`) and binding on any `K15.5` adds |
@@ -125,7 +125,7 @@ pub use cadl::{CadlError, parse_definition};
 pub use constraint::{
     ArchetypeSlot, CArchetypeRoot, CAttribute, CAttributeTuple, CComplexObject,
     CComplexObjectProxy, CObject, CPrimitive, CPrimitiveObject, CPrimitiveTuple, ConstraintStatus,
-    NodeIdSyntax, PrimitiveValue,
+    NodeIdSyntax, PrimitiveValue, SiblingOrder,
 };
 pub use description::{ResourceDescription, ResourceDescriptionItem, parse_description};
 pub use multiplicity::{Cardinality, MultiplicityInterval};
