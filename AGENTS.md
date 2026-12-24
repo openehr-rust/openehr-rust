@@ -183,13 +183,13 @@ anything useful about it — CI's own x86_64 runners are what verify it now.
 | --- | --- |
 | `test` | clippy, tests, and docs for each of the fourteen buildable crates separately — one `--workspace` invocation would silently miss one, since each crate is its own workspace. `openehr-assets` was absent from this list and its nine tests had never run (`spec/audit.md` **W-12**). For `openehr-axa` also its container test, which builds the image and drives it through `compose.yaml` (`db:PR12.18`) |
 | `msrv` | derives N−2 from the stable toolchain it just installed, checks every manifest and document declares exactly that, then **builds and tests on it**. See [`spec/rust-msrv-n-minus-2/index.md`](spec/rust-msrv-n-minus-2/index.md); this job is expected to go red within six weeks of every Rust release, and that is the point |
-| `minimal-versions` | for each of the eight published crates, `cargo update -Z direct-minimal-versions` on nightly, then `cargo test`: every direct dependency at the lowest version its manifest admits (`RV9`). Its first run found four false bounds, one of which changed how a number is stored (`spec/audit.md` **W-32**) |
+| `minimal-versions` | for each of the eight published crates and the four focused ones, `cargo update -Z direct-minimal-versions` on nightly, then `cargo test`: every direct dependency at the lowest version its manifest admits (`RV9`). Its first run found four false bounds, one of which changed how a number is stored (`spec/audit.md` **W-32**) |
 | `examples` | the six runnable tutorials in `openehr`, plus the persistence tutorial in `openehr-sqlite` |
 | `bench` | `cargo bench -- --test`: every criterion benchmark runs once. Nothing is gated on wall-clock (`W0.35`) — a threshold on a shared runner fails for unrelated reasons and gets silenced |
 | `schema` | `verify-schema.sh` against real PostgreSQL, MySQL, MariaDB, SQL Server, and Oracle containers — all five pass |
 | `assets` | `openehr-assets` regenerates the committed DDL/schema files and fails the build if a committed one is stale |
-| `supply-chain` | `cargo deny check` and `cargo audit` against all twenty-two crates, fuzz crates included, using one shared `deny.toml` at the repository root — no crate is out of either check's list |
-| `fuzz` | a short regression run of every fuzz target — a crash, panic, or abort fails the build; this is a gate, not a campaign |
+| `supply-chain` | `cargo deny check` and `cargo audit` against all twenty-two crates, fuzz crates included, using one shared `deny.toml` at the repository root — no crate is out of either check's list. One job runs `bin/check-supply-chain`, which reads the crate list from the tree |
+| `fuzz` | `bin/fuzz-targets`: a short regression run of every target the harness declares — a target that did not run, a crash, panic, or abort fails the build; this is a gate, not a campaign |
 | `layering` | `openehr` and `openehr-store` depend inward only, including dev-dependencies. The crate list is **derived** from the tree, not written here: it used to name nine of seventeen and could not see a cycle through the eight it skipped (**W-13**) |
 | `claims` | that no engine crate claims Schema or above without a `schema` job backing it (the check list emptied 2026-09-06, once oracle and then mssql each got one), that the library matrix covers every requirement exactly once, that the conformance matrix does not contradict itself, that the audit summary counts itself correctly, that every `spec/databases/` requirement is mentioned in the matrix at least once (`db:D-11`, closed 2026-09-10), that `openehr/spec/corpus-index.md` (a reverse index from a requirement or finding id to where a corpus run cites it) is current, and that **all twenty-two** crates declare the same seven licences (**W-14**) |
 | `trademarks` | `scripts/check-trademarks.py`: every root document and every published crate's rustdoc that uses the openEHR mark in prose carries the notice of professionalization rule 5 verbatim, non-affiliation sentence included |
@@ -214,8 +214,9 @@ SQLite and PostgreSQL now both run the shared store suite in CI. The
 
 ### Fuzzing
 
-Eight fuzz crates, 21 targets. They need nightly and `cargo-fuzz`, and run from
-the crate they fuzz, with `--fuzz-dir`:
+Eight fuzz crates, 23 targets. They need nightly and `cargo-fuzz`. CI runs
+`bin/fuzz-targets <crate>`: every target of one crate, 60 seconds each, two at
+once (four at once would test 40% less). To run one target, start from the crate it fuzzes, with `--fuzz-dir`:
 
 ```sh
 cargo install cargo-fuzz
@@ -225,8 +226,8 @@ cargo +nightly fuzz run --fuzz-dir ../openehr-postgresql-fuzz quote -- -max_tota
 
 | Crate | Targets | What is untrusted about the input |
 | --- | --- | --- |
-| `openehr-<engine>-fuzz` × 6 | `quote`, `col_sql` | An archetype id reaches a `WHERE` clause from caller input, so an identifier escaping its own quoting is SQL injection (`P6.12`). |
-| `openehr-fuzz` | `iso8601`, `object_id`, `aql`, `path`, `canonical_json`, `uri`, `data_value` | These are the parsers that read documents from outside the process. |
+| `openehr-<engine>-fuzz` × 6 | `quote`, `col_sql` (and `aql_execute` for SQLite) | An archetype id reaches a `WHERE` clause from caller input, so an identifier escaping its own quoting is SQL injection (`P6.12`). |
+| `openehr-fuzz` | `iso8601`, `object_id`, `aql`, `path`, `canonical_json`, `uri`, `data_value`, `adl` | These are the parsers that read documents from outside the process. |
 | `openehr-store-fuzz` | `project`, `integrity` | Not parsers: a composition that passed no constructor becoming rows, and rows read back out of a database somebody may have edited. |
 
 The **properties live in `openehr_store::conformance`** wherever more than one

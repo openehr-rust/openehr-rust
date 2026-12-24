@@ -81,7 +81,9 @@ Listed as requirements rather than omitted, so the gap is visible (`C0.20`).
 
   **Implemented for the dialects.** Six `openehr-<engine>-fuzz` crates drive two
   properties per engine — `check_quote` and `check_col_sql` — with a committed
-  seed corpus, and CI runs each for a bounded time on every push. The properties
+  seed corpus, and CI runs each for a bounded time on every push, through
+  `bin/fuzz-targets`, which reads the target list from the harness and fails if a
+  target did not finish its run. The properties
   live in `openehr_store::conformance`, shared by all six, because six copies of
   one assertion is the arrangement that produced **W-01**.
 
