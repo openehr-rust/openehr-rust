@@ -7,10 +7,11 @@
 //!
 //! **These are not `K15.5`**, which asks for a whole ADL 2 file. With
 //! [`crate::am::parse_adl2_header`] and [`crate::am::parse_definition`] they
-//! supply everything [`crate::am::Archetype::new`] takes. The `description`,
-//! `rules`, `annotations` and `component_terminologies` sections still have no
-//! reader, so a caller that builds an `Archetype` this way has left them
-//! unread and has to say so.
+//! supply everything [`crate::am::Archetype::new`] takes. [`crate::am::parse_description`]
+//! reads the metadata, which no `Archetype` field holds. The `rules`,
+//! `annotations` and `component_terminologies` sections still have no reader,
+//! so a caller that builds an `Archetype` this way has left them unread and
+//! has to say so.
 //!
 //! ADL 1.4's `ontology` section is a different structure, lists of `items` and
 //! separate `constraint_definitions`, and is refused rather than converted
@@ -390,7 +391,7 @@ fn value_set_members(entry: Entry) -> Result<(String, BTreeSet<String>), OdinErr
     Ok((key, members))
 }
 
-fn term_code(block: Block) -> Result<TerminologyCode, OdinError> {
+pub(super) fn term_code(block: Block) -> Result<TerminologyCode, OdinError> {
     match block.value {
         Value::TermCode {
             terminology,
@@ -408,7 +409,7 @@ fn term_code(block: Block) -> Result<TerminologyCode, OdinError> {
 }
 
 /// `Hash<String, String>`.
-fn text_map(block: Block) -> Result<BTreeMap<String, String>, OdinError> {
+pub(super) fn text_map(block: Block) -> Result<BTreeMap<String, String>, OdinError> {
     block
         .into_keyed("strings keyed by name")?
         .into_iter()
@@ -418,7 +419,7 @@ fn text_map(block: Block) -> Result<BTreeMap<String, String>, OdinError> {
 
 /// `List<String>`. One string alone is a list of one: authors write that as
 /// often as ODIN's own `"x", ...`.
-fn text_list(block: Block) -> Result<Vec<String>, OdinError> {
+pub(super) fn text_list(block: Block) -> Result<Vec<String>, OdinError> {
     match block.value {
         Value::TextList(list) => Ok(list),
         Value::Text(text) => Ok(vec![text]),
@@ -431,7 +432,7 @@ fn rule(offset: usize, error: &ParseError) -> OdinError {
     OdinError::at(offset, error.to_string())
 }
 
-fn unknown(entry: &Entry, class: &str) -> OdinError {
+pub(super) fn unknown(entry: &Entry, class: &str) -> OdinError {
     OdinError::at(
         entry.offset,
         format!("`{}` is not an attribute of {class}", entry.name),

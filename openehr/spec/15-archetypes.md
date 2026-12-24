@@ -20,8 +20,8 @@ and never a pass. A partial constraint engine is still prohibited. What changed
 is that the refusal now lives inside an implementation instead of standing in
 for one.
 
-**21 are implemented, and 15 of the 36 archetype requirements are not**
-(`K15.32`–`K15.36` were each satisfied in the change that added them).
+**22 are implemented, and 15 of the 37 archetype requirements are not**
+(`K15.32`–`K15.37` were each satisfied in the change that added them).
 `K15.1`–`K15.4` — the AOM2 object model — landed as `openehr::am` on
 2026-08-26; `K15.18`–`K15.23` — validating a Reference Model instance against
 an archetype, as a separate verdict from Reference-Model validation, never a
@@ -35,7 +35,8 @@ existed to be held to them (`A-62`–`A-67`). All four with tests named in the
 [conformance matrix](conformance-matrix.md). What remains is still real: no
 parser that reads a *whole* ADL archetype (the header, `language`,
 `definition` and `terminology` of an ADL 2 file are read, and together build an
-`Archetype`; `description`, `rules` and `annotations` are not, `K15.35`), no
+`Archetype`; `description` is read beside it, `K15.37`; `rules` and
+`annotations` are not read), no
 ADL 1.4 body, no flattening, no template expansion, no
 operational template. `validate_with_repository` validates each resolved
 `Archetype` **as given**, not as a flattened OPT2 would be — flattening
@@ -125,8 +126,8 @@ before the code does.
 
   Still not implemented, in this sense. Since 2026-12-24 the four sections an
   `Archetype` is built from each have a reader (`K15.35`), so an ADL 2 file
-  can become one. `description`, `rules`, `annotations` and
-  `component_terminologies` have none, and no function here reads a file whole:
+  can become one, and `description` has one too (`K15.37`). `rules`,
+  `annotations` and `component_terminologies` have none, and no function here reads a file whole:
   a caller that joins the sections has to say what it left unread.
 
   What the first two readers do, as recorded when each was added:
@@ -223,6 +224,29 @@ before the code does.
   undefined, and `am::validate` MUST report a constraint naming an `ac`-code
   with no value set here as unchecked, neither passed nor violated (`K15.20`).
   Added 2026-12-24 (`A-170`, `A-171`).
+- **K15.37** `am::parse_description` MUST read one ADL 2 `description` section
+  into `RESOURCE_DESCRIPTION`, on the terms `K15.35` sets: whole, or refused by
+  name at its offset. It MUST refuse:
+
+  - a missing or empty `original_author` or `lifecycle_state`
+    (`Original_author_valid`, `Lifecycle_state_valid`);
+  - an item with no `language` or no `purpose`, or listed under a language that
+    is not its own;
+  - a `copyright` inside an item. ADL 1.4 has one there; AOM2 moves it, by a rule
+    that compares every language's, which is a converter's work (`K15.8`). The
+    refusal MUST say where ADL 2 puts it.
+
+  Types follow the BASE classes, not ADL 2's own example, which breaks them
+  ([ambiguities](ambiguities.md)). `resource_package_uri` alone MAY be written as
+  a string or a URI: openEHR does both and the text is the same.
+
+  A description is metadata. A caller that builds an `Archetype` MAY keep it when
+  the description is refused, and MUST then report the refusal.
+
+  Not checked, and so declared: `Description_valid` (whether each language is the
+  original or a translation), which needs the `language` section; and whether a
+  `lifecycle_state` is one of the names the specification calls typical. Added
+  2026-12-24.
 - **K15.8** The crate MUST parse **ADL 1.4** archetypes and convert them to
   AOM2, because the published corpus is largely still written in it and a
   library that cannot read the corpus cannot validate against it. A converted

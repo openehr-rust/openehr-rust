@@ -1,9 +1,9 @@
-//! `K15.35`: ADL 2's `language` and `terminology` sections, through the
-//! public API. Every archetype here is written for the purpose.
+//! `K15.35` and `K15.37`: ADL 2's `language`, `terminology` and `description`
+//! sections, through the public API. Every archetype here is written for the purpose.
 
 use openehr::am::{
-    Archetype, OdinError, ResourceLanguages, parse_adl2_header, parse_definition, parse_language,
-    parse_terminology,
+    Archetype, OdinError, ResourceLanguages, parse_adl2_header, parse_definition,
+    parse_description, parse_language, parse_terminology,
 };
 
 const LANGUAGE: &str = r#"
@@ -427,5 +427,157 @@ fn a_language_rule_is_reported_at_its_entry() {
     ] {
         let source = format!("original_language = <[ISO_639-1::en]>\n{rest}");
         language_refused(&source, at, why);
+    }
+}
+
+const DESCRIPTION: &str = r#"
+    title = <"Device, long form">
+    original_author = <
+        ["name"] = <"A. Author">
+        ["date"] = <"2026-12-24">
+    >
+    original_namespace = <"org.example">
+    original_publisher = <"Example">
+    other_contributors = <"B. Reader", "C. Reader">
+    lifecycle_state = <"in_development">
+    custodian_namespace = <"org.example.now">
+    custodian_organisation = <"Example Now">
+    copyright = <"(c) Example">
+    licence = <"A licence">
+    ip_acknowledgements = <["loinc"] = <"LOINC text">>
+    references = <["1"] = <"A paper">>
+    resource_package_uri = <"Example <http://example.org/package>">
+    conversion_details = <["tool"] = <"a converter">>
+    details = <
+        ["en"] = <
+            language = <[ISO_639-1::en]>
+            purpose = <"To record a device.">
+            keywords = <"device", "equipment">
+            use = <"Anywhere.">
+            misuse = <"Nowhere.">
+            original_resource_uri = <["form"] = <"http://example.org/form">>
+            other_details = <["copyright"] = <"(c) A. Translator">>
+        >
+        ["de"] = <
+            language = <[ISO_639-1::de]>
+            purpose = <"">
+        >
+    >
+    other_details = <["note"] = <"carried">>
+"#;
+
+/// Every attribute of both classes, read by its accessor and written by
+/// `serde` under its own name.
+#[test]
+fn a_description_section_is_read_whole() {
+    let read = parse_description(DESCRIPTION).unwrap();
+    assert_eq!(read.title(), Some("Device, long form"));
+    assert_eq!(read.original_author()["name"], "A. Author");
+    assert_eq!(read.original_author()["date"], "2026-12-24");
+    assert_eq!(read.original_namespace(), Some("org.example"));
+    assert_eq!(read.original_publisher(), Some("Example"));
+    assert_eq!(read.other_contributors(), ["B. Reader", "C. Reader"]);
+    assert_eq!(read.lifecycle_state(), "in_development");
+    assert_eq!(read.custodian_namespace(), Some("org.example.now"));
+    assert_eq!(read.custodian_organisation(), Some("Example Now"));
+    assert_eq!(read.copyright(), Some("(c) Example"));
+    assert_eq!(read.licence(), Some("A licence"));
+    assert_eq!(read.ip_acknowledgements()["loinc"], "LOINC text");
+    assert_eq!(read.references()["1"], "A paper");
+    assert_eq!(
+        read.resource_package_uri(),
+        Some("Example <http://example.org/package>")
+    );
+    assert_eq!(read.conversion_details()["tool"], "a converter");
+    assert_eq!(read.other_details()["note"], "carried");
+
+    let en = &read.details()["en"];
+    assert_eq!(en.language().code_string(), "en");
+    assert_eq!(en.purpose(), "To record a device.");
+    assert_eq!(en.keywords(), ["device", "equipment"]);
+    assert_eq!(en.usage(), Some("Anywhere."));
+    assert_eq!(en.misuse(), Some("Nowhere."));
+    assert_eq!(
+        en.original_resource_uri()["form"],
+        "http://example.org/form"
+    );
+    assert_eq!(en.other_details()["copyright"], "(c) A. Translator");
+    let de = &read.details()["de"];
+    assert_eq!((de.purpose(), de.usage(), de.misuse()), ("", None, None));
+
+    let json = serde_json::to_value(&read).unwrap();
+    assert_eq!(json.as_object().unwrap().len(), 16);
+    assert_eq!(json["details"]["en"].as_object().unwrap().len(), 7);
+    assert_eq!(json["details"]["en"]["use"], "Anywhere.");
+    assert_eq!(json["details"]["de"].as_object().unwrap().len(), 2);
+}
+
+/// The least the class allows; what is not stated is absent, not invented.
+#[test]
+fn a_description_states_only_what_was_written() {
+    let source = "original_author = <[\"name\"] = <\"A\">> lifecycle_state = <\"x\">";
+    let least = parse_description(source).unwrap();
+    assert_eq!(
+        serde_json::to_value(&least).unwrap(),
+        serde_json::json!({"original_author": {"name": "A"}, "lifecycle_state": "x"})
+    );
+    assert_eq!((least.title(), least.original_namespace()), (None, None));
+
+    // openEHR writes this one both ways.
+    let uri = format!("{source} resource_package_uri = <http://example.org/p>");
+    assert_eq!(
+        parse_description(&uri).unwrap().resource_package_uri(),
+        Some("http://example.org/p")
+    );
+}
+
+#[test]
+fn a_description_rule_is_reported_at_its_entry() {
+    let both = "original_author = <[\"name\"] = <\"A\">>\nlifecycle_state = <\"x\">\n";
+    for (source, at, why) in [
+        (String::new(), "", "no original_author"),
+        (
+            "original_author = <[\"name\"] = <\"A\">>".to_owned(),
+            "",
+            "no lifecycle_state",
+        ),
+        (both.replace("\"x\"", "\"\""), "", "no lifecycle_state"),
+        (
+            "original_author = <> lifecycle_state = <\"x\">".to_owned(),
+            "",
+            "no original_author",
+        ),
+        (
+            format!("{both}revision = <\"1\">"),
+            "revision",
+            "not an attribute of RESOURCE_DESCRIPTION",
+        ),
+        (
+            format!("{both}resource_package_uri = <[a::b]>"),
+            "<[a::b]>",
+            "expected a string or a URI",
+        ),
+        // ADL 2's own example writes a date here; the class says text.
+        (both.replace("\"A\"", "2003-08-03"), "2003", "date"),
+    ] {
+        refused(&parse_description(&source).unwrap_err(), &source, at, why);
+    }
+    for (item, at, why) in [
+        ("purpose = <\"p\">", "\"en\"", "has no `language`"),
+        ("language = <[ISO_639-1::en]>", "\"en\"", "has no `purpose`"),
+        (
+            "language = <[ISO_639-1::fr]> purpose = <\"p\">",
+            "\"en\"",
+            "is in `fr`",
+        ),
+        ("copyright = <\"c\">", "copyright", "ADL 2 states it once"),
+        (
+            "licence = <\"c\">",
+            "licence",
+            "not an attribute of RESOURCE_DESCRIPTION_ITEM",
+        ),
+    ] {
+        let source = format!("{both}details = <[\"en\"] = <{item}>>");
+        refused(&parse_description(&source).unwrap_err(), &source, at, why);
     }
 }

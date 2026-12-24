@@ -2455,8 +2455,8 @@ What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
       replaced (`agents/publishing.md`).
 - [ ] **Whether to re-create the unverified tags** `v0.13.1` and `v0.14.0` (a
       force-push) — owner.
-- [ ] **The rest of an ADL 2 file** (`K15.5`): `description`, `rules`,
-      `annotations`, and `template` files. The first two of what
+- [ ] **The rest of an ADL 2 file** (`K15.5`): `rules`, `annotations`, and
+      `template` files (`description` was done 2026-12-24, `K15.37`). The first two of what
       `openehr/spec/corpus.md` run 12 lists as refused are the largest groups:
       `SIBLING_ORDER` and the ADL 1.5 forms. — **M**
 

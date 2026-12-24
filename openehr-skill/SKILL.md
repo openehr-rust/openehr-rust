@@ -115,7 +115,7 @@ for what is actually verified:
   the header, `language`, `definition` and `terminology` (`openehr::am`): 926 of
   the 1,379 ADL 2 files in `openEHR/adl-archetypes` build one as of 2026-12-24
   and the rest are refused by name (`openehr/spec/corpus.md`). **Not read:**
-  `description`, `rules`, `annotations`, and any ADL 1.4 body. Applying a
+  `rules`, `annotations`, and any ADL 1.4 body. Applying a
   specialised archetype's inherited constraints is not implemented.
 - **AQL** is parsed and statically checked by `openehr`. Running it needs a
   store: `openehr-store` executes a bounded subset and refuses the rest by

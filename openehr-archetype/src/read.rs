@@ -96,6 +96,9 @@ pub enum Stage {
     LanguageSection,
     /// [`openehr::am::parse_language`] refused the `language` section.
     Language,
+    /// [`openehr::am::parse_description`] refused the `description` section.
+    /// Never a file's verdict: see [`crate::Built::description`].
+    Description,
     /// No column-zero `terminology` line was found. [`crate::build()`] only.
     TerminologySection,
     /// [`openehr::am::parse_terminology`] refused the `terminology` section.
@@ -118,6 +121,7 @@ impl Stage {
             Self::Dialect => "dialect",
             Self::LanguageSection => "language-section",
             Self::Language => "language",
+            Self::Description => "description",
             Self::TerminologySection => "terminology-section",
             Self::Terminology => "terminology",
             Self::Archetype => "archetype",
@@ -195,6 +199,15 @@ pub enum ReadError {
         /// The parser's error, unchanged.
         error: OdinError,
     },
+    /// [`openehr::am::parse_description`] refused the `description` section.
+    /// [`crate::build()`] never returns this as its own error: it is in
+    /// [`crate::Built::description`].
+    Description {
+        /// The byte offset in the file where the section's text starts.
+        section_start: usize,
+        /// The parser's error, unchanged.
+        error: OdinError,
+    },
     /// No column-zero `terminology` line.
     NoTerminologySection,
     /// [`openehr::am::parse_terminology`] refused the `terminology` section.
@@ -220,6 +233,7 @@ impl ReadError {
             Self::NotConverted => Stage::Dialect,
             Self::NoLanguageSection => Stage::LanguageSection,
             Self::Language { .. } => Stage::Language,
+            Self::Description { .. } => Stage::Description,
             Self::NoTerminologySection => Stage::TerminologySection,
             Self::Terminology { .. } => Stage::Terminology,
             Self::Archetype(_) => Stage::Archetype,
@@ -233,6 +247,7 @@ impl ReadError {
             Self::Adl2Header(_)
             | Self::NoLanguageSection
             | Self::Language { .. }
+            | Self::Description { .. }
             | Self::NoTerminologySection
             | Self::Terminology { .. }
             | Self::Archetype(_) => Dialect::Adl2,
@@ -283,6 +298,10 @@ impl ReadError {
                 section_start,
                 error,
             }
+            | Self::Description {
+                section_start,
+                error,
+            }
             | Self::Terminology {
                 section_start,
                 error,
@@ -311,7 +330,9 @@ impl ReadError {
             Self::NoTerminologySection => {
                 "no `terminology` line at column zero, so there are no terms"
             }
-            Self::Language { error, .. } | Self::Terminology { error, .. } => &error.reason,
+            Self::Language { error, .. }
+            | Self::Description { error, .. }
+            | Self::Terminology { error, .. } => &error.reason,
             Self::Archetype(error) => error.reason,
         }
     }
@@ -343,7 +364,9 @@ impl std::error::Error for ReadError {
             | Self::NoLanguageSection
             | Self::NoTerminologySection => None,
             Self::Definition { error, .. } => Some(error),
-            Self::Language { error, .. } | Self::Terminology { error, .. } => Some(error),
+            Self::Language { error, .. }
+            | Self::Description { error, .. }
+            | Self::Terminology { error, .. } => Some(error),
             Self::Archetype(error) => Some(error),
         }
     }

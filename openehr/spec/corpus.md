@@ -629,6 +629,25 @@ scratch copy with those removed, `VACDF`, `VATDA`, `VATDF`, `VARCN`, `VOLT`,
 still build, and both are declared limits: a `VATID` node under a container
 whose cardinality is not written (`K15.36`), and `VOTM` (`K15.35`).
 
+## Run 13 — 2026-12-24, descriptions (`K15.37`)
+
+- Corpus: unchanged, `093c77ea003742b9540e3dd377d615e2b26f2996`.
+- Crate: 0.17.0 plus `K15.35`–`K15.37` and `A-170`–`A-172`.
+- Tool: `openehr-archetype check --build`.
+
+The same 926 `.adls` files build an `Archetype` as in run 12: a refused
+description is reported and does not stop a build. Of those 926, 117 have a
+description that was refused.
+
+| Files | Why |
+| ---: | --- |
+| 68 | no `original_author` |
+| 48 | `copyright` inside a language's item, where ADL 1.4 has it |
+| 1 | listed under `zh-cn` and written in `zh` |
+
+The last is openEHR's own, `VRDLA_inconsistent_lang_codes`, written to break
+that rule.
+
 ## Trademarks
 
 openEHR® is the registered trademark of the openEHR Foundation and is used

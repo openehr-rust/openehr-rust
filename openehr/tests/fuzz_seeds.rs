@@ -238,7 +238,8 @@ fn every_path_seed_resolves_against_the_fuzz_subject() {
 #[test]
 fn every_adl_seed_is_what_its_name_says() {
     use openehr::am::{
-        parse_adl2_header, parse_adl14_header, parse_definition, parse_language, parse_terminology,
+        parse_adl2_header, parse_adl14_header, parse_definition, parse_description, parse_language,
+        parse_terminology,
     };
     for (name, bytes) in seeds("adl") {
         let text = std::str::from_utf8(&bytes)
@@ -250,6 +251,8 @@ fn every_adl_seed_is_what_its_name_says() {
             parse_definition(text).map(drop).map_err(|e| e.to_string())
         } else if name == "seed-language" {
             parse_language(text).map(drop).map_err(|e| e.to_string())
+        } else if name == "seed-description" {
+            parse_description(text).map(drop).map_err(|e| e.to_string())
         } else if name == "seed-terminology" {
             parse_terminology(text, "en")
                 .map(drop)

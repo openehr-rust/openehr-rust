@@ -201,13 +201,19 @@ fn clean_input_exits_0_and_a_refusal_exits_1() {
 fn build_reports_what_was_left_undefined_and_unread() {
     let s = Scratch::new("build");
     let plain = ADL2_BUILDS
-        .replace("description\n    lifecycle_state = <\"unmanaged\">\n", "")
+        .replace(
+            "description\n    original_author = <[\"name\"] = <\"A. Author\">>\n    lifecycle_state = <\"unmanaged\">\n",
+            "",
+        )
         .replace("rules\n    x\n", "")
         .replace("value matches { DV_TEXT[id3] }", "");
     s.file("a.adls", ADL2_BUILDS);
     s.file("b.adls", &plain);
     s.file("c.adls", ADL2_BUILDS.replace("[\"id2\"]", "[\"id9\"]"));
     s.file("d.adl", ADL14_OK);
+    let no_state = ADL2_BUILDS.replace("lifecycle_state", "state");
+    let at = no_state.find("state =").unwrap();
+    s.file("e.adls", &no_state);
     let root = s.path().display().to_string();
     let (code, out, err) = run_with(&["check", "--build", &root]);
     assert_eq!((code, err.as_str()), (1, ""));
@@ -215,11 +221,12 @@ fn build_reports_what_was_left_undefined_and_unread() {
     assert_eq!(
         out,
         format!(
-            "built       {root}/a.adls  {id}; undefined here: id3; not read: description rules (ADL 2)\n\
+            "built       {root}/a.adls  {id}; undefined here: id3; not read: rules (ADL 2)\n\
              built       {root}/b.adls  {id} (ADL 2)\n\
              refused     {root}/c.adls  archetype (ADL 2): invalid ARCHETYPE: VATID (got \"id2\")\n\
              failed      {root}/d.adl  dialect: an ADL 1.4 file is not converted to an ADL 2 archetype (lib:K15.8)\n\
-             \n4 files: 0 parsed, 2 built, 1 refused by name, 1 failed, 0 unreadable\n"
+             built       {root}/e.adls  {id}; undefined here: id3; refused description (ADL 2) at offset {at}: `state` is not an attribute of RESOURCE_DESCRIPTION; not read: rules (ADL 2)\n\
+             \n5 files: 0 parsed, 3 built, 1 refused by name, 1 failed, 0 unreadable\n"
         )
     );
     let ok = s.path().join("b.adls");

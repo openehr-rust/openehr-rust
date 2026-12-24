@@ -15,8 +15,9 @@
 //! | Capability | Requirement | State |
 //! | --- | --- | --- |
 //! | AOM2 as types, with construction-time checking | `K15.1`–`K15.4` | **here** |
-//! | ADL 2 parsing | `K15.5` | not implemented — [`adl2::parse_header`](self::parse_adl2_header) reads the header only, and [`cadl::parse_definition`](self::parse_definition) reads `definition`'s own `c_complex_object` grammar rule for every node kind but `SIBLING_ORDER` (see its own module docs for the exact boundary); neither builds an [`Archetype`]. With the two readers below they supply what [`Archetype::new`] takes, for a file whose `description`, `rules` and `annotations` the caller has left unread |
+//! | ADL 2 parsing | `K15.5` | not implemented — [`adl2::parse_header`](self::parse_adl2_header) reads the header only, and [`cadl::parse_definition`](self::parse_definition) reads `definition`'s own `c_complex_object` grammar rule for every node kind but `SIBLING_ORDER` (see its own module docs for the exact boundary); neither builds an [`Archetype`]. With the two readers below they supply what [`Archetype::new`] takes, for a file whose `rules` and `annotations` the caller has left unread |
 //! | ADL 2's `language` and `terminology` sections | `K15.35` | **here** ([`parse_language`], [`parse_terminology`]) |
+//! | ADL 2's `description` section | `K15.37` | **here** ([`parse_description`]) |
 //! | Refusal discipline: an unimplemented construct is refused by name at its offset, never skipped or returned as a partial tree | `K15.6`–`K15.7` | **here**, for the parsers that exist (`cadl`, `adl2`, `adl14`) and binding on any `K15.5` adds |
 //! | ADL 1.4 ingestion and conversion | `K15.8`–`K15.10` | not implemented — [`adl14::parse_header`](self::parse_adl14_header) reads the header and concept line only, and is not a step toward `K15.8`'s conversion (see its own module docs) |
 //! | Specialisation and flattening | `K15.11`–`K15.13` | not implemented |
@@ -105,6 +106,7 @@ mod archetype_hrid;
 mod cadl;
 mod cadl_lexer;
 mod constraint;
+mod description;
 mod multiplicity;
 mod odin;
 mod repository;
@@ -123,6 +125,7 @@ pub use constraint::{
     CComplexObjectProxy, CObject, CPrimitive, CPrimitiveObject, CPrimitiveTuple, ConstraintStatus,
     NodeIdSyntax, PrimitiveValue,
 };
+pub use description::{ResourceDescription, ResourceDescriptionItem, parse_description};
 pub use multiplicity::{Cardinality, MultiplicityInterval};
 pub use odin::OdinError;
 pub use repository::{ArchetypeRepository, Provenance, RepositoryError, Resolved};
