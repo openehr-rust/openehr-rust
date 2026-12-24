@@ -244,6 +244,27 @@ caller that wants the stricter reading can apply it.
 **Filed upstream:** not yet. The question is which of the two sentences is
 meant.
 
+## A container with no `cardinality` written
+
+**ADL 2 and AOM2 disagree.** ADL 2 §4.3 says "there is no default cardinality,
+since if none is shown, the relevant attribute is assumed to be single-valued",
+and that this holds "even for smarter parsers that can access the reference
+model". AOM2 gives `C_ATTRIBUTE` an `is_multiple` flag apart from its optional
+`cardinality`, and infers a child's occurrences from the "RM multiplicity of the
+owning attribute" when no cardinality is set. openEHR's own archetypes follow
+AOM2: 25 files of the public corpus leave it out of a container and give a child
+an upper bound above 1, among them the feature example `use_node_occurrences`.
+Archie, openEHR's reference implementation, reports no cardinality error when
+none is stated (`RmMultiplicityValidator`, read 2026-12-24).
+
+**Disposition.** Validation follows AOM2 (`K15.38`): refusing a sound record
+because its archetype left a keyword out is the worse error. The parser follows
+ADL 2 and refuses those 25 files (`VACSO`), since it cannot tell a container from
+a single-valued attribute without a table of the Reference Model.
+
+**Filed upstream:** not yet. The question is whether ADL 2's sentence still
+stands.
+
 ## What a `description` section may hold
 
 **ADL 2's own example breaks the classes it illustrates.** ADL 2 §7.8 writes an

@@ -39,7 +39,7 @@ cargo mutants --in-diff <diff> / --re '<fn>'   # CI re-checks only the pushed ra
 cargo nextest run --no-fail-fast && cargo test --doc   # optional faster loop
 ```
 
-Lints: `unsafe_code` forbid (manifest `[lints.rust]` AND `#![forbid(unsafe_code)]` at every crate root and fuzz target), `missing_docs`/`missing_errors_doc`/`missing_panics_doc` deny, clippy pedantic, zero warnings. MSRV is N-2 (1.98 now; the `msrv` job re-derives it, expect it red after each Rust release: fix the number, do not pin the toolchain). Use podman, never Docker Desktop. The corpus of ADL archetypes is never vendored (`OPENEHR_ADL_CORPUS`; results in `openehr/spec/corpus.md`).
+Lints: `unsafe_code` forbid (manifest `[lints.rust]` AND `#![forbid(unsafe_code)]` at every crate root and fuzz target), `missing_docs`/`missing_errors_doc`/`missing_panics_doc` deny, clippy pedantic, zero warnings. MSRV is N-2 (1.99 now; the `msrv` job re-derives it, expect it red after each Rust release: fix the number, do not pin the toolchain). Use podman, never Docker Desktop. The corpus of ADL archetypes is never vendored (`OPENEHR_ADL_CORPUS`; results in `openehr/spec/corpus.md`).
 
 ## CI (`.github/workflows/ci.yml`)
 

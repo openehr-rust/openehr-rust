@@ -127,7 +127,7 @@ openehr-store = "0.17"
 openehr-sqlite = "0.17"
 ```
 
-Requires Rust 1.98+ (edition 2024). There are no Cargo features to choose, and
+Requires Rust 1.99+ (edition 2024). There are no Cargo features to choose, and
 the eight published crates are versioned in lockstep — take the same minor
 version of each. Fuller instructions, including building from source and
 verifying a dialect against a real engine: [`INSTALL.md`](INSTALL.md).
@@ -601,7 +601,7 @@ sections are read too, and 926 of those files build a whole `Archetype`
 (`lib:K15.35`), with the `description` beside it when it is well formed (`lib:K15.37`;
 [`openehr/spec/corpus.md`](openehr/spec/corpus.md) has the counts, the
 corpus commit, and what is still refused). The conformance matrix marks
-**15 of the 37 archetype requirements** `spec`: no parser for a whole ADL archetype (`rules` and
+**15 of the 38 archetype requirements** `spec`: no parser for a whole ADL archetype (`rules` and
 `annotations` are not read), no ADL 1.4
 body, no flattening, no template expansion, no operational template, and no
 evaluation of a slot's own `include`/`exclude` assertions. So this crate
@@ -774,7 +774,7 @@ The tree is at zero clippy warnings under `pedantic`, with `missing_docs`,
 `missing_errors_doc`, and `missing_panics_doc` at `deny` and `unsafe_code` at
 `forbid`. Please keep it there.
 
-The MSRV is **N−2** — two Rust releases behind stable, currently 1.98 — and CI
+The MSRV is **N−2** — two Rust releases behind stable, currently 1.99 — and CI
 re-derives that number from the toolchain rather than trusting a constant, so it
 will fail on a stale one within six weeks of every Rust release. That is
 deliberate; see [`spec/rust-msrv-n-minus-2/index.md`](spec/rust-msrv-n-minus-2/index.md).

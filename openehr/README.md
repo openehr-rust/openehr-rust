@@ -27,7 +27,7 @@ openehr = "0.17"
 openehr = "0.17"
 ```
 
-Requires Rust 1.98+ (edition 2024).
+Requires Rust 1.99+ (edition 2024).
 
 ## What it does
 
@@ -73,7 +73,7 @@ coverage it does not have is worse than a small one.
 
 | Not implemented | Why |
 | --- | --- |
-| A whole-archetype ADL parser, ADL 1.4 bodies, flattening, templates, OPT | **specified, not built.** `S1.4` excluded the Archetype Model until 2026-08-26; [§15](spec/15-archetypes.md) now requires it. `am` is the AOM2 object model (`K15.1`–`K15.4`), `am::validate` checks an instance against an archetype already in memory (`K15.18`–`K15.23`), and four readers take an ADL 2 file's header, `language`, `definition` and `terminology` into an `Archetype` (`K15.35`; 926 of 1,379 published files as of 2026-12-24, [`spec/corpus.md`](spec/corpus.md)); 15 of the 37 archetype requirements have no code (`A-40`), so a composition that passes `validate()` may still violate the *published* archetype it names. A partial constraint engine stays prohibited — `K15.20` refuses rather than passes |
+| A whole-archetype ADL parser, ADL 1.4 bodies, flattening, templates, OPT | **specified, not built.** `S1.4` excluded the Archetype Model until 2026-08-26; [§15](spec/15-archetypes.md) now requires it. `am` is the AOM2 object model (`K15.1`–`K15.4`), `am::validate` checks an instance against an archetype already in memory (`K15.18`–`K15.23`), and four readers take an ADL 2 file's header, `language`, `definition` and `terminology` into an `Archetype` (`K15.35`; 926 of 1,379 published files as of 2026-12-24, [`spec/corpus.md`](spec/corpus.md)); 15 of the 38 archetype requirements have no code (`A-40`), so a composition that passes `validate()` may still violate the *published* archetype it names. A partial constraint engine stays prohibited — `K15.20` refuses rather than passes |
 | AQL **execution** | needs a repository; `aql` parses and checks, and returns no rows |
 | Terminology lookup beyond openEHR's own | needs a terminology server; external codes are carried opaquely |
 | UCUM unit conversion | a wrong conversion is a thousand-fold dosing error |
@@ -225,7 +225,7 @@ cargo clippy --all-targets      # pedantic, with missing_docs/errors/panics deni
 cargo fmt --all -- --check
 ```
 
-MSRV is **N−2** — two Rust releases behind stable, currently **1.98** — and is
+MSRV is **N−2** — two Rust releases behind stable, currently **1.99** — and is
 `rust-version` in every `Cargo.toml`. Rust edition 2024. The policy, and the CI
 job that re-derives the number rather than trusting it, are in
 [`spec/rust-msrv-n-minus-2/index.md`](../spec/rust-msrv-n-minus-2/index.md).
