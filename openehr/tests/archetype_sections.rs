@@ -1,0 +1,431 @@
+//! `K15.35`: ADL 2's `language` and `terminology` sections, through the
+//! public API. Every archetype here is written for the purpose.
+
+use openehr::am::{
+    Archetype, OdinError, ResourceLanguages, parse_adl2_header, parse_definition, parse_language,
+    parse_terminology,
+};
+
+const LANGUAGE: &str = r#"
+    original_language = <[ISO_639-1::en]>  -- the author's
+    translations = <
+        ["de"] = <
+            language = <[ISO_639-1(2002)::de]>
+            author = <
+                ["name"] = <"A. Translator">
+                ["organisation"] = <"Example">
+            >
+            accreditation = <"none">
+            version_last_translated = <"1.0.0">
+            other_contributors = <"B. Reader", "C. Reader">
+            other_details = <["note"] = <"draft">>
+        >
+    >
+"#;
+
+const TERMINOLOGY: &str = r#"
+    term_definitions = <
+        ["en"] = <
+            ["id1"] = <
+                text = <"Posture">
+                description = <"How the patient \"sat\",
+over two lines.\u00e9">
+                comment = <"carried">
+            >
+            ["ac1"] = <text = <"Positions">; description = <"">;>
+            ["at1"] = <text = <"Sitting">>
+            ["at2"] = <text = <"Standing">>
+        >
+        ["de"] = <
+            ["id1"] = <text = <"Haltung">>
+            ["ac1"] = <text = <"Positionen">>
+            ["at1"] = <text = <"Sitzend">>
+            ["at2"] = <text = <"Stehend">>
+        >
+    >
+    term_bindings = <
+        ["SNOMED-CT"] = <
+            ["at1"] = <http://snomed.info/id/33586001>
+            ["/value[id2]"] = < http://snomed.info/id/1?a=b#c >
+        >
+    >
+    value_sets = <
+        ["ac1"] = <
+            id = <"ac1">
+            members = <"at1", "at2">
+        >
+    >
+"#;
+
+/// Asserts that `source` is refused at `at`, for a reason containing `why`.
+#[track_caller]
+fn refused(error: &OdinError, source: &str, at: &str, why: &str) {
+    assert!(
+        source[error.offset..].starts_with(at) && error.reason.contains(why),
+        "{source}\nexpected {why:?} at {at:?}, got {error} at {:?}",
+        &source[error.offset..]
+    );
+    assert!(error.to_string().contains(&error.offset.to_string()));
+}
+
+#[track_caller]
+fn terms_refused(source: &str, at: &str, why: &str) {
+    refused(
+        &parse_terminology(source, "en").unwrap_err(),
+        source,
+        at,
+        why,
+    );
+}
+
+#[track_caller]
+fn language_refused(source: &str, at: &str, why: &str) {
+    refused(&parse_language(source).unwrap_err(), source, at, why);
+}
+
+#[test]
+fn a_language_section_is_read_whole() {
+    let languages = parse_language(LANGUAGE).unwrap();
+    assert_eq!(languages.original_language().terminology_id(), "ISO_639-1");
+    assert_eq!(languages.original_language().code_string(), "en");
+    assert_eq!(languages.original_language().terminology_version(), None);
+
+    let german = &languages.translations()["de"];
+    assert_eq!(german.language().code_string(), "de");
+    assert_eq!(german.language().terminology_version(), Some("2002"));
+    assert_eq!(german.author()["name"], "A. Translator");
+    assert_eq!(german.author()["organisation"], "Example");
+    assert_eq!(german.accreditation(), Some("none"));
+    assert_eq!(german.version_last_translated(), Some("1.0.0"));
+    assert_eq!(german.other_contributors(), ["B. Reader", "C. Reader"]);
+    assert_eq!(german.other_details()["note"], "draft");
+
+    // `K15.3`: what was read survives the JSON form.
+    let json = serde_json::to_string(&languages).unwrap();
+    let back: ResourceLanguages = serde_json::from_str(&json).unwrap();
+    assert_eq!(back, languages);
+    let bare = parse_language("original_language = <[ISO_639-1::en]>").unwrap();
+    assert!(bare.translations().is_empty());
+    assert!(
+        !serde_json::to_string(&bare)
+            .unwrap()
+            .contains("translations")
+    );
+}
+
+#[test]
+fn a_terminology_section_is_read_whole() {
+    let terminology = parse_terminology(TERMINOLOGY, "en").unwrap();
+    assert_eq!(terminology.original_language(), "en");
+    assert_eq!(terminology.languages().collect::<Vec<_>>(), ["de", "en"]);
+
+    let root = terminology.definition("id1").unwrap();
+    assert_eq!(root.text(), "Posture");
+    assert_eq!(
+        root.description(),
+        Some("How the patient \"sat\",\nover two lines.é")
+    );
+    assert_eq!(root.other_items()["comment"], "carried");
+    // An empty description is what the author wrote; an absent one is absent.
+    assert_eq!(
+        terminology.definition("ac1").unwrap().description(),
+        Some("")
+    );
+    assert_eq!(terminology.definition("at1").unwrap().description(), None);
+    let german = terminology.definition_in("de", "at2").unwrap();
+    assert_eq!(german.text(), "Stehend");
+
+    let members: Vec<_> = terminology.value_set("ac1").unwrap().iter().collect();
+    assert_eq!(members, ["at1", "at2"]);
+    let bindings = &terminology.bindings()["SNOMED-CT"];
+    assert_eq!(bindings["at1"], "http://snomed.info/id/33586001");
+    assert_eq!(bindings["/value[id2]"], "http://snomed.info/id/1?a=b#c");
+}
+
+/// The four readers together supply what `Archetype::new` takes, a leading
+/// byte-order mark included (`A-172`).
+#[test]
+fn the_sections_of_one_file_build_an_archetype() {
+    for mark in ["", "\u{feff}"] {
+        let header = format!(
+            "{mark}archetype (adl_version=2.0.6)\n    openEHR-EHR-ELEMENT.posture.v1.0.0\n"
+        );
+        let header = parse_adl2_header(&header).unwrap();
+        let languages = parse_language(LANGUAGE).unwrap();
+        let definition = parse_definition(
+            "ELEMENT[id1] matches {
+                value matches {
+                    DV_CODED_TEXT[id2] matches { defining_code matches {[ac1]} }
+                }
+            }",
+        )
+        .unwrap();
+        let terminology =
+            parse_terminology(TERMINOLOGY, languages.original_language().code_string()).unwrap();
+        let archetype = Archetype::new(header.archetype_id, definition, terminology).unwrap();
+        assert_eq!(archetype.undefined_codes(), ["id2"]);
+    }
+}
+
+/// An offset counts from the start of the text given, its mark included.
+#[test]
+fn a_byte_order_mark_is_counted_in_an_offset_and_read_only_at_the_start() {
+    let marked = "\u{feff}archetype [";
+    let error = parse_adl2_header(marked).unwrap_err();
+    assert_eq!(&marked[error.offset..], "[");
+    let error = parse_adl2_header("archetype \u{feff}openEHR-EHR-ELEMENT.x.v1").unwrap_err();
+    assert!(error.reason.contains("ARCHETYPE_HRID"), "{error}");
+}
+
+/// `K15.6`: ODIN these sections cannot hold is refused by name, where it is.
+#[test]
+fn odin_with_nothing_to_hold_it_is_refused_by_name() {
+    for (value, at, why) in [
+        ("<1>", "1", "a number, date, time or duration"),
+        ("<+1>", "+", "a number, date, time or duration"),
+        ("<-1>", "-1", "a number, date, time or duration"),
+        ("<|1..2|>", "|", "an interval"),
+        ("</a/b>", "/", "a path reference"),
+        ("<'c'>", "'", "a character"),
+        ("<True>", "True", "a Boolean value"),
+        ("<false>", "false", "a Boolean value"),
+        ("(TERM) <\"x\">", "(TERM)", "a typed object"),
+        ("<[1] = <\"x\">>", "[1]", "a term code"),
+        ("<[a::b], [a::c]>", "[a::b]", "a list of term codes"),
+        (
+            "<[\"a\"] = <\"x\"> [1] = <\"x\">>",
+            "1]",
+            "a key that is not a string",
+        ),
+    ] {
+        language_refused(&format!("original_language = {value}"), at, why);
+    }
+}
+
+#[test]
+fn malformed_odin_is_refused_where_it_goes_wrong() {
+    for (value, at, why) in [
+        (
+            "",
+            "",
+            "expected `<` to open a value, found the end of input",
+        ),
+        ("\"x\"", "\"x\"", "expected `<` to open a value"),
+        ("<", "", "a value is not closed"),
+        ("<]", "]", "expected a value"),
+        ("<\"x\" y>", "y>", "expected `>` to close a value"),
+        ("<\"x", "\"x", "a string is not closed"),
+        ("<\"x\\", "\\", "not an escape"),
+        ("<\"x\", y>", "y>", "expected a string after `,`"),
+        ("<\"x\",", "", "expected a string after `,`"),
+        ("<\"x\", ..>", "..", "a list of one"),
+        ("<\"x\", \"y\", ...>", "...", "a list of one"),
+        ("<\"x\", ... , \"y\">", ", \"y\"", "to close a value"),
+        ("<[\"en\" = <>>", "= <>", "expected `]` after a key"),
+        ("<[\"en\"] <>>", "<>>", "expected `=` after the key `en`"),
+        ("<> >", ">", "expected an attribute name"),
+        (
+            "<> ; term_definitions = <>",
+            "term_definitions = <>",
+            "VOKU",
+        ),
+        ("<[\"en\"] = <> [\"en\"] = <>>", "\"en\"] = <>>", "VOKU"),
+        ("<http://é>", "é", "expected `>` to close a value"),
+    ] {
+        terms_refused(&format!("term_definitions = {value}"), at, why);
+    }
+    terms_refused(
+        "term_definitions",
+        "",
+        "expected `=` after the attribute name",
+    );
+    for code in [
+        "[]", "[a:b]", "[a::]", "[::b]", "[a::b", "[a()::b]", "[a(1::b]", "[a::b c]",
+    ] {
+        language_refused(&format!("original_language = <{code}>"), "[", "a term code");
+    }
+}
+
+/// Every escape ODIN defines, and none it does not (`A-157` was AQL's).
+#[test]
+fn string_escapes_are_decoded() {
+    let before = "term_definitions = <[\"en\"] = <[\"id1\"] = <text = <\"ab";
+    let text = |written: &str| {
+        parse_terminology(&format!("{before}{written}\">>>>"), "en")
+            .map(|t| t.definition("id1").unwrap().text().to_owned())
+    };
+    assert_eq!(
+        text(r#"\'\"\?\\\a\b\f\n\r\t\v\u20AC\u00e9."#).unwrap(),
+        "ab'\"?\\\u{7}\u{8}\u{c}\n\r\t\u{b}€é."
+    );
+    // A surrogate is not a character, and four digits are four digits.
+    for bad in [
+        r"\x", r"\0", r"\uD83D", r"\u12", r"\u12G4", r"\u+123", r"\u12é4",
+    ] {
+        let error = text(bad).unwrap_err();
+        assert!(error.reason.contains("not an escape"), "{bad}: {error}");
+        assert_eq!(error.offset, before.len(), "{bad}");
+    }
+}
+
+/// `K15.34`: nesting is bounded, by the block that goes too deep.
+#[test]
+fn nesting_is_bounded() {
+    let nested = |depth: usize| format!("{}{}", "a = <".repeat(depth), ">".repeat(depth));
+    terms_refused(&nested(64), "a = <", "not an attribute");
+    let source = nested(65);
+    let error = parse_terminology(&source, "en").unwrap_err();
+    assert!(error.reason.contains("K15.34"), "{error}");
+    assert_eq!(error.offset, "a = <".len() * 65 - 1);
+    let error = parse_terminology(&"a = <".repeat(100_000), "en").unwrap_err();
+    assert!(error.reason.contains("K15.34"), "{error}");
+}
+
+/// Each rule of `ARCHETYPE_TERMINOLOGY`, at the entry that broke it.
+#[test]
+fn a_value_set_or_binding_rule_is_reported_at_its_entry() {
+    let terms = "term_definitions = <[\"en\"] = <
+        [\"ac1\"] = <text = <\"a\">> [\"at1\"] = <text = <\"b\">>>>\n";
+    for (set, at, why) in [
+        (
+            "[\"ac2\"] = <id = <\"ac2\"> members = <\"at1\">>",
+            "\"ac2\"]",
+            "VTVSID",
+        ),
+        (
+            "[\"ac1\"] = <id = <\"ac1\"> members = <\"at9\", ...>>",
+            "\"ac1\"]",
+            "VTVSMD",
+        ),
+        (
+            "[\"ac1\"] = <id = <\"ac1\"> members = <\"at1\", \"at1\">>",
+            "<\"at1\", \"at1\"",
+            "VTVSUQ",
+        ),
+        (
+            "[\"ac1\"] = <id = <\"ac9\"> members = <\"at1\">>",
+            "\"ac1\"]",
+            "has the id `ac9`",
+        ),
+        (
+            "[\"ac1\"] = <members = <\"at1\">>",
+            "\"ac1\"]",
+            "has no `id`",
+        ),
+        (
+            "[\"ac1\"] = <id = <\"ac1\">>",
+            "\"ac1\"]",
+            "has no `members`",
+        ),
+        (
+            "[\"ac1\"] = <id = <\"ac1\"> size = <\"1\">>",
+            "size",
+            "not an attribute of VALUE_SET",
+        ),
+        (
+            "[\"ac1\"] = <id = <\"ac1\"> members = <>>",
+            "<>",
+            "expected a list of strings, found an empty block",
+        ),
+    ] {
+        terms_refused(&format!("{terms}value_sets = <{set}>"), at, why);
+    }
+    for (rest, at, why) in [
+        (
+            "term_bindings = <[\"SNOMED-CT\"] = <[\"at1\"] = <[SNOMED-CT::1]>>>",
+            "<[SNOMED-CT::1]",
+            "expected the URI a binding points to, found a term code",
+        ),
+        ("terminology_extracts = <>", "terminology_extracts", "K15.6"),
+        (
+            "constraint_definitions = <>",
+            "constraint_definitions",
+            "not an attribute of ARCHETYPE_TERMINOLOGY",
+        ),
+    ] {
+        terms_refused(&format!("{terms}{rest}"), at, why);
+    }
+}
+
+#[test]
+fn a_term_rule_is_reported_at_its_entry() {
+    terms_refused("", "", "no term_definitions");
+    for (value, at, why) in [
+        ("<>", "term_definitions", "VOLT"),
+        ("<[\"de\"] = <>>", "term_definitions", "VOLT"),
+        ("<[\"en\"] = <>>", "\"en\"", "no term definitions"),
+        (
+            "<[\"en\"] = <[\"id1\"] = <text = <\"\">>>>",
+            "\"id1\"",
+            "empty text",
+        ),
+        (
+            "<[\"en\"] = <[\"id1\"] = <description = <\"x\">>>>",
+            "\"id1\"",
+            "the term `id1` has no `text`",
+        ),
+        (
+            "<[\"en\"] = <[\"id1\"] = <text = <http://x>>>>",
+            "<http",
+            "expected a string, found a URI",
+        ),
+        (
+            "<[\"en\"] = <[\"id1\"] = <\"x\", \"y\">>>",
+            "<\"x\", \"y\"",
+            "found a list of strings",
+        ),
+        (
+            "<text = <\"x\">>",
+            "<text",
+            "found an object with attributes",
+        ),
+        (
+            "<[\"en\"] = <[\"id1\"] = <[\"a\"] = <\"x\">>>>",
+            "<[\"a\"]",
+            "found a keyed list",
+        ),
+        (
+            "<[\"en\"] = <[\"id1\"] = <text = <\"a\">>> [\"de\"] = <[\"id2\"] = <text = <\"b\">>>>",
+            "\"de\"",
+            "VTLC",
+        ),
+    ] {
+        terms_refused(&format!("term_definitions = {value}"), at, why);
+    }
+}
+
+#[test]
+fn a_language_rule_is_reported_at_its_entry() {
+    language_refused("", "", "VDEOL");
+    language_refused("original_language = <\"en\">", "<\"en\"", "found a string");
+    for (rest, at, why) in [
+        (
+            "revision = <\"1\">",
+            "revision",
+            "not an attribute of language",
+        ),
+        (
+            "translations = <[\"de\"] = <language = <[ISO_639-1::fr]> author = <>>>",
+            "\"de\"",
+            "is into `fr`",
+        ),
+        (
+            "translations = <[\"de\"] = <author = <>>>",
+            "\"de\"",
+            "a translation has no `language`",
+        ),
+        (
+            "translations = <[\"de\"] = <language = <[ISO_639-1::de]>>>",
+            "\"de\"",
+            "a translation has no `author`",
+        ),
+        (
+            "translations = <[\"de\"] = <licence = <\"x\">>>",
+            "licence",
+            "not an attribute of TRANSLATION_DETAILS",
+        ),
+    ] {
+        let source = format!("original_language = <[ISO_639-1::en]>\n{rest}");
+        language_refused(&source, at, why);
+    }
+}

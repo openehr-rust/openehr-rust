@@ -987,11 +987,17 @@ fn check_terminology_code(
         // `ac`-code names a value set to check membership
         // against, not a value to compare equal to.
         Some(ac_code) if ac_code.starts_with("ac") => {
-            let value_set_ok = terminology
-                .value_set(ac_code)
-                .is_some_and(|set| set.contains(value));
-            if !value_set_ok {
-                ctx.violation(archetype_id, path, "C_TERMINOLOGY_CODE");
+            match terminology.value_set(ac_code) {
+                Some(set) if set.contains(value) => {}
+                Some(_) => ctx.violation(archetype_id, path, "C_TERMINOLOGY_CODE"),
+                // The code is defined and its members are elsewhere: in an
+                // external terminology it is bound to, or in a parent
+                // archetype. Not a pass, and not a violation (`K15.20`).
+                None => ctx.unchecked_detail(
+                    path,
+                    "the value set's members are not in this archetype",
+                    ac_code,
+                ),
             }
         }
         // An `at`-code names one specific value; conformance is
@@ -1248,7 +1254,12 @@ mod tests {
             definition,
             ArchetypeTerminology::new(
                 "en",
-                terms(&[("id1", "Test"), ("id2", "Data"), ("at0004", "Systolic")]),
+                terms(&[
+                    ("id1", "Test"),
+                    ("id2", "Data"),
+                    ("at0004", "Systolic"),
+                    ("at0010", "Exact"),
+                ]),
             )
             .unwrap(),
         )
@@ -2325,14 +2336,23 @@ mod tests {
                 ("at0004", "Sex"),
                 ("at0010", "Male"),
                 ("at0011", "Female"),
+                ("ac0001", "Administrative sex"),
             ]),
         )
-        .unwrap()
-        .with_value_set(
-            "ac0001",
-            BTreeSet::from(["at0010".to_owned(), "at0011".to_owned()]),
+        .unwrap();
+        // Defined, with its members elsewhere: neither a pass nor a violation.
+        let external = Archetype::new(
+            "openEHR-EHR-EVALUATION.test.v1".parse().unwrap(),
+            definition.clone(),
+            terminology.clone(),
         )
         .unwrap();
+        let terminology = terminology
+            .with_value_set(
+                "ac0001",
+                BTreeSet::from(["at0010".to_owned(), "at0011".to_owned()]),
+            )
+            .unwrap();
         let archetype = Archetype::new(
             "openEHR-EHR-EVALUATION.test.v1".parse().unwrap(),
             definition,
@@ -2353,6 +2373,17 @@ mod tests {
         let refused = build_evaluation(vec![Element::new(attrs("Sex", "at0004"), coded("at0099"))]);
         let report = validate_against_archetype(&archetype, refused.as_node());
         assert_eq!(report.violations()[0].constraint(), "C_TERMINOLOGY_CODE");
+
+        let report = validate_against_archetype(&external, refused.as_node());
+        assert!(report.violations().is_empty() && !report.is_conformant());
+        let unchecked = &report.unchecked()[0];
+        assert_eq!(
+            (unchecked.reason(), unchecked.detail()),
+            (
+                "the value set's members are not in this archetype",
+                Some("ac0001")
+            )
+        );
     }
 
     /// A `constraint` naming a single `at`-code (AOM2's leader convention,

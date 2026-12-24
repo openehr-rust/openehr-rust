@@ -5,6 +5,37 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
+## Unreleased
+
+What can behave differently:
+
+- `am::Archetype::new` and `check` accept archetypes they refused, and refuse a
+  few they accepted. The rules they name have changed too.
+- `Archetype::specialisation_depth` can return a different number.
+- `ArchetypeTerminology::with_value_set` refuses a set whose own `ac`-code has no
+  definition.
+
+What changed, in detail:
+
+- **An ADL 2 file can become an `Archetype`** (`lib:K15.35`). `am::parse_language`
+  and `am::parse_terminology` read the two sections that had no reader; with
+  `parse_adl2_header` and `parse_definition` they supply all of
+  `Archetype::new`. 926 of the 1,379 ADL 2 files in openEHR's public collection
+  build one. `description`, `rules` and `annotations` still have no reader.
+- **Valid archetypes are no longer refused for an undefined code**
+  (`lib:A-170`, `lib:K15.36`). A node needs a term under a container, as AOM2
+  says, not everywhere. `Archetype::undefined_codes` lists what was let through.
+  The value codes a constraint names are now checked, in tuples too, and so is
+  the root's concept code.
+- **A constraint whose value set is elsewhere is reported as unchecked**, not as
+  a violation (`lib:A-170`).
+- **Specialisation depth comes from the concept code** (`lib:A-171`), not from
+  hyphens in the name.
+- **A leading byte-order mark is read past** by both header readers
+  (`lib:A-172`).
+- `ArchetypeTerminology` gained `with_translation`, `definition_in`,
+  `languages` and `value_set_codes`.
+
 ## 0.17.0 — 2026-12-24
 
 All eight crates move to 0.17.0, published 2026-12-24. A minor release because

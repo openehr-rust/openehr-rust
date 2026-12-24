@@ -24,7 +24,7 @@ That gap was tracked as `lib:A-09` and was the larger half of `db:T11.9`.
 | `canonical_json` | `Composition` deserialize → `validate()` → canonical re-serialize | **Round-trip** (`db:R4.2`), and that validation is total on values that never saw a constructor. |
 | `uri` | `DvUri` and `DvEhrUri`, through **both** gates | **The gates agree**: a value the constructor accepts validates clean, and one it rejects is reported. |
 | `data_value` | all 22 `DATA_VALUE` variants, deserialized and validated | Canonical form is a **fixed point** — not merely round-tripping — because a digest is taken over those bytes. |
-| `adl` | `parse_definition` (cADL), both ADL header readers, `ArchetypeHrid` | An error points inside the source. It found `lib:A-99`. |
+| `adl` | `parse_definition` (cADL), both ADL header readers, `parse_language`, `parse_terminology`, `ArchetypeHrid` | An error points inside the source. Every code of a terminology has a definition in each of its languages. It found `lib:A-99`. |
 
 ### `iso8601` — the one with a clinical consequence
 

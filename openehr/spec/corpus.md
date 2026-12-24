@@ -34,11 +34,13 @@ git -C /some/where rev-parse HEAD                 # record this with the run
 cd openehr
 OPENEHR_ADL_CORPUS=/some/where \
 OPENEHR_ADL_CORPUS_REPORT=/some/where/report.tsv \
+OPENEHR_ADL_CORPUS_BUILD_REPORT=/some/where/built.tsv \
   cargo test --test main adl_corpus:: -- --ignored --nocapture
 ```
 
 The TSV has one row per file: extension, path, `utf8`/`not-utf8`, verdict,
-and for a refusal the category, byte offset, and raw reason.
+and for a refusal the category, byte offset, and raw reason. The second report,
+since run 12, has one row per `.adls` file: path, `built` or `refused`, and why.
 
 ## Licence
 
@@ -582,6 +584,50 @@ the ADL 1.5 `use_archetype` refusal (61 → 66) and 3 an id-less object
 for example in `Reference/CKM_2013_12_09/…/openEHR-EHR-ELEMENT.lab-serum_sodium.v1.adls`.
 They are now refused under that name (34 `.adl`, 2 `.adls`). No file that parsed
 in run 10 is refused.
+
+## Run 12 — 2026-12-24, whole archetypes (`K15.35`, `K15.36`)
+
+- Corpus: unchanged, `093c77ea003742b9540e3dd377d615e2b26f2996`.
+- Crate: 0.17.0 plus `K15.35`, `K15.36` and `A-170`–`A-172`.
+
+`parse_definition` is unchanged: 1,052 `.adls` and 33 `.adl` files parse, as in
+run 11. What is new is a second test,
+`every_adl2_corpus_file_is_built_or_refused_by_stage`. For each `.adls` file it
+reads the header, `language`, `definition` and `terminology`, and calls
+`Archetype::new`. The other sections are not read, so "built" does not mean the
+file is wholly valid.
+
+| Extension | Files | Built | Refused | Built with a code left undefined |
+| --- | ---: | ---: | ---: | ---: |
+| `.adls` | 1,379 | 926 | 453 | 736 |
+
+An undefined code is not a fault: AOM2 makes it optional on most nodes, and a
+specialised archetype leaves its parent's to the parent. The names are what
+`Archetype::undefined_codes` returns.
+
+| Stage that refused | Files | The most common reason |
+| --- | ---: | --- |
+| `definition` | 316 | those of run 11 |
+| `terminology` | 62 | no such section (25); a term with empty text (24) |
+| header | 60 | a `template` or `template_overlay` file, not an `archetype` (45) |
+| `language` | 8 | a translation without a mandatory attribute (6) |
+| the whole archetype | 4 | see below |
+| `template` | 3 | overlays in the same file are not read |
+
+Four files pass every section and break a rule across them. Two are openEHR's
+own examples of a specialisation-depth fault, refused as `VATCD`. Two name an
+`ac`-code their terminology does not define (`VACDF`).
+
+On its first run the test built 684 files, and the refusals were this crate's
+faults more often than the files': `A-171` accounted for 129 of them and
+`A-172` for 99. `A-170` was fixed before that run.
+
+openEHR's repository also has files written to break one rule each. Most could
+not be used as they are, because an unrelated fault is refused first. In a
+scratch copy with those removed, `VACDF`, `VATDA`, `VATDF`, `VARCN`, `VOLT`,
+`VTLC`, `VTVSMD`, `VTVSUQ` and `VARDT` were each refused under that name. Two
+still build, and both are declared limits: a `VATID` node under a container
+whose cardinality is not written (`K15.36`), and `VOTM` (`K15.35`).
 
 ## Trademarks
 

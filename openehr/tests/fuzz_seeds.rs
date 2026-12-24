@@ -237,7 +237,9 @@ fn every_path_seed_resolves_against_the_fuzz_subject() {
 /// has to say what it is.
 #[test]
 fn every_adl_seed_is_what_its_name_says() {
-    use openehr::am::{parse_adl2_header, parse_adl14_header, parse_definition};
+    use openehr::am::{
+        parse_adl2_header, parse_adl14_header, parse_definition, parse_language, parse_terminology,
+    };
     for (name, bytes) in seeds("adl") {
         let text = std::str::from_utf8(&bytes)
             .unwrap_or_else(|e| panic!("corpus/adl/{name} is not UTF-8: {e}"));
@@ -246,6 +248,12 @@ fn every_adl_seed_is_what_its_name_says() {
             || name == "seed-tuple"
         {
             parse_definition(text).map(drop).map_err(|e| e.to_string())
+        } else if name == "seed-language" {
+            parse_language(text).map(drop).map_err(|e| e.to_string())
+        } else if name == "seed-terminology" {
+            parse_terminology(text, "en")
+                .map(drop)
+                .map_err(|e| e.to_string())
         } else if name.starts_with("seed-refused") {
             match parse_definition(text) {
                 Ok(_) => Err("parses, though it is named as refused".to_owned()),

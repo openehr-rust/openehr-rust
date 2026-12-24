@@ -25,7 +25,9 @@
 //! at column zero, so a file is never partially parsed by accident — an
 //! extraction that misses the boundary is a refusal, not a pass (`K15.7`).
 
-use openehr::am::parse_definition;
+use openehr::am::{
+    Archetype, parse_adl2_header, parse_definition, parse_language, parse_terminology,
+};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write as _;
@@ -49,6 +51,58 @@ fn definition_section(source: &str) -> Option<String> {
         .take_while(|l| !SECTION_AFTER_DEFINITION.contains(&l.trim_end()))
         .collect();
     Some(body.join("\n"))
+}
+
+/// Every top-level section of an ADL 2 file, the header's end included.
+const SECTIONS: &[&str] = &[
+    "language",
+    "description",
+    "definition",
+    "rules",
+    "terminology",
+    "annotations",
+    "component_terminologies",
+    "invariant",
+    "ontology",
+];
+
+/// The text of one section, or `None` if the file has no such line at column
+/// zero. `None` as the name asks for the header: everything before the first.
+fn section(source: &str, name: Option<&str>) -> Option<String> {
+    let mut lines = source.lines();
+    if let Some(name) = name {
+        lines.by_ref().find(|l| l.trim_end() == name)?;
+    }
+    let body: Vec<&str> = lines
+        .take_while(|l| !SECTIONS.contains(&l.trim_end()))
+        .collect();
+    Some(body.join("\n"))
+}
+
+/// Builds an [`Archetype`] from an ADL 2 file's header, `language`,
+/// `definition` and `terminology` (`K15.35`), or names the stage that
+/// refused and why. The sections with no reader are not looked at, so
+/// "built" says nothing about them.
+fn build(source: &str) -> Result<Archetype, String> {
+    // A template file holds several artefacts; its overlays are archetypes of
+    // their own, which nothing here separates.
+    if source.lines().any(|l| l.trim_end() == "template_overlay") {
+        return Err("template: overlays in one file are not read".to_owned());
+    }
+    let cut = |name| section(source, Some(name)).ok_or(format!("{name}: no such section"));
+    let header = section(source, None).unwrap_or_default();
+    let header = parse_adl2_header(&header).map_err(|e| format!("header: {}", e.reason))?;
+    let languages =
+        parse_language(&cut("language")?).map_err(|e| format!("language: {}", e.reason))?;
+    let definition =
+        parse_definition(&cut("definition")?).map_err(|e| format!("definition: {}", e.reason))?;
+    let terminology = parse_terminology(
+        &cut("terminology")?,
+        languages.original_language().code_string(),
+    )
+    .map_err(|e| format!("terminology: {}", e.reason))?;
+    Archetype::new(header.archetype_id, definition, terminology)
+        .map_err(|e| format!("archetype: {} {}", e.reason, e.input))
 }
 
 fn walk(dir: &Path, ext: &str, out: &mut Vec<PathBuf>) {
@@ -172,6 +226,59 @@ fn every_corpus_file_gets_a_verdict() {
     assert!(
         n2 + n14 > 0,
         "no .adls or .adl files under {}",
+        corpus.display()
+    );
+}
+
+/// The whole-file run: how many `.adls` files become an [`Archetype`], and
+/// what stops the others. A discovery run like the one above.
+#[test]
+#[ignore = "needs OPENEHR_ADL_CORPUS=<directory of .adls/.adl files>; see the module documentation"]
+fn every_adl2_corpus_file_is_built_or_refused_by_stage() {
+    let corpus = PathBuf::from(
+        std::env::var("OPENEHR_ADL_CORPUS")
+            .expect("OPENEHR_ADL_CORPUS must name the corpus directory"),
+    );
+    let mut report = std::env::var("OPENEHR_ADL_CORPUS_BUILD_REPORT")
+        .ok()
+        .map(|p| fs::File::create(p).expect("report file"));
+    let mut files = Vec::new();
+    walk(&corpus, "adls", &mut files);
+    files.sort();
+    let (mut built, mut with_undefined) = (0, 0);
+    let mut refusals: BTreeMap<String, usize> = BTreeMap::new();
+    for path in &files {
+        let bytes = fs::read(path).unwrap_or_default();
+        let verdict = match build(&String::from_utf8_lossy(&bytes)) {
+            Ok(archetype) => {
+                built += 1;
+                let undefined = archetype.undefined_codes().len();
+                with_undefined += usize::from(undefined > 0);
+                format!("built\t{undefined} undefined")
+            }
+            Err(why) => {
+                *refusals.entry(category(&why)).or_default() += 1;
+                format!("refused\t{why}")
+            }
+        };
+        if let Some(r) = report.as_mut() {
+            let rel = path.strip_prefix(&corpus).unwrap_or(path).display();
+            writeln!(r, "{rel}\t{verdict}").expect("report write");
+        }
+    }
+    println!(
+        "\n== .adls: {} files, {built} built, {} refused; {with_undefined} built with codes left undefined ==",
+        files.len(),
+        files.len() - built
+    );
+    let mut by_count: Vec<_> = refusals.iter().collect();
+    by_count.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+    for (cat, n) in by_count {
+        println!("{n:>6}  {cat}");
+    }
+    assert!(
+        !files.is_empty(),
+        "no .adls files under {}",
         corpus.display()
     );
 }

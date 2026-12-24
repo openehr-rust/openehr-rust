@@ -105,7 +105,7 @@ fn blood_pressure() -> Archetype {
 
     let terminology = ArchetypeTerminology::new(
         "en",
-        terms(&["id1", "at0003", "at0004", "at0007", "at0010"]),
+        terms(&["id1", "at0003", "at0004", "at0007", "at0010", "ac0001"]),
     )
     .unwrap()
     .with_value_set("ac0001", BTreeSet::from(["at0010".to_owned()]))

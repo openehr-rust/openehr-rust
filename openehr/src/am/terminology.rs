@@ -8,12 +8,16 @@
 //!
 //! # Internal codes are checked here; external ones are not
 //!
-//! `at`- and `ac`-codes belong to the archetype, so this crate has everything
-//! it needs to check them, and it does (`VATDF`, `VACDF`). A binding to SNOMED
+//! `at`- and `ac`-codes belong to the archetype, so they can be checked, and
+//! are: every language defines the same codes (`VTLC`), and a value set and its
+//! members are defined (`VTVSID`, `VTVSMD`). Whether each code is specialised to
+//! the archetype's own depth (`VTSD`) and whether a binding's code or path exists
+//! (`VTTBK`, `VTCBK`) are **not** checked. A binding to SNOMED
 //! CT or LOINC names a terminology this crate cannot reach, and `S1.10` still
 //! governs: those are carried, reported as **unchecked**, and never reported as
 //! satisfied (`K15.22`).
 
+use crate::am::NodeIdSyntax;
 use crate::error::ParseError;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -162,13 +166,65 @@ impl ArchetypeTerminology {
         })
     }
 
-    /// Adds a value set: the `at`-codes an `ac`-code admits.
+    /// Adds the term definitions of a translation.
     ///
     /// # Errors
     ///
-    /// Returns [`ParseError`] if the value set is empty, or if any member is
-    /// undefined in the original language (`VACDF`). A value set naming a code
-    /// nobody defined offers a chooser with a blank option.
+    /// Returns [`ParseError`] naming `VTLC` if the translation does not define
+    /// exactly the codes the original language does, and a refusal if
+    /// `language` is the original language or was already added: replacing a
+    /// language's terms without saying so would lose them.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::collections::BTreeMap;
+    ///
+    /// use openehr::am::{ArchetypeTerminology, TermDefinition};
+    ///
+    /// let term = |code: &str, text: &str| -> Result<_, openehr::error::ParseError> {
+    ///     Ok(BTreeMap::from([(code.to_owned(), TermDefinition::new(text, None)?)]))
+    /// };
+    /// let terminology = ArchetypeTerminology::new("en", term("id1", "Device")?)?
+    ///     .with_translation("de", term("id1", "Gerät")?)?;
+    /// assert_eq!(terminology.languages().collect::<Vec<_>>(), ["de", "en"]);
+    /// let german = terminology.definition_in("de", "id1").map(TermDefinition::text);
+    /// assert_eq!(german, Some("Gerät"));
+    ///
+    /// // A translation of a code the original does not define is refused.
+    /// assert!(terminology.with_translation("fr", term("id2", "Appareil")?).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn with_translation(
+        mut self,
+        language: impl Into<String>,
+        definitions: BTreeMap<String, TermDefinition>,
+    ) -> Result<Self, ParseError> {
+        let language = language.into();
+        if self.term_definitions.contains_key(&language) {
+            return Err(ParseError::new(
+                "ARCHETYPE_TERMINOLOGY",
+                "the language is already defined",
+                &language,
+            ));
+        }
+        self.check_language(&definitions)?;
+        self.term_definitions.insert(language, definitions);
+        Ok(self)
+    }
+
+    /// Adds a value set: the `at`-codes an `ac`-code admits.
+    ///
+    /// A member defined by a parent archetype cannot be looked up here, so an
+    /// undefined member whose code is less specialised than this terminology's
+    /// own codes is accepted (`VTVSMD` is a rule about the flattened form).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ParseError`] if the value set is empty, if its own `ac`-code
+    /// is undefined (`VTVSID`), or if a member is undefined and could not be
+    /// inherited (`VTVSMD`). A value set naming a code nobody defined offers a
+    /// chooser with a blank option.
     ///
     /// # Examples
     ///
@@ -178,7 +234,7 @@ impl ArchetypeTerminology {
     /// use openehr::am::{ArchetypeTerminology, TermDefinition};
     ///
     /// let mut terms = BTreeMap::new();
-    /// for (code, text) in [("at1", "Sitting"), ("at2", "Standing")] {
+    /// for (code, text) in [("ac1", "Position"), ("at1", "Sitting"), ("at2", "Standing")] {
     ///     terms.insert(code.to_owned(), TermDefinition::new(text, None)?);
     /// }
     /// let terminology = ArchetypeTerminology::new("en", terms)?;
@@ -190,7 +246,7 @@ impl ArchetypeTerminology {
     ///
     /// // A member nobody defined is refused, not offered as a blank choice.
     /// let lying = BTreeSet::from(["at9".to_owned()]);
-    /// assert!(terminology.with_value_set("ac2", lying).is_err());
+    /// assert!(terminology.with_value_set("ac1", lying).is_err());
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn with_value_set(
@@ -199,16 +255,65 @@ impl ArchetypeTerminology {
         members: BTreeSet<String>,
     ) -> Result<Self, ParseError> {
         let ac_code = ac_code.into();
-        if members.is_empty() {
-            return Err(ParseError::invariant("ARCHETYPE_TERMINOLOGY", "VACDF"));
-        }
-        for member in &members {
-            if !self.defines(member) {
-                return Err(ParseError::new("ARCHETYPE_TERMINOLOGY", "VATDF", member));
-            }
-        }
+        self.check_value_set(&ac_code, &members)?;
         self.value_sets.insert(ac_code, members);
         Ok(self)
+    }
+
+    /// Re-runs every rule the builders apply, for a terminology that arrived
+    /// through `Deserialize`, which calls no constructor (`L10.1a`).
+    pub(super) fn check(&self) -> Result<(), ParseError> {
+        if !self.term_definitions.contains_key(&self.original_language) {
+            return Err(ParseError::new(
+                "ARCHETYPE_TERMINOLOGY",
+                "VOLT",
+                &self.original_language,
+            ));
+        }
+        for definitions in self.term_definitions.values() {
+            self.check_language(definitions)?;
+        }
+        for (ac_code, members) in &self.value_sets {
+            self.check_value_set(ac_code, members)?;
+        }
+        Ok(())
+    }
+
+    /// `VTLC`: "all term codes and constraint codes exist in all languages".
+    fn check_language(
+        &self,
+        definitions: &BTreeMap<String, TermDefinition>,
+    ) -> Result<(), ParseError> {
+        let untranslated = self.codes().find(|code| !definitions.contains_key(*code));
+        let added = definitions.keys().find(|code| !self.defines(code));
+        match untranslated.or(added.map(String::as_str)) {
+            Some(code) => Err(ParseError::new("ARCHETYPE_TERMINOLOGY", "VTLC", code)),
+            None => Ok(()),
+        }
+    }
+
+    fn check_value_set(&self, ac_code: &str, members: &BTreeSet<String>) -> Result<(), ParseError> {
+        if members.is_empty() {
+            return Err(ParseError::new(
+                "ARCHETYPE_TERMINOLOGY",
+                "a value set with no members",
+                ac_code,
+            ));
+        }
+        if !self.defines(ac_code) {
+            return Err(ParseError::new("ARCHETYPE_TERMINOLOGY", "VTVSID", ac_code));
+        }
+        let depth = self
+            .codes()
+            .map(NodeIdSyntax::specialisation_depth)
+            .max()
+            .unwrap_or_default();
+        for member in members {
+            if !self.defines(member) && NodeIdSyntax::specialisation_depth(member) >= depth {
+                return Err(ParseError::new("ARCHETYPE_TERMINOLOGY", "VTVSMD", member));
+            }
+        }
+        Ok(())
     }
 
     /// Adds an external binding, which this crate carries and never checks
@@ -247,6 +352,23 @@ impl ArchetypeTerminology {
         self.term_definitions
             .get(&self.original_language)?
             .get(code)
+    }
+
+    /// The definition of a code in `language`.
+    #[must_use]
+    pub fn definition_in(&self, language: &str, code: &str) -> Option<&TermDefinition> {
+        self.term_definitions.get(language)?.get(code)
+    }
+
+    /// Every language the terms are defined in, the original included, in
+    /// alphabetical order.
+    pub fn languages(&self) -> impl Iterator<Item = &str> {
+        self.term_definitions.keys().map(String::as_str)
+    }
+
+    /// Every `ac`-code that has a value set here.
+    pub fn value_set_codes(&self) -> impl Iterator<Item = &str> {
+        self.value_sets.keys().map(String::as_str)
     }
 
     /// The `at`-codes an `ac`-code admits, if it names a value set here.
@@ -289,13 +411,22 @@ mod tests {
 
     #[test]
     fn a_value_set_member_nobody_defined_is_refused() {
-        let terminology =
-            ArchetypeTerminology::new("en", definitions(&[("at0001", "Systolic")])).unwrap();
+        let terminology = ArchetypeTerminology::new(
+            "en",
+            definitions(&[("at0001", "Systolic"), ("ac0001", "Phases")]),
+        )
+        .unwrap();
         let err = terminology
             .clone()
             .with_value_set("ac0001", BTreeSet::from(["at0009".to_owned()]))
             .unwrap_err();
-        assert_eq!(err.reason, "VATDF");
+        assert_eq!((err.reason, err.input.as_str()), ("VTVSMD", "at0009"));
+        // The set's own code needs a definition as much as its members do.
+        let err = terminology
+            .clone()
+            .with_value_set("ac0002", BTreeSet::from(["at0001".to_owned()]))
+            .unwrap_err();
+        assert_eq!((err.reason, err.input.as_str()), ("VTVSID", "ac0002"));
 
         assert!(
             terminology
@@ -303,10 +434,108 @@ mod tests {
                 .with_value_set("ac0001", BTreeSet::from(["at0001".to_owned()]))
                 .is_ok()
         );
-        assert!(
+        let empty = terminology.with_value_set("ac0001", BTreeSet::new());
+        assert_eq!(empty.unwrap_err().reason, "a value set with no members");
+    }
+
+    /// `VTVSMD` is a rule over the flattened form: a specialised archetype's
+    /// value set may name a member its parent defines, and only its parent.
+    #[test]
+    fn a_value_set_member_a_parent_could_define_is_accepted() {
+        let terminology = ArchetypeTerminology::new(
+            "en",
+            definitions(&[("id1.1", "Child"), ("ac0.1", "Positions")]),
+        )
+        .unwrap();
+        let with = |member: &str| {
             terminology
-                .with_value_set("ac0002", BTreeSet::new())
-                .is_err()
+                .clone()
+                .with_value_set("ac0.1", BTreeSet::from([member.to_owned()]))
+        };
+        assert_eq!(
+            with("at4").unwrap().value_set_codes().collect::<Vec<_>>(),
+            ["ac0.1"]
+        );
+        assert_eq!(with("at0.4").unwrap_err().reason, "VTVSMD");
+        assert_eq!(with("at0.0.4").unwrap_err().reason, "VTVSMD");
+    }
+
+    /// `VTLC`, both ways round, and a language given twice.
+    #[test]
+    fn a_translation_defines_exactly_the_original_codes() {
+        let terminology = ArchetypeTerminology::new(
+            "en",
+            definitions(&[("id1", "Device"), ("id2", "Serial number")]),
+        )
+        .unwrap();
+        let reason = |language: &str, codes: &[(&str, &str)]| {
+            let err = terminology
+                .clone()
+                .with_translation(language, definitions(codes))
+                .unwrap_err();
+            (err.reason, err.input)
+        };
+        assert_eq!(
+            reason("de", &[("id1", "Gerät")]),
+            ("VTLC", "id2".to_owned())
+        );
+        assert_eq!(
+            reason("de", &[("id1", "Gerät"), ("id2", "Nummer"), ("id3", "?")]),
+            ("VTLC", "id3".to_owned())
+        );
+        assert_eq!(
+            reason("en", &[("id1", "Device"), ("id2", "Serial number")]),
+            ("the language is already defined", "en".to_owned())
+        );
+
+        let both = terminology
+            .with_translation("de", definitions(&[("id1", "Gerät"), ("id2", "Nummer")]))
+            .unwrap();
+        assert_eq!(both.languages().collect::<Vec<_>>(), ["de", "en"]);
+        assert_eq!(both.definition_in("de", "id2").unwrap().text(), "Nummer");
+        assert_eq!(both.definition("id2").unwrap().text(), "Serial number");
+        assert!(both.definition_in("fr", "id2").is_none());
+        assert!(both.definition_in("de", "id9").is_none());
+    }
+
+    /// `L10.1a`: JSON calls no constructor, so each rule is run again.
+    #[test]
+    fn a_terminology_from_json_is_checked_by_the_same_rules() {
+        let sound = ArchetypeTerminology::new(
+            "en",
+            definitions(&[("id1", "Device"), ("at1", "One"), ("ac1", "Set")]),
+        )
+        .unwrap()
+        .with_translation(
+            "de",
+            definitions(&[("id1", "Gerät"), ("at1", "Eins"), ("ac1", "Menge")]),
+        )
+        .unwrap()
+        .with_value_set("ac1", BTreeSet::from(["at1".to_owned()]))
+        .unwrap();
+        assert!(sound.check().is_ok());
+
+        let broken = |edit: &dyn Fn(&mut serde_json::Value)| {
+            let mut json = serde_json::to_value(&sound).unwrap();
+            edit(&mut json);
+            let read: ArchetypeTerminology = serde_json::from_value(json).unwrap();
+            read.check().unwrap_err().reason
+        };
+        assert_eq!(broken(&|j| j["original_language"] = "fr".into()), "VOLT");
+        assert_eq!(
+            broken(&|j| {
+                let german = j["term_definitions"]["de"].as_object_mut().unwrap();
+                german.remove("at1");
+            }),
+            "VTLC"
+        );
+        assert_eq!(
+            broken(&|j| j["value_sets"] = serde_json::json!({"ac2": ["at1"]})),
+            "VTVSID"
+        );
+        assert_eq!(
+            broken(&|j| j["value_sets"] = serde_json::json!({"ac1": ["at2"]})),
+            "VTVSMD"
         );
     }
 

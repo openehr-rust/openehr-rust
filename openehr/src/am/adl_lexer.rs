@@ -44,7 +44,10 @@ impl<'a> Lexer<'a> {
     pub(super) fn new(source: &'a str) -> Self {
         Self {
             source,
-            rest: source,
+            // A leading U+FEFF is the encoding's signature, not the text's
+            // first character (Unicode, "Byte Order Mark"), and `trim_start`
+            // does not count it as white space. Offsets still count it.
+            rest: source.strip_prefix('\u{feff}').unwrap_or(source),
         }
     }
 

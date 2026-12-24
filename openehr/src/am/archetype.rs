@@ -9,20 +9,25 @@
 //! | AOM2 rule | Checked | Why |
 //! | --- | --- | --- |
 //! | `VARDT` — definition type matches the identifier | yes | both are in hand |
-//! | `VATDF` — every `at`/`id`-code in the definition is defined | yes | the terminology is in hand |
-//! | `VACDF` — every `ac`-code names a value set | yes | as above |
-//! | `VATCD` — code specialisation depth within the archetype's own | yes | derived from the identifier |
+//! | `VARCN` — the root node's code is `id1` or `at0000`, one `.1` per level of specialisation, and is defined | yes | both are in hand |
+//! | `VATID` — a node's code is defined, where AOM2 requires it | partly | AOM2 requires it under a container and nowhere else. A container is known here by its cardinality, so one whose cardinality the author omitted is not recognised (`K15.36`) |
+//! | `VATDF` — every `at`-code a term constraint names is defined | partly | a code only a parent archetype can define is not looked up |
+//! | `VACDF` — every `ac`-code a term constraint names is defined | yes | whether it has a value set here is a different question, and it need not |
+//! | `VTLC`, `VTVSID`, `VTVSMD` — the terminology agrees with itself | yes | [`ArchetypeTerminology`]'s own rules, re-run for one that arrived as JSON |
+//! | `VATCD` — code specialisation depth within the archetype's own | yes | derived from the root node's code (`A-171`) |
 //! | `Inv_valid_assumed_value` — a `C_PRIMITIVE_OBJECT`'s `assumed_value` conforms to its own `constraint` | yes | needs the terminology, for a `C_TERMINOLOGY_CODE` naming an `ac`-code — `A-48`'s own residual, closed here rather than at `CPrimitiveObject::with_assumed_value`, which builds a node in isolation |
 //! | `VASID` — the `specialise` clause names the immediate parent | **no** | needs the parent artefact, which needs retrieval (`K15.24`) |
 //! | `VACSD` — concept depth is one greater than the parent's | **no** | as above |
 //!
-//! The two unchecked rules are stated rather than omitted, because an
-//! unenforced rule that nobody wrote down reads as an enforced one (`C0.9`).
+//! The unchecked rules are stated rather than omitted, because an unenforced
+//! rule that nobody wrote down reads as an enforced one (`C0.9`). For the ones
+//! checked in part, [`Archetype::undefined_codes`] lists every code that was
+//! let through undefined.
 
 use crate::am::constraint::is_c_string_pattern;
 use crate::am::{
-    ArchetypeHrid, ArchetypeTerminology, CComplexObject, CObject, CPrimitive, MultiplicityInterval,
-    NodeIdSyntax, PrimitiveValue, RmOverlay,
+    ArchetypeHrid, ArchetypeTerminology, CComplexObject, CObject, CPrimitive, CPrimitiveObject,
+    MultiplicityInterval, NodeIdSyntax, PrimitiveValue, RmOverlay,
 };
 use crate::base::{ArchetypeId, Date, DateTime, Duration, Time};
 use crate::error::ParseError;
@@ -97,10 +102,16 @@ impl Archetype {
     ///
     /// - `VARDT` — the definition's RM type name is not the class the
     ///   identifier says the archetype constrains.
-    /// - `VATDF` — the definition uses a node identifier the terminology does
-    ///   not define.
-    /// - `VACDF` — a `C_TERMINOLOGY_CODE` names an `ac`-code with no value set.
+    /// - `VARCN` — the root node's code is not a concept code, or is not
+    ///   defined.
+    /// - `VATID` — a node under a container has a code that is not defined.
+    /// - `VATDF`, `VACDF` — a `C_TERMINOLOGY_CODE` names an `at`- or `ac`-code
+    ///   that is not defined.
     /// - `VATCD` — a code is specialised more deeply than the archetype is.
+    /// - `VTLC`, `VTVSID`, `VTVSMD` — the terminology disagrees with itself.
+    ///
+    /// A code an ancestor could define is not refused for being undefined
+    /// here. [`Self::undefined_codes`] lists those.
     ///
     /// # Examples
     ///
@@ -117,16 +128,16 @@ impl Archetype {
     ///     let terminology = ArchetypeTerminology::new("en", terms)?;
     ///     Ok(Archetype::new(id.parse()?, parse_definition(definition)?, terminology))
     /// };
-    /// let cluster = "CLUSTER[id1] matches { items matches { ELEMENT[id2] } }";
+    /// let cluster = "CLUSTER[id1] matches { items cardinality matches {0..*} matches { ELEMENT[id2] } }";
     ///
     /// assert!(build("openEHR-EHR-CLUSTER.device.v1", cluster)?.is_ok());
     /// // The identifier says OBSERVATION; the definition constrains a CLUSTER.
     /// let vardt = build("openEHR-EHR-OBSERVATION.device.v1", cluster)?.unwrap_err();
     /// assert!(vardt.to_string().contains("VARDT"), "{vardt}");
     /// // id3 is used and never defined.
-    /// let undefined = "CLUSTER[id1] matches { items matches { ELEMENT[id3] } }";
-    /// let vatdf = build("openEHR-EHR-CLUSTER.device.v1", undefined)?.unwrap_err();
-    /// assert!(vatdf.to_string().contains("VATDF"), "{vatdf}");
+    /// let undefined = "CLUSTER[id1] matches { items cardinality matches {0..*} matches { ELEMENT[id3] } }";
+    /// let vatid = build("openEHR-EHR-CLUSTER.device.v1", undefined)?.unwrap_err();
+    /// assert!(vatid.to_string().contains("VATID"), "{vatid}");
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn new(
@@ -242,10 +253,17 @@ impl Archetype {
     }
 
     /// How deep in a specialisation hierarchy this archetype sits, derived from
-    /// its identifier: `blood_pressure` is 0, `blood_pressure-ambulatory` is 1.
+    /// its root node's code as AOM2 defines it: `id1` is 0, `id1.1` is 1
+    /// (`A-171`).
+    ///
+    /// Only where the root carries no code is the name counted instead, one
+    /// level for each hyphen, which was how ADL 1.4 wrote the lineage.
     #[must_use]
     pub fn specialisation_depth(&self) -> usize {
-        self.archetype_id.specialisations().count()
+        self.definition.node_id().map_or_else(
+            || self.archetype_id.specialisations().count(),
+            NodeIdSyntax::specialisation_depth,
+        )
     }
 
     /// Every node identifier the definition uses, in document order.
@@ -257,6 +275,49 @@ impl Archetype {
         }
         collect_from_attributes(self.definition.attributes(), &mut out);
         out
+    }
+
+    /// Every code the definition uses that this archetype's terminology does
+    /// not define, in document order: node identifiers, and the `at`-codes term
+    /// constraints name.
+    ///
+    /// [`Self::check`] refuses such a code wherever AOM2 requires the
+    /// definition and this artefact alone can show it missing. What is listed
+    /// here for an archetype that passed is the rest: a node whose meaning its
+    /// attribute gives, or a code only a parent archetype can define.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::collections::BTreeMap;
+    ///
+    /// use openehr::am::{Archetype, ArchetypeTerminology, TermDefinition, parse_definition};
+    ///
+    /// let terms = BTreeMap::from([("id1".to_owned(), TermDefinition::new("Weight", None)?)]);
+    /// let weight = Archetype::new(
+    ///     "openEHR-EHR-ELEMENT.weight.v1".parse()?,
+    ///     // One `DV_QUANTITY` under a single-valued attribute needs no term.
+    ///     parse_definition("ELEMENT[id1] matches { value matches { DV_QUANTITY[id2] } }")?,
+    ///     ArchetypeTerminology::new("en", terms)?,
+    /// )?;
+    /// assert_eq!(weight.undefined_codes(), ["id2"]);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn undefined_codes(&self) -> Vec<&str> {
+        let mut codes = self.node_ids();
+        codes.extend(
+            terminology_constraints(
+                self.definition.attributes(),
+                self.definition.attribute_tuples(),
+            )
+            .into_iter()
+            .filter(|code| code.starts_with("at")),
+        );
+        codes.retain(|code| {
+            *code != CPrimitiveObject::PRIMITIVE_NODE_ID && !self.terminology.defines(code)
+        });
+        codes
     }
 
     /// Re-runs the construction-time checks.
@@ -302,22 +363,50 @@ impl Archetype {
             return Err(ParseError::invariant("ARCHETYPE", "VARDT"));
         }
 
+        self.terminology.check()?;
+
+        // VATCD: a code may not be specialised more deeply than its archetype.
         let depth = self.specialisation_depth();
         for code in self.node_ids() {
-            // VATDF: every code the definition uses is defined.
-            if !self.terminology.defines(code) {
-                return Err(ParseError::new("ARCHETYPE", "VATDF", code));
-            }
-            // VATCD: a code may not be specialised more deeply than its archetype.
             if NodeIdSyntax::specialisation_depth(code) > depth {
                 return Err(ParseError::new("ARCHETYPE", "VATCD", code));
             }
         }
 
-        // VACDF: every ac-code a terminology constraint names has a value set.
-        for ac_code in terminology_constraints(self.definition.attributes()) {
-            if self.terminology.value_set(&ac_code).is_none() {
-                return Err(ParseError::new("ARCHETYPE", "VACDF", &ac_code));
+        // VARCN: the root's code has the one form AOM2 allows, and is defined
+        // here, whatever a parent defines.
+        if let Some(root) = self.definition.node_id()
+            && !(is_concept_code(root) && self.terminology.defines(root))
+        {
+            return Err(ParseError::new("ARCHETYPE", "VARCN", root));
+        }
+
+        // A code less specialised than the archetype was introduced by an
+        // ancestor, whose terminology is not in hand. AOM2 states these two
+        // rules over the flattened form, so such a code is not decided here
+        // (`undefined_codes` lists it).
+        let missing = |code: &str| {
+            !self.terminology.defines(code) && NodeIdSyntax::specialisation_depth(code) >= depth
+        };
+        let mut required = Vec::new();
+        codes_needing_a_definition(self.definition.attributes(), &mut required);
+        if let Some(code) = required.into_iter().find(|code| missing(code)) {
+            return Err(ParseError::new("ARCHETYPE", "VATID", code));
+        }
+
+        // VATDF, VACDF: the codes a term constraint names. AOM2 asks for an
+        // ac-code in the *current* archetype's terminology, so no ancestor is
+        // allowed for.
+        for code in terminology_constraints(
+            self.definition.attributes(),
+            self.definition.attribute_tuples(),
+        ) {
+            if code.starts_with("ac") {
+                if !self.terminology.defines(code) {
+                    return Err(ParseError::new("ARCHETYPE", "VACDF", code));
+                }
+            } else if missing(code) {
+                return Err(ParseError::new("ARCHETYPE", "VATDF", code));
             }
         }
 
@@ -353,26 +442,68 @@ fn collect_from_attributes<'a>(attributes: &'a [crate::am::CAttribute], out: &mu
     }
 }
 
-/// Every `ac`-code named by a terminology constraint in the tree. `VACDF`
-/// governs `ac`-codes specifically — "every `ac`-code a terminology
-/// constraint names has a value set" — and `constraint` may equally hold a
-/// plain `at`-code (an exact required value, needing no value set at all)
-/// since `A-51`'s second pass, so this filters on AOM2's own leader
-/// convention rather than treating every non-empty `constraint` as one.
-fn terminology_constraints(attributes: &[crate::am::CAttribute]) -> Vec<String> {
+/// Whether `code` can be an archetype's concept code: `id1` or `at0000`, then
+/// one `.1` for each level of specialisation (`VARCN`).
+fn is_concept_code(code: &str) -> bool {
+    ["id1", "at0000"].iter().any(|root| {
+        code.strip_prefix(root)
+            .is_some_and(|levels| levels.replace(".1", "").is_empty())
+    })
+}
+
+/// Every node identifier AOM2 requires a term definition for, below the root
+/// (`K15.36`): those under a container attribute. ADL 2 §4.3 asks for one on
+/// alternatives under a single-valued attribute too, and AOM2 §4.2 says those
+/// are optional. The two disagree, and AOM2 owns the validity rules
+/// (`spec/ambiguities.md`).
+///
+/// A container is known by its cardinality, as everywhere in this crate
+/// (`K15.32`): there is no table of Reference Model multiplicities to ask.
+fn codes_needing_a_definition<'a>(attributes: &'a [crate::am::CAttribute], out: &mut Vec<&'a str>) {
+    for attribute in attributes {
+        let needed = attribute.cardinality().is_some();
+        for child in attribute.children() {
+            if needed && let Some(id) = child.node_id() {
+                // AOM2 gives every inline primitive this one code, and no term.
+                if id != CPrimitiveObject::PRIMITIVE_NODE_ID {
+                    out.push(id);
+                }
+            }
+            codes_needing_a_definition(child.attributes(), out);
+        }
+    }
+}
+
+/// Every `at`- or `ac`-code a terminology constraint in the tree names, those
+/// in a tuple's rows included: an ordinal's codes are written there. Any other
+/// text is not one of the archetype's own codes and is left to the caller of
+/// `validate`.
+fn terminology_constraints<'a>(
+    attributes: &'a [crate::am::CAttribute],
+    tuples: &'a [crate::am::CAttributeTuple],
+) -> Vec<&'a str> {
+    let named = |primitive: &'a CPrimitiveObject| match primitive.constraint() {
+        CPrimitive::TerminologyCode {
+            constraint: Some(code),
+            ..
+        } if code.starts_with("ac") || code.starts_with("at") => Some(code.as_str()),
+        _ => None,
+    };
     let mut out = Vec::new();
+    for tuple in tuples {
+        for row in tuple.tuples() {
+            out.extend(row.members().iter().filter_map(named));
+        }
+    }
     for attribute in attributes {
         for child in attribute.children() {
-            if let CObject::Primitive(primitive) = child
-                && let crate::am::CPrimitive::TerminologyCode {
-                    constraint: Some(code),
-                    ..
-                } = primitive.constraint()
-                && code.starts_with("ac")
-            {
-                out.push(code.clone());
+            if let CObject::Primitive(primitive) = child {
+                out.extend(named(primitive));
             }
-            out.extend(terminology_constraints(child.attributes()));
+            out.extend(terminology_constraints(
+                child.attributes(),
+                child.attribute_tuples(),
+            ));
         }
     }
     out
@@ -461,9 +592,11 @@ fn assumed_value_conforms(
         (CPrimitive::TerminologyCode { constraint, .. }, PrimitiveValue::Text(code)) => {
             match constraint.as_deref() {
                 None | Some("") => true,
+                // With no value set here the set is external, or a parent's:
+                // nothing in hand can show the assumed value to be outside it.
                 Some(c) if c.starts_with("ac") => terminology
                     .value_set(c)
-                    .is_some_and(|set| set.contains(code)),
+                    .is_none_or(|set| set.contains(code)),
                 Some(c) => code == c,
             }
         }
@@ -492,8 +625,8 @@ pub const ROOT_OCCURRENCES: MultiplicityInterval = MultiplicityInterval::MANDATO
 mod tests {
     use super::*;
     use crate::am::{
-        CAttribute, CPrimitive, CPrimitiveObject, RmAttributeVisibility, RmOverlay, TermDefinition,
-        VersionStatus, VisibilityType,
+        CAttribute, CAttributeTuple, CPrimitive, CPrimitiveObject, CPrimitiveTuple, Cardinality,
+        RmAttributeVisibility, RmOverlay, TermDefinition, VersionStatus, VisibilityType,
     };
     use std::collections::{BTreeMap, BTreeSet};
 
@@ -550,16 +683,153 @@ mod tests {
         assert_eq!(err.reason, "VARDT");
     }
 
-    #[test]
-    fn a_node_the_terminology_does_not_define_is_refused() {
-        let err = Archetype::new(
-            "openEHR-EHR-OBSERVATION.blood_pressure.v2".parse().unwrap(),
-            observation(&[], vec![element("at0004")]),
-            ArchetypeTerminology::new("en", terms(&["id1"])).unwrap(),
+    /// An `OBSERVATION` whose root is `root` and whose `data` attribute is a
+    /// container, so that its children need terms.
+    fn contained(root: &str, children: Vec<CObject>) -> CComplexObject {
+        let data = CAttribute::container(
+            "data",
+            MultiplicityInterval::MANDATORY,
+            Cardinality::new(MultiplicityInterval::at_least(0).unwrap()),
+            children,
         )
-        .unwrap_err();
-        assert_eq!(err.reason, "VATDF");
-        assert_eq!(err.input, "at0004");
+        .unwrap();
+        CComplexObject::new(
+            "OBSERVATION",
+            Some(root.to_owned()),
+            Some(ROOT_OCCURRENCES),
+            vec![data],
+        )
+        .unwrap()
+    }
+
+    fn build(definition: CComplexObject, codes: &[&str]) -> Result<Archetype, ParseError> {
+        Archetype::new(
+            "openEHR-EHR-OBSERVATION.blood_pressure.v2".parse().unwrap(),
+            definition,
+            ArchetypeTerminology::new("en", terms(codes)).unwrap(),
+        )
+    }
+
+    fn coded(constraint: &str) -> CPrimitiveObject {
+        CPrimitiveObject::new(
+            "DV_CODED_TEXT",
+            Some(MultiplicityInterval::MANDATORY),
+            CPrimitive::TerminologyCode {
+                constraint: Some(constraint.to_owned()),
+                constraint_status: None,
+            },
+        )
+    }
+
+    /// `K15.36`, `A-170`: AOM2 requires a term for a node under a container
+    /// and not for one under a single-valued attribute, whose meaning the
+    /// attribute gives. Every such node used to be refused, as `VATDF`.
+    #[test]
+    fn a_node_needs_a_term_under_a_container_and_nowhere_else() {
+        let err = build(contained("id1", vec![element("id4")]), &["id1"]).unwrap_err();
+        assert_eq!((err.reason, err.input.as_str()), ("VATID", "id4"));
+        let defined = build(contained("id1", vec![element("id4")]), &["id1", "id4"]).unwrap();
+        assert!(defined.undefined_codes().is_empty());
+
+        // One child, then two alternatives, of a single-valued attribute.
+        let one = build(observation(&[], vec![element("id4")]), &["id1"]).unwrap();
+        assert_eq!(one.undefined_codes(), ["id4"]);
+        let two = observation(&[], vec![element("id4"), element("id5")]);
+        assert_eq!(
+            build(two, &["id1"]).unwrap().undefined_codes(),
+            ["id4", "id5"]
+        );
+    }
+
+    /// The rule reaches a container below a single-valued attribute.
+    #[test]
+    fn a_nested_container_node_needs_a_term_too() {
+        let inner = contained("id2", vec![element("id4")]);
+        let outer = |inner| observation(&[], vec![CObject::Complex(inner)]);
+        let err = build(outer(inner.clone()), &["id1"]).unwrap_err();
+        assert_eq!((err.reason, err.input.as_str()), ("VATID", "id4"));
+        assert!(build(outer(inner), &["id1", "id4"]).is_ok());
+    }
+
+    /// AOM2 gives every inline primitive one code, which has no term.
+    #[test]
+    fn a_primitives_fixed_code_needs_no_term() {
+        let flag = CPrimitiveObject::new(
+            "DV_BOOLEAN",
+            Some(MultiplicityInterval::MANDATORY),
+            CPrimitive::Boolean {
+                allow_true: true,
+                allow_false: true,
+            },
+        )
+        .with_node_id(CPrimitiveObject::PRIMITIVE_NODE_ID)
+        .unwrap();
+        let archetype = build(contained("id1", vec![CObject::Primitive(flag)]), &["id1"]).unwrap();
+        assert!(archetype.undefined_codes().is_empty());
+    }
+
+    /// `VARCN`: the root's code is `id1` or `at0000` and one `.1` a level, and
+    /// is defined here.
+    #[test]
+    fn the_root_carries_a_defined_concept_code() {
+        for root in ["id1", "at0000", "id1.1", "id1.1.1", "at0000.1"] {
+            assert!(
+                build(contained(root, Vec::new()), &[root]).is_ok(),
+                "{root}"
+            );
+            let err = build(contained(root, Vec::new()), &["id9"]).unwrap_err();
+            assert_eq!((err.reason, err.input.as_str()), ("VARCN", root));
+        }
+        for root in ["id2", "at0004", "id1.2", "id11", "ac1", "id1.1.0"] {
+            let err = build(contained(root, Vec::new()), &[root]).unwrap_err();
+            assert_eq!(err.reason, "VARCN", "{root}");
+        }
+    }
+
+    /// A specialised archetype holds only what it changes, so a code from an
+    /// earlier level is its ancestor's to define. It is listed, not refused; a
+    /// code of the archetype's own level has nobody else to define it.
+    #[test]
+    fn a_code_an_ancestor_could_define_is_listed_and_not_refused() {
+        let inherited = contained(
+            "id1.1",
+            vec![element("id4"), CObject::Primitive(coded("at7"))],
+        );
+        let archetype = build(inherited, &["id1.1"]).unwrap();
+        assert_eq!(archetype.undefined_codes(), ["id4", "at7"]);
+
+        let own_node = contained("id1.1", vec![element("id0.4")]);
+        assert_eq!(build(own_node, &["id1.1"]).unwrap_err().reason, "VATID");
+        let own_value = contained("id1.1", vec![CObject::Primitive(coded("at0.7"))]);
+        assert_eq!(build(own_value, &["id1.1"]).unwrap_err().reason, "VATDF");
+    }
+
+    /// `VATDF` is about the value codes a term constraint names, which nothing
+    /// checked (`A-170`): in an attribute, and in a tuple's row, where an
+    /// ordinal's codes are.
+    #[test]
+    fn a_value_code_a_constraint_names_is_defined() {
+        let direct = |code| observation(&[], vec![CObject::Primitive(coded(code))]);
+        let err = build(direct("at7"), &["id1"]).unwrap_err();
+        assert_eq!((err.reason, err.input.as_str()), ("VATDF", "at7"));
+        assert!(build(direct("at7"), &["id1", "at7"]).is_ok());
+
+        let symbol = CAttribute::single("symbol", MultiplicityInterval::MANDATORY, Vec::new());
+        let row = CPrimitiveTuple::new(vec![coded("at8")]).unwrap();
+        let tuple = CAttributeTuple::new(vec![symbol.unwrap()], vec![row]).unwrap();
+        let ordinal = |tuples| {
+            let object = CComplexObject::new("DV_ORDINAL", None, None, Vec::new()).unwrap();
+            observation(
+                &[],
+                vec![CObject::Complex(object.with_attribute_tuples(tuples))],
+            )
+        };
+        let err = build(ordinal(vec![tuple.clone()]), &["id1"]).unwrap_err();
+        assert_eq!((err.reason, err.input.as_str()), ("VATDF", "at8"));
+        assert!(build(ordinal(vec![tuple]), &["id1", "at8"]).is_ok());
+
+        // Not one of the archetype's own codes, so no rule here is about it.
+        assert!(build(direct("271649006"), &["id1"]).is_ok());
     }
 
     #[test]
@@ -607,28 +877,34 @@ mod tests {
         );
     }
 
-    /// `specialisation_depth` is derived from `ArchetypeHrid::specialisations`
-    /// now, not `ArchetypeId::specialisations` — the same `-`-splitting
-    /// rule, applied to `concept_id` instead of `domain_concept`.
+    /// `A-171`: the depth is the concept code's, as AOM2 defines it. ADL 2 does
+    /// not write the lineage into the name, so a hyphen there says nothing.
+    /// Only a root with no code at all leaves the name to go by.
     #[test]
-    fn specialisation_depth_counts_concept_id_segments() {
-        let unspecialised = Archetype::new(
-            "openEHR-EHR-OBSERVATION.blood_pressure.v2".parse().unwrap(),
-            observation(&[], Vec::new()),
-            ArchetypeTerminology::new("en", terms(&["id1"])).unwrap(),
-        )
-        .unwrap();
-        assert_eq!(unspecialised.specialisation_depth(), 0);
-
-        let specialised = Archetype::new(
-            "openEHR-EHR-OBSERVATION.blood_pressure-ambulatory.v2"
-                .parse()
-                .unwrap(),
-            observation(&[], Vec::new()),
-            ArchetypeTerminology::new("en", terms(&["id1"])).unwrap(),
-        )
-        .unwrap();
-        assert_eq!(specialised.specialisation_depth(), 1);
+    fn specialisation_depth_is_the_concept_codes() {
+        let depth = |name: &str, root: Option<&str>| {
+            let definition = CComplexObject::new(
+                "OBSERVATION",
+                root.map(str::to_owned),
+                Some(ROOT_OCCURRENCES),
+                Vec::new(),
+            );
+            Archetype::new(
+                format!("openEHR-EHR-OBSERVATION.{name}.v2")
+                    .parse()
+                    .unwrap(),
+                definition.unwrap(),
+                ArchetypeTerminology::new("en", terms(&[root.unwrap_or("id1")])).unwrap(),
+            )
+            .unwrap()
+            .specialisation_depth()
+        };
+        assert_eq!(depth("blood_pressure", Some("id1")), 0);
+        assert_eq!(depth("ambulatory", Some("id1.1")), 1);
+        assert_eq!(depth("ambulatory", Some("at0000.1.1")), 2);
+        assert_eq!(depth("blood_pressure-ambulatory", Some("id1")), 0);
+        assert_eq!(depth("blood_pressure", None), 0);
+        assert_eq!(depth("blood_pressure-ambulatory", None), 1);
     }
 
     #[test]
@@ -643,48 +919,44 @@ mod tests {
 
         // The same code is legitimate one specialisation level down.
         assert!(
-            Archetype::new(
-                "openEHR-EHR-OBSERVATION.blood_pressure-ambulatory.v2"
-                    .parse()
-                    .unwrap(),
-                observation(&[], vec![element("id2.1")]),
-                ArchetypeTerminology::new("en", terms(&["id1", "id2.1"])).unwrap(),
+            build(
+                contained("id1.1", vec![element("id2.1")]),
+                &["id1.1", "id2.1"]
             )
             .is_ok()
         );
     }
 
     #[test]
-    fn a_terminology_constraint_naming_no_value_set_is_refused() {
-        let coded = CObject::Primitive(CPrimitiveObject::new(
-            "DV_CODED_TEXT",
-            Some(MultiplicityInterval::MANDATORY),
-            CPrimitive::TerminologyCode {
-                constraint: Some("ac0001".to_owned()),
-                constraint_status: None,
-            },
-        ));
-        let terminology = ArchetypeTerminology::new("en", terms(&["id1"])).unwrap();
-        let err = Archetype::new(
-            "openEHR-EHR-OBSERVATION.blood_pressure.v2".parse().unwrap(),
-            observation(&[], vec![coded.clone()]),
-            terminology,
-        )
-        .unwrap_err();
-        assert_eq!(err.reason, "VACDF");
-
-        let with_set = ArchetypeTerminology::new("en", terms(&["id1", "at0010"]))
-            .unwrap()
-            .with_value_set("ac0001", BTreeSet::from(["at0010".to_owned()]))
-            .unwrap();
-        assert!(
-            Archetype::new(
-                "openEHR-EHR-OBSERVATION.blood_pressure.v2".parse().unwrap(),
-                observation(&[], vec![coded]),
-                with_set,
+    fn a_terminology_constraint_naming_an_undefined_ac_code_is_refused() {
+        let named = |root| {
+            CComplexObject::new(
+                "OBSERVATION",
+                Some(String::from(root)),
+                Some(ROOT_OCCURRENCES),
+                vec![
+                    CAttribute::single(
+                        "data",
+                        MultiplicityInterval::MANDATORY,
+                        vec![CObject::Primitive(coded("ac0001"))],
+                    )
+                    .unwrap(),
+                ],
             )
-            .is_ok()
+            .unwrap()
+        };
+        let err = build(named("id1"), &["id1"]).unwrap_err();
+        assert_eq!((err.reason, err.input.as_str()), ("VACDF", "ac0001"));
+        // The rule names the *current* archetype's terminology, so being
+        // specialised is no excuse.
+        assert_eq!(
+            build(named("id1.1"), &["id1.1"]).unwrap_err().reason,
+            "VACDF"
         );
+
+        // Defined, with no value set: its members are in an external
+        // terminology or a parent. That is allowed (`K15.36`).
+        assert!(build(named("id1"), &["id1", "ac0001"]).is_ok());
     }
 
     #[test]
@@ -1002,17 +1274,19 @@ mod tests {
 
     #[test]
     fn a_terminology_code_assumed_value_is_checked_against_the_value_set() {
-        let coded = CPrimitiveObject::new(
-            "DV_CODED_TEXT",
-            Some(MultiplicityInterval::MANDATORY),
-            CPrimitive::TerminologyCode {
-                constraint: Some("ac0001".to_owned()),
-                constraint_status: None,
-            },
-        )
-        .with_assumed_value(crate::am::PrimitiveValue::Text("at0099".to_owned()));
-        let terminology = ArchetypeTerminology::new("en", terms(&["id1", "at0010"]))
-            .unwrap()
+        let coded = coded("ac0001")
+            .with_assumed_value(crate::am::PrimitiveValue::Text("at0099".to_owned()));
+        let bare = ArchetypeTerminology::new("en", terms(&["id1", "ac0001", "at0010"])).unwrap();
+        // With no value set here, nothing in hand can contradict the value.
+        assert!(
+            Archetype::new(
+                "openEHR-EHR-OBSERVATION.blood_pressure.v2".parse().unwrap(),
+                observation(&[], vec![CObject::Primitive(coded.clone())]),
+                bare.clone(),
+            )
+            .is_ok()
+        );
+        let terminology = bare
             .with_value_set("ac0001", BTreeSet::from(["at0010".to_owned()]))
             .unwrap();
         let err = Archetype::new(
@@ -1065,7 +1339,7 @@ mod tests {
     fn deserialization_bypasses_the_constructor_and_check_catches_it() {
         let archetype = Archetype::new(
             "openEHR-EHR-OBSERVATION.blood_pressure.v2".parse().unwrap(),
-            observation(&[], vec![element("at0004")]),
+            contained("id1", vec![element("at0004")]),
             ArchetypeTerminology::new("en", terms(&["id1", "at0004"])).unwrap(),
         )
         .unwrap();
@@ -1079,7 +1353,7 @@ mod tests {
             .remove("at0004");
         let smuggled: Archetype = serde_json::from_value(json).unwrap();
 
-        assert_eq!(smuggled.check().unwrap_err().reason, "VATDF");
+        assert_eq!(smuggled.check().unwrap_err().reason, "VATID");
     }
 
     #[test]
