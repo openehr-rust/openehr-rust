@@ -42,6 +42,19 @@ fn a_marker_is_carried_by_the_node_it_is_written_before() {
 }
 
 #[test]
+fn a_marker_names_a_node_identifier() {
+    for error in [
+        SiblingOrder::before("Severity").unwrap_err(),
+        SiblingOrder::after("").unwrap_err(),
+    ] {
+        assert_eq!(
+            (error.kind, error.reason),
+            ("SIBLING_ORDER", "malformed node identifier")
+        );
+    }
+}
+
+#[test]
 fn a_malformed_marker_is_refused_where_it_goes_wrong() {
     for (marked, reason) in [
         ("after ELEMENT[id2]", "expected `[`"),
@@ -57,15 +70,23 @@ fn a_malformed_marker_is_refused_where_it_goes_wrong() {
 #[test]
 fn every_kind_of_node_can_carry_a_marker() {
     let after = SiblingOrder::after("id3").unwrap();
-    for node in [
-        "ELEMENT[id0.2]",
-        "C_STRING[id0.2]",
-        "allow_archetype CLUSTER[id0.2]",
-        "use_archetype CLUSTER[id0.2, openEHR-EHR-CLUSTER.device.v1]",
-        "use_node ELEMENT[id0.2] /items[id4]",
+    for (node, kind) in [
+        ("ELEMENT[id0.2]", "C_COMPLEX_OBJECT"),
+        ("String[id0.2]", "C_PRIMITIVE_OBJECT"),
+        ("allow_archetype CLUSTER[id0.2]", "ARCHETYPE_SLOT"),
+        (
+            "use_archetype CLUSTER[id0.2, openEHR-EHR-CLUSTER.device.v1]",
+            "C_ARCHETYPE_ROOT",
+        ),
+        (
+            "use_node ELEMENT[id0.2] /items[id4]",
+            "C_COMPLEX_OBJECT_PROXY",
+        ),
     ] {
         let text = format!("CLUSTER[id1.1] matches {{ items matches {{ after [id3] {node} }} }}");
-        assert_eq!(children(&text)[0].sibling_order(), Some(&after), "{node}");
+        let nodes = children(&text);
+        assert_eq!(serde_json::to_value(&nodes[0]).unwrap()["_type"], kind);
+        assert_eq!(nodes[0].sibling_order(), Some(&after), "{node}");
     }
 }
 
