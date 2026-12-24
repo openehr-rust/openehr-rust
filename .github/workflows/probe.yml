@@ -1,0 +1,28 @@
+name: Fuzz concurrency probe
+on:
+  push:
+    branches: [ci-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: probe ${{ matrix.rep }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rep: [1, 2]
+    env:
+      RUSTUP_TOOLCHAIN: nightly
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install nightly --profile minimal && lscpu
+      - run: cargo install cargo-fuzz --locked
+      - run: cargo fuzz build --fuzz-dir ../openehr-fuzz
+        working-directory: openehr
+      - run: |
+          for j in ${{ matrix.rep == 1 && '1 2 4' || '4 2 1' }}; do
+            git clean -fdxq openehr-fuzz/corpus
+            FUZZ_JOBS=$j bin/fuzz-targets openehr 60 > /tmp/log.$j
+            grep -E '^openehr-fuzz [a-z0-9_]+: exit' /tmp/log.$j | sed "s/^/PROBE rep=${{ matrix.rep }} jobs=$j /"
+          done
