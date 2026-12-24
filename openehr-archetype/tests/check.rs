@@ -214,6 +214,9 @@ fn a_leading_byte_order_mark_is_decoding_not_text() {
     let mut late = ADL2_OK.as_bytes().to_vec();
     late.splice(0..0, b"\n\xEF\xBB\xBF".iter().copied());
     assert_eq!(check_bytes(&late).kind(), VerdictKind::Refused);
-    // `read` takes text and removes nothing.
-    assert!(openehr_archetype::read(&format!("\u{feff}{ADL2_OK}")).is_err());
+    // `read` takes text and removes nothing: `openehr`'s header reader skips
+    // the mark (`lib:A-172`), and an offset past it counts it.
+    let marked = format!("\u{feff}{}", adl2_sibling_order());
+    let at = |source: &str| openehr_archetype::read(source).unwrap_err().offset();
+    assert_eq!(at(&marked), at(&marked[3..]).map(|offset| offset + 3));
 }

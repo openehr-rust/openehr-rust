@@ -127,12 +127,10 @@ pub fn check_source(source: &str) -> Verdict {
 ///
 /// A leading UTF-8 byte-order mark (`EF BB BF`) is removed before the text is
 /// read. It is an encoding signature, not text (Unicode §23.8), so removing it
-/// is decoding, not a rule about the archetype (`FC1`). Without this, 587 of
-/// the 1,972 files of the `openEHR/adl-archetypes` corpus were refused by the
-/// header readers, which read the mark as the first character of `archetype`
-/// (run 2026-12-17). Offsets and positions in a refusal then count from the
-/// first character after the mark. [`crate::read()`] takes text, not bytes,
-/// and removes nothing.
+/// is decoding, not a rule about the archetype (`FC1`). Offsets and positions
+/// in a refusal then count from the first character after the mark.
+/// [`crate::read()`] takes text, not bytes, and removes nothing; `openehr`'s
+/// header readers skip a mark themselves since `lib:A-172`, and count it.
 ///
 /// # Examples
 ///

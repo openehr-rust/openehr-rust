@@ -32,7 +32,7 @@ Doctests count as tests: they compile and run in CI (`T13.8`).
 ## Totals
 
 Counted mechanically from the tables below, with every requirement id in
-`spec/*.md` checked to appear exactly once — **394 ids, 394 covered, none
+`spec/*.md` checked to appear exactly once — **396 ids, 396 covered, none
 missing**. CI checks this sentence and the newest column of the status table
 against the rows (`A-117`).
 

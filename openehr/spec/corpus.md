@@ -620,7 +620,7 @@ own examples of a specialisation-depth fault, refused as `VATCD`. Two name an
 
 On its first run the test built 684 files, and the refusals were this crate's
 faults more often than the files': `A-171` accounted for 129 of them and
-`A-172` for 99. `A-170` was fixed before that run.
+`A-172` for 99 (106 `.adls` files begin with the mark; 7 were refused for another reason first). `A-170` was fixed before that run.
 
 openEHR's repository also has files written to break one rule each. Most could
 not be used as they are, because an unrelated fault is refused first. In a
