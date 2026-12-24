@@ -3,9 +3,9 @@
 Release notes with their reasoning live in [`CHANGELOG.md`](CHANGELOG.md); this
 page is the short form, plus what is coming and how to reach a human.
 
-## 0.17.0, not yet published
+## 0.17.0, 2026-12-24
 
-All eight crates move to 0.17.0, a minor release with breaking changes.
+All eight crates are published at 0.17.0, a minor release with breaking changes.
 
 **Times are compared by what they mean.** A time without seconds, `09:00Z`, used
 to count as exactly nine o'clock, so an encounter ending in the minute it began
@@ -339,7 +339,7 @@ that mentions this project; a written statement.
 Every claim below is backed by something in the repository that can be run or
 read. Nothing else about this project should be quoted as verified.
 
-- Eight crates on crates.io at 0.16.0, released 2026-12-16, implementing the
+- Eight crates on crates.io at 0.17.0, released 2026-12-24, implementing the
   openEHR Reference Model in Rust with SQL persistence for six engines.
 - **`openehr-sqlite` is at conformance level Verified** — a complete store,
   re-checked in continuous integration on every commit. Three dialects
