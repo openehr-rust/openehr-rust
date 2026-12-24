@@ -2459,6 +2459,10 @@ What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
       `template` files (`description` was done 2026-12-24, `K15.37`). The first two of what
       `openehr/spec/corpus.md` run 12 lists as refused are the largest groups:
       `SIBLING_ORDER` and the ADL 1.5 forms. — **M**
+- [ ] **Containers with no written `cardinality`** (`K15.38`,
+      `openehr/spec/ambiguities.md`): 25 corpus files are refused as `VACSO`.
+      Telling a container from a single-valued attribute needs a table of the
+      Reference Model in `openehr::am`; `assets/rm-1.1.0-model.json` has it. — **M**
 
 ## Done (condensed; full evidence in `git show 4761700:tasks.md`)
 

@@ -25,6 +25,7 @@
 //! | Validating data against an archetype | `K15.18`–`K15.23` | **here** (`validate`) |
 //! | Retrieval, CKM included | `K15.24`–`K15.27` | **here** (`repository`, `validate`) |
 //! | Which nodes need a term, and what is left undecided | `K15.36` | **here** ([`Archetype::undefined_codes`]) |
+//! | What an attribute leaves unstated is the Reference Model's | `K15.38` | **here** ([`CAttribute::existence`], `validate`) |
 //! | An unstated `occurrences` stays unstated and is inferred only by AOM2's own rule | `K15.32` | **here** ([`CObject::effective_occurrences`]; `A-71`) |
 //!
 //! **So this crate can tell you whether a `COMPOSITION` conforms to an

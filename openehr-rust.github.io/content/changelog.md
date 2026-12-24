@@ -7,8 +7,19 @@ together.
 
 ## Unreleased
 
+**If you validate records against archetypes read from ADL, upgrade.** Versions
+through 0.17.0 report conforming records as violations, and pass some that are
+not (`lib:A-173`, `lib:A-174`).
+
+What can stop your code compiling:
+
+- `am::CAttribute::existence` returns `Option<&MultiplicityInterval>`. `None`
+  means the archetype states none.
+
 What can behave differently:
 
+- `am::validate_against_archetype` and `validate_with_repository` report fewer
+  violations and find some they missed (first two entries below).
 - `am::Archetype::new` and `check` accept archetypes they refused, and refuse a
   few they accepted. The rules they name have changed too.
 - `Archetype::specialisation_depth` can return a different number.
@@ -17,6 +28,14 @@ What can behave differently:
 
 What changed, in detail:
 
+- **What an archetype leaves unstated is no longer a violation** (`lib:K15.38`).
+  Mentioning an optional attribute does not make it required (`lib:A-173`), a list
+  with no written `cardinality` is not limited to one member (`lib:A-175`), and an
+  attribute with no child constraints allows any value (`lib:A-176`).
+- **Two broken constraints are now reported** (`lib:A-174`): an attribute the
+  archetype prohibits, and a required child of an attribute that is absent.
+- The JSON form of an archetype leaves out an unstated `existence`. One written by
+  an earlier version has it filled in as `1..1`; read the ADL again to correct it.
 - **An ADL 2 file can become an `Archetype`** (`lib:K15.35`). `am::parse_language`
   and `am::parse_terminology` read the two sections that had no reader; with
   `parse_adl2_header` and `parse_definition` they supply all of

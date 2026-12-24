@@ -158,16 +158,15 @@
 //! [`crate::am::CAttribute::single`] and
 //! [`crate::am::CAttribute::container`] are different constructors in this
 //! crate, and choosing between them needs to know whether the Reference
-//! Model's own attribute is multiple-valued — again, a fact this parser has
+//! Model's own attribute is multiple-valued — a fact this parser has
 //! no table for. The rule here is syntactic instead: an attribute whose text
 //! states `cardinality matches {...}` is built as a container; one that does
 //! not is built as single-valued, even where the underlying RM attribute is
 //! actually a `List` or `Set` whose archetype simply never narrowed its
-//! default cardinality. A real archetype relying on that default would
-//! parse as single-valued here, which is a misreading of the artefact, not
-//! a refusal of it — stated here because it is the one simplification in
-//! this module that can produce a *wrong* tree rather than an honest
-//! refusal, and a reader needs to know that going in.
+//! default cardinality. ADL 2 says to do so; AOM2 and openEHR's own archetypes
+//! do not (`spec/ambiguities.md`). The one consequence is here: a child under
+//! such an attribute that states an upper bound above 1 is refused (`VACSO`).
+//! `am::validate` does not limit the data to one (`K15.38`).
 
 use super::archetype_hrid::is_identifier;
 use super::cadl_lexer::{Lexer, Token};
@@ -799,10 +798,13 @@ fn c_attribute_def_inner(lexer: &mut Lexer<'_>) -> Result<AttributeDef, CadlErro
         expect_symbol(lexer, '{')?;
         let e = parse_existence(lexer)?;
         expect_symbol(lexer, '}')?;
-        e
+        Some(e)
     } else {
-        // AOM2's own stated default for an unstated `existence`: required.
-        MultiplicityInterval::MANDATORY
+        // Unstated means the Reference Model decides (`K15.38`). It is not
+        // filled in, as `occurrences` is not: this once said `MANDATORY`, and
+        // every optional attribute an archetype mentioned became required
+        // (`A-173`).
+        None
     };
 
     let cardinality = if peek_keyword(lexer, "cardinality") {
@@ -866,7 +868,7 @@ fn c_attribute_def_inner(lexer: &mut Lexer<'_>) -> Result<AttributeDef, CadlErro
 /// `c_attribute_tuple : '[' rm_attribute_id ( ',' rm_attribute_id )* ']'
 /// SYM_MATCHES '{' c_primitive_tuple ( ',' c_primitive_tuple )* '}' ;`
 ///
-/// Each co-varying attribute is built `CAttribute::single`, `MANDATORY` —
+/// Each co-varying attribute is built `CAttribute::single`, with neither —
 /// the grammar states no `c_existence`/`c_cardinality` of its own for one,
 /// and AOM2's own tuple examples (`{units, magnitude}`,
 /// `{value, symbol}`) are always single, mandatory values, which is the
@@ -884,7 +886,7 @@ fn c_attribute_tuple(lexer: &mut Lexer<'_>) -> Result<CAttributeTuple, CadlError
         members.push(built(
             name_offset,
             "C_ATTRIBUTE",
-            CAttribute::single(name, MultiplicityInterval::MANDATORY, Vec::new()),
+            CAttribute::single(name, None::<MultiplicityInterval>, Vec::new()),
         )?);
         if !consume_symbol_if(lexer, ',') {
             break;

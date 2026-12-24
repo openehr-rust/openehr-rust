@@ -32,7 +32,7 @@ Doctests count as tests: they compile and run in CI (`T13.8`).
 ## Totals
 
 Counted mechanically from the tables below, with every requirement id in
-`spec/*.md` checked to appear exactly once — **397 ids, 397 covered, none
+`spec/*.md` checked to appear exactly once — **398 ids, 398 covered, none
 missing**. CI checks this sentence and the newest column of the status table
 against the rows (`A-117`).
 
@@ -94,11 +94,11 @@ with `A-133` and `A-134`: 377 ids, 302 **•**; then `L10.24`, with `A-135`: 378
 `A-139`: 382 ids, 307 **•**; then `Q12.7h`, with `A-140`: 383 ids, 308 **•**; then `Q12.7i`, with
 `A-141`: 384 ids, 309 **•**; then `Q12.7j`, with `A-142`: 385 ids, 310 **•**; then `Q12.7k`, with
 `A-143`: 386 ids, 311 **•**; then `Q12.7l`, with `A-144`: 387 ids, 312 **•**; then `Q12.7m`, with
-`A-146`: 388 ids, 313 **•**; then `Q12.9f`, with `A-154`: 389 ids, 314 **•**; then `Q12.9g` and `Q12.9h`, the `VERSION` class and root predicates: 391 ids, 316 **•**; then `Q12.9i`, with `A-157`: 392 ids, 317 **•**; then `Q12.9j`, with `A-163`: 393 ids, 318 **•**; then `K15.35` and `K15.36`, with `A-170`–`A-172`, 2026-12-24: 396 ids, 321 **•**; then `K15.37`: 397 ids, 322 **•**.
+`A-146`: 388 ids, 313 **•**; then `Q12.9f`, with `A-154`: 389 ids, 314 **•**; then `Q12.9g` and `Q12.9h`, the `VERSION` class and root predicates: 391 ids, 316 **•**; then `Q12.9i`, with `A-157`: 392 ids, 317 **•**; then `Q12.9j`, with `A-163`: 393 ids, 318 **•**; then `K15.35` and `K15.36`, with `A-170`–`A-172`, 2026-12-24: 396 ids, 321 **•**; then `K15.37`: 397 ids, 322 **•**; then `K15.38`, with `A-173`–`A-176`: 398 ids, 323 **•**.
 
 | Status | 2026-12-13 | 2026-12-12 | 2026-09-03 | 2026-08-30 | 2026-08-26 | 2026-07-31 |
 | --- | --- | --- | --- | --- | --- | --- |
-| • verified | 322 | 288 | 271 | 268 | 258 | 175 |
+| • verified | 323 | 288 | 271 | 268 | 258 | 175 |
 | doc | 33 | 33 | 33 | 33 | 33 | 30 |
 | **spec** — in force, unimplemented | 16 | 16 | 16 | 18 | 28 | — |
 | type | 13 | 13 | 13 | 13 | 13 | — |
@@ -106,7 +106,7 @@ with `A-133` and `A-134`: 377 ids, 302 **•**; then `L10.24`, with `A-135`: 378
 | ? implemented, untested | 3 | 3 | 3 | 3 | 3 | 54 |
 | withdrawn | 1 | 1 | 1 | 1 | 1 | — |
 | open | 0 | 0 | 0 | 0 | 0 | 4 |
-| **total requirements** | **397** | **362** | **346** | **344** | **344** | 269 |
+| **total requirements** | **398** | **362** | **346** | **344** | **344** | 269 |
 
 The **spec** rows are §15 plus `S1.21`, added on 2026-08-26 when `S1.4` was
 withdrawn and the Archetype Model brought into scope. There were 32 of them that
@@ -568,9 +568,10 @@ off **spec** when the code implements it *and* a named test exercises it
 | K15.24–K15.27 | • | `am::repository::tests::a_resolved_archetype_without_provenance_says_so`, `…a_resolved_archetype_with_provenance_carries_it`, `…each_failure_kind_names_what_happened`, `…a_fixed_repository_can_stand_in_for_a_real_one_in_a_test`; `am::validate::tests::a_repository_resolved_filler_validates_the_same_subtree`, `…a_retrieval_failure_is_unchecked_and_names_what_happened`, `…a_repository_returning_a_different_archetype_is_unchecked_not_used`, `…unestablished_provenance_is_unchecked_unless_the_caller_opts_in`. **Scope:** resolves `C_ARCHETYPE_ROOT` fillers only. An `ARCHETYPE_SLOT` is checked against its own `is_closed`/`any_allowed()` rule through `crate::path::Node::archetype_details` (`A-60`, `…a_closed_slot_that_was_filled_anyway_is_a_violation`); a slot restricted by `include`/`exclude` assertions carries them (`A-66`) and does not evaluate them — `K15.10`'s remainder — so its filler is reported unchecked, naming the filler's archetype id |
 | K15.28–K15.29 | spec | the boundaries this section does **not** move: authoring, publishing, AQL execution |
 | K15.30–K15.31 | spec | the honesty gate while the rest is unbuilt — refuse, and do not describe a parser as archetype support |
-| K15.32 | • | `am::constraint::tests::effective_occurrences_follows_aom2s_rule_and_defers_only_for_a_proxy`, `…an_unstated_occurrences_is_absent_on_the_wire_and_a_stated_one_round_trips`; `am::cadl::tests::occurrences_omitted_on_a_non_root_node_is_carried_unstated_and_inferred_from_its_owner`, `…a_real_published_archetypes_definition_is_parsed_whole`; `am::validate::tests::an_unstated_occurrences_is_checked_against_the_value_aom2_infers`. **Scope:** the Reference Model multiplicity half of the rule is the one stated assumption — an attribute built without a cardinality is single-valued (`A-71`'s residual) |
+| K15.32 | • | `am::constraint::tests::effective_occurrences_follows_aom2s_rule_and_defers_only_for_a_proxy`, `…an_unstated_occurrences_is_absent_on_the_wire_and_a_stated_one_round_trips`; `am::cadl::tests::occurrences_omitted_on_a_non_root_node_is_carried_unstated_and_inferred_from_its_owner`, `…a_real_published_archetypes_definition_is_parsed_whole`; `am::validate::tests::an_unstated_occurrences_is_checked_against_the_value_aom2_infers`. **Scope:** the Reference Model multiplicity half of the rule is the one stated assumption — `effective_occurrences` takes an attribute built without a cardinality as single-valued (`A-71`'s residual); validation does not hold data to it (`K15.38`) |
 | K15.33 | • | `cadl_contract::public_parser_covers_primitive_families` parses comma-separated date/time/date-time lists without whitespace and comma-decimal time/date-time/duration values; `cadl_lexer::tests::read_iso8601_distinguishes_list_commas_from_decimal_signs` asserts the lexical boundary (`A-85`) |
 | K15.34 | • | `cadl_contract::nesting_is_accepted_to_the_bound_and_refused_beyond_it`: 64 blocks parse, 65 and 100,000 are refused, and siblings do not accumulate (`A-98`) |
 | K15.35 | • | `archetype_sections::a_language_section_is_read_whole`, `…a_terminology_section_is_read_whole`, `…the_sections_of_one_file_build_an_archetype`, `…odin_with_nothing_to_hold_it_is_refused_by_name`, `…malformed_odin_is_refused_where_it_goes_wrong`, `…string_escapes_are_decoded`, `…nesting_is_bounded`, `…a_value_set_or_binding_rule_is_reported_at_its_entry`, `…a_term_rule_is_reported_at_its_entry`, `…a_language_rule_is_reported_at_its_entry`; `am::terminology::tests::a_translation_defines_exactly_the_original_codes`, `…a_terminology_from_json_is_checked_by_the_same_rules`. **Scope:** `VTSD`, `VTTBK`, `VTCBK` and `VOTM` are not checked |
 | K15.36 | • | `am::archetype::tests::a_node_needs_a_term_under_a_container_and_nowhere_else`, `…a_nested_container_node_needs_a_term_too`, `…a_primitives_fixed_code_needs_no_term`, `…the_root_carries_a_defined_concept_code`, `…a_code_an_ancestor_could_define_is_listed_and_not_refused`, `…a_value_code_a_constraint_names_is_defined`, `…a_terminology_constraint_naming_an_undefined_ac_code_is_refused`, `…specialisation_depth_is_the_concept_codes`; `am::validate::tests::a_c_terminology_code_checks_against_the_archetypes_own_value_set`. **Scope:** a container whose cardinality the author omitted is not recognised |
 | K15.37 | • | `archetype_sections::a_description_section_is_read_whole`, `…a_description_states_only_what_was_written`, `…a_description_rule_is_reported_at_its_entry` |
+| K15.38 | • | `archetype_existence::an_attribute_with_no_stated_existence_may_be_absent`, `…a_prohibited_attribute_that_is_present_is_a_violation`, `…a_required_child_of_an_absent_attribute_is_a_violation`, `…a_container_with_no_stated_cardinality_holds_as_many_as_the_model_allows`, `…an_attribute_with_no_child_constraints_allows_any_value`, `…a_cardinality_applies_to_an_empty_container_only_where_the_model_requires_it` |

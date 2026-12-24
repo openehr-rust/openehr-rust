@@ -4,8 +4,9 @@
 //!
 //! [`validate_against_archetype`] walks an RM instance against an
 //! [`Archetype`]'s `definition` in parallel, attribute by attribute, and
-//! reports every place the instance does not conform: a missing mandatory
-//! attribute (`existence`), too many or too few of something (`cardinality`,
+//! reports every place the instance does not conform: an attribute missing
+//! where the archetype requires it or present where it prohibits it
+//! (`existence`), too many or too few of something (`cardinality`,
 //! `occurrences`), a node identifier or RM class that does not match, and a
 //! primitive value outside what its `C_PRIMITIVE` permits.
 //!
@@ -36,6 +37,13 @@
 //! third, a slot restricted by `include`/`exclude` assertions, carries them
 //! (`A-66`) without evaluating them (`K15.10`'s remainder), so its filler is
 //! reported unchecked, naming the filler's own archetype id.
+//!
+//! # What the archetype does not state is the Reference Model's
+//!
+//! `existence`, `cardinality` and `occurrences` are written only to narrow what
+//! the Reference Model already says. Where one is not written nothing is
+//! reported for it here: whether the record keeps the Reference Model's own rule
+//! is [`crate::validation`]'s verdict (`K15.38`, `K15.19`).
 //!
 //! # `K15.20`: no partial pass
 //!
@@ -593,24 +601,37 @@ fn walk_attribute(
     }
     let children = node.children(attribute.rm_attribute_name());
 
-    if children.is_empty() {
-        if attribute.existence().lower() > 0 {
-            ctx.violation(archetype_id, &attr_path, "Existence");
-        }
+    // Only what the archetype states is checked here. An unstated `existence`
+    // is the Reference Model's, and whether the record satisfies that is
+    // `crate::validation`'s verdict, not this one (`K15.19`, `K15.38`).
+    let present = usize::from(!children.is_empty());
+    if attribute
+        .existence()
+        .is_some_and(|existence| !permits(existence, present))
+    {
+        ctx.violation(archetype_id, &attr_path, "Existence");
         return;
     }
 
-    let permitted = match attribute.cardinality() {
-        Some(cardinality) => permits(cardinality.interval(), children.len()),
-        // No cardinality means the attribute is single-valued, and
-        // `crate::path::Node::children` only ever returns more than one node
-        // for a genuine container attribute — but an archetype whose author
-        // forgot to declare one is a defect the instance should not appear
-        // to survive silently.
-        None => children.len() <= 1,
-    };
-    if !permitted {
+    // An unstated `cardinality` limits nothing either: `Node::children` answers
+    // more than one node only for an attribute the Reference Model makes a
+    // container. One that is stated applies to a container that is there. The
+    // types here do not keep an empty container apart from an absent one, so an
+    // empty one counts as there only where the Reference Model requires it.
+    let is_there = !children.is_empty()
+        || (node.type_name() == "CLUSTER" && attribute.rm_attribute_name() == "items");
+    if is_there
+        && attribute
+            .cardinality()
+            .is_some_and(|cardinality| !permits(cardinality.interval(), children.len()))
+    {
         ctx.violation(archetype_id, &attr_path, "Cardinality");
+    }
+
+    // AOM2's `any_allowed`: no child constraints means any value will do, not
+    // that none is recognised (`A-176`).
+    if attribute.children().is_empty() {
+        return;
     }
 
     // AOM2 lets several `C_OBJECT`s sit under one attribute as alternatives,
@@ -650,8 +671,14 @@ fn walk_attribute(
         };
         // `effective_occurrences`, not `occurrences`: an unstated value is
         // AOM2's `Void`, inferred from this attribute (`K15.32`), and most
-        // real archetype nodes leave it unstated (`A-71`).
+        // real archetype nodes leave it unstated (`A-71`). Where the
+        // cardinality is unstated too, the inferred upper bound is the
+        // Reference Model's, which the data already keeps (`A-175`):
+        // `effective_occurrences` has no table to read it from and says `1`.
+        let inferred_from_the_model =
+            alternative.occurrences().is_none() && attribute.cardinality().is_none();
         match alternative.effective_occurrences(attribute) {
+            Some(_) if inferred_from_the_model => {}
             Some(occurrences) => {
                 if !permits(&occurrences, count) {
                     ctx.violation(archetype_id, &node_path, "Occurrences");
@@ -2814,9 +2841,9 @@ mod tests {
     }
 
     #[test]
-    fn an_attribute_with_no_cardinality_holds_at_most_one_child() {
-        // `items` declared as a single attribute: no cardinality. One data
-        // child is fine; two is a defect the archetype cannot have meant.
+    fn an_attribute_with_no_cardinality_is_not_limited_to_one_child() {
+        // `items` written with no cardinality. The Reference Model makes it a
+        // list, and the archetype has not narrowed that (`A-175`).
         let items_attr = CAttribute::single(
             "items",
             MultiplicityInterval::MANDATORY,
@@ -2867,11 +2894,8 @@ mod tests {
                 .iter()
                 .any(|v| v.constraint() == "Cardinality")
         };
-        assert!(
-            !cardinality_reported(1),
-            "one child fits a single attribute"
-        );
-        assert!(cardinality_reported(2), "two children cannot");
+        assert!(!cardinality_reported(1), "one child");
+        assert!(!cardinality_reported(2), "two children");
     }
 
     #[test]

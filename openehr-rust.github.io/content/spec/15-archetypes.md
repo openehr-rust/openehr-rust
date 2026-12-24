@@ -20,8 +20,8 @@ and never a pass. A partial constraint engine is still prohibited. What changed
 is that the refusal now lives inside an implementation instead of standing in
 for one.
 
-**22 are implemented, and 15 of the 37 archetype requirements are not**
-(`K15.32`–`K15.37` were each satisfied in the change that added them).
+**23 are implemented, and 15 of the 38 archetype requirements are not**
+(`K15.32`–`K15.38` were each satisfied in the change that added them).
 `K15.1`–`K15.4` — the AOM2 object model — landed as `openehr::am` on
 2026-08-26; `K15.18`–`K15.23` — validating a Reference Model instance against
 an archetype, as a separate verdict from Reference-Model validation, never a
@@ -116,7 +116,27 @@ before the code does.
   — and say so, rather than consult one it does not have. Added 2026-09-03
   (`A-71`), after the first external corpus run found the parser's refusal
   of an omitted `occurrences` to be two thirds of every refusal it made
-  (`corpus.md`).
+  (`corpus.md`). Validation does not use that `1` against data: `K15.38`.
+- **K15.38** **What an attribute constraint leaves unstated MUST be left to the
+  Reference Model.** AOM2 sets `existence` "only if it overrides the underlying
+  reference model or parent archetype" (`org.openehr.am.aom2.c_attribute.adoc`).
+
+  - `CAttribute` MUST carry an unstated `existence` as absent, and a parser MUST
+    NOT fill it in (`K15.3`).
+  - Validation (`K15.18`) MUST NOT report an attribute as missing because an
+    archetype mentions it, nor limit a container to one member because no
+    `cardinality` was written. Whether the record keeps the Reference Model's own
+    rule is the other verdict (`K15.19`).
+  - A stated `existence` MUST be checked at both bounds: `{0}` prohibits.
+  - `occurrences` counts objects "in the data, under the owning attribute", so a
+    required child MUST be reported whether or not the attribute is present,
+    unless the attribute's own absence was.
+  - An attribute with no child constraints MUST allow any value (`any_allowed`).
+
+  Limits, and so declared: the types here do not keep an empty container apart
+  from an absent one. A stated `cardinality` is checked against an empty one only
+  for `CLUSTER.items`, which the Reference Model requires. Added 2026-12-24
+  (`A-173`–`A-176`).
 
 ## 15.2 Parsing
 

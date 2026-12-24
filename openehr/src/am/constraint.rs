@@ -92,7 +92,9 @@ impl NodeIdSyntax {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CAttribute {
     rm_attribute_name: String,
-    existence: MultiplicityInterval,
+    /// `None` is AOM2's `Void`: the Reference Model decides (`K15.38`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    existence: Option<MultiplicityInterval>,
     /// Present only for container attributes.
     cardinality: Option<Cardinality>,
     children: Vec<CObject>,
@@ -120,7 +122,7 @@ impl CAttribute {
     /// once) if `container` built on `single` directly.
     fn new_raw(
         rm_attribute_name: impl Into<String>,
-        existence: MultiplicityInterval,
+        existence: Option<MultiplicityInterval>,
         children: Vec<CObject>,
     ) -> Result<Self, ParseError> {
         let rm_attribute_name = rm_attribute_name.into();
@@ -137,6 +139,10 @@ impl CAttribute {
     }
 
     /// Builds a single-valued attribute constraint.
+    ///
+    /// `existence` takes a [`MultiplicityInterval`], or an `Option` of one:
+    /// `None` when the archetype states none, which leaves it to the Reference
+    /// Model (`K15.38`).
     ///
     /// # Errors
     ///
@@ -174,10 +180,10 @@ impl CAttribute {
     /// ```
     pub fn single(
         rm_attribute_name: impl Into<String>,
-        existence: MultiplicityInterval,
+        existence: impl Into<Option<MultiplicityInterval>>,
         children: Vec<CObject>,
     ) -> Result<Self, ParseError> {
-        let attribute = Self::new_raw(rm_attribute_name, existence, children)?;
+        let attribute = Self::new_raw(rm_attribute_name, existence.into(), children)?;
         if attribute.children.iter().any(|child| {
             child
                 .occurrences()
@@ -191,7 +197,8 @@ impl CAttribute {
         Ok(attribute)
     }
 
-    /// Builds a container attribute constraint.
+    /// Builds a container attribute constraint. `existence` is as in
+    /// [`Self::single`].
     ///
     /// # Errors
     ///
@@ -250,11 +257,11 @@ impl CAttribute {
     /// ```
     pub fn container(
         rm_attribute_name: impl Into<String>,
-        existence: MultiplicityInterval,
+        existence: impl Into<Option<MultiplicityInterval>>,
         cardinality: Cardinality,
         children: Vec<CObject>,
     ) -> Result<Self, ParseError> {
-        let mut attribute = Self::new_raw(rm_attribute_name, existence, children)?;
+        let mut attribute = Self::new_raw(rm_attribute_name, existence.into(), children)?;
         // RCA-AGG-1: the lower bounds come from an archetype, so they are summed
         // with a checked add. A total that does not fit `u32` is invalid data
         // (RCA-DECL-5), refused rather than saturated or wrapped.
@@ -298,10 +305,14 @@ impl CAttribute {
         &self.rm_attribute_name
     }
 
-    /// Whether the attribute must be present.
+    /// Whether the attribute must be present, may be, or must not be, where the
+    /// archetype says. `None` when it does not: AOM2 sets `existence` "only if
+    /// it overrides the underlying reference model or parent archetype", so
+    /// `None` is the Reference Model's own rule and not a requirement
+    /// (`K15.38`, `A-173`).
     #[must_use]
-    pub const fn existence(&self) -> &MultiplicityInterval {
-        &self.existence
+    pub const fn existence(&self) -> Option<&MultiplicityInterval> {
+        self.existence.as_ref()
     }
 
     /// The container cardinality, if this is a container attribute.

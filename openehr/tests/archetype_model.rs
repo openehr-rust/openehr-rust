@@ -292,7 +292,7 @@ fn every_accessor_returns_what_was_constructed() {
         CAttribute::single("value", MultiplicityInterval::MANDATORY, vec![leaf.clone()]).unwrap();
     assert_eq!(single.rm_attribute_name(), "value");
     assert_eq!(single.cardinality(), None);
-    assert_eq!(single.existence(), &MultiplicityInterval::MANDATORY);
+    assert_eq!(single.existence(), Some(&MultiplicityInterval::MANDATORY));
 
     let container = CAttribute::container(
         "items",
