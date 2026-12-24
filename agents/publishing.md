@@ -19,23 +19,20 @@ publish a crate with an open finding against its claims (`W0.21`).
 
 ## State today
 
-**Local is 0.18.0 and NOT yet published** for seven of the eight crates. A minor
-release: the breaking changes are listed at the top of its entry in
+**Published 2026-12-24.** All eight publishable crates are live at **0.18.0**
+on crates.io. Verified against the registry API:
+`max_version` and archive checksum for all eight. All went out from `de45d03`
+(CI run 51628750958, 75 of 75 green). `openehr` went first, at 16:59 UTC, and
+needed no waiver; the other seven followed at 20:16 UTC under a publish-age waiver
+([`spec/audit.md`](../spec/audit.md), *Publish-age waivers*). A minor release: the
+breaking changes are listed at the top of its entry in
 [`CHANGELOG.md`](../CHANGELOG.md).
 
-- `openehr` 0.18.0 was published 2026-12-24 at 16:59 UTC from `de45d03` (CI run
-  51628750958, 75 of 75 green). Its archive checksum matches the registry's, and
-  its packaged lockfile matches the committed one. It went first because it
-  corrects archetype validation (`lib:A-173`, `lib:A-174`) and needed no
-  publish-age waiver.
-- The other seven wait for the 2-day rule at each level, unless the maintainer
-  waives it: `openehr-store` from 2026-12-26, the five other engine crates 2 days
-  after that, `openehr-sqlite` 2 days after those.
-- **Publish them from `de45d03`**, not from a later `main`, so that all eight are
-  one tree. Then record the release, tag it, attach the SBOMs, publish the site,
-  and remove the "until the other seven" note from `README.md` and `INSTALL.md`.
+**`main` was ahead of the release when the last seven went out.** The tag
+`v0.18.0` is on `de45d03`, the published tree, not on the commit that finished
+these records. `lib:A-177`–`lib:A-180` are fixed on `main` and not in 0.18.0.
 
-**Published 2026-12-24.** All eight publishable crates are live at **0.17.0**
+**Published 2026-12-24.** All eight publishable crates went live at 0.17.0
 on crates.io. Verified against the registry API:
 `max_version` and archive checksum for all eight; docs.rs built all eight
 (`doc_status: true`, read 2026-12-24). All went out from `a41a381`
@@ -200,13 +197,13 @@ formality: the run before 0.4.0's was **red**, and reading it is what produced
 | Crate | crates.io | Local |
 | --- | --- | --- |
 | `openehr` | 0.1.0, 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.11.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0** | 0.18.0 |
-| `openehr-store` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0** | 0.18.0 |
-| `openehr-sqlite` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0** | 0.18.0 |
-| `openehr-postgresql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0** | 0.18.0 |
-| `openehr-mysql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0** | 0.18.0 |
-| `openehr-mariadb` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0** | 0.18.0 |
-| `openehr-mssql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0** | 0.18.0 |
-| `openehr-oracle` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0** | 0.18.0 |
+| `openehr-store` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0** | 0.18.0 |
+| `openehr-sqlite` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0** | 0.18.0 |
+| `openehr-postgresql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0** | 0.18.0 |
+| `openehr-mysql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0** | 0.18.0 |
+| `openehr-mariadb` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0** | 0.18.0 |
+| `openehr-mssql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0** | 0.18.0 |
+| `openehr-oracle` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0** | 0.18.0 |
 
 `openehr-axa`, `openehr-assets`, and the eight fuzz crates are `publish = false`
 and are not on crates.io. `openehr-axa`'s own version moves in lockstep with

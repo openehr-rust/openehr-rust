@@ -3,11 +3,9 @@
 Release notes with their reasoning live in [`CHANGELOG.md`](CHANGELOG.md); this
 page is the short form, plus what is coming and how to reach a human.
 
-## 0.18.0, partly published
+## 0.18.0, 2026-12-24
 
-All eight crates move to 0.18.0, a minor release with breaking changes. `openehr`
-was published 2026-12-24. The other seven follow; until then, keep all eight at
-0.17 if you use more than `openehr`.
+All eight crates are published at 0.18.0, a minor release with breaking changes.
 
 **If you validate records against archetypes read from ADL, upgrade.** Versions
 through 0.17.0 gave wrong answers. An archetype that only mentioned an optional
@@ -358,7 +356,7 @@ that mentions this project; a written statement.
 Every claim below is backed by something in the repository that can be run or
 read. Nothing else about this project should be quoted as verified.
 
-- Eight crates on crates.io at 0.17.0, released 2026-12-24, implementing the
+- Eight crates on crates.io at 0.18.0, released 2026-12-24, implementing the
   openEHR Reference Model in Rust with SQL persistence for six engines.
 - **`openehr-sqlite` is at conformance level Verified** — a complete store,
   re-checked in continuous integration on every commit. Three dialects
