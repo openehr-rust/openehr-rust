@@ -32,7 +32,7 @@ Doctests count as tests: they compile and run in CI (`T13.8`).
 ## Totals
 
 Counted mechanically from the tables below, with every requirement id in
-`spec/*.md` checked to appear exactly once — **400 ids, 400 covered, none
+`spec/*.md` checked to appear exactly once — **402 ids, 402 covered, none
 missing**. CI checks this sentence and the newest column of the status table
 against the rows (`A-117`).
 
@@ -94,11 +94,11 @@ with `A-133` and `A-134`: 377 ids, 302 **•**; then `L10.24`, with `A-135`: 378
 `A-139`: 382 ids, 307 **•**; then `Q12.7h`, with `A-140`: 383 ids, 308 **•**; then `Q12.7i`, with
 `A-141`: 384 ids, 309 **•**; then `Q12.7j`, with `A-142`: 385 ids, 310 **•**; then `Q12.7k`, with
 `A-143`: 386 ids, 311 **•**; then `Q12.7l`, with `A-144`: 387 ids, 312 **•**; then `Q12.7m`, with
-`A-146`: 388 ids, 313 **•**; then `Q12.9f`, with `A-154`: 389 ids, 314 **•**; then `Q12.9g` and `Q12.9h`, the `VERSION` class and root predicates: 391 ids, 316 **•**; then `Q12.9i`, with `A-157`: 392 ids, 317 **•**; then `Q12.9j`, with `A-163`: 393 ids, 318 **•**; then `K15.35` and `K15.36`, with `A-170`–`A-172`, 2026-12-24: 396 ids, 321 **•**; then `K15.37`: 397 ids, 322 **•**; then `K15.38`, with `A-173`–`A-176`: 398 ids, 323 **•**; then `K15.39`: 399 ids, 324 **•**; then `K15.40`: 400 ids, 325 **•**.
+`A-146`: 388 ids, 313 **•**; then `Q12.9f`, with `A-154`: 389 ids, 314 **•**; then `Q12.9g` and `Q12.9h`, the `VERSION` class and root predicates: 391 ids, 316 **•**; then `Q12.9i`, with `A-157`: 392 ids, 317 **•**; then `Q12.9j`, with `A-163`: 393 ids, 318 **•**; then `K15.35` and `K15.36`, with `A-170`–`A-172`, 2026-12-24: 396 ids, 321 **•**; then `K15.37`: 397 ids, 322 **•**; then `K15.38`, with `A-173`–`A-176`: 398 ids, 323 **•**; then `K15.39`: 399 ids, 324 **•**; then `K15.40`: 400 ids, 325 **•**; then `K15.41` and `K15.42`, with `A-177`–`A-180`: 402 ids, 327 **•**.
 
 | Status | 2026-12-13 | 2026-12-12 | 2026-09-03 | 2026-08-30 | 2026-08-26 | 2026-07-31 |
 | --- | --- | --- | --- | --- | --- | --- |
-| • verified | 325 | 288 | 271 | 268 | 258 | 175 |
+| • verified | 327 | 288 | 271 | 268 | 258 | 175 |
 | doc | 33 | 33 | 33 | 33 | 33 | 30 |
 | **spec** — in force, unimplemented | 16 | 16 | 16 | 18 | 28 | — |
 | type | 13 | 13 | 13 | 13 | 13 | — |
@@ -106,7 +106,7 @@ with `A-133` and `A-134`: 377 ids, 302 **•**; then `L10.24`, with `A-135`: 378
 | ? implemented, untested | 3 | 3 | 3 | 3 | 3 | 54 |
 | withdrawn | 1 | 1 | 1 | 1 | 1 | — |
 | open | 0 | 0 | 0 | 0 | 0 | 4 |
-| **total requirements** | **400** | **362** | **346** | **344** | **344** | 269 |
+| **total requirements** | **402** | **362** | **346** | **344** | **344** | 269 |
 
 The **spec** rows are §15 plus `S1.21`, added on 2026-08-26 when `S1.4` was
 withdrawn and the Archetype Model brought into scope. There were 32 of them that
@@ -574,6 +574,8 @@ off **spec** when the code implements it *and* a named test exercises it
 | K15.35 | • | `archetype_sections::a_language_section_is_read_whole`, `…a_terminology_section_is_read_whole`, `…the_sections_of_one_file_build_an_archetype`, `…odin_with_nothing_to_hold_it_is_refused_by_name`, `…malformed_odin_is_refused_where_it_goes_wrong`, `…string_escapes_are_decoded`, `…nesting_is_bounded`, `…a_value_set_or_binding_rule_is_reported_at_its_entry`, `…a_term_rule_is_reported_at_its_entry`, `…a_language_rule_is_reported_at_its_entry`; `am::terminology::tests::a_translation_defines_exactly_the_original_codes`, `…a_terminology_from_json_is_checked_by_the_same_rules`. **Scope:** `VTSD`, `VTTBK`, `VTCBK` and `VOTM` are not checked |
 | K15.36 | • | `am::archetype::tests::a_node_needs_a_term_under_a_container_and_nowhere_else`, `…a_nested_container_node_needs_a_term_too`, `…a_primitives_fixed_code_needs_no_term`, `…the_root_carries_a_defined_concept_code`, `…a_code_an_ancestor_could_define_is_listed_and_not_refused`, `…a_value_code_a_constraint_names_is_defined`, `…a_terminology_constraint_naming_an_undefined_ac_code_is_refused`, `…specialisation_depth_is_the_concept_codes`; `am::validate::tests::a_c_terminology_code_checks_against_the_archetypes_own_value_set`. `archetype_sections::a_node_under_a_container_with_no_cardinality_needs_a_term`. **Scope:** a container of a class outside openEHR's model is not recognised without a cardinality |
 | K15.37 | • | `archetype_sections::a_description_section_is_read_whole`, `…a_description_states_only_what_was_written`, `…a_description_rule_is_reported_at_its_entry` |
-| K15.38 | • | `archetype_existence::an_attribute_with_no_stated_existence_may_be_absent`, `…a_prohibited_attribute_that_is_present_is_a_violation`, `…a_required_child_of_an_absent_attribute_is_a_violation`, `…a_container_with_no_stated_cardinality_holds_as_many_as_the_model_allows`, `…an_attribute_with_no_child_constraints_allows_any_value`, `…a_cardinality_applies_to_an_empty_container_only_where_the_model_requires_it` |
+| K15.38 | • | `archetype_existence::an_attribute_with_no_stated_existence_may_be_absent`, `…a_prohibited_attribute_that_is_present_is_a_violation`, `…a_required_child_of_an_absent_attribute_is_a_violation`, `…a_container_with_no_stated_cardinality_holds_as_many_as_the_model_allows`, `…a_container_not_declared_as_one_still_holds_as_many_as_the_model_allows`, `…an_attribute_with_no_child_constraints_allows_any_value`, `…a_cardinality_applies_to_an_empty_container_only_where_the_model_requires_it` |
 | K15.39 | • | `archetype_containers::a_repeatable_child_of_a_container_needs_no_cardinality`, `…a_repeatable_child_of_a_single_value_is_refused`, `…an_inherited_attribute_and_a_generic_class_are_known`, `…a_differential_path_is_answered_as_far_as_it_can_be`, `…a_child_of_an_unlimited_container_is_unlimited`, `…the_json_form_keeps_what_is_a_container`; `openehr-assets`: `an_attribute_is_a_container_exactly_where_the_reference_model_says`, every class and attribute of RM 1.1.0 |
 | K15.40 | • | `archetype_sibling_order::a_marker_is_carried_by_the_node_it_is_written_before`, `…a_marker_names_a_node_identifier`, `…a_malformed_marker_is_refused_where_it_goes_wrong`, `…every_kind_of_node_can_carry_a_marker`, `…a_marker_survives_json_and_its_absence_adds_nothing`, `…a_marker_that_cannot_name_a_node_of_the_parent_is_refused`, `…a_marker_the_parent_could_satisfy_is_accepted`. **Scope:** whether the parent has the node is not checked |
+| K15.41 | • | `archetype_matching::a_subclass_is_accepted_where_its_parent_is_allowed`, `…a_choice_of_classes_is_decided_by_the_class`, `…a_choice_within_one_class_is_decided_by_trying_each`, `…a_choice_that_cannot_be_checked_in_full_is_unchecked`, `…an_archetype_in_an_open_slot_is_matched_to_it`, `…an_archetype_in_a_filled_slot_is_matched_by_the_archetype_it_names`, `…a_namespace_does_not_keep_a_filler_from_its_slot`, `…a_required_slot_is_not_missing_while_a_node_may_fill_it`; `openehr-assets`: `a_class_conforms_to_exactly_the_classes_the_reference_model_says` |
+| K15.42 | • | `archetype_matching::a_specialised_archetype_alone_never_passes_a_record`, `…what_a_specialised_archetype_states_itself_is_still_checked`, `…a_specialised_filler_is_unchecked_and_nothing_around_it_is`, `…an_archetype_is_flat_unless_it_specialises_another`. **Scope:** `Archetype::as_flat` is the caller's word, and is not checked |

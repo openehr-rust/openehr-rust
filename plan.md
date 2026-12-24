@@ -73,7 +73,7 @@ through a repository the caller supplies (`openehr` performs no I/O). Two
 more closed on 2026-09-03 (`K15.6`–`K15.7`, the refusal discipline, once
 `openehr::am::cadl` existed to be held to it), and `K15.32` was added and
 satisfied the same day. `K15.33`, the temporal comma boundary, was added and
-satisfied with `A-85`, then `K15.34`, and on 2026-12-24 `K15.35`–`K15.40`.
+satisfied with `A-85`, then `K15.34`, and on 2026-12-24 `K15.35`–`K15.42`.
 That leaves **15 of 36**: no whole-archetype ADL parser (an ADL 2 file's
 header, `language`, `definition` and `terminology` build an `Archetype`;
 `rules` and `annotations` are not read), no ADL 1.4 body, no flattening, no template expansion, no

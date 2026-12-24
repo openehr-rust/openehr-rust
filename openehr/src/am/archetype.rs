@@ -84,6 +84,10 @@ pub struct Archetype {
     adl_version: Option<String>,
     rm_release: Option<String>,
     is_template: bool,
+    /// Set by [`Self::as_flat`]; left out when it is not, so what was written
+    /// before the field existed reads and writes as it did.
+    #[serde(default, skip_serializing_if = "core::ops::Not::not")]
+    flattened: bool,
     definition: CComplexObject,
     terminology: ArchetypeTerminology,
     /// Authoring-tool visibility/aliasing statements for RM attributes
@@ -154,6 +158,7 @@ impl Archetype {
             adl_version: None,
             rm_release: None,
             is_template: false,
+            flattened: false,
             definition,
             terminology,
             rm_overlay: None,
@@ -194,6 +199,19 @@ impl Archetype {
     #[must_use]
     pub const fn as_template(mut self) -> Self {
         self.is_template = true;
+        self
+    }
+
+    /// States that this specialised archetype already holds everything its
+    /// ancestors ask, not only what it changes.
+    ///
+    /// Nothing here can check that: this crate does not flatten (`K15.11`). An
+    /// archetype read from a source file is not flat, and saying it is lets
+    /// [`crate::am::validate_against_archetype`] pass a record its parent
+    /// refuses.
+    #[must_use]
+    pub const fn as_flat(mut self) -> Self {
+        self.flattened = true;
         self
     }
 
@@ -267,6 +285,16 @@ impl Archetype {
             || self.archetype_id.specialisations().count(),
             NodeIdSyntax::specialisation_depth,
         )
+    }
+
+    /// Whether the definition is complete by itself: the archetype specialises
+    /// nothing, or its maker said so with [`Self::as_flat`].
+    ///
+    /// The opposite is AOM2's `is_differential`, for a specialised archetype. For
+    /// one with no parent the two forms are the same.
+    #[must_use]
+    pub fn is_flat(&self) -> bool {
+        self.flattened || (self.parent_archetype_id.is_none() && self.specialisation_depth() == 0)
     }
 
     /// Every node identifier the definition uses, in document order.
