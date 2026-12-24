@@ -45,7 +45,7 @@ is: it is one decision that four crates share, and no existing section owns it.
   clean that it did not read (`W0.3`): an unreadable file is a verdict of its
   own, never an omission from the totals.
 - **FC8** A focused crate stays `publish = false` until the owner publishes
-  it. Its version matches its siblings (`0.17.0` today), and it satisfies
+  it. Its version matches its siblings (`0.18.0` today), and it satisfies
   every repository-wide rule that applies to the eight published crates:
   licence (`W0.22`), MSRV (`RV1`), lints, the trademark notice, and
   supply-chain checks. Publishing is what reserves a name on crates.io, and

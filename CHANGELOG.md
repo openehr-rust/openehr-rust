@@ -5,7 +5,10 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
-## Unreleased
+## 0.18.0 — unreleased
+
+All eight crates move to 0.18.0. Not yet published. A minor release because the
+minimum Rust version and a public signature changed.
 
 **If you validate records against archetypes read from ADL, upgrade.** Versions
 through 0.17.0 report conforming records as violations, and pass some that are
@@ -16,7 +19,9 @@ What can stop your code compiling:
 - **The minimum Rust version is 1.99**, up from 1.98: two releases behind stable,
   which is now 1.101 (`RV1`).
 - `am::CAttribute::existence` returns `Option<&MultiplicityInterval>`. `None`
-  means the archetype states none.
+  means the archetype states none. `CAttribute::single` and `container` take an
+  `Option` there too; passing a `MultiplicityInterval` still compiles, but an
+  argument written `x.into()` needs its type named.
 
 What can behave differently:
 
