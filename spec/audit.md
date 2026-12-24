@@ -1518,6 +1518,12 @@ correct them (`agents/publishing.md`).
 The maintainer's cargo configuration refuses a version younger than 2 days.
 Each exception is recorded here.
 
+- **2026-12-24, release 0.18.0.** Approved by the maintainer ("y", answering a
+  request to waive the rule for these seven crates). Run with
+  `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow` for the seven crates after
+  `openehr`. Each packaged `Cargo.lock` was compared with the committed one
+  before upload: no name and version outside it, for all eight. Each archive's
+  checksum matches the registry's. No committed lockfile changed.
 - **2026-12-24, release 0.17.0.** Approved by the maintainer ("next", answering a
   request to waive the rule for these seven crates). Run with
   `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow` for the seven crates after

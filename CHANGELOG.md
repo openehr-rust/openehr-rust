@@ -43,10 +43,9 @@ checked against a specialised archetype alone (`lib:A-177`–`A-180`).
   and `check` refuse one that cannot be right (`VSSM`); whether the parent has the
   node it names is not checked.
 
-## 0.18.0 — partly released
+## 0.18.0 — 2026-12-24
 
-`openehr` 0.18.0 was published 2026-12-24. The other seven crates move to 0.18.0
-too and are not yet published. A minor release because the minimum Rust version
+All eight crates move to 0.18.0. A minor release because the minimum Rust version
 and a public signature changed.
 
 **If you validate records against archetypes read from ADL, upgrade.** Versions
