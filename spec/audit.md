@@ -1318,6 +1318,12 @@ only on the unmerged branch `chore/publish-pages-via-subtree`.
 open for the same reason as before: publishing is a hand-run copy, and the
 script that would make it repeatable is on the unmerged branch.
 
+**2026-12-24.** Published again, with 0.17.0: the sibling repository is at
+`a6afa57`, a commit on top of its history whose tree is this repository's
+`openehr-rust.github.io/` at `54c8abd`, file for file. The deploy run
+(51478403580) succeeded, and the live home page reads `openehr = "0.17"`. Still
+open for the same reason.
+
 ## W-25 — CI does not run some checks the tree provides — **Medium, fixed**
 
 Found 2026-12-04, the same way. In `.github/workflows/ci.yml`:
