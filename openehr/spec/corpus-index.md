@@ -140,6 +140,8 @@ A reverse index from a requirement or finding id to where [`corpus.md`](corpus.m
 | `K15.40` | `corpus.md` | Run 15 — 2026-12-24, ordering markers (`K15.40`) | - Crate: 0.18.0 plus `K15.39` and `K15.40`. |
 | `K15.40` | `corpus.md` | Run 15 — 2026-12-24, ordering markers (`K15.40`) | which cannot be seen without the parent (`K15.40`). |
 | `K15.43` | `corpus.md` | Run 16 — 2026-12-24, merging with the parent (`K15.43`) | - Crate: 0.18.0 plus `K15.39`–`K15.43`. |
+| `K15.44` | `corpus.md` | Run 17 — 2026-12-24, slot assertions and regular expressions (`K15.45`, `K15.46`) | - Crate: 0.19.0 plus `K15.44`–`K15.46`. |
+| `K15.46` | `corpus.md` | Run 17 — 2026-12-24, slot assertions and regular expressions (`K15.45`, `K15.46`) | - Crate: 0.19.0 plus `K15.44`–`K15.46`. |
 | `Q12.9a` | `aql_corpus.md` | (introduction) | (`Q12.9a`), templates with placeholders, or text the extractor picked up |
 | `Q12.9a` | `aql_corpus.md` | Run 1 — 2026-12-20, four sources, after `A-163` | an archetype predicate with a name \| \| 4 \| 2 \| 11 \| refused by decision, `Q12.9a` (`[openEHR-EHR-... |
 | `Q12.9a` | `aql_corpus.md` | Run 1 — 2026-12-20, four sources, after `A-163` | a parameter as the whole predicate \| \| 8 \| \| 2 \| refused by decision, `Q12.9a` (`[$archetype]`); ... |

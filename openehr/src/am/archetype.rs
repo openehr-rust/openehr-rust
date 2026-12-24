@@ -25,7 +25,7 @@
 //! checked in part, [`Archetype::undefined_codes`] lists every code that was
 //! let through undefined.
 
-use crate::am::constraint::is_c_string_pattern;
+use crate::am::pattern;
 use crate::am::{
     ArchetypeHrid, ArchetypeTerminology, CComplexObject, CObject, CPrimitive, CPrimitiveObject,
     MultiplicityInterval, NodeIdSyntax, PrimitiveValue, RmOverlay,
@@ -664,15 +664,9 @@ fn assumed_value_conforms(
             }
         }
         (CPrimitive::String { list }, PrimitiveValue::Text(s)) => {
-            // A regex element is carried, not evaluated — the same
-            // "unchecked, not silently passed" position `am::validate`
-            // takes, but this function returns a plain `bool` with no
-            // unchecked outcome to return, so a `list` naming only regex
-            // elements is treated as unconstrained rather than as a
-            // literal-match failure (`is_c_string_pattern`'s own callers).
-            let literals = list.iter().filter(|item| !is_c_string_pattern(item));
-            let mut literals = literals.peekable();
-            literals.peek().is_none() || literals.any(|item| item == s)
+            // Only a value shown to be wrong is refused: an expression this
+            // crate cannot read may allow it.
+            pattern::allows(list, s).unwrap_or(true)
         }
         (CPrimitive::Integer { list, range }, PrimitiveValue::Integer(n)) => {
             (list.is_empty() || list.contains(n)) && range.as_ref().is_none_or(|r| r.contains(n))
@@ -1133,11 +1127,10 @@ mod tests {
         );
     }
 
-    /// The `String` arm: a literal must be in the list, a regex element
-    /// neither admits nor refuses (carried, not evaluated), and a list of
-    /// regexes alone constrains nothing this function can see.
+    /// The `String` arm: a literal or an expression in the list has to allow
+    /// it, and an expression this crate cannot read refuses nothing.
     #[test]
-    fn a_string_assumed_value_is_checked_against_the_literals_and_not_the_regexes() {
+    fn a_string_assumed_value_is_one_the_list_allows() {
         let build = |list: &[&str], assumed: &str| {
             let leaf = CPrimitiveObject::new(
                 "DV_TEXT",
@@ -1167,7 +1160,12 @@ mod tests {
             build(&["/x.*/", "a"], "c").unwrap_err().reason,
             "Inv_valid_assumed_value"
         );
-        assert!(build(&["/x.*/"], "anything").is_ok());
+        assert!(build(&["/x.*/", "a"], "xy").is_ok());
+        assert_eq!(
+            build(&["/x.*/"], "anything").unwrap_err().reason,
+            "Inv_valid_assumed_value"
+        );
+        assert!(build(&[r"/\w/"], "anything").is_ok());
     }
 
     /// One leaf with the given constraint and assumed value, under the

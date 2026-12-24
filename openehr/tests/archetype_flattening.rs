@@ -812,8 +812,23 @@ fn a_slot_is_closed_narrowed_or_filled() {
         ),
         format!("unsupported {at}")
     );
+    // Alone, `include` is advice. With `exclude` it binds (`K15.46`).
+    let limited = |include: &str| {
+        format!(
+            "{slot} matches {{ include archetype_id/value matches {{/{include}/}} \
+             exclude archetype_id/value matches {{/.*/}} }}"
+        )
+    };
+    let allowed = limited(r"openEHR-EHR-CLUSTER\.z\.v1");
+    items(
+        &format!("{slot} {some}"),
+        filler,
+        &format!("{filler} {slot} {some}"),
+    );
+    items(&allowed, filler, &format!("{filler} {allowed}"));
+    assert_eq!(refused(&limited("a"), filler), format!("VARXS {at}"));
     assert_eq!(
-        refused(&format!("{slot} {some}"), filler),
+        refused(&limited(r"\w"), filler),
         format!("unsupported {at}")
     );
     assert_eq!(refused(closed, filler), format!("VDSSP {at}"));
@@ -1285,12 +1300,11 @@ fn a_choice_removed_does_not_hide_another_for_its_class() {
 
 #[test]
 fn a_value_that_may_be_either_redefinition_may_satisfy_what_they_redefine() {
-    // Neither expression is applied, so which one the value is for is unknown.
-    let definition =
-        "CLUSTER[id1.1] matches { items matches { ELEMENT[id2] matches { value matches {
+    // Neither expression can be read, so which one the value is for is unknown.
+    let definition = r"CLUSTER[id1.1] matches { items matches { ELEMENT[id2] matches { value matches {
         DV_TEXT[id5] occurrences matches {1}
-        DV_CODED_TEXT[id5.1] matches { value matches {/a.*/} }
-        DV_CODED_TEXT[id5.2] matches { value matches {/b.*/} } } } } }";
+        DV_CODED_TEXT[id5.1] matches { value matches {/a\w*/} }
+        DV_CODED_TEXT[id5.2] matches { value matches {/b\w*/} } } } } }";
     let flat = child(definition, "").as_flat();
     let coded = r#"{"_type": "DV_CODED_TEXT", "value": "a", "defining_code": {
         "terminology_id": {"value": "local"}, "code_string": "at1"}}"#;

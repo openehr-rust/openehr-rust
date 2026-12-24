@@ -46,11 +46,10 @@
 //! A bare `ARCHETYPE_SLOT` is different in kind: **which** archetype filled it
 //! is recorded on the *instance*'s `ARCHETYPED.archetype_id`, which
 //! [`crate::path::Node::archetype_details`] exposes (`A-60`). That alone
-//! settles two of the three cases — a closed slot filled anyway is a
-//! violation, an unrestricted open slot has nothing left to check — and the
-//! third, a slot restricted by `include`/`exclude` assertions, carries them
-//! (`A-66`) without evaluating them (`K15.10`'s remainder), so its filler is
-//! reported unchecked, naming the filler's own archetype id.
+//! settles whether it may be there: not in a closed slot, nor where the slot's
+//! `include` and `exclude` keep it out (`K15.46`). With a repository its content is
+//! then checked against its own archetype. Without one, that is not part of the
+//! verdict.
 //!
 //! # What the archetype does not state is the Reference Model's
 //!
@@ -61,14 +60,12 @@
 //!
 //! # `K15.20`: no partial pass
 //!
-//! A construct this module cannot check — a restricted `ARCHETYPE_SLOT`'s
-//! filler, against `include`/`exclude` assertions it carries but does not
-//! evaluate; a
+//! A construct this module cannot check — a regular expression, in a slot's
+//! assertion or a `C_STRING`, that uses more than cADL lists (`K15.45`); a
 //! `C_ARCHETYPE_ROOT` when no repository is supplied, or when retrieval
 //! fails (`K15.27`), or when the caller has not opted into an
 //! unestablished-provenance result (`K15.26`); a `C_UNSUPPORTED` primitive
-//! constraint; a `C_STRING` pattern, carried but not compiled or applied
-//! (see [`crate::am::CPrimitive`]); a `C_ATTRIBUTE_TUPLE` co-varying
+//! constraint; a date or time pattern; a `C_ATTRIBUTE_TUPLE` co-varying
 //! constraint (see [`crate::am::CAttributeTuple`]) — is recorded as
 //! [`Unchecked`], never silently treated as satisfied.
 //! [`ArchetypeReport::is_conformant`] is `false` whenever anything is
@@ -106,12 +103,14 @@ use crate::am::archetype::Archetype;
 use crate::am::archetype_hrid::{ArchetypeHrid, names};
 use crate::am::constraint::{
     ArchetypeSlot, CAttribute, CAttributeTuple, CComplexObject, CObject, CPrimitive,
-    CPrimitiveObject, CPrimitiveTuple, ConstraintStatus, NodeIdSyntax, is_c_string_pattern,
+    CPrimitiveObject, CPrimitiveTuple, ConstraintStatus, NodeIdSyntax,
 };
 use crate::am::lineage::{LineageError, flatten_with_repository, retrieve, slots_for_a_parent};
 use crate::am::multiplicity::MultiplicityInterval;
+use crate::am::pattern;
 use crate::am::repository::ArchetypeRepository;
 use crate::am::rm_classes::rm_class_conforms_to;
+use crate::am::slot;
 use crate::am::terminology::ArchetypeTerminology;
 use crate::base::{Interval, Real};
 use crate::path::{Node, Scalar};
@@ -544,7 +543,7 @@ fn walk_complex(
 /// Three-valued outcome for one `C_PRIMITIVE_OBJECT` (a tuple row's one
 /// column) or, aggregated, for a whole row or the whole tuple —
 /// `walk_primitive`'s own binary violation-or-not is not enough here,
-/// because an *unchecked* column (a `C_STRING` pattern, `C_UNSUPPORTED`, …)
+/// because an *unchecked* column (a date pattern, `C_UNSUPPORTED`, …)
 /// must keep a row's fate open rather than being folded into either
 /// "matches" or "does not match".
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1182,18 +1181,12 @@ fn class_matches(
     true
 }
 
-/// An `ARCHETYPE_SLOT`: whether the instance leaves the position open where
-/// `is_closed()` forbids filling it, and — when a filler is present and the
-/// slot does not forbid one — whether anything is actually left to check.
+/// An `ARCHETYPE_SLOT`: whether the archetype the record puts here may fill it
+/// (`K15.46`), and, where there is a repository, whether the content is what that
+/// archetype asks for.
 ///
-/// `includes`/`excludes` are carried as written and never evaluated
-/// (`K15.10`), so this cannot tell whether one particular filler satisfies
-/// them. It does not need to for two of the three outcomes below, though:
-/// [`Node::archetype_details`] (`lib:A-59`'s own "not able to be from where
-/// this crate currently validates" note, now partly closed) is what a
-/// filling archetype's root looks like on the instance side, and that alone
-/// settles both the closed-slot case and the no-restriction case without
-/// reading a single assertion.
+/// Without one the content is not checked: it is the other archetype's to
+/// constrain, and this verdict is about the one in hand.
 fn walk_slot(
     slot: &ArchetypeSlot,
     node: Node<'_>,
@@ -1220,19 +1213,22 @@ fn walk_slot(
         return;
     }
 
-    if slot.any_allowed() {
-        // Open, with neither `includes` nor `excludes` stated: any
-        // archetype may fill it, so whatever actually filled it needs no
-        // further check to conform.
-        return;
+    let filler = filler.archetype_id().to_string();
+    match slot::refusal(slot, &filler) {
+        Ok(None) => {}
+        Ok(Some(rule)) => {
+            ctx.violation(archetype_id, path, rule);
+            return;
+        }
+        Err(why) => ctx.unchecked_detail(
+            path,
+            "whether this slot's include and exclude let the archetype fill it is not known",
+            format!("{filler}: {why}"),
+        ),
     }
-
-    ctx.unchecked_detail(
-        path,
-        "ARCHETYPE_SLOT: includes/excludes assertions are carried as written and not \
-         evaluated (K15.10), so this filler cannot be checked against them",
-        filler.archetype_id().to_string(),
-    );
+    if let Some(repository) = ctx.repository {
+        walk_filler(&filler, repository, node, path, ctx);
+    }
 }
 
 /// A `C_ARCHETYPE_ROOT`: a slot a template already filled, naming the filler
@@ -1253,8 +1249,6 @@ fn walk_archetype_root(
         return;
     };
 
-    // `K15.27`: a filler that cannot be had, or is not the one asked for, is a
-    // refusal, never a pass.
     // The root of another archetype is here because that one specialises the one
     // named (`settle`), and its own text asks for all this one does and more.
     let own = node.archetype_node_id().filter(|id| {
@@ -1262,13 +1256,26 @@ fn walk_archetype_root(
             .is_ok_and(|id| !names(filled.archetype_ref(), &id))
     });
     let reference = own.unwrap_or(filled.archetype_ref());
+    walk_filler(reference, repository, node, path, ctx);
+}
+
+/// Checks `node`, the root of the archetype `reference` names, against that one.
+///
+/// `K15.27`: one that cannot be had, or is not the one asked for, is a refusal,
+/// never a pass.
+fn walk_filler(
+    reference: &str,
+    repository: &dyn ArchetypeRepository,
+    node: Node<'_>,
+    path: &str,
+    ctx: &mut Ctx<'_>,
+) {
     let resolved = match retrieve(reference, repository, ctx.options) {
         Ok(resolved) => resolved,
         Err(error) => {
             let reason = match &error {
                 LineageError::Reference { .. } => {
-                    "C_ARCHETYPE_ROOT names an archetype reference that is not a well-formed \
-                     archetype id"
+                    "the archetype reference is not a well-formed archetype id"
                 }
                 LineageError::NotTheOneRequested { .. } => {
                     "the repository returned a different archetype than the one requested"
@@ -1277,7 +1284,7 @@ fn walk_archetype_root(
                     "the filler archetype's provenance is not established, and the caller did \
                      not opt in (RepositoryOptions::allow_unestablished_provenance)"
                 }
-                _ => "C_ARCHETYPE_ROOT's filler archetype could not be retrieved",
+                _ => "the filler archetype could not be retrieved",
             };
             ctx.unchecked_detail(path, reason, error.to_string());
             return;
@@ -1440,23 +1447,12 @@ fn walk_primitive(
             }
         }
         (CPrimitive::String { list }, Scalar::Str(value)) => {
-            // `list` mixes literals and `/…/`/`^…^`-delimited regex
-            // elements (`CPrimitive::String`'s own documentation, `A-63`) —
-            // split them once rather than scanning `list` twice with two
-            // different predicates.
-            let (patterns, literals): (Vec<_>, Vec<_>) =
-                list.iter().partition(|item| is_c_string_pattern(item));
-            let literal_match = literals.iter().any(|item| *item == value);
-            if !literals.is_empty() && !literal_match {
-                ctx.violation(archetype_id, path, "C_STRING");
-            } else if !patterns.is_empty() {
-                // Carried but never compiled or applied — see
-                // `crate::am::CPrimitive::String`'s own documentation for
-                // why. Reported even when a literal already matched: this
-                // mirrors the behaviour before `A-63` folded the two into
-                // one list, when a `pattern` set alongside a matching
-                // `list` entry was unchecked rather than an early `Conforms`.
-                ctx.unchecked(path, "C_STRING pattern is not evaluated");
+            // A literal or an expression may allow it (`K15.45`). Both are in
+            // one list, as AOM2 has it (`A-63`).
+            match pattern::allows(list, value) {
+                Ok(true) => {}
+                Ok(false) => ctx.violation(archetype_id, path, "C_STRING"),
+                Err(why) => ctx.unchecked_detail(path, "a C_STRING pattern was not read", why),
             }
         }
         (CPrimitive::Integer { list, range }, Scalar::Integer(value)) => {
@@ -1977,38 +1973,6 @@ mod tests {
         assert!(report.unchecked().is_empty());
     }
 
-    /// An open slot naming an `includes` assertion, filled — `K15.10`:
-    /// `includes`/`excludes` are carried as written and not evaluated, so
-    /// whether this particular filler actually satisfies the assertion
-    /// cannot be checked, and is reported unchecked rather than silently
-    /// passed, naming the filler's own archetype id as detail.
-    #[test]
-    fn a_restricted_open_slots_filler_is_unchecked_not_silently_passed() {
-        let slot = CObject::Slot(
-            ArchetypeSlot::new(
-                "ELEMENT",
-                SLOT_NODE_ID,
-                Some(MultiplicityInterval::OPTIONAL),
-            )
-            .unwrap()
-            .including("archetype_id/value matches {/.*device.*/}"),
-        );
-        let archetype = evaluation_archetype(slot);
-        let entry = build_evaluation(vec![filled("Systolic", SLOT_NODE_ID)]);
-        let report = validate_against_archetype(&archetype, entry.as_node());
-        assert!(!report.is_conformant());
-        assert!(report.violations().is_empty());
-        assert_eq!(report.unchecked().len(), 1);
-        assert_eq!(
-            report.unchecked()[0].archetype_path(),
-            "/data[id2]/items[at0004]"
-        );
-        assert_eq!(
-            report.unchecked()[0].detail(),
-            Some("openEHR-EHR-CLUSTER.device.v1")
-        );
-    }
-
     /// `A-70`: an attribute in differential form belongs to the object its
     /// `differential_path` names, not to the one it is written under.
     /// Resolving that is flattening (`K15.11`); until then it is reported
@@ -2282,55 +2246,34 @@ mod tests {
         assert!(report.unchecked()[0].reason().starts_with("C_UNSUPPORTED"));
     }
 
+    /// `K15.45`: a value is held to the literals and the expressions together.
+    /// One the crate cannot read leaves it unchecked, unless another item
+    /// already allows the value.
     #[test]
-    fn a_c_string_pattern_is_unchecked_even_with_no_literals_to_check() {
-        let constraint = element_with_value_constraint(
-            "at0004",
-            "value",
-            CPrimitive::String {
-                list: vec![r"/\d+/".to_owned()],
-            },
-            "DV_TEXT",
-        );
-        let archetype = evaluation_archetype(constraint);
-        let entry = build_evaluation(vec![Element::new(
-            attrs("Free text", "at0004"),
-            DataValue::Text(crate::rm::data_types::DvText::new("anything").unwrap()),
-        )]);
-        let report = validate_against_archetype(&archetype, entry.as_node());
-        assert!(report.violations().is_empty());
-        assert_eq!(
-            report.unchecked()[0].reason(),
-            "C_STRING pattern is not evaluated"
-        );
-    }
-
-    /// `A-63`: a regex element lives in the same `list` as any literals —
-    /// a value that already matches a literal is still reported unchecked
-    /// if a pattern element is also present, the same choice this crate
-    /// made when the two lived in separate fields (a matching `list` and a
-    /// set `pattern` together were already unchecked, not `Conforms`).
-    #[test]
-    fn a_c_string_pattern_is_unchecked_even_when_a_literal_already_matched() {
-        let constraint = element_with_value_constraint(
-            "at0004",
-            "value",
-            CPrimitive::String {
-                list: vec!["Systolic".to_owned(), r"/\d+/".to_owned()],
-            },
-            "DV_TEXT",
-        );
-        let archetype = evaluation_archetype(constraint);
-        let entry = build_evaluation(vec![Element::new(
-            attrs("Free text", "at0004"),
-            DataValue::Text(crate::rm::data_types::DvText::new("Systolic").unwrap()),
-        )]);
-        let report = validate_against_archetype(&archetype, entry.as_node());
-        assert!(report.violations().is_empty());
-        assert_eq!(
-            report.unchecked()[0].reason(),
-            "C_STRING pattern is not evaluated"
-        );
+    fn a_c_string_is_checked_against_its_expressions_too() {
+        let check = |list: &[&str], value: &str| {
+            let list = list.iter().map(|&item| item.to_owned()).collect();
+            let constraint = element_with_value_constraint(
+                "at0004",
+                "value",
+                CPrimitive::String { list },
+                "DV_TEXT",
+            );
+            let entry = build_evaluation(vec![Element::new(
+                attrs("Free text", "at0004"),
+                DataValue::Text(crate::rm::data_types::DvText::new(value).unwrap()),
+            )]);
+            let report =
+                validate_against_archetype(&evaluation_archetype(constraint), entry.as_node());
+            (report.violations().len(), report.unchecked().len())
+        };
+        assert_eq!(check(&[r"/\d+/"], "120"), (0, 0));
+        assert_eq!(check(&[r"/\d+/"], "anything"), (1, 0));
+        assert_eq!(check(&["Systolic", r"/\d+/"], "Systolic"), (0, 0));
+        assert_eq!(check(&["Systolic", r"/\d+/"], "120"), (0, 0));
+        assert_eq!(check(&["Systolic", r"/\d+/"], "Diastolic"), (1, 0));
+        assert_eq!(check(&["Systolic", r"/\w+/"], "Diastolic"), (0, 1));
+        assert_eq!(check(&["Systolic", r"/\w+/"], "Systolic"), (0, 0));
     }
 
     /// A literal-only `list` with no regex element behaves exactly as
@@ -2641,8 +2584,7 @@ mod tests {
         }
     }
 
-    /// A `pattern` is carried and never evaluated, matching `C_STRING`'s own
-    /// precedent exactly — checked separately from the range case above so a
+    /// A `pattern` is carried and never evaluated — checked separately from the range case above so a
     /// range check that happened to also report the pattern would not hide
     /// behind an assertion that only looked at `violations()`.
     #[test]

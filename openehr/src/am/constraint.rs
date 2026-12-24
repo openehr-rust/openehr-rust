@@ -1282,11 +1282,9 @@ pub enum CPrimitive {
     /// `TerminologyCode`.** This variant used to carry a distinct
     /// `pattern: Option<String>` field alongside `list`, with no
     /// counterpart in AOM2's own single-`List<String>` `constraint` — see
-    /// `A-63` in `spec/audit.md` for the finding. A regex element is
-    /// **carried, not compiled or applied** — a node whose `list` contains
-    /// one is unchecked (`ctx.unchecked`) unless a literal element already
-    /// matched, until a real pattern-matching implementation exists
-    /// (`K15.18`).
+    /// `A-63` in `spec/audit.md` for the finding. A regex element is matched
+    /// against the whole of a value where it keeps to what cADL lists, and
+    /// otherwise leaves the value unchecked (`K15.45`).
     #[serde(rename = "C_STRING")]
     String {
         /// Literal values and/or `/…/`- or `^…^`-delimited regular
@@ -1440,8 +1438,8 @@ pub struct ArchetypeSlot {
     /// not absent (`A-71`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) occurrences: Option<MultiplicityInterval>,
-    /// Assertions carried as written. `K15.10`: parsed and evaluated is a later
-    /// requirement, and until then a slot's fillers are unchecked, not open.
+    /// Assertions carried as written, and read when an archetype fills the slot
+    /// (`K15.46`).
     pub(super) includes: Vec<String>,
     pub(super) excludes: Vec<String>,
     /// `ARCHETYPE_SLOT.is_closed`: "True if this slot specification in this
@@ -1458,7 +1456,7 @@ pub struct ArchetypeSlot {
     /// [`crate::path::Node::archetype_details`], so a closed slot that was
     /// filled anyway is a real violation, not a carried flag. What
     /// `is_closed` cannot say is *which* fillers an open slot admits — that
-    /// is `includes`/`excludes`, carried and not evaluated (`K15.10`).
+    /// is `includes`/`excludes` (`K15.46`).
     #[serde(default)]
     pub(super) is_closed: bool,
     /// `C_OBJECT.sibling_order`. See [`CObject::sibling_order`].
@@ -2521,8 +2519,7 @@ mod tests {
         // `Inv_valid_assumed_value` is deliberately not checked (see
         // `with_assumed_value`'s own doc comment) — a `Boolean` assumed value
         // attached to a `C_INTEGER` constraint is accepted exactly as given,
-        // the same way an unmatched `C_STRING` pattern is carried rather than
-        // rejected.
+        // since the constructor sees no archetype to refuse it for.
         let leaf = CPrimitiveObject::new(
             "DV_COUNT",
             Some(MultiplicityInterval::MANDATORY),

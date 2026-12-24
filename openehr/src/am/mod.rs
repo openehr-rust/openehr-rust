@@ -21,6 +21,7 @@
 //! | Refusal discipline: an unimplemented construct is refused by name at its offset, never skipped or returned as a partial tree | `K15.6`–`K15.7` | **here**, for the parsers that exist (`cadl`, `adl2`, `adl14`) and binding on any `K15.5` adds |
 //! | ADL 1.4 ingestion and conversion | `K15.8`–`K15.10` | not implemented — [`adl14::parse_header`](self::parse_adl14_header) reads the header and concept line only, and is not a step toward `K15.8`'s conversion (see its own module docs) |
 //! | Merging a specialised archetype with its parent | `K15.12`, `K15.13`, `K15.43` | **here** ([`flatten()`]); what it cannot merge is refused, so `K15.11` is still open |
+//! | Regular expressions, and which archetypes a slot lets in | `K15.45`, `K15.46` | **here** (`validate`), for the forms cADL lists |
 //! | Merging one with its whole lineage, taken from a repository | `K15.44` | **here** ([`flatten_with_repository`]) |
 //! | Template expansion, operational templates | `K15.14`–`K15.17` | not implemented |
 //! | Validating data against an archetype | `K15.18`–`K15.23` | **here** (`validate`) |
@@ -37,8 +38,8 @@
 //! [`validate::validate_with_repository`] (`K15.44`).
 //! [`validate::validate_against_archetype`] has no parents to merge, and reports
 //! its root unchecked. Neither expands a template
-//! (`K15.14`, not implemented) first; a construct they cannot check — a
-//! restricted slot's filler, an unresolved filler, an unmodelled primitive
+//! (`K15.14`, not implemented) first; a construct they cannot check — an
+//! unresolved filler, a date pattern, an unmodelled primitive
 //! kind — is reported
 //! *unchecked*, never as a silent pass (`K15.20`). [`crate::validation`]
 //! remains Reference-Model-level and separate (`K15.19`); `K15.30` requires
@@ -115,11 +116,13 @@ mod lineage;
 mod multiplicity;
 mod narrowing;
 mod odin;
+mod pattern;
 mod repository;
 mod rm_classes;
 mod rm_containers;
 mod rm_overlay;
 mod sections;
+mod slot;
 mod terminology;
 mod validate;
 

@@ -2,6 +2,7 @@
 //! (`K15.13`).
 
 use crate::am::constraint::{CPrimitive, ConstraintStatus, NodeIdSyntax, is_c_string_pattern};
+use crate::am::pattern;
 use crate::am::terminology::ArchetypeTerminology;
 use crate::base::{Interval, SemanticOrd};
 use core::cmp::Ordering;
@@ -152,19 +153,24 @@ fn rank(status: Option<ConstraintStatus>) -> u8 {
 }
 
 fn strings(list: &[String], before: &[String]) -> Fit {
-    if before.is_empty() || (!list.is_empty() && list.iter().all(|item| before.contains(item))) {
+    if before.is_empty() || before.iter().any(|item| pattern::is_any(item)) {
         return Fit::Narrower;
     }
-    // An expression may allow a string that is not spelled the same.
-    let patterns = list
-        .iter()
-        .chain(before)
-        .any(|item| is_c_string_pattern(item));
-    if patterns && !list.is_empty() {
-        Fit::Unknown
-    } else {
-        Fit::Wider
+    if list.is_empty() {
+        return Fit::Wider;
     }
+    list.iter()
+        .map(|item| {
+            if before.contains(item) {
+                Fit::Narrower
+            } else if is_c_string_pattern(item) {
+                // What two expressions both match is not worked out.
+                Fit::Unknown
+            } else {
+                pattern::allows(before, item).map_or(Fit::Unknown, Fit::of)
+            }
+        })
+        .fold(Fit::Narrower, Fit::and)
 }
 
 fn numbers<T: SemanticOrd>(
@@ -342,7 +348,12 @@ mod tests {
             ("False", "True", Wider),
             (r#""a""#, r#""a", "b""#, Narrower),
             (r#""a", "c""#, r#""a", "b""#, Wider),
-            (r#""a""#, r"/a|b/", Unknown),
+            (r#""a""#, r"/a|b/", Narrower),
+            (r#""a", "c""#, r"/a|b/", Wider),
+            (r#""a""#, r"/\w/", Unknown),
+            (r"/a/", r"/a|b/", Unknown),
+            (r"/a/", r"/.*/", Narrower),
+            (r"/a/", r"/a/", Narrower),
             (r"/a/", r#""a""#, Unknown),
             (r#""a""#, "True", Wider),
         ]);
