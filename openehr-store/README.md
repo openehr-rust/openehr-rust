@@ -34,8 +34,8 @@ fixed; the lesson kept is that a guard is only as wide as its input list. See
 
 ```toml
 [dependencies]
-openehr-store = "0.19"
-openehr = "0.19"
+openehr-store = "0.20"
+openehr = "0.20"
 ```
 
 Requires Rust 1.99+ (edition 2024). This crate emits DDL and defines the traits;

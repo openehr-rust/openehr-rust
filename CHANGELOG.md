@@ -5,7 +5,14 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
-## Unreleased
+## 0.20.0 — unreleased
+
+All eight crates move to 0.20.0. Not yet published. A minor release because
+checking a record against an archetype gives different answers. No public signature
+changed.
+
+**If you validate records against archetypes, check your results again.** Much that
+was reported unchecked now passes or is a violation.
 
 - **A record is checked against a specialised archetype and all of its parents**
   (`lib:K15.44`). `validate_with_repository` takes the parents from the repository
@@ -23,6 +30,11 @@ together.
   unchecked.
 - **Regular expressions on text are evaluated** (`lib:K15.45`), for the forms ADL 2
   lists. They were reported unchecked. Any other form still is.
+- **A text that matches an expression passes when a literal is listed beside it**
+  (`lib:A-184`). It was reported as a violation. ADL cannot state such a list, so
+  this affects only constraints built in code or read from JSON.
+- `am::flatten` refuses an archetype that fills a slot its parent keeps it out of
+  (`VARXS`).
 - `am::flatten_with_repository` does the merge alone. To check many records against
   one archetype, merge it once and give the result.
 - **A slot that names `v1` accepts `v1.0.3` from the repository** (`lib:A-183`). Before,

@@ -186,8 +186,8 @@ posture. Open items for each are in `tasks.md`.
   wrong shape here), and the recommended path is in `db:D-11`: assess in
   batches by section, `M3` and `S1` first.
 
-- **A regex engine for `K15.10`** — opened 2026-09-03. *Built 2026-12-24 as the second
-  option below*, on a pull request left for the owner to accept or refuse: ADL 2 §4.5
+- **A regex engine for `K15.10`** — opened 2026-09-03. *Decided 2026-12-25: the second
+  option below*, accepted by the maintainer in merging #246. ADL 2 §4.5
   lists a small subset, and all 1,205 expressions in the public corpus keep to it.
   `openehr::am::pattern` matches it without backtracking and refuses the rest by name
   (`lib:K15.45`), with no new dependency.
