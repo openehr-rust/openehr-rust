@@ -41,7 +41,7 @@ six over the dialects, `openehr-fuzz` over the Reference Model parsers, and
 `openehr-store-fuzz` over projection and the integrity check.
 
 The eight publishable crates (`openehr`, `openehr-store`, and the six dialect
-crates) are live on crates.io at **0.19.0**; the other fourteen — `openehr-axa`,
+crates) are live on crates.io at **0.20.0**; the other fourteen — `openehr-axa`,
 `openehr-assets`, the four focused crates, and the eight fuzz harnesses — are
 `publish = false`.
 [`publishing.md`](publishing.md) is the file that tracks versions; this

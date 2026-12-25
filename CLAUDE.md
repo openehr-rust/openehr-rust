@@ -17,10 +17,12 @@ is a different skill: openEHR concepts, not this repository's conventions.
 ## Layout
 
 Twenty-two crates, **each its own Cargo workspace**. There is no root workspace —
-run cargo from inside a crate directory. Eight are published at 0.19.0; the other
+run cargo from inside a crate directory. Eight are published at 0.20.0; the other
 fourteen are `publish = false`.
 
-**0.20.0 is staged locally. 0.19.0 was published on 2026-12-24**: checking a record against an archetype
+**0.20.0 was published on 2026-12-25**: slot rules, text patterns and the parents of
+a specialised archetype are evaluated (`lib:K15.44`–`lib:K15.46`), so much that was
+unchecked now passes or is a violation. **0.19.0 (2026-12-24)**: checking a record against an archetype
 gives different answers (`lib:A-177`–`lib:A-182`), and `am::flatten` merges a
 specialised archetype with its parent. **0.18.0 (2026-12-24)**: an unstated `existence` is `None`
 (`lib:A-173`), and the MSRV is 1.99. **0.17.0 (2026-12-24)**: times are compared by what they mean, in AQL too (`lib:A-166`,
