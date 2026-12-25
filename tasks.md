@@ -2408,6 +2408,9 @@ already at 18, so no upgrade was made.
 
 What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
 
+- [x] **Release 0.20.0.** Published 2026-12-25 from `154ef32` (CI run
+      51790491073). The tag `v0.20.0` is signed and is on that commit, and the
+      SBOMs are on its GitHub release.
 - [x] **Release 0.19.0.** Published 2026-12-24 from `f1f908c` (CI run
       51677223450). The tag `v0.19.0` is signed and is on that commit, and the
       SBOMs are on its GitHub release. The site is live from `6baeeb3` (`W-24`).
