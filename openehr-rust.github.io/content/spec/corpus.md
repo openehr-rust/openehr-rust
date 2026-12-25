@@ -714,6 +714,30 @@ parent used where the parent has no such node, as `id10` is in
 where it allows only `DV_CODED_TEXT` (`CLUSTER.inspection-skin`), or a unit it does
 not list (`OBSERVATION.body_weight-birth`).
 
+## Run 17 — 2026-12-24, slot assertions and regular expressions (`K15.45`, `K15.46`)
+
+- Corpus: unchanged, `093c77ea003742b9540e3dd377d615e2b26f2996`.
+- Crate: 0.19.0 plus `K15.44`–`K15.46`.
+- Tool: the same as run 16, through `am::flatten_with_repository`.
+
+| Specialised archetypes that build | 267 |
+| --- | ---: |
+| merged | 209 |
+| refused under an AOM2 rule | 35 |
+| refused as not supported | 6 |
+| a parent is not in the corpus, or does not build | 14 |
+| a parent is itself not merged | 3 |
+
+Everything that merged in run 16 still does. The three slot fixtures run 16 could
+not decide now are: `VARXS` is refused under that rule. `VARXID` merges
+([ambiguities](ambiguities.md)), and so does `VARXR`, whose fault is a filler that
+does not exist, which merging does not look up. The last two rows differ from run 16
+only in which archetype of a lineage is named as missing.
+
+All 1,205 regular expressions in the `definition` sections of the ADL 2 files use only
+forms ADL 2 §4.5 lists, counted by a script outside this repository. The number of
+files that build an `Archetype` is unchanged.
+
 ## Trademarks
 
 openEHR® is the registered trademark of the openEHR Foundation and is used

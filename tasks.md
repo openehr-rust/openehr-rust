@@ -241,7 +241,8 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       `openehr/spec/corpus.md`) rather than only offer one. Every claim
       re-checked against the tree; sending is the maintainer's action and
       has not happened.* — **S**
-- [ ] **Decide the `regex` dependency.** `K15.10`'s remainder — evaluating a
+- [x] **Decide the `regex` dependency.** *Decided by merging the change that
+      adds `lib:K15.45`, 2026-12-24: a documented subset, no dependency.* `K15.10`'s remainder — evaluating a
       carried `ARCHETYPE_SLOT` assertion against a filler's identity — needs a
       regex engine, and `openehr/Cargo.toml` has never had one; every
       dependency there carries a justifying comment. Options: add `regex`
@@ -1556,8 +1557,11 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       uses for the archetype it is given and for each filler.
 - [x] **A filler that specialises the archetype a slot names** (`K15.41`).
       2026-12-24: `validate_with_repository` follows its parents to find out.
-- [ ] **The rest of flattening** (`K15.11`): compare slot
-      assertions (`K15.10`), which three corpus fixtures need. — **L**
+- [x] **Which archetypes a slot lets in** (`K15.45`, `K15.46`, `A-184`).
+      2026-12-24: `include` and `exclude` are evaluated, and so are the regular
+      expressions of a `C_STRING`.
+- [ ] **The rest of flattening** (`K15.11`): what `K15.43` lists as not supported;
+      nodes that share a count are most of what is left in the corpus. — **M**
 - [ ] **Template expansion and the operational template** (`K15.14`,
       `K15.15`, `K15.17`). — **XL**
 - [ ] **RBAC/ABAC and multi-tenancy** — decide, in `plan.md` §Non-goals or

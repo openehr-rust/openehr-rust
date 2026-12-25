@@ -68,8 +68,7 @@
 //!   [`crate::am::CPrimitive::Date::pattern`] and its siblings —
 //!   **carried, not applied**: [`crate::am::validate`] reports a node
 //!   governed by one unchecked until a real pattern-matching
-//!   implementation exists, exactly as it already does for a `C_STRING`
-//!   regex.
+//!   implementation exists.
 //! - **More than one `C_INTEGER`/`C_REAL`/temporal range** (`|0..10|,
 //!   |20..30|`) — [`crate::am::CPrimitive::Integer`] and its siblings hold
 //!   one `Option<Interval<_>>` each, not a list of them; AOM2 itself allows
@@ -1518,8 +1517,8 @@ fn expect_contained_regexp<'a>(
 /// [`expect_contained_regexp`], not silently accepted or dropped.
 ///
 /// The whole assertion's own source text is what `ArchetypeSlot::including`/
-/// `excluding` carry (`K15.10`'s own residual: an assertion is carried, not
-/// evaluated), reconstructed by slicing rather than by re-serialising the
+/// `excluding` carry (it is read when an archetype fills the slot,
+/// `K15.46`), reconstructed by slicing rather than by re-serialising the
 /// parsed pieces — the same choice `expect_archetype_ref` makes for
 /// `use_archetype`'s own reference.
 fn parse_slot_assertion(lexer: &mut Lexer<'_>) -> Result<String, CadlError> {

@@ -20,8 +20,8 @@ and never a pass. A partial constraint engine is still prohibited. What changed
 is that the refusal now lives inside an implementation instead of standing in
 for one.
 
-**31 are implemented, and 13 of the 44 archetype requirements are not**
-(`K15.32`–`K15.44` were each satisfied in the change that added them).
+**33 are implemented, and 13 of the 46 archetype requirements are not**
+(`K15.32`–`K15.46` were each satisfied in the change that added them).
 `K15.1`–`K15.4` — the AOM2 object model — landed as `openehr::am` on
 2026-08-26; `K15.18`–`K15.23` — validating a Reference Model instance against
 an archetype, as a separate verdict from Reference-Model validation, never a
@@ -43,13 +43,11 @@ parents, and what cannot be merged is refused (`K15.43`, `K15.44`).
 `validate_with_repository` does that first. It does not check against an OPT2. An `ARCHETYPE_SLOT` is
 checked against its own `is_closed` rule through the instance's
 `ARCHETYPED.archetype_id`, which `crate::path::Node::archetype_details`
-exposes since `A-60`; a slot restricted by `include`/`exclude` assertions
-carries them (`A-66`) and does not evaluate them (`K15.10`), so its filler
-is reported unchecked rather than passed. So the crate can now tell you
+exposes since `A-60`, and against its `include` and `exclude` (`K15.46`). So the crate can now tell you
 whether a `COMPOSITION` conforms to an archetype you built, already have,
 or can retrieve through a repository you supply, and still cannot tell you
-whether it conforms to a *published* archetype whose slots are limited by
-assertions, whose parents it cannot merge, or that states `rules`. [`audit.md`](audit.md) **A-40** keeps the remaining
+whether it conforms to a *published* archetype whose parents it cannot merge, or
+that states `rules`. [`audit.md`](audit.md) **A-40** keeps the remaining
 gap visible until the code closes it (`C0.9`), and `K15.30` is what stops the
 documentation from moving
 before the code does.
@@ -364,7 +362,41 @@ before the code does.
   slot fillers, and MUST define the subset it evaluates. An artefact whose
   assertions fall outside that subset MUST be refused **for validation
   purposes** (`K15.17`) rather than validated with those assertions ignored.
-  Carrying them losslessly is still required (`K15.3`).
+  Carrying them losslessly is still required (`K15.3`). For slots the subset is
+  `K15.46`'s. Nothing reads `rules`.
+- **K15.45** **A regular expression MUST be matched as ADL 2 §4.5 defines it, or
+  reported as not read.** The forms are `.`, sets, groups, `|`, `*`, `+`, `?`,
+  `{m,n}`, `\d`, `\D`, `\s` and `\S`.
+
+  - It covers the whole of the text, and case matters.
+  - A `C_STRING` value MUST be one that a literal or an expression in the list
+    allows.
+  - An expression with any other form of Perl's (an anchor, `\w`, a lazy count),
+    or one too large, MUST leave the value unchecked with the reason, unless
+    another item allows it.
+  - Matching MUST NOT take time exponential in the text or the expression. Both can
+    come from outside.
+
+  Limits, and so declared: `\d` is `0` to `9` only, `.` includes a line break, and
+  whether one expression is narrower than another is not worked out. Added
+  2026-12-24.
+- **K15.46** **An archetype that fills a slot MUST be one the slot lets in** (ADL 2
+  §4.3, *Formal Semantics*).
+
+  - `include` or `exclude` alone is a recommendation, and forbids nothing.
+  - As a pair one of them MUST be `/.*/`. Then only what the other includes may
+    fill the slot, or nothing that it excludes.
+  - The identifier is matched with the version the record states, and with its major
+    number alone, so `\.v1` takes `v1.0.3`.
+  - Any other pair, an assertion on something else than `archetype_id/value`, or an
+    expression not read, MUST be reported unchecked.
+  - With a repository, the content MUST also be checked against the archetype that
+    fills the slot.
+  - Merging refuses a filler the parent's slot does not let in (`VARXS`).
+
+  Limits, and so declared: without a repository the content is not checked, and the
+  verdict is about this archetype alone. A specialised archetype that changes a
+  slot's assertions is not merged (`K15.43`). Added 2026-12-24.
 
 ## 15.3 Specialisation and flattening
 
@@ -396,8 +428,7 @@ before the code does.
     apart from a defect.
 
   Limits, and so declared. These are refused as not supported, though each may be
-  valid: a slot whose `include` or `exclude` assertions would have to be compared
-  (`K15.10`); a change inside an archetype used by name; two constraints whose
+  valid: a slot whose `include` or `exclude` assertions change; a change inside an archetype used by name; two constraints whose
   order is not known, such as two different regular expressions; nodes that
   replace one the parent counts, where that count can no longer be stated; a
   `use_node` to a node the child replaces; a node with no code; and a parent with

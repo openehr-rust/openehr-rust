@@ -20,10 +20,9 @@ FerroEHR thread itself), not something run here. Each entry below says
 gains the issue link and this line changes, rather than either being
 deleted or silently going stale.
 
-**Scope.** Eight entries: the five named when this register was proposed,
+**Scope.** Fourteen entries: the five named when this register was proposed,
 two added 2026-12-12 from adjudications made since (the ISO 8601 compact
-form, and a party with no `_type`), and one added 2026-12-24 (which nodes need
-a term definition) —
+form, and a party with no `_type`), and seven about archetypes added 2026-12-24 —
 not an attempt at the full count SEC's own framing implied. More belong
 here as they turn up; a partial register that says so is the honest
 starting point, not a reason to wait for a complete one that would take
@@ -314,6 +313,29 @@ two examples above merge (`corpus.md`, run 16).
 
 **Filed upstream:** not yet. The question is whether the last attribute of the
 path must be constrained by the parent.
+
+## A slot's `include` on its own
+
+**ADL 2 says two things.** §4.3 says that an `include` or an `exclude` "present on
+its own … is understood as a recommendation", and does not constrain. Its section on
+filling slots shows an `include` alone and says that it allows those archetypes "and
+no others".
+
+**Disposition.** The first is the one headed *Formal Semantics*, so an `include` alone
+forbids nothing (`K15.46`). A record is not told that it goes against the advice.
+
+**Filed upstream:** not yet. The question is which of the two holds.
+
+## The code of an archetype that fills a slot
+
+**AOM2 and ADL 2 disagree.** AOM2's `VARXID` asks that a filler's code specialise the
+slot's, as `id2.1` does `id2`, and one test archetype is a fault for writing `id2`.
+Every example of filling a slot in ADL 2 §9 writes the slot's own code, and so do ten
+fillers in five archetypes of the public corpus.
+
+**Disposition.** `am::flatten` accepts both, so that test archetype merges.
+
+**Filed upstream:** not yet. The question is whether the slot's own code may be used.
 
 ---
 

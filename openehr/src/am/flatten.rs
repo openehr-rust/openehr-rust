@@ -17,8 +17,8 @@
 //!
 //! # What is refused as not supported
 //!
-//! - A slot whose filler, or whose narrower definition, has to be compared with
-//!   its assertions (`K15.10`).
+//! - A slot whose assertions change, since which of the two allows less is not
+//!   worked out (`K15.10`).
 //! - A change inside an archetype the parent names, or to another archetype.
 //! - Two constraints neither of which can be shown to be the narrower, such as
 //!   two regular expressions.
@@ -35,6 +35,7 @@ use crate::am::constraint::{
 use crate::am::multiplicity::MultiplicityInterval;
 use crate::am::narrowing::{self, Fit};
 use crate::am::rm_classes::{is_known, rm_class_conforms_to};
+use crate::am::slot;
 use crate::error::ParseError;
 use core::fmt;
 use core::mem::discriminant;
@@ -934,8 +935,10 @@ impl<'a> Merge<'a> {
                 if slot.is_closed() {
                     return invalid("VDSSP", path);
                 }
-                if !slot.any_allowed() {
-                    return unsupported("a slot filled where its assertions limit it", path);
+                match slot::refusal(slot, root.archetype_ref()) {
+                    Ok(None) => {}
+                    Ok(Some(_)) => return invalid("VARXS", path),
+                    Err(why) => return unsupported(why, path),
                 }
                 CObject::ArchetypeRoot(root.clone())
             }

@@ -73,11 +73,11 @@ through a repository the caller supplies (`openehr` performs no I/O). Two
 more closed on 2026-09-03 (`K15.6`–`K15.7`, the refusal discipline, once
 `openehr::am::cadl` existed to be held to it), and `K15.32` was added and
 satisfied the same day. `K15.33`, the temporal comma boundary, was added and
-satisfied with `A-85`, then `K15.34`, and on 2026-12-24 `K15.35`–`K15.44` with
-`K15.12` and `K15.13`. That leaves **13 of 44**: no whole-archetype ADL parser (an ADL 2 file's
+satisfied with `A-85`, then `K15.34`, and on 2026-12-24 `K15.35`–`K15.46` with
+`K15.12` and `K15.13`. That leaves **13 of 46**: no whole-archetype ADL parser (an ADL 2 file's
 header, `language`, `definition` and `terminology` build an `Archetype`;
 `rules` and `annotations` are not read), no ADL 1.4 body, flattening in part, no template expansion, no
-operational template, no evaluation of a slot's own assertions. What
+operational template. What
 changed the picture is evidence nobody here wrote: the external corpus
 (`openehr/spec/corpus.md`, `openEHR/adl-archetypes` at `093c77ea`), run
 five times across 2026-09-03 and 2026-09-04, took the `definition` reader
@@ -186,7 +186,11 @@ posture. Open items for each are in `tasks.md`.
   wrong shape here), and the recommended path is in `db:D-11`: assess in
   batches by section, `M3` and `S1` first.
 
-- **A regex engine for `K15.10`** — opened 2026-09-03, awaiting a call.
+- **A regex engine for `K15.10`** — opened 2026-09-03. *Built 2026-12-24 as the second
+  option below*, on a pull request left for the owner to accept or refuse: ADL 2 §4.5
+  lists a small subset, and all 1,205 expressions in the public corpus keep to it.
+  `openehr::am::pattern` matches it without backtracking and refuses the rest by name
+  (`lib:K15.45`), with no new dependency.
   `openehr/Cargo.toml` has never carried one, and every dependency there is
   justified in its own comment. `lib:A-66` parses an `ARCHETYPE_SLOT`'s
   `include`/`exclude` assertions and carries them; `am::validate` reports the

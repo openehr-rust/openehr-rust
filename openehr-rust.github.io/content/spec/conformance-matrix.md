@@ -32,7 +32,7 @@ Doctests count as tests: they compile and run in CI (`T13.8`).
 ## Totals
 
 Counted mechanically from the tables below, with every requirement id in
-`spec/*.md` checked to appear exactly once — **404 ids, 404 covered, none
+`spec/*.md` checked to appear exactly once — **406 ids, 406 covered, none
 missing**. CI checks this sentence and the newest column of the status table
 against the rows (`A-117`).
 
@@ -94,11 +94,11 @@ with `A-133` and `A-134`: 377 ids, 302 **•**; then `L10.24`, with `A-135`: 378
 `A-139`: 382 ids, 307 **•**; then `Q12.7h`, with `A-140`: 383 ids, 308 **•**; then `Q12.7i`, with
 `A-141`: 384 ids, 309 **•**; then `Q12.7j`, with `A-142`: 385 ids, 310 **•**; then `Q12.7k`, with
 `A-143`: 386 ids, 311 **•**; then `Q12.7l`, with `A-144`: 387 ids, 312 **•**; then `Q12.7m`, with
-`A-146`: 388 ids, 313 **•**; then `Q12.9f`, with `A-154`: 389 ids, 314 **•**; then `Q12.9g` and `Q12.9h`, the `VERSION` class and root predicates: 391 ids, 316 **•**; then `Q12.9i`, with `A-157`: 392 ids, 317 **•**; then `Q12.9j`, with `A-163`: 393 ids, 318 **•**; then `K15.35` and `K15.36`, with `A-170`–`A-172`, 2026-12-24: 396 ids, 321 **•**; then `K15.37`: 397 ids, 322 **•**; then `K15.38`, with `A-173`–`A-176`: 398 ids, 323 **•**; then `K15.39`: 399 ids, 324 **•**; then `K15.40`: 400 ids, 325 **•**; then `K15.41` and `K15.42`, with `A-177`–`A-180`: 402 ids, 327 **•**; then `K15.43`, with `K15.12` and `K15.13`: 403 ids, 330 **•**; then `K15.44`, with `A-183`: 404 ids, 331 **•**.
+`A-146`: 388 ids, 313 **•**; then `Q12.9f`, with `A-154`: 389 ids, 314 **•**; then `Q12.9g` and `Q12.9h`, the `VERSION` class and root predicates: 391 ids, 316 **•**; then `Q12.9i`, with `A-157`: 392 ids, 317 **•**; then `Q12.9j`, with `A-163`: 393 ids, 318 **•**; then `K15.35` and `K15.36`, with `A-170`–`A-172`, 2026-12-24: 396 ids, 321 **•**; then `K15.37`: 397 ids, 322 **•**; then `K15.38`, with `A-173`–`A-176`: 398 ids, 323 **•**; then `K15.39`: 399 ids, 324 **•**; then `K15.40`: 400 ids, 325 **•**; then `K15.41` and `K15.42`, with `A-177`–`A-180`: 402 ids, 327 **•**; then `K15.43`, with `K15.12` and `K15.13`: 403 ids, 330 **•**; then `K15.44`, with `A-183`: 404 ids, 331 **•**; then `K15.45` and `K15.46`, with `A-184`: 406 ids, 333 **•**.
 
 | Status | 2026-12-13 | 2026-12-12 | 2026-09-03 | 2026-08-30 | 2026-08-26 | 2026-07-31 |
 | --- | --- | --- | --- | --- | --- | --- |
-| • verified | 331 | 288 | 271 | 268 | 258 | 175 |
+| • verified | 333 | 288 | 271 | 268 | 258 | 175 |
 | doc | 33 | 33 | 33 | 33 | 33 | 30 |
 | **spec** — in force, unimplemented | 14 | 16 | 16 | 18 | 28 | — |
 | type | 13 | 13 | 13 | 13 | 13 | — |
@@ -106,7 +106,7 @@ with `A-133` and `A-134`: 377 ids, 302 **•**; then `L10.24`, with `A-135`: 378
 | ? implemented, untested | 3 | 3 | 3 | 3 | 3 | 54 |
 | withdrawn | 1 | 1 | 1 | 1 | 1 | — |
 | open | 0 | 0 | 0 | 0 | 0 | 4 |
-| **total requirements** | **404** | **362** | **346** | **344** | **344** | 269 |
+| **total requirements** | **406** | **362** | **346** | **344** | **344** | 269 |
 
 The **spec** rows are §15 plus `S1.21`, added on 2026-08-26 when `S1.4` was
 withdrawn and the Archetype Model brought into scope. There were 32 of them that
@@ -124,7 +124,7 @@ stays unstated and is inferred only by AOM2's own rule — was added later
 that day and satisfied in the same commit (`A-71`), so it never joined the
 block. `K15.33` likewise arrived satisfied with `A-85`, and `K15.34` with
 `A-98`: 35 ids in §15, 16 of them still **spec**. On 2026-12-24 `K15.12` and
-`K15.13` followed, with `K15.43`, leaving **14**. `K15.44` arrived satisfied.
+`K15.13` followed, with `K15.43`, leaving **14**. `K15.44`–`K15.46` arrived satisfied.
 They remain a large block of unsatisfied requirements this crate has carried
 since 2026-08-26, and they are counted here rather than described elsewhere so
 that the size of the gap is a number a reader can see.
@@ -544,8 +544,8 @@ into an `Archetype`, reads an ADL 1.4 body, or expands a template.
 (`K15.44`), not an OPT2, and that scope limit is stated in its own module documentation
 rather than left for the row below to imply more. A filled `ARCHETYPE_SLOT` is
 checked against its own `is_closed` rule through `crate::path::Node::
-archetype_details` (`A-60`); one restricted by `include`/`exclude` assertions
-carries them (`A-66`) and does not evaluate them (`K15.10`). **A-40** tracks
+archetype_details` (`A-60`), and against its `include` and `exclude`
+(`K15.46`). **A-40** tracks
 the rest.
 
 This table exists so that the gap is counted rather than described. A row moves
@@ -561,13 +561,13 @@ off **spec** when the code implements it *and* a named test exercises it
 | K15.4 | • | `archetype_model::an_archetype_is_constructible_without_a_parser` |
 | K15.5 | spec | ADL 2 in full. `am::adl2::parse_header` (the header) and `am::cadl::parse_definition` (`definition`'s own `c_complex_object` — every node kind, `A-62`–`A-67`, `A-72`–`A-77`, `A-148`–`A-150`, `K15.40`) read two sections, `K15.35` two more and `K15.37` the `description`; the first four build an `Archetype`. No reader for `rules`, `annotations` or `component_terminologies`, and no function that reads a file whole — **A-40** |
 | K15.6–K15.7 | • | `am::cadl::tests::a_slot_assertion_using_a_quoted_string_instead_of_a_regex_is_refused`, `…an_unterminated_contained_regexp_is_refused_naming_it`, `…an_unwrapped_intervals_kind_is_decided_by_its_first_bounds_token` (its three refusals; three temporal ones became parses with `A-149`), `…malformed_primitives_and_slots_are_refused` (malformed generic types and ADL 1.4's ODIN block, `A-150`), `…trailing_content_after_the_root_is_refused`, `…a_name_that_is_not_an_identifier_is_refused_by_name`, `…a_tuple_over_something_that_is_not_an_attribute_name_is_refused` (`A-168`), `…a_number_and_a_duration_no_value_can_hold_are_refused` (the declared departure, `A-169`), `…a_relop_interval_is_read_as_one_open_ended_bound` (its two refusals); `am::adl2::tests::a_trailing_concept_section_is_refused_not_silently_accepted`; `am::adl14::tests::missing_concept_section_is_refused_not_defaulted`. **Scope:** proven for the parsers that exist — `am::cadl` and the two header readers — each refusing an unimplemented construct by name at its offset and returning no partial tree; binding on any parser `K15.5` later adds |
-| K15.8–K15.10 | spec | ADL 1.4 ingestion, provenance, and the assertion subset |
+| K15.8–K15.10 | spec | ADL 1.4 ingestion, provenance, and assertions: those of a slot are read (`K15.46`), and `rules` are not |
 | K15.11 | spec | Built in part, as `am::flatten` (`K15.43`) and `am::flatten_with_repository` (`K15.44`): what they cannot merge is refused. It becomes **•** when the refusals `K15.43` lists are gone |
 | K15.12 | • | `archetype_flattening::a_lineage_is_merged_from_the_top_down`, `…an_archetype_not_a_level_below_its_parent_is_refused`; `archetype_lineage::a_lineage_with_a_missing_parent_is_refused_whole` |
 | K15.13 | • | `archetype_flattening::a_count_only_narrows`, `…an_attribute_only_narrows`, `…a_value_only_narrows`, `…a_class_may_become_one_that_inherits_from_it`, `…an_added_choice_is_one_the_parent_allows`, `…a_node_keeps_its_kind_unless_it_said_nothing`; `am::narrowing::tests` (primitive values). **Scope:** where neither constraint can be shown to be the narrower, the child is refused as not supported, not as a defect |
 | K15.14–K15.17 | spec | template expansion and operational templates, both directions |
-| K15.18–K15.23 | • | `am::validate::tests::a_matching_instance_is_conformant`, `…a_missing_mandatory_element_is_a_violation`, `…an_unrecognised_node_id_is_a_violation`, `…an_alternative_below_its_own_mandatory_occurrences_is_a_violation`, `…a_closed_slot_that_was_filled_anyway_is_a_violation`, `…a_restricted_open_slots_filler_is_unchecked_not_silently_passed`, `…an_attribute_tuple_matching_no_row_is_a_violation`, `…a_c_integer_range_rejects_a_value_outside_it`, `…a_c_string_pattern_is_unchecked_even_with_no_literals_to_check`, `…a_c_terminology_code_checks_against_the_archetypes_own_value_set`, `…the_wrong_root_rm_class_is_a_single_violation_not_a_cascade`. **Scope:** against an `Archetype` already in memory, not a flattened OPT2 (`K15.11`, `K15.15` are not implemented) — see `openehr::am::validate`'s own module documentation |
-| K15.24–K15.27 | • | `am::repository::tests::a_resolved_archetype_without_provenance_says_so`, `…a_resolved_archetype_with_provenance_carries_it`, `…each_failure_kind_names_what_happened`, `…a_fixed_repository_can_stand_in_for_a_real_one_in_a_test`; `am::validate::tests::a_repository_resolved_filler_validates_the_same_subtree`, `…a_retrieval_failure_is_unchecked_and_names_what_happened`, `…a_repository_returning_a_different_archetype_is_unchecked_not_used`, `…unestablished_provenance_is_unchecked_unless_the_caller_opts_in`; `am::archetype_hrid::tests::a_request_is_answered_at_the_version_it_states`. **Scope:** resolves `C_ARCHETYPE_ROOT` fillers and parents only. An `ARCHETYPE_SLOT` is checked against its own `is_closed`/`any_allowed()` rule through `crate::path::Node::archetype_details` (`A-60`, `…a_closed_slot_that_was_filled_anyway_is_a_violation`); a slot restricted by `include`/`exclude` assertions carries them (`A-66`) and does not evaluate them — `K15.10`'s remainder — so its filler is reported unchecked, naming the filler's archetype id |
+| K15.18–K15.23 | • | `am::validate::tests::a_matching_instance_is_conformant`, `…a_missing_mandatory_element_is_a_violation`, `…an_unrecognised_node_id_is_a_violation`, `…an_alternative_below_its_own_mandatory_occurrences_is_a_violation`, `…a_closed_slot_that_was_filled_anyway_is_a_violation`, `…an_attribute_tuple_matching_no_row_is_a_violation`, `…a_c_integer_range_rejects_a_value_outside_it`, `…a_c_string_is_checked_against_its_expressions_too`, `…a_c_terminology_code_checks_against_the_archetypes_own_value_set`, `…the_wrong_root_rm_class_is_a_single_violation_not_a_cascade`. **Scope:** against an `Archetype` already in memory, not a flattened OPT2 (`K15.11`, `K15.15` are not implemented) — see `openehr::am::validate`'s own module documentation |
+| K15.24–K15.27 | • | `am::repository::tests::a_resolved_archetype_without_provenance_says_so`, `…a_resolved_archetype_with_provenance_carries_it`, `…each_failure_kind_names_what_happened`, `…a_fixed_repository_can_stand_in_for_a_real_one_in_a_test`; `am::validate::tests::a_repository_resolved_filler_validates_the_same_subtree`, `…a_retrieval_failure_is_unchecked_and_names_what_happened`, `…a_repository_returning_a_different_archetype_is_unchecked_not_used`, `…unestablished_provenance_is_unchecked_unless_the_caller_opts_in`; `am::archetype_hrid::tests::a_request_is_answered_at_the_version_it_states`. **Scope:** resolves `C_ARCHETYPE_ROOT` fillers and parents only. An `ARCHETYPE_SLOT` is checked against its own `is_closed`/`any_allowed()` rule through `crate::path::Node::archetype_details` (`A-60`, `…a_closed_slot_that_was_filled_anyway_is_a_violation`); its `include` and `exclude` are `K15.46`'s |
 | K15.28–K15.29 | spec | the boundaries this section does **not** move: authoring, publishing, AQL execution |
 | K15.30–K15.31 | spec | the honesty gate while the rest is unbuilt — refuse, and do not describe a parser as archetype support |
 | K15.32 | • | `am::constraint::tests::effective_occurrences_follows_aom2s_rule_and_defers_only_for_a_proxy`, `…an_unstated_occurrences_is_absent_on_the_wire_and_a_stated_one_round_trips`; `am::cadl::tests::occurrences_omitted_on_a_non_root_node_is_carried_unstated_and_inferred_from_its_owner`, `…a_real_published_archetypes_definition_is_parsed_whole`; `am::validate::tests::an_unstated_occurrences_is_checked_against_the_value_aom2_infers`. **Scope:** the Reference Model multiplicity half of the rule is the one stated assumption — `effective_occurrences` takes an attribute built without a cardinality as single-valued (`A-71`'s residual); validation does not hold data to it (`K15.38`) |
@@ -583,3 +583,5 @@ off **spec** when the code implements it *and* a named test exercises it
 | K15.42 | • | `archetype_matching::a_specialised_archetype_alone_never_passes_a_record`, `…what_a_specialised_archetype_states_itself_is_still_checked`, `…a_specialised_filler_is_unchecked_and_nothing_around_it_is`, `…an_archetype_is_flat_unless_it_specialises_another`. **Scope:** `Archetype::as_flat` is the caller's word, and is not checked |
 | K15.43 | • | `archetype_flattening::what_is_not_changed_is_inherited_and_what_is_added_goes_last`, `…a_node_that_occurs_once_is_replaced_and_one_that_repeats_stays`, `…an_excluded_node_is_kept_with_nothing_below_it`, `…a_shared_count_that_cannot_be_stated_is_refused`, `…markers_order_the_merged_nodes`, `…a_path_reaches_the_node_it_names`, `…a_path_to_nothing_is_refused`, `…a_reference_to_a_node_is_kept_or_written_out`, `…a_slot_is_closed_narrowed_or_filled`, `…the_terminology_is_the_sum_of_both`, `…only_languages_both_have_are_kept`, `…a_record_is_checked_against_what_the_parent_asks_too`, `…an_archetype_built_in_memory_is_refused_rather_than_guessed_at`. **Scope:** one level, and the refusals the requirement lists |
 | K15.44 | • | `archetype_lineage::a_whole_lineage_is_merged`, `…a_lineage_with_a_missing_parent_is_refused_whole`, `…a_parent_that_is_not_the_one_named_is_refused`, `…a_lineage_that_does_not_rise_is_refused`, `…a_specialised_archetype_that_names_no_parent_is_refused`, `…a_merge_that_fails_names_the_archetype_at_fault`, `…a_parent_of_unestablished_provenance_needs_the_callers_yes`, `…a_record_is_checked_against_the_whole_lineage`, `…a_record_whose_archetype_is_not_merged_is_unchecked`, `…a_specialised_filler_is_merged_and_checked`, `…a_parent_used_on_trust_is_recorded_at_the_root` |
+| K15.45 | • | `am::pattern::tests::every_form_adl_lists_is_matched`, `…groups_and_counts_combine`, `…a_set_holds_what_is_special_elsewhere`, `…what_adl_does_not_list_is_refused`, `…matching_does_not_depend_on_luck`; `am::validate::tests::a_c_string_is_checked_against_its_expressions_too`; `am::archetype::tests::a_string_assumed_value_is_one_the_list_allows` |
+| K15.46 | • | `am::slot::tests::a_pair_binds_and_one_alone_recommends`, `…a_version_is_met_whole_or_by_its_major_number`, `…what_cannot_be_decided_is_said_and_not_guessed`; `archetype_slots::a_slot_takes_only_what_its_assertions_let_in`, `…an_include_without_an_exclude_forbids_nothing`, `…a_slot_whose_assertions_cannot_be_read_is_unchecked`, `…an_archetype_goes_to_the_slot_that_takes_it`, `…the_content_of_an_open_slot_is_checked_where_there_is_a_repository`; `archetype_flattening::a_slot_is_closed_narrowed_or_filled` |

@@ -183,11 +183,19 @@ fn a_choice_within_one_class_is_decided_by_trying_each() {
 
 #[test]
 fn a_choice_that_cannot_be_checked_in_full_is_unchecked() {
-    let choice = r#"DV_TEXT[id3] matches { value matches {/a.*/} }
+    let choice = r#"DV_TEXT[id3] matches { value matches {/a\w/} }
                     DV_TEXT[id4] matches { value matches {"b"} }"#;
     let text = |t: &str| format!(r#"{{"_type": "DV_TEXT", "value": "{t}"}}"#);
     assert_eq!(value(choice, &text("b")), NOTHING);
     assert_eq!(value(choice, &text("c")), ["? /items[id2]/value"]);
+    // An expression that is read decides it (`K15.45`).
+    let choice = r#"DV_TEXT[id3] matches { value matches {/a.*/} }
+                    DV_TEXT[id4] matches { value matches {"b"} }"#;
+    assert_eq!(value(choice, &text("ab")), NOTHING);
+    assert_eq!(
+        value(choice, &text("c")),
+        ["! /items[id2]/value Alternatives"]
+    );
 }
 
 /// `A-177`: the root of an archetype carries its identifier, not the slot's code.

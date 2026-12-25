@@ -15,6 +15,14 @@ together.
   such as a pump where the slot names a device. `validate_with_repository` looks its
   parents up, and checks the content against its own archetype. One that does not
   specialise it is now a violation. Both were reported unchecked.
+- **A slot's `include` and `exclude` are evaluated** (`lib:K15.46`). An archetype they
+  keep out is the new violation `ARCHETYPE_SLOT.includes` or
+  `ARCHETYPE_SLOT.excludes`. As ADL 2 has it, one of them alone is only advice.
+- **What fills an open slot is checked against its own archetype** when you give a
+  repository. It was not looked at. One the repository does not have is now reported
+  unchecked.
+- **Regular expressions on text are evaluated** (`lib:K15.45`), for the forms ADL 2
+  lists. They were reported unchecked. Any other form still is.
 - `am::flatten_with_repository` does the merge alone. To check many records against
   one archetype, merge it once and give the result.
 - **A slot that names `v1` accepts `v1.0.3` from the repository** (`lib:A-183`). Before,
