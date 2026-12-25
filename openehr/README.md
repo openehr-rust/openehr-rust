@@ -17,14 +17,14 @@ own idea of what a health record is.
 
 ```toml
 [dependencies]
-openehr = "0.19"
+openehr = "0.20"
 ```
 
 ## Install
 
 ```toml
 [dependencies]
-openehr = "0.19"
+openehr = "0.20"
 ```
 
 Requires Rust 1.99+ (edition 2024).

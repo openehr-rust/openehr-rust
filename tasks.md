@@ -241,8 +241,8 @@ decision. Size: S (hours), M (days), L (weeks), XL (a track).
       `openehr/spec/corpus.md`) rather than only offer one. Every claim
       re-checked against the tree; sending is the maintainer's action and
       has not happened.* — **S**
-- [x] **Decide the `regex` dependency.** *Decided by merging the change that
-      adds `lib:K15.45`, 2026-12-24: a documented subset, no dependency.* `K15.10`'s remainder — evaluating a
+- [x] **Decide the `regex` dependency.** *Decided by the maintainer 2026-12-25, in
+      merging #246: a documented subset, no dependency (`lib:K15.45`).* `K15.10`'s remainder — evaluating a
       carried `ARCHETYPE_SLOT` assertion against a filler's identity — needs a
       regex engine, and `openehr/Cargo.toml` has never had one; every
       dependency there carries a justifying comment. Options: add `regex`

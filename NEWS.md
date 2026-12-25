@@ -3,6 +3,19 @@
 Release notes with their reasoning live in [`CHANGELOG.md`](CHANGELOG.md); this
 page is the short form, plus what is coming and how to reach a human.
 
+## 0.20.0, not yet published
+
+All eight crates move to 0.20.0, a minor release.
+
+**If you validate records against archetypes, check your results again.** Much that
+was reported unchecked now gets an answer, so records can have new violations.
+
+- A record is checked against a specialised archetype and all of its parents, when
+  you give a repository that has them.
+- A slot takes only the archetypes its rules let in, and those that specialise the one
+  it names. With a repository, what fills the slot is checked too.
+- Text is checked against the regular expressions an archetype states.
+
 ## 0.19.0, 2026-12-24
 
 All eight crates are published at 0.19.0, a minor release.
