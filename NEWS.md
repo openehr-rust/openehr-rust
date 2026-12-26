@@ -3,6 +3,19 @@
 Release notes with their reasoning live in [`CHANGELOG.md`](CHANGELOG.md); this
 page is the short form, plus what is coming and how to reach a human.
 
+## 0.20.1, not yet published
+
+All eight crates move to 0.20.1, a patch release. No public Rust API or stored
+format changed.
+
+- Rootless Podman containerization (`W0.43`) with a static `musl`
+  `FROM scratch` service image and local Fedora 43 PostgreSQL 18 and MySQL 8.4
+  test images.
+- Release packaging for Homebrew and Winget (`W0.44`) covering the four focused
+  command-line tools.
+- Refreshed dependencies across all 22 workspaces, now all registered with
+  Dependabot.
+
 ## 0.20.0, 2026-12-25
 
 All eight crates are published at 0.20.0, a minor release.

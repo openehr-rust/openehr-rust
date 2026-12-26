@@ -5,6 +5,28 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
+## 0.20.1 — unreleased
+
+All eight crates move to 0.20.1. Not yet published. A patch release: no public
+Rust API signature or wire-byte format changed in the eight published crates.
+
+- **Rootless Podman containerization (`W0.43`)**: digest-pinned non-Docker,
+  non-Google container base images (`containers/images.sh`), static `musl`
+  `FROM scratch` `openehr-axa` runtime image (`Containerfile`), hardened
+  `compose.yaml`, local Fedora 43 signed-package recipes for PostgreSQL 18
+  (`containers/postgresql-18/`) and MySQL 8.4 (`containers/mysql-8.4/`), static
+  policy guard (`scripts/check-containers.py`), and end-to-end verification
+  script (`bin/verify-containers`).
+- **Homebrew and Winget CLI packaging (`W0.44`)**: release workflow
+  (`.github/workflows/release.yml`), formula generator (`bin/homebrew-formula`),
+  Windows archive and Winget manifest generators (`bin/package-windows`,
+  `bin/winget-manifest`), and `spec/{homebrew,winget}/index.md` covering the
+  four focused command-line tools.
+- **Dependency updates and Dependabot coverage**: refreshed all 22 `Cargo.lock`
+  files and compatible manifest floors to the latest Rust 1.99 releases, and
+  registered the four focused crates in `.github/dependabot.yml` (22 of 22
+  workspaces, enforced by `scripts/check-docs.py`).
+
 ## 0.20.0 — 2026-12-25
 
 All eight crates move to 0.20.0. A minor release because

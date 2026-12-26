@@ -6,7 +6,7 @@
 # `_type`, the comparison by JSON pointer (`FC5a`), and a command line (`FC2`).
 [package]
 name = "openehr-json"
-version = "0.20.0"
+version = "0.20.1"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0"
@@ -23,7 +23,7 @@ autotests = false
 publish = false
 
 [dependencies]
-openehr = { path = "../openehr", version = "0.20.0" }
+openehr = { path = "../openehr", version = "0.20.1" }
 # Only for the two trait impls on `NoData`; the derive is not needed.
 serde = "1.0.230"
 # The same three features `openehr` turns on, and they are load-bearing here:
