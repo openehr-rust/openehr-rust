@@ -7,7 +7,7 @@
 
 [package]
 name = "openehr-aql"
-version = "0.20.0"
+version = "0.20.1"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0"
@@ -27,7 +27,7 @@ publish = false
 # The parser, the checker and the renderer all live here. This crate adds no
 # AQL rule of its own (`FC1`): every verdict it reports is one of
 # `openehr::aql`'s.
-openehr = { path = "../openehr", version = "0.20.0" }
+openehr = { path = "../openehr", version = "0.20.1" }
 # `derive` for the inventory (`FC4`) and the CLI's `--json` output (`FC3`).
 serde = { version = "1.0.230", features = ["derive"] }
 # The same features `openehr` enables, and the same floor (`SJ3`, `W-32`):
