@@ -56,6 +56,11 @@ await() {
     shift
     i=0
     until "$@" >/dev/null 2>&1; do
+        state=$($CONTAINER inspect -f '{{.State.Status}}' "$NAME" 2>/dev/null || printf 'missing')
+        case "$state" in
+        running|created) ;;
+        *) fail "$what container exited prematurely (state: $state)" ;;
+        esac
         i=$((i + 1))
         if [ "$i" -gt 150 ]; then
             # Run the probe once more with its output kept. Without this the
@@ -76,7 +81,7 @@ cargo run -q --manifest-path "$ROOT/openehr-$ENGINE/Cargo.toml" --example ddl >"
 case "$ENGINE" in
 postgresql)
   IMAGE=$(ensure_postgresql_test_image "$CONTAINER" "$ROOT")
-  $CONTAINER run -d --rm --name "$NAME" -e POSTGRES_PASSWORD="$PASS" \
+  $CONTAINER run -d --name "$NAME" -e POSTGRES_PASSWORD="$PASS" \
     -e POSTGRES_DB=openehr "$IMAGE" >/dev/null
   # Readiness is a successful query against the *target database*, not
   # `pg_isready`. The official images run a temporary server during
@@ -126,14 +131,12 @@ SEED
   refuse() { pg -c "$1" 2>&1 | grep -c 'append-only' || true; }
   ;;
 mysql)
-  IMAGE=$(mysql_test_image)
-  # Oracle's MySQL image restricts `root` to socket-only `localhost` unless
-  # MYSQL_ROOT_HOST=% is set, and bounding `nofile` prevents `mysqld` on Linux
-  # runners with high descriptor limits from stalling during startup.
-  $CONTAINER run -d --rm --name "$NAME" \
+  IMAGE=$(ensure_mysql_test_image "$CONTAINER" "$ROOT")
+  # Bounding `nofile` prevents `mysqld` on Linux runners with high descriptor
+  # limits from stalling during startup.
+  $CONTAINER run -d --name "$NAME" \
     --ulimit nofile=65536:65536 \
     -e MYSQL_ROOT_PASSWORD="$PASS" \
-    -e MYSQL_ROOT_HOST=% \
     -e MYSQL_DATABASE=openehr "$IMAGE" >/dev/null
   # Not `mysqladmin ping`: see the note in the postgresql branch. MySQL's
   # entrypoint starts a temporary server to run initialization, and ping answers
@@ -174,7 +177,7 @@ SEED
   ;;
 mariadb)
   IMAGE="$MARIADB_IMAGE"
-  $CONTAINER run -d --rm --name "$NAME" -e MARIADB_ROOT_PASSWORD="$PASS" \
+  $CONTAINER run -d --name "$NAME" -e MARIADB_ROOT_PASSWORD="$PASS" \
     -e MARIADB_DATABASE=openehr "$IMAGE" >/dev/null
   # A real query against the real database, not `mariadb-admin ping`: see the
   # note in the postgresql branch. This branch happened to pass in CI, which is
@@ -218,7 +221,7 @@ mssql)
   # the target database on first startup, so there is no separate
   # readiness-gated `CREATE DATABASE` step to race against the server's own
   # first-boot initialization.
-  $CONTAINER run -d --rm --name "$NAME" -e ACCEPT_EULA=Y \
+  $CONTAINER run -d --name "$NAME" -e ACCEPT_EULA=Y \
     -e "MSSQL_SA_PASSWORD=${PASS}!1" -e MSSQL_DB=openehr "$IMAGE" >/dev/null
   # `-C` trusts the server's self-signed certificate: `sqlcmd` in this image
   # (mssql-tools18, the only tools this image has shipped since the 2022 CU14
@@ -334,7 +337,7 @@ SEED
   ;;
 oracle)
   IMAGE="$ORACLE_IMAGE"
-  $CONTAINER run -d --rm --name "$NAME" -e ORACLE_PASSWORD="$PASS" \
+  $CONTAINER run -d --name "$NAME" -e ORACLE_PASSWORD="$PASS" \
     -e APP_USER=openehr -e APP_USER_PASSWORD="$PASS" "$IMAGE" >/dev/null
   # The slowest of the five to initialize — a fresh *database*, not only a
   # fresh schema — so the 300s budget in `await` is what this engine actually

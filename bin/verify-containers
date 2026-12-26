@@ -199,11 +199,20 @@ endian = "<" if elf[5] == 1 else ">"
 e_phoff = struct.unpack_from(endian + "Q", elf, 32)[0]
 e_phentsize, e_phnum = struct.unpack_from(endian + "HH", elf, 54)
 for i in range(e_phnum):
-    p_type = struct.unpack_from(endian + "I", elf, e_phoff + i * e_phentsize)[0]
+    p_type, p_flags, p_offset, p_vaddr, p_paddr, p_filesz, p_memsz, p_align = (
+        struct.unpack_from(endian + "IIQQQQQQ", elf, e_phoff + i * e_phentsize)
+    )
     if p_type == 3:  # PT_INTERP
         sys.exit("ERROR: /usr/local/bin/openehr-axa contains PT_INTERP (dynamically linked)")
-    if p_type == 2:  # PT_DYNAMIC
-        sys.exit("ERROR: /usr/local/bin/openehr-axa contains PT_DYNAMIC (dynamically linked)")
+    if p_type == 2:  # PT_DYNAMIC (permitted only for static PIE with zero DT_NEEDED)
+        for pos in range(p_offset, p_offset + p_filesz, 16):
+            if pos + 16 > len(elf):
+                break
+            d_tag, _ = struct.unpack_from(endian + "qQ", elf, pos)
+            if d_tag == 0:  # DT_NULL
+                break
+            if d_tag == 1:  # DT_NEEDED
+                sys.exit("ERROR: /usr/local/bin/openehr-axa contains DT_NEEDED (dynamically linked)")
 
 print(f"    scratch audit OK: {len(files)} entries, static ELF ({len(elf)} bytes), CA bundle + TZif + 65532:65532 present, 0 shells/tools")
 PY
@@ -270,9 +279,10 @@ if command -v cargo-cyclonedx >/dev/null 2>&1 || cargo cyclonedx --version >/dev
         mv openehr-axa.json "$SBOM"
     )
 else
-    python3 - "$ROOT/openehr-axa/Cargo.lock" "$SBOM" <<'PY'
+    python3 - "$ROOT/openehr-axa/Cargo.toml" "$ROOT/openehr-axa/Cargo.lock" "$SBOM" <<'PY'
 import datetime, json, sys, tomllib
-lock = tomllib.loads(open(sys.argv[1], "rb").read().decode("utf-8"))
+manifest = tomllib.loads(open(sys.argv[1], "rb").read().decode("utf-8"))
+lock = tomllib.loads(open(sys.argv[2], "rb").read().decode("utf-8"))
 components = []
 for pkg in lock.get("package", []):
     components.append({
@@ -287,11 +297,11 @@ bom = {
     "version": 1,
     "metadata": {
         "timestamp": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "component": {"type": "application", "name": "openehr-axa", "version": "0.20.0"},
+        "component": {"type": "application", "name": "openehr-axa", "version": manifest["package"]["version"]},
     },
     "components": components,
 }
-open(sys.argv[2], "w", encoding="utf-8").write(json.dumps(bom, indent=2) + "\n")
+open(sys.argv[3], "w", encoding="utf-8").write(json.dumps(bom, indent=2) + "\n")
 PY
 fi
 
