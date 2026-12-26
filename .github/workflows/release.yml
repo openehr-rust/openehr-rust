@@ -1,0 +1,186 @@
+# Build the four openEHR command-line tools (openehr-aql, openehr-archetype,
+# openehr-json, and openehr-server) for a signed v<version> tag and attach the
+# archives to its GitHub release for Homebrew and winget (`W0.44`).
+# Crates.io publishing remains manual (`agents/publishing.md`).
+
+name: release binaries
+run-name: release ${{ inputs.tag || github.ref_name }}
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Signed release tag to build, such as v0.20.1
+        required: true
+        type: string
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  verify:
+    name: verify the tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      commit: ${{ steps.tag.outputs.commit }}
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - id: tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::not a release tag: $TAG"
+            exit 1
+          fi
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          git -c gpg.ssh.allowedSignersFile=allowed_signers verify-tag "$TAG"
+          commit=$(git rev-parse "$TAG^{commit}")
+          git merge-base --is-ancestor "$commit" HEAD
+          version=${TAG#v}
+          git show "$commit:openehr/Cargo.toml" | grep -qx "version = \"$version\""
+          echo "commit=$commit" >>"$GITHUB_OUTPUT"
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+
+  build:
+    name: build ${{ matrix.target }}
+    needs: verify
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, target: aarch64-apple-darwin }
+          - { os: macos-latest, target: x86_64-apple-darwin }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.verify.outputs.commit }}
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          path: tools
+          persist-credentials: false
+      - name: Install Rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+      - name: Install musl toolchain on Linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools cmake
+          arch="$(uname -m)"
+          for h in linux asm-generic; do
+            if [ -d "/usr/include/${h}" ] && [ ! -e "/usr/include/${arch}-linux-musl/${h}" ]; then
+              sudo ln -s "/usr/include/${h}" "/usr/include/${arch}-linux-musl/${h}"
+            fi
+          done
+          if [ -d "/usr/include/${arch}-linux-gnu/asm" ] && [ ! -e "/usr/include/${arch}-linux-musl/asm" ]; then
+            sudo ln -s "/usr/include/${arch}-linux-gnu/asm" "/usr/include/${arch}-linux-musl/asm"
+          fi
+      - name: build and package for Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          cp tools/bin/third-party-notices tools/bin/package-windows source/bin/
+          source/bin/package-windows "$TARGET" dist
+      - name: build and package
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd source
+          rustup target add "$TARGET"
+          if [[ "$TARGET" == *-musl ]]; then
+            cc_var="CC_${TARGET//-/_}"
+            linker_var="CARGO_TARGET_$(printf '%s' "$TARGET" | tr '[:lower:]-' '[:upper:]_')_LINKER"
+            export "${cc_var}=musl-gcc"
+            export "${linker_var}=musl-gcc"
+            export RUSTFLAGS="-C target-feature=+crt-static"
+          fi
+          stage="$RUNNER_TEMP/stage"
+          mkdir -p "$stage" ../dist
+          for crate in openehr-aql openehr-archetype openehr-json openehr-server; do
+            cargo build --manifest-path "$crate/Cargo.toml" --release --locked --target "$TARGET"
+            cp "$crate/target/$TARGET/release/$crate" "$stage/$crate"
+            if [[ "$TARGET" != x86_64-apple-darwin ]]; then
+              "$stage/$crate" --help >/dev/null
+            fi
+          done
+          cp LICENSE.md "$stage/LICENSE.md"
+          cp ../tools/bin/third-party-notices bin/third-party-notices
+          python3 bin/third-party-notices >"$stage/THIRD-PARTY-NOTICES.txt"
+          tar -C "$stage" -czf "../dist/openehr-$VERSION-$TARGET.tar.gz" \
+            openehr-aql openehr-archetype openehr-json openehr-server \
+            LICENSE.md THIRD-PARTY-NOTICES.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: openehr-${{ matrix.target }}
+          path: dist/openehr-*
+          if-no-files-found: error
+
+  release:
+    name: publish the GitHub release
+    needs: [verify, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      attestations: write
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: checksums
+        run: cd dist && sha256sum openehr-* >SHA256SUMS && cat SHA256SUMS
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/openehr-*
+      - name: upload to GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "$VERSION" \
+              --notes "openEHR command-line tools ($VERSION): openehr-aql, openehr-archetype, openehr-json, and openehr-server. Each archive includes the binaries and licence notices."
+          fi

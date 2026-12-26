@@ -1,11 +1,15 @@
-# Without this file, `podman build` sends every crate's
-# `target/` directory into the build context before the `Containerfile` gets a
-# say — discovered while first verifying `Containerfile`: the four crates it
-# copies (`openehr`, `openehr-store`, `openehr-sqlite`, `openehr-axa`) carry
-# a combined ~37 GB of local build artifacts on a machine that has run their
-# test suites a few times, and a `COPY openehr ./openehr` with no exclusions
-# copies all of it. `cargo build` inside the image cannot reuse a host
-# `target/` built for the host's own toolchain and paths anyway, so this is
-# pure transfer cost with no benefit.
+# Exclude host build artifacts, version control metadata, local secrets, and
+# generated release archives from container build contexts (`W0.43`).
 **/target/
 .git/
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.k4.secret*
+secrets/
+dist/
+*.oci.tar
+*.sig

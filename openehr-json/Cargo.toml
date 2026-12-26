@@ -25,7 +25,7 @@ publish = false
 [dependencies]
 openehr = { path = "../openehr", version = "0.20.0" }
 # Only for the two trait impls on `NoData`; the derive is not needed.
-serde = "1.0.220"
+serde = "1.0.230"
 # The same three features `openehr` turns on, and they are load-bearing here:
 # `arbitrary_precision` keeps a number's written digits in a `Value`, so the
 # lossless check (`FC5a`) sees `1.50` written back as `1.5` as the change it
@@ -33,7 +33,7 @@ serde = "1.0.220"
 # follows the order `openehr` declares rather than an alphabetical one.
 # Cargo unifies features across a build, so a mismatch here would change what
 # `openehr` itself does inside this crate.
-serde_json = { version = "1.0.149", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
+serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
 thiserror = "2"
 
 [lints.rust]

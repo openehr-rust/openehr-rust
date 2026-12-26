@@ -25,7 +25,7 @@ publish = false
 openehr = { path = "../openehr", version = "0.20.0" }
 # For `--json` only (FC3). The same features `openehr` itself enables, so the
 # two crates never resolve `serde_json` to differently-behaving builds.
-serde_json = { version = "1.0.149", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
+serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
 
 [lints.rust]
 missing_docs = "deny"

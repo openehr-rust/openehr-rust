@@ -24,6 +24,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # Weekly rescan of dependencies and container images even without code changes (W0.43).
+    - cron: '0 6 * * 1'
   workflow_dispatch:
 
 permissions:
@@ -118,6 +121,25 @@ jobs:
             echo "::error::the container test did not run exactly once"
             exit 1
           }
+
+      # Full `W0.43` container verification: static scratch build with Docker
+      # and Google domains blocked, offline `--network=none` rebuild, Trivy
+      # image + SBOM scan with coverage check, CycloneDX SBOM, provenance,
+      # SSH digest signing, archive load without registry, and hardened smoke test.
+      - name: Verify container build, scan, signing, and runtime posture
+        if: matrix.crate == 'openehr-axa'
+        run: |
+          set -euo pipefail
+          TRIVY_VERSION=0.77.0
+          TRIVY_TGZ="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          TRIVY_BASE="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}"
+          curl -fsSL "${TRIVY_BASE}/${TRIVY_TGZ}" -o "/tmp/${TRIVY_TGZ}"
+          curl -fsSL "${TRIVY_BASE}/trivy_${TRIVY_VERSION}_checksums.txt" -o /tmp/trivy_checksums.txt
+          (cd /tmp && grep " ${TRIVY_TGZ}\$" trivy_checksums.txt | sha256sum -c -)
+          tar -xzf "/tmp/${TRIVY_TGZ}" -C /tmp trivy
+          sudo install -m 0755 /tmp/trivy /usr/local/bin/trivy
+          rm -f "/tmp/${TRIVY_TGZ}" /tmp/trivy_checksums.txt /tmp/trivy
+          bin/verify-containers
 
       # Doctests are claims that compile and run. A crate whose examples stop
       # working has documentation that is wrong, which is the defect class this
@@ -309,14 +331,18 @@ jobs:
             bad=1
           }
 
-          # Container images pin the same MSRV builder image so container builds
-          # cannot silently lag behind the declared floor.
-          grep -qxF "FROM docker.io/library/rust:$WANT-bookworm AS builder" Containerfile || {
-            echo "::error file=Containerfile::should pin FROM docker.io/library/rust:$WANT-bookworm AS builder"
+          # Container images pin the same MSRV toolchain so container builds
+          # cannot silently lag behind the declared floor (`W0.43`).
+          grep -qxF "ARG RUST_MSRV=$WANT" Containerfile || {
+            echo "::error file=Containerfile::should declare ARG RUST_MSRV=$WANT"
             bad=1
           }
-          grep -qF "\"image\": \"docker.io/library/rust:$WANT-bookworm\"" .devcontainer/devcontainer.json || {
-            echo "::error file=.devcontainer/devcontainer.json::should pin \"image\": \"docker.io/library/rust:$WANT-bookworm\""
+          grep -qE "^ARG RUST_VERSION=${WANT}\.[0-9]+$" Containerfile || {
+            echo "::error file=Containerfile::should declare ARG RUST_VERSION=${WANT}.x"
+            bad=1
+          }
+          grep -qF '"dockerfile": "../Containerfile"' .devcontainer/devcontainer.json || {
+            echo "::error file=.devcontainer/devcontainer.json::should build from ../Containerfile"
             bad=1
           }
 
@@ -760,6 +786,15 @@ jobs:
       # not arrive unnoticed.
       - name: Cryptography inventory matches the tree
         run: python3 scripts/check-crypto-inventory.py
+
+      # `W0.43`: container recipes, pins, compose hardening, devcontainer, and
+      # vulnerability exceptions must match the Podman specification.
+      - name: Container policy and pin inventory match W0.43
+        run: python3 scripts/check-containers.py --self-test && python3 scripts/check-containers.py
+
+      # `W0.44`: Homebrew and winget generators produce valid, reproducible output.
+      - name: Homebrew and winget generators pass self-tests
+        run: sh bin/homebrew-formula-selftest && sh bin/winget-manifest-selftest
 
       # `openehr-oracle` left this loop 2026-09-06 (`schema / oracle`,
       # `M14.7`), `openehr-mssql` the same day (`schema / mssql`, `M14.6`,

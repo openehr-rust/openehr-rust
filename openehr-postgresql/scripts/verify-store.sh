@@ -32,6 +32,9 @@ set -eu
 
 CONTAINER="${CONTAINER:-podman}"
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+# Single source of truth for pinned non-Docker, non-Google test images (W0.43).
+# shellcheck source=../../containers/images.sh
+. "$ROOT/containers/images.sh"
 NAME="openehr-verify-store-postgresql"
 PLAIN_NAME="openehr-verify-store-postgresql-plain"
 PASS="openehr_Passw0rd"
@@ -73,7 +76,7 @@ await() {
     done
 }
 
-IMAGE=docker.io/library/postgres:18-alpine
+IMAGE=$(ensure_postgresql_test_image "$CONTAINER" "$ROOT")
 
 # A private CA and a server certificate for exactly `localhost`. The live
 # negative cases use the same address with a different verification name, an
@@ -102,13 +105,10 @@ pg() { $CONTAINER exec -e PGPASSWORD="$PASS" "$NAME" psql -h 127.0.0.1 -U postgr
 await pg -c 'SELECT 1'
 
 # PostgreSQL requires its private key to be owned by the server user and not
-# readable by anyone else. Copy after initialization, set those permissions in
-# the container, then restart under an explicit TLS configuration.
-$CONTAINER cp "$TLS_DIR/server.crt" "$NAME:/var/lib/postgresql/server.crt"
-$CONTAINER cp "$TLS_DIR/server.key" "$NAME:/var/lib/postgresql/server.key"
-$CONTAINER exec "$NAME" chown postgres:postgres \
-    /var/lib/postgresql/server.crt /var/lib/postgresql/server.key
-$CONTAINER exec "$NAME" chmod 600 /var/lib/postgresql/server.key
+# readable by anyone else. Stream via stdin as the container's own non-root
+# `postgres` user (26:26) with restrictive umask, then restart under TLS.
+$CONTAINER exec -i "$NAME" sh -c 'cat > /var/lib/postgresql/server.crt && chmod 644 /var/lib/postgresql/server.crt' <"$TLS_DIR/server.crt"
+$CONTAINER exec -i "$NAME" sh -c 'umask 077 && cat > /var/lib/postgresql/server.key && chmod 600 /var/lib/postgresql/server.key' <"$TLS_DIR/server.key"
 pg -c "ALTER SYSTEM SET ssl = 'on'"
 pg -c "ALTER SYSTEM SET ssl_cert_file = '/var/lib/postgresql/server.crt'"
 pg -c "ALTER SYSTEM SET ssl_key_file = '/var/lib/postgresql/server.key'"
@@ -125,11 +125,8 @@ $CONTAINER run -d --rm --name "$CLASSICAL_NAME" -e POSTGRES_PASSWORD="$PASS" \
     -e POSTGRES_DB=openehr -p "127.0.0.1:${CLASSICAL_PORT}:5432" "$IMAGE" >/dev/null
 pg_classical() { $CONTAINER exec -e PGPASSWORD="$PASS" "$CLASSICAL_NAME" psql -h 127.0.0.1 -U postgres -d openehr "$@"; }
 await pg_classical -c 'SELECT 1'
-$CONTAINER cp "$TLS_DIR/server.crt" "$CLASSICAL_NAME:/var/lib/postgresql/server.crt"
-$CONTAINER cp "$TLS_DIR/server.key" "$CLASSICAL_NAME:/var/lib/postgresql/server.key"
-$CONTAINER exec "$CLASSICAL_NAME" chown postgres:postgres \
-    /var/lib/postgresql/server.crt /var/lib/postgresql/server.key
-$CONTAINER exec "$CLASSICAL_NAME" chmod 600 /var/lib/postgresql/server.key
+$CONTAINER exec -i "$CLASSICAL_NAME" sh -c 'cat > /var/lib/postgresql/server.crt && chmod 644 /var/lib/postgresql/server.crt' <"$TLS_DIR/server.crt"
+$CONTAINER exec -i "$CLASSICAL_NAME" sh -c 'umask 077 && cat > /var/lib/postgresql/server.key && chmod 600 /var/lib/postgresql/server.key' <"$TLS_DIR/server.key"
 pg_classical -c "ALTER SYSTEM SET ssl = 'on'"
 pg_classical -c "ALTER SYSTEM SET ssl_cert_file = '/var/lib/postgresql/server.crt'"
 pg_classical -c "ALTER SYSTEM SET ssl_key_file = '/var/lib/postgresql/server.key'"

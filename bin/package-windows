@@ -1,0 +1,71 @@
+#!/bin/sh
+# Builds the four openEHR CLI executables for one Windows target and zips them
+# with LICENSE.md and THIRD-PARTY-NOTICES.txt (`spec/winget/index.md`).
+#
+# Usage: bin/package-windows TARGET OUTDIR
+#   writes OUTDIR/openehr-<version>-<TARGET>.zip
+set -eu
+
+[ "$#" -eq 2 ] || { echo "usage: bin/package-windows TARGET OUTDIR" >&2; exit 2; }
+target=$1
+mkdir -p "$2"
+out=$(cd "$2" && pwd)
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+
+version=$(tr -d '\r' < openehr/Cargo.toml | sed -n 's/^version = "\(.*\)"$/\1/p')
+[ -n "$version" ] || { echo "package-windows: no version in openehr/Cargo.toml" >&2; exit 1; }
+
+rustup target add "$target"
+
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+
+for crate in openehr-aql openehr-archetype openehr-json openehr-server; do
+    # Link the C runtime statically so no Visual C++ redistributable is needed (WG3).
+    RUSTFLAGS="-C target-feature=+crt-static" \
+    CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded \
+        cargo build --manifest-path "$crate/Cargo.toml" --release --locked --target "$target"
+    exe="$crate/target/$target/release/${crate}.exe"
+    [ -s "$exe" ] || { echo "package-windows: missing built binary $exe" >&2; exit 1; }
+    if grep -qai 'vcruntime140' "$exe"; then
+        echo "package-windows: ${crate}.exe references VCRUNTIME140.dll (violates WG3)" >&2
+        exit 1
+    fi
+    cp "$exe" "$stage/${crate}.exe"
+done
+
+cp LICENSE.md "$stage/LICENSE.md"
+PYTHONUTF8=1 python3 bin/third-party-notices > "$stage/THIRD-PARTY-NOTICES.txt"
+
+host_arch=$(uname -m)
+if { [ "$host_arch" = "x86_64" ] && [ "$target" = "x86_64-pc-windows-msvc" ]; } || \
+   { [ "$host_arch" = "aarch64" ] || [ "$host_arch" = "arm64" ]; } && [ "$target" = "aarch64-pc-windows-msvc" ]; then
+    for crate in openehr-aql openehr-archetype openehr-json openehr-server; do
+        "$stage/${crate}.exe" --help >/dev/null
+    done
+fi
+
+zip="$out/openehr-${version}-${target}.zip"
+rm -f "$zip"
+if command -v 7z >/dev/null 2>&1; then
+    (cd "$stage" && 7z a -bso0 "$zip" \
+        openehr-aql.exe openehr-archetype.exe openehr-json.exe openehr-server.exe \
+        LICENSE.md THIRD-PARTY-NOTICES.txt)
+else
+    python3 - "$stage" "$zip" <<'PY'
+import pathlib, sys, zipfile
+stage, out = pathlib.Path(sys.argv[1]), sys.argv[2]
+with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+    for name in (
+        "openehr-aql.exe",
+        "openehr-archetype.exe",
+        "openehr-json.exe",
+        "openehr-server.exe",
+        "LICENSE.md",
+        "THIRD-PARTY-NOTICES.txt",
+    ):
+        zf.write(stage / name, arcname=name)
+PY
+fi
+echo "$zip"

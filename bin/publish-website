@@ -1,0 +1,33 @@
+#!/bin/sh
+# Publishes `openehr-rust.github.io/` from HEAD onto the sibling
+# `openehr-rust/openehr-rust.github.io` repository's `main` branch as a
+# fast-forward commit whose tree matches `HEAD:openehr-rust.github.io`.
+#
+# Preserves the sibling repository's linear history (no force-push), unlike
+# `git subtree split --force`, and ensures the live GitHub Pages deployment
+# matches the committed `openehr-rust.github.io/` directory file for file.
+
+set -eu
+
+REMOTE="${PAGES_REMOTE:-github-pages}"
+BRANCH="${PAGES_BRANCH:-main}"
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$ROOT"
+
+SOURCE_SHA=$(git rev-parse --short HEAD)
+TREE_SHA=$(git rev-parse HEAD:openehr-rust.github.io)
+
+git fetch "$REMOTE" "$BRANCH"
+PARENT_SHA=$(git rev-parse "refs/remotes/$REMOTE/$BRANCH")
+PARENT_TREE=$(git rev-parse "${PARENT_SHA}^{tree}")
+
+if [ "$TREE_SHA" = "$PARENT_TREE" ]; then
+    printf 'website already up to date at %s (%s)\n' "$PARENT_SHA" "$SOURCE_SHA"
+    exit 0
+fi
+
+COMMIT_MSG=$(printf 'Sync site from openehr-rust@%s\n' "$SOURCE_SHA")
+NEW_SHA=$(git commit-tree "$TREE_SHA" -p "$PARENT_SHA" -m "$COMMIT_MSG")
+git push "$REMOTE" "$NEW_SHA:refs/heads/$BRANCH"
+printf 'published website commit %s from openehr-rust@%s to %s/%s\n' \
+    "$NEW_SHA" "$SOURCE_SHA" "$REMOTE" "$BRANCH"

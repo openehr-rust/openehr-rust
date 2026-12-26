@@ -437,6 +437,21 @@ def check_ci_jobs() -> int:
     return bad
 
 
+def check_dependabot_coverage() -> int:
+    """Every Cargo workspace has a cargo entry in `.github/dependabot.yml` (`W0.15`)."""
+    text = (ROOT / ".github/dependabot.yml").read_text(encoding="utf-8")
+    listed = set(re.findall(r"package-ecosystem:\s*cargo\s*\n\s*directory:\s*/([a-z0-9-]+)", text))
+    crates = {p.parent.name for p in ROOT.glob("*/Cargo.toml")}
+    bad = 0
+    for problem, names in (("missing from dependabot.yml", crates - listed), ("not a crate", listed - crates)):
+        for name in sorted(names):
+            print(f"::error file=.github/dependabot.yml::{name} is {problem}")
+            bad = 1
+    if not bad:
+        print(f"all {len(crates)} Cargo workspaces are registered in .github/dependabot.yml")
+    return bad
+
+
 def check_coverage_matrix() -> int:
     """CI measures the coverage of every crate but the fuzz harnesses (`W0.41`).
 
@@ -1586,6 +1601,7 @@ def main() -> int:
         | check_dependency_snippets()
         | check_ci_jobs()
         | check_coverage_matrix()
+        | check_dependabot_coverage()
         | check_audit_summary()
         | check_database_audit_summary()
         | check_agent_file_sizes()

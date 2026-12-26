@@ -23,14 +23,14 @@ autotests = false
 # implementation speaks, so serialization is not optional infrastructure here —
 # it is half the specification surface. `derive` because the RM is ~90 structs.
 # 1.0.220: the floor `serde_json` 1.0.149 resolves against (`RV9`).
-serde = { version = "1.0.220", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
 # `preserve_order` so that `other_details` and any archetyped ITEM_STRUCTURE
 # passthrough keeps its authored key order: canonical-JSON digests over a
 # BTreeMap-reordered object would not match the sender's.
 # 1.0.149, not "1" (`SJ3`): earlier releases store an exponent as written
 # (`1e5`), later ones as `1e+5`, so one number had two canonical texts --
 # and two digests -- depending on which release a downstream lock held.
-serde_json = { version = "1.0.149", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
+serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
 # Library errors are enumerable and matched on by callers; `anyhow` would erase
 # the discrimination between "malformed identifier" and "broken invariant".
 thiserror = "2"
@@ -48,14 +48,14 @@ subtle = "2"
 # lingers in the heap and in any core dump.
 # 1.5: the first release with `ZeroizeOnDrop`, which `security::audit_chain`
 # derives. "1" admitted 1.0–1.4, which do not compile this crate (`W-32`).
-zeroize = { version = "1.5", features = ["zeroize_derive"] }
+zeroize = { version = "1.9", features = ["zeroize_derive"] }
 
 [[test]]
 name = "main"
 path = "tests/main.rs"
 
 [dev-dependencies]
-serde_json = { version = "1.0.149", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
+serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
 # Property tests (`A-09`). The example suites check the cases someone thought
 # of; the laws in tests/properties.rs check claims over generated input —
 # parser totality, `D3.10` lexical fidelity, and the partial-order axioms,

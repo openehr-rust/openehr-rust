@@ -1,0 +1,56 @@
+#!/bin/sh
+# Tests bin/homebrew-formula and bin/third-party-notices (`spec/homebrew/index.md`).
+set -eu
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+fail() { echo "homebrew-formula-selftest: $1" >&2; exit 1; }
+
+version=$(tr -d '\r' < openehr/Cargo.toml | sed -n 's/^version = "\(.*\)"$/\1/p')
+mkdir "$tmp/dist"
+for target in aarch64-apple-darwin x86_64-apple-darwin \
+    aarch64-unknown-linux-musl x86_64-unknown-linux-musl; do
+    stage="$tmp/stage-$target"
+    mkdir "$stage"
+    for b in openehr-aql openehr-archetype openehr-json openehr-server; do
+        printf 'stand-in %s for %s' "$b" "$target" > "$stage/$b"
+    done
+    tar -C "$stage" -czf "$tmp/dist/openehr-$version-$target.tar.gz" \
+        openehr-aql openehr-archetype openehr-json openehr-server
+done
+
+bin/homebrew-formula "$tmp/dist" "$tmp/bottles" > "$tmp/openehr.rb"
+
+for pair in arm64_big_sur:aarch64-apple-darwin big_sur:x86_64-apple-darwin \
+    arm64_linux:aarch64-unknown-linux-musl x86_64_linux:x86_64-unknown-linux-musl; do
+    tag=${pair%%:*}
+    target=${pair##*:}
+    bottle="$tmp/bottles/openehr-$version.$tag.bottle.tar.gz"
+    sha=$(shasum -a 256 "$bottle" | cut -d ' ' -f 1)
+    grep -q "sha256 cellar: :any_skip_relocation, $tag: *\"$sha\"$" "$tmp/openehr.rb" || fail "wrong bottle sha256 for $tag"
+    for b in openehr-aql openehr-archetype openehr-json openehr-server; do
+        [ "$(tar -xzOf "$bottle" "openehr/$version/bin/$b")" = "stand-in $b for $target" ] || fail "wrong $b in $tag bottle"
+    done
+    tar -tzf "$bottle" | grep -qx "openehr/$version/.brew/openehr.rb" || fail "no formula in $tag bottle"
+    if tar -tzf "$bottle" | grep -q '/\._'; then fail "macOS metadata in $tag bottle"; fi
+    if tar -tvzf "$bottle" | grep -v -q -E ' 0(/| +)0 '; then fail "non-zero owner in $tag bottle"; fi
+done
+
+sleep 1
+bin/homebrew-formula "$tmp/dist" "$tmp/again" > "$tmp/again.rb"
+cmp "$tmp/openehr.rb" "$tmp/again.rb" || fail "second run differs (non-deterministic)"
+grep -qF 'bin.install "openehr-aql", "openehr-archetype", "openehr-json", "openehr-server"' "$tmp/openehr.rb" || fail "missing bin.install"
+if grep -q 'depends_on "rust"' "$tmp/openehr.rb"; then fail "should not depend on rust"; fi
+if command -v ruby >/dev/null 2>&1; then
+    ruby -c "$tmp/openehr.rb" >/dev/null || fail "formula is not valid Ruby"
+fi
+if bin/homebrew-formula >/dev/null 2>&1; then fail "accepted missing args"; fi
+if bin/homebrew-formula "$tmp/dist" "$tmp/bottles" >/dev/null 2>&1; then fail "overwrote existing bottles"; fi
+
+bin/third-party-notices > "$tmp/notices"
+for name in serde serde_json tokio aws-lc-rs rusqlite musl "Rust standard library"; do
+    grep -q "^== $name" "$tmp/notices" || fail "missing notice for $name"
+done
+
+echo "homebrew-formula-selftest: ok"

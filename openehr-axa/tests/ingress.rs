@@ -42,13 +42,29 @@ fn repository_root() -> PathBuf {
         .to_path_buf()
 }
 
-fn compose(public_key: &str, args: &[&str]) -> std::process::Output {
-    Command::new("podman")
-        .arg("compose")
+fn podman_compose_command(public_key: &str) -> Command {
+    let mut cmd = Command::new("podman");
+    cmd.arg("compose")
         .args(["-p", PROJECT])
-        .args(args)
         .current_dir(repository_root())
-        .env("OPENEHR_PASETO_PUBLIC_KEYS", public_key)
+        .env("OPENEHR_PASETO_PUBLIC_KEYS", public_key);
+    // Prefer `podman-compose` over `docker-compose` when both are installed:
+    // `docker-compose` ignores `.containerignore` and violates `W0.43`.
+    if std::env::var_os("PODMAN_COMPOSE_PROVIDER").is_none()
+        && let Ok(out) = Command::new("which").arg("podman-compose").output()
+        && out.status.success()
+    {
+        let provider = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        if !provider.is_empty() {
+            cmd.env("PODMAN_COMPOSE_PROVIDER", provider);
+        }
+    }
+    cmd
+}
+
+fn compose(public_key: &str, args: &[&str]) -> std::process::Output {
+    podman_compose_command(public_key)
+        .args(args)
         .output()
         .expect("podman runs")
 }
@@ -123,6 +139,10 @@ fn the_deployed_service_enforces_grants_records_denials_and_survives_a_restart()
     let _teardown = Teardown(&paserk);
 
     wait_ready();
+
+    // Verify the running container enforces the hardened `W0.43` posture:
+    // explicit numeric non-root user and read-only root filesystem.
+    assert_hardened_runtime(&paserk);
 
     let ehr = conformance::sample_ehr();
     let ehr_id = ehr.ehr_id().to_string();
@@ -234,6 +254,10 @@ fn the_deployed_service_enforces_grants_records_denials_and_survives_a_restart()
     assert!(up.status.success(), "compose up again: {}", stderr_of(&up));
     wait_ready();
 
+    // Verify the running container enforces the hardened `W0.43` posture:
+    // explicit numeric non-root user and read-only root filesystem.
+    assert_hardened_runtime(&paserk);
+
     let (ok, text) = call("GET", &path, &reader, None);
     assert_eq!(ok, 200, "the record survives the restart: {text}");
     let (ok, text) = call(
@@ -276,43 +300,96 @@ fn the_deployed_service_enforces_grants_records_denials_and_survives_a_restart()
 /// Runs an operator task inside the running container, as an operator would
 /// (`podman compose exec`), against the deployment's own database file.
 fn operator_task(public_key: &str, task: &str, container: &str) -> std::process::Output {
-    Command::new("podman")
-        .arg("compose")
-        .args([
-            "-p",
-            PROJECT,
-            "exec",
-            "-T",
-            "openehr-axa",
-            "openehr-axa",
-            "task",
-            task,
-        ])
+    podman_compose_command(public_key)
+        .args(["exec", "-T", "openehr-axa", "openehr-axa", "task", task])
         .arg(format!("container:{container}"))
         .arg("path:/home/openehr/data/openehr.sqlite3")
-        .current_dir(repository_root())
-        .env("OPENEHR_PASETO_PUBLIC_KEYS", public_key)
         .output()
         .expect("podman runs")
 }
 
-fn access_log(public_key: &str) -> String {
-    let out = Command::new("podman")
-        .arg("compose")
+fn container_id(public_key: &str) -> String {
+    let ps = Command::new("podman")
         .args([
-            "-p",
-            PROJECT,
-            "exec",
-            "-T",
-            "openehr-axa",
-            "cat",
-            "/home/openehr/data/access.jsonl",
+            "ps",
+            "-q",
+            "--filter",
+            &format!("name={PROJECT}"),
+            "--filter",
+            "status=running",
         ])
-        .current_dir(repository_root())
-        .env("OPENEHR_PASETO_PUBLIC_KEYS", public_key)
         .output()
-        .expect("podman runs");
-    String::from_utf8_lossy(&out.stdout).into_owned()
+        .expect("podman ps runs");
+    assert!(ps.status.success(), "podman ps failed: {}", stderr_of(&ps));
+    let id = String::from_utf8_lossy(&ps.stdout)
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
+    if !id.is_empty() {
+        return id;
+    }
+    let fallback = compose(public_key, &["ps", "-q"]);
+    assert!(
+        fallback.status.success(),
+        "compose ps failed: {}",
+        stderr_of(&fallback)
+    );
+    String::from_utf8_lossy(&fallback.stdout)
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_owned()
+}
+
+fn access_log(public_key: &str) -> String {
+    // The `FROM scratch` runtime image carries no `/bin/cat` or shell, and
+    // `podman-compose` has no `cp` subcommand, so copy the file out via
+    // `podman cp` directly against the running container id.
+    let id = container_id(public_key);
+    assert!(!id.is_empty(), "openehr-axa container id must be present");
+    let tmp = std::env::temp_dir().join(format!("openehr-access-log-{}.jsonl", std::process::id()));
+    let _ = std::fs::remove_file(&tmp);
+    let out = Command::new("podman")
+        .args(["cp", &format!("{id}:/home/openehr/data/access.jsonl")])
+        .arg(&tmp)
+        .output()
+        .expect("podman cp runs");
+    assert!(
+        out.status.success(),
+        "podman cp access.jsonl failed: {}",
+        stderr_of(&out)
+    );
+    let text = std::fs::read_to_string(&tmp).expect("read copied access log");
+    let _ = std::fs::remove_file(&tmp);
+    text
+}
+
+fn assert_hardened_runtime(public_key: &str) {
+    let id = container_id(public_key);
+    assert!(!id.is_empty(), "openehr-axa container id must be present");
+
+    let inspect = Command::new("podman")
+        .args([
+            "inspect",
+            "--format",
+            "{{.Config.User}}|{{.HostConfig.ReadonlyRootfs}}",
+            &id,
+        ])
+        .output()
+        .expect("podman inspect runs");
+    assert!(
+        inspect.status.success(),
+        "podman inspect failed: {}",
+        stderr_of(&inspect)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&inspect.stdout).trim(),
+        "65532:65532|true",
+        "deployed container must run as 65532:65532 with a read-only rootfs"
+    );
 }
 
 fn stderr_of(out: &std::process::Output) -> String {

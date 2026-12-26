@@ -1,0 +1,572 @@
+#!/usr/bin/env bash
+# End-to-end container build, independence, vulnerability scan, SBOM, provenance,
+# SSH digest signing, archive verification, and hardened runtime smoke test
+# (`spec/containerization-with-podman/index.md`, `W0.43`).
+#
+# Usage:
+#   bin/verify-containers [--output-dir DIR] [--skip-offline-rebuild]
+#
+# Safe alongside concurrent Podman sessions: every container, volume, secret,
+# and temporary image tag carries an `openehr-verify-<pid>` prefix, an unused
+# ephemeral loopback port is selected automatically, and cleanup deletes only
+# the exact resources created by this invocation (never `podman * prune`).
+
+set -euo pipefail
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+# shellcheck source=../containers/images.sh
+. "$ROOT/containers/images.sh"
+
+OUTPUT_DIR=""
+SKIP_OFFLINE=0
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --output-dir)
+            OUTPUT_DIR="${2:?--output-dir requires a directory}"
+            shift 2
+            ;;
+        --skip-offline-rebuild)
+            SKIP_OFFLINE=1
+            shift
+            ;;
+        *)
+            echo "usage: bin/verify-containers [--output-dir DIR] [--skip-offline-rebuild]" >&2
+            exit 2
+            ;;
+    esac
+done
+
+CONTAINER="${CONTAINER:-podman}"
+PID="$$"
+TAG="localhost/openehr-axa:verify-${PID}"
+OFFLINE_TAG="localhost/openehr-axa:offline-${PID}"
+CNAME="openehr-verify-svc-${PID}"
+VOL="openehr-verify-vol-${PID}"
+SECRET="openehr-verify-secret-${PID}"
+TMP_DIR="$(mktemp -d)"
+KEEP_OUT=0
+if [ -n "$OUTPUT_DIR" ]; then
+    mkdir -p "$OUTPUT_DIR"
+    OUT_DIR="$(CDPATH= cd -- "$OUTPUT_DIR" && pwd)"
+    KEEP_OUT=1
+else
+    OUT_DIR="$TMP_DIR/out"
+    mkdir -p "$OUT_DIR"
+fi
+
+cleanup() {
+    "$CONTAINER" rm -f "$CNAME" >/dev/null 2>&1 || true
+    "$CONTAINER" volume rm -f "$VOL" >/dev/null 2>&1 || true
+    "$CONTAINER" secret rm "$SECRET" >/dev/null 2>&1 || true
+    "$CONTAINER" rmi -f "$TAG" "$OFFLINE_TAG" >/dev/null 2>&1 || true
+    rm -rf "$TMP_DIR"
+}
+trap cleanup EXIT
+
+command -v "$CONTAINER" >/dev/null || { echo "ERROR: podman is required" >&2; exit 1; }
+command -v python3 >/dev/null || { echo "ERROR: python3 is required" >&2; exit 1; }
+command -v ssh-keygen >/dev/null || { echo "ERROR: ssh-keygen is required" >&2; exit 1; }
+command -v curl >/dev/null || { echo "ERROR: curl is required" >&2; exit 1; }
+
+ROOTLESS="$("$CONTAINER" info --format '{{.Host.Security.Rootless}}' 2>/dev/null || echo unknown)"
+ARCH="$(uname -m)"
+GIT_SHA="$(GIT_CONFIG_GLOBAL=/dev/null git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
+BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+echo "==> openehr-axa container verification (rootless=${ROOTLESS}, arch=${ARCH}, commit=${GIT_SHA})"
+
+# ---------------------------------------------------------------------------
+# Step 1: Build OCI image with Docker and Google domains blocked
+# ---------------------------------------------------------------------------
+echo "==> [1/4] Building OCI image with Docker and Google domains blocked"
+BLOCKED_HOSTS=(
+    --add-host docker.io:127.0.0.1
+    --add-host index.docker.io:127.0.0.1
+    --add-host registry-1.docker.io:127.0.0.1
+    --add-host auth.docker.io:127.0.0.1
+    --add-host gcr.io:127.0.0.1
+    --add-host mirror.gcr.io:127.0.0.1
+    --add-host us-docker.pkg.dev:127.0.0.1
+    --add-host dl.google.com:127.0.0.1
+    --add-host storage.googleapis.com:127.0.0.1
+)
+"$CONTAINER" build \
+    --format oci \
+    "${BLOCKED_HOSTS[@]}" \
+    --target runtime \
+    -t "$TAG" \
+    -f "$ROOT/Containerfile" \
+    "$ROOT"
+
+IMAGE_DIGEST="$("$CONTAINER" image inspect --format '{{.Digest}}' "$TAG")"
+IMAGE_ID="$("$CONTAINER" image inspect --format '{{.Id}}' "$TAG")"
+echo "    built ${TAG} (id=${IMAGE_ID}, digest=${IMAGE_DIGEST})"
+
+ARCHIVE="$OUT_DIR/openehr-axa.oci.tar"
+rm -f "$ARCHIVE"
+"$CONTAINER" save --format oci-archive -o "$ARCHIVE" "$TAG"
+ARCHIVE_SHA256="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$ARCHIVE")"
+
+echo "    auditing FROM scratch filesystem and static ELF binary inside OCI archive"
+python3 - "$ARCHIVE" <<'PY'
+import io
+import json
+import posixpath
+import struct
+import sys
+import tarfile
+
+archive = sys.argv[1]
+forbidden_basenames = {
+    "sh", "bash", "ash", "dash", "zsh", "dnf", "rpm", "apt", "apt-get", "apk",
+    "yum", "gcc", "g++", "cc", "clang", "rustc", "cargo", "gdb", "lldb",
+    "strace", "curl", "wget", "python", "python3", "perl",
+}
+
+files: dict[str, bytes] = {}
+symlinks: dict[str, str] = {}
+hardlinks: dict[str, str] = {}
+with tarfile.open(archive, "r:*") as outer:
+    index = json.loads(outer.extractfile("index.json").read())
+    manifest_digest = index["manifests"][0]["digest"].split(":", 1)[1]
+    manifest = json.loads(outer.extractfile(f"blobs/sha256/{manifest_digest}").read())
+    for layer in manifest["layers"]:
+        ldigest = layer["digest"].split(":", 1)[1]
+        raw = outer.extractfile(f"blobs/sha256/{ldigest}").read()
+        with tarfile.open(fileobj=io.BytesIO(raw), mode="r:*") as lt:
+            for member in lt.getmembers():
+                name = member.name.lstrip("./")
+                if not name:
+                    continue
+                if member.isfile():
+                    files[name] = lt.extractfile(member).read()
+                elif member.issym():
+                    symlinks[name] = member.linkname
+                    files.setdefault(name, b"")
+                elif member.islnk():
+                    hardlinks[name] = member.linkname.lstrip("./")
+                    files.setdefault(name, b"")
+                else:
+                    files.setdefault(name, b"")
+
+def resolve_file(path: str) -> bytes:
+    cur = path
+    for _ in range(8):
+        if cur in files and files[cur]:
+            return files[cur]
+        if cur in hardlinks:
+            cur = hardlinks[cur]
+            continue
+        if cur in symlinks:
+            target = symlinks[cur]
+            if target.startswith("/"):
+                cur = target.lstrip("/")
+            else:
+                cur = posixpath.normpath(posixpath.join(posixpath.dirname(cur), target))
+            continue
+        return b""
+    return b""
+
+for required in (
+    "etc/passwd",
+    "etc/group",
+    "etc/ssl/certs/ca-certificates.crt",
+    "usr/share/zoneinfo/UTC",
+    "usr/local/bin/openehr-axa",
+):
+    if not resolve_file(required):
+        sys.exit(f"ERROR: required runtime file missing or empty: /{required}")
+
+passwd = resolve_file("etc/passwd").decode("utf-8")
+group = resolve_file("etc/group").decode("utf-8")
+if "65532:65532" not in passwd or ":65532:" not in group:
+    sys.exit("ERROR: /etc/passwd or /etc/group missing explicit 65532:65532 record")
+
+if not resolve_file("usr/share/zoneinfo/UTC").startswith(b"TZif"):
+    sys.exit("ERROR: /usr/share/zoneinfo/UTC is not a valid TZif file")
+
+if b"BEGIN CERTIFICATE" not in resolve_file("etc/ssl/certs/ca-certificates.crt"):
+    sys.exit("ERROR: CA trust bundle contains no PEM certificates")
+
+for name in sorted(files):
+    base = name.rsplit("/", 1)[-1]
+    if base in forbidden_basenames:
+        sys.exit(f"ERROR: forbidden tool/shell present in scratch runtime image: /{name}")
+
+elf = resolve_file("usr/local/bin/openehr-axa")
+if elf[:4] != b"\x7fELF" or elf[4] != 2:
+    sys.exit("ERROR: /usr/local/bin/openehr-axa is not a 64-bit ELF binary")
+endian = "<" if elf[5] == 1 else ">"
+e_phoff = struct.unpack_from(endian + "Q", elf, 32)[0]
+e_phentsize, e_phnum = struct.unpack_from(endian + "HH", elf, 54)
+for i in range(e_phnum):
+    p_type, p_flags, p_offset, p_vaddr, p_paddr, p_filesz, p_memsz, p_align = (
+        struct.unpack_from(endian + "IIQQQQQQ", elf, e_phoff + i * e_phentsize)
+    )
+    if p_type == 3:  # PT_INTERP
+        sys.exit("ERROR: /usr/local/bin/openehr-axa contains PT_INTERP (dynamically linked)")
+    if p_type == 2:  # PT_DYNAMIC (permitted only for static PIE with zero DT_NEEDED)
+        for pos in range(p_offset, p_offset + p_filesz, 16):
+            if pos + 16 > len(elf):
+                break
+            d_tag, _ = struct.unpack_from(endian + "qQ", elf, pos)
+            if d_tag == 0:  # DT_NULL
+                break
+            if d_tag == 1:  # DT_NEEDED
+                sys.exit("ERROR: /usr/local/bin/openehr-axa contains DT_NEEDED (dynamically linked)")
+
+print(f"    scratch audit OK: {len(files)} entries, static ELF ({len(elf)} bytes), CA bundle + TZif + 65532:65532 present, 0 shells/tools")
+PY
+
+# ---------------------------------------------------------------------------
+# Step 2: Airgapped offline rebuild from cached/vendored inputs
+# ---------------------------------------------------------------------------
+OFFLINE_STATUS="skipped"
+if [ "$SKIP_OFFLINE" -eq 0 ]; then
+    echo "==> [2/4] Testing offline rebuild (--network=none --pull=never) from vendored cache"
+    OFFLINE_CTX="$TMP_DIR/offline-ctx"
+    mkdir -p "$OFFLINE_CTX"
+    for crate in openehr openehr-store openehr-sqlite openehr-axa; do
+        mkdir -p "$OFFLINE_CTX/$crate"
+        tar -C "$ROOT/$crate" --exclude='./target' -cf - . | tar -C "$OFFLINE_CTX/$crate" -xf -
+    done
+    cp "$ROOT/Containerfile" "$OFFLINE_CTX/Containerfile"
+    # `./target` was already excluded above; do NOT write `**/target/` here
+    # because vendored crates (for example `cc/src/target/`) contain `target/`.
+    cat >"$OFFLINE_CTX/.containerignore" <<'EOF'
+.git/
+EOF
+    (
+        cd "$OFFLINE_CTX/openehr-axa"
+        mkdir -p .cargo
+        cargo vendor --locked vendor >.cargo/config.toml
+    )
+    # Copy the vendor directory into the builder stage before compiling offline.
+    python3 - "$OFFLINE_CTX/Containerfile" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+text = p.read_text(encoding="utf-8")
+old = "COPY openehr-axa ./openehr-axa"
+new = "COPY openehr-axa ./openehr-axa\nCOPY openehr-axa/.cargo ./openehr-axa/.cargo\nCOPY openehr-axa/vendor ./openehr-axa/vendor"
+if old not in text:
+    sys.exit("failed to patch offline Containerfile copy")
+p.write_text(text.replace(old, new, 1), encoding="utf-8")
+PY
+    "$CONTAINER" build \
+        --format oci \
+        --network=none \
+        --pull=never \
+        --build-arg CARGO_OFFLINE=true \
+        --build-arg "BUILD_NONCE=offline-${PID}" \
+        --target runtime \
+        -t "$OFFLINE_TAG" \
+        -f "$OFFLINE_CTX/Containerfile" \
+        "$OFFLINE_CTX"
+    OFFLINE_STATUS="passed"
+    echo "    offline rebuild OK (external network disabled, --pull=never)"
+else
+    echo "==> [2/4] Offline rebuild skipped (--skip-offline-rebuild)"
+fi
+
+# ---------------------------------------------------------------------------
+# Step 3: SBOM, provenance, vulnerability scanning, and coverage check
+# ---------------------------------------------------------------------------
+echo "==> [3/4] Generating CycloneDX SBOM, provenance, and scanning dependencies"
+SBOM="$OUT_DIR/openehr-axa.cdx.json"
+if command -v cargo-cyclonedx >/dev/null 2>&1 || cargo cyclonedx --version >/dev/null 2>&1; then
+    (
+        cd "$ROOT/openehr-axa"
+        cargo cyclonedx --format json --target all --spec-version 1.5 --override-filename openehr-axa
+        mv openehr-axa.json "$SBOM"
+    )
+else
+    python3 - "$ROOT/openehr-axa/Cargo.toml" "$ROOT/openehr-axa/Cargo.lock" "$SBOM" <<'PY'
+import datetime, json, sys, tomllib
+manifest = tomllib.loads(open(sys.argv[1], "rb").read().decode("utf-8"))
+lock = tomllib.loads(open(sys.argv[2], "rb").read().decode("utf-8"))
+components = []
+for pkg in lock.get("package", []):
+    components.append({
+        "type": "library",
+        "name": pkg["name"],
+        "version": pkg["version"],
+        "purl": f"pkg:cargo/{pkg['name']}@{pkg['version']}",
+    })
+bom = {
+    "bomFormat": "CycloneDX",
+    "specVersion": "1.5",
+    "version": 1,
+    "metadata": {
+        "timestamp": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "component": {"type": "application", "name": "openehr-axa", "version": manifest["package"]["version"]},
+    },
+    "components": components,
+}
+open(sys.argv[3], "w", encoding="utf-8").write(json.dumps(bom, indent=2) + "\n")
+PY
+fi
+
+# Strip local checkout paths from SBOM before scanning or attaching.
+python3 - "$ROOT" "$SBOM" <<'PY'
+import pathlib, sys
+root, path = sys.argv[1], pathlib.Path(sys.argv[2])
+text = path.read_text(encoding="utf-8").replace(root, "/openehr-rust")
+path.write_text(text, encoding="utf-8")
+PY
+
+SBOM_COMPONENTS="$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1])).get("components", [])))' "$SBOM")"
+echo "    SBOM generated: ${SBOM_COMPONENTS} components"
+if [ "$SBOM_COMPONENTS" -lt 50 ]; then
+    echo "ERROR: SBOM component count unexpectedly low (${SBOM_COMPONENTS}); scanner coverage would be unreliable" >&2
+    exit 1
+fi
+
+if command -v cargo-deny >/dev/null 2>&1 && command -v cargo-audit >/dev/null 2>&1; then
+    "$ROOT/bin/check-supply-chain" openehr-axa
+    SUPPLY_STATUS="passed"
+else
+    echo "    WARN: cargo-deny or cargo-audit missing; skipping bin/check-supply-chain" >&2
+    SUPPLY_STATUS="skipped"
+fi
+
+TRIVY_STATUS="skipped"
+if command -v trivy >/dev/null 2>&1; then
+    TRIVY_IMG_JSON="$TMP_DIR/trivy-image.json"
+    TRIVY_SBOM_JSON="$TMP_DIR/trivy-sbom.json"
+    # Trivy expects an unpacked OCI image-layout directory for `--input`.
+    OCI_LAYOUT_DIR="$TMP_DIR/oci-layout"
+    mkdir -p "$OCI_LAYOUT_DIR"
+    tar -xf "$ARCHIVE" -C "$OCI_LAYOUT_DIR"
+    trivy image --quiet --input "$OCI_LAYOUT_DIR" --db-repository ghcr.io/aquasecurity/trivy-db:2 --scanners vuln --format json -o "$TRIVY_IMG_JSON"
+    trivy sbom --quiet --db-repository ghcr.io/aquasecurity/trivy-db:2 --format json -o "$TRIVY_SBOM_JSON" "$SBOM"
+    python3 - "$TRIVY_SBOM_JSON" "$TRIVY_IMG_JSON" "$ROOT/spec/containerization-with-podman/inventory.md" "$SBOM_COMPONENTS" <<'PY'
+import datetime, json, sys
+
+sbom_scan = json.load(open(sys.argv[1], encoding="utf-8"))
+img_scan = json.load(open(sys.argv[2], encoding="utf-8"))
+inventory = open(sys.argv[3], encoding="utf-8").read()
+expected_components = int(sys.argv[4])
+
+# Coverage check: never accept zero findings from an empty scan!
+sbom_pkgs = sum(len(r.get("Packages", [])) for r in sbom_scan.get("Results", []))
+if sbom_pkgs < expected_components // 2:
+    sys.exit(f"ERROR: Trivy SBOM coverage too low ({sbom_pkgs} packages scanned out of {expected_components})")
+
+# Parse active exceptions.
+exceptions: set[str] = set()
+today = datetime.date.today()
+if "## Vulnerability exception register" in inventory:
+    section = inventory.split("## Vulnerability exception register", 1)[1].split("\n## ", 1)[0]
+    for line in section.splitlines():
+        if not line.strip().startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) >= 6 and cells[0] not in ("Advisory / CVE", "---") and not all(set(c) <= {"-", " "} for c in cells):
+            if cells[0].lower() in ("none", "*(none)*"):
+                continue
+            if datetime.date.fromisoformat(cells[5]) > today:
+                exceptions.add(cells[0])
+
+blocking = []
+informational = []
+for label, report in (("image", img_scan), ("sbom", sbom_scan)):
+    for result in report.get("Results", []):
+        for vuln in result.get("Vulnerabilities", []) or []:
+            sev = vuln.get("Severity", "")
+            vid = vuln.get("VulnerabilityID", "")
+            pkg = vuln.get("PkgName", "")
+            fixed = vuln.get("FixedVersion", "")
+            if sev in ("HIGH", "CRITICAL"):
+                if fixed and vid not in exceptions:
+                    blocking.append((label, vid, sev, pkg, fixed))
+                else:
+                    informational.append((label, vid, sev, pkg, fixed or "unfixed"))
+
+for item in informational:
+    print(f"    note ({item[0]}): {item[1]} {item[2]} {item[3]} ({item[4]})")
+if blocking:
+    for item in blocking:
+        print(f"ERROR ({item[0]}): fixable {item[2]} {item[1]} in {item[3]} (fix: {item[4]})", file=sys.stderr)
+    sys.exit(1)
+print(f"    Trivy coverage OK ({sbom_pkgs} SBOM packages scanned); 0 fixable HIGH/CRITICAL vulnerabilities")
+PY
+    TRIVY_STATUS="passed"
+elif [ "${OPENEHR_ALLOW_NO_TRIVY:-0}" = "1" ]; then
+    echo "    WARN: trivy absent and OPENEHR_ALLOW_NO_TRIVY=1 set; skipping trivy scan" >&2
+else
+    echo "ERROR: trivy is required for container vulnerability scanning" >&2
+    exit 1
+fi
+
+SBOM_SHA256="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$SBOM")"
+PROVENANCE="$OUT_DIR/openehr-axa.provenance.json"
+python3 - "$PROVENANCE" "$IMAGE_ID" "$IMAGE_DIGEST" "$ARCHIVE_SHA256" "$SBOM_SHA256" \
+    "$BUILDER_IMAGE" "$BUILDER_IMAGE_VERSION" "$RUST_VERSION" "$GIT_SHA" "$BUILT_AT" "$ARCH" <<'PY'
+import json, sys
+out = {
+    "_type": "https://in-toto.io/Statement/v1",
+    "predicateType": "https://slsa.dev/provenance/v1",
+    "subject": [
+        {
+            "name": "openehr-axa.oci.tar",
+            "digest": {"sha256": sys.argv[4]},
+        },
+        {
+            "name": "openehr-axa.cdx.json",
+            "digest": {"sha256": sys.argv[5]},
+        },
+    ],
+    "predicate": {
+        "buildDefinition": {
+            "buildType": "https://github.com/openehr-rust/openehr-rust/Containerfile@v1",
+            "externalParameters": {
+                "builderImage": sys.argv[6],
+                "builderImageVersion": sys.argv[7],
+                "rustVersion": sys.argv[8],
+                "runtimeBase": "scratch",
+                "targetLinkage": "musl-static",
+                "arch": sys.argv[11],
+                "gitCommit": sys.argv[9],
+            },
+        },
+        "runDetails": {
+            "imageId": sys.argv[2],
+            "imageDigest": sys.argv[3],
+            "builtAt": sys.argv[10],
+        },
+    },
+}
+open(sys.argv[1], "w", encoding="utf-8").write(json.dumps(out, indent=2) + "\n")
+PY
+PROV_SHA256="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$PROVENANCE")"
+
+# ---------------------------------------------------------------------------
+# Step 4: Sign digest manifest, verify against separate public key, load
+#         archive without registry, and run hardened runtime smoke test
+# ---------------------------------------------------------------------------
+echo "==> [4/4] Signing release manifest, verifying archive, loading offline, and smoke testing"
+MANIFEST="$OUT_DIR/release-manifest.sha256"
+SIG="${MANIFEST}.sig"
+printf '%s  openehr-axa.oci.tar\n%s  openehr-axa.cdx.json\n%s  openehr-axa.provenance.json\n' \
+    "$ARCHIVE_SHA256" "$SBOM_SHA256" "$PROV_SHA256" >"$MANIFEST"
+
+SIGNER_ID="${OPENEHR_CONTAINER_SIGNER_ID:-openehr-container-verify@local}"
+if [ -n "${OPENEHR_CONTAINER_SIGNING_KEY:-}" ]; then
+    SIGN_KEY="$OPENEHR_CONTAINER_SIGNING_KEY"
+    ALLOWED_SIGNERS="${OPENEHR_CONTAINER_ALLOWED_SIGNERS:?set OPENEHR_CONTAINER_ALLOWED_SIGNERS alongside OPENEHR_CONTAINER_SIGNING_KEY}"
+else
+    KEY_DIR="$TMP_DIR/signing-key"
+    VERIFY_DIR="$TMP_DIR/verifier-trust"
+    mkdir -p "$KEY_DIR" "$VERIFY_DIR"
+    chmod 0700 "$KEY_DIR"
+    SIGN_KEY="$KEY_DIR/id_ed25519"
+    ssh-keygen -q -t ed25519 -N "" -C "$SIGNER_ID" -f "$SIGN_KEY"
+    ALLOWED_SIGNERS="$VERIFY_DIR/allowed_signers"
+    printf '%s %s\n' "$SIGNER_ID" "$(cat "${SIGN_KEY}.pub")" >"$ALLOWED_SIGNERS"
+fi
+
+rm -f "$SIG"
+ssh-keygen -Y sign -f "$SIGN_KEY" -n openehr.container.v1 "$MANIFEST" >/dev/null
+ssh-keygen -Y verify -f "$ALLOWED_SIGNERS" -I "$SIGNER_ID" -n openehr.container.v1 -s "$SIG" <"$MANIFEST" >/dev/null
+(cd "$OUT_DIR" && sha256sum -c "$(basename "$MANIFEST")" >/dev/null 2>&1 || python3 -c '
+import hashlib, sys
+for line in open(sys.argv[1]):
+    want, name = line.strip().split("  ", 1)
+    got = hashlib.sha256(open(name, "rb").read()).hexdigest()
+    assert got == want, f"{name}: {got} != {want}"
+' "$(basename "$MANIFEST")")
+echo "    signature, signer identity, archive, SBOM, and provenance verified"
+
+# Delete local build tag and reload strictly from portable OCI archive.
+"$CONTAINER" rmi -f "$TAG" >/dev/null
+LOADED_REF="$("$CONTAINER" load -i "$ARCHIVE" | awk '/Loaded image:/{print $3; exit}')"
+[ -n "$LOADED_REF" ] || { echo "ERROR: podman load returned no image reference" >&2; exit 1; }
+echo "    loaded ${LOADED_REF} from OCI archive without registry access"
+
+# Mint a throwaway PASETO keypair and test token using the crate's own example.
+TOKEN_OUT="$(cargo run -q --manifest-path "$ROOT/openehr-axa/Cargo.toml" --example generate_test_token)"
+PASETO_PUB="$(printf '%s\n' "$TOKEN_OUT" | sed -n 's/^OPENEHR_PASETO_PUBLIC_KEYS=//p' | head -n 1)"
+BEARER="$(printf '%s\n' "$TOKEN_OUT" | sed -n 's/^Authorization: Bearer //p' | head -n 1)"
+[ -n "$PASETO_PUB" ] && [ -n "$BEARER" ] || { echo "ERROR: failed to generate test PASETO token" >&2; exit 1; }
+
+# Pick a free ephemeral loopback port so concurrent sessions never collide.
+HOST_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
+BASE_URL="http://127.0.0.1:${HOST_PORT}"
+
+"$CONTAINER" volume create "$VOL" >/dev/null
+printf '%s' "synthetic-secret-check" | "$CONTAINER" secret create "$SECRET" - >/dev/null
+
+start_service() {
+    "$CONTAINER" run -d --name "$CNAME" \
+        --user 65532:65532 \
+        --read-only \
+        --cap-drop=ALL \
+        --security-opt=no-new-privileges \
+        --tmpfs /tmp:rw,nosuid,nodev,noexec,size=64m \
+        --cpus=1 \
+        --memory=256m \
+        --pids-limit=64 \
+        --secret "${SECRET},target=/run/secrets/check" \
+        -p "127.0.0.1:${HOST_PORT}:5150" \
+        -v "${VOL}:/home/openehr/data" \
+        -e OPENEHR_SQLITE_PATH=/home/openehr/data/openehr.sqlite3 \
+        -e OPENEHR_ACCESS_LOG=/home/openehr/data/access.jsonl \
+        -e "OPENEHR_PASETO_PUBLIC_KEYS=${PASETO_PUB}" \
+        "$LOADED_REF" >/dev/null
+}
+
+wait_ready() {
+    for _ in $(seq 1 60); do
+        code="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/_health/ready" || true)"
+        [ "$code" = "200" ] && return 0
+        sleep 0.5
+    done
+    "$CONTAINER" logs "$CNAME" >&2 || true
+    echo "ERROR: container did not become ready on ${BASE_URL}" >&2
+    exit 1
+}
+
+start_service
+wait_ready
+
+# Assert runtime restrictions directly from container inspection.
+INSPECT="$("$CONTAINER" inspect --format '{{.Config.User}}|{{.HostConfig.ReadonlyRootfs}}|{{.HostConfig.PidsLimit}}' "$CNAME")"
+[ "$INSPECT" = "65532:65532|true|64" ] || { echo "ERROR: unexpected runtime posture: ${INSPECT}" >&2; exit 1; }
+
+check_code() {
+    want="$1"
+    shift
+    got="$(curl -s -o /dev/null -w '%{http_code}' "$@")"
+    [ "$got" = "$want" ] || { echo "ERROR: expected HTTP ${want}, got ${got} for $*" >&2; exit 1; }
+}
+
+check_code 200 "${BASE_URL}/_health/live"
+check_code 200 "${BASE_URL}/_health/ready"
+check_code 200 "${BASE_URL}/openehr/v1/metadata"
+check_code 401 "${BASE_URL}/openehr/v1/ehr/6BA7B810-9DAD-11D1-80B4-00C04FD430C8"
+
+EHR_ID="550E8400-E29B-41D4-A716-446655440000"
+check_code 201 -X PUT -H "Authorization: Bearer ${BEARER}" "${BASE_URL}/openehr/v1/ehr/${EHR_ID}"
+check_code 200 -H "Authorization: Bearer ${BEARER}" "${BASE_URL}/openehr/v1/ehr/${EHR_ID}"
+check_code 200 -X POST -H "Authorization: Bearer ${BEARER}" -H "Content-Type: application/json" \
+    --data '{"q":"SELECT c/name/value FROM EHR e[ehr_id/value=$ehrUid] CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] LIMIT 10","query_parameters":{"ehrUid":"550E8400-E29B-41D4-A716-446655440000"}}' \
+    "${BASE_URL}/openehr/v1/query/aql"
+
+# Graceful SIGTERM shutdown and restart verifying persistent volume durability.
+"$CONTAINER" stop -t 10 "$CNAME" >/dev/null
+"$CONTAINER" rm "$CNAME" >/dev/null
+start_service
+wait_ready
+check_code 200 -H "Authorization: Bearer ${BEARER}" "${BASE_URL}/openehr/v1/ehr/${EHR_ID}"
+"$CONTAINER" stop -t 10 "$CNAME" >/dev/null
+
+echo ""
+echo "=== Test independence summary (W0.43) ==="
+echo "  step 1 (Podman build, Docker/Google blocked, scratch audit): passed"
+echo "  step 2 (offline --network=none rebuild from vendored cache): ${OFFLINE_STATUS}"
+echo "  step 3 (archive verify, load without registry, smoke test):  passed"
+echo "  cargo deny + cargo audit:                                    ${SUPPLY_STATUS}"
+echo "  trivy image + SBOM scan:                                     ${TRIVY_STATUS}"
+echo "  rootless=${ROOTLESS}, arch=${ARCH}, image_digest=${IMAGE_DIGEST}, sbom_components=${SBOM_COMPONENTS}"
+if [ "$KEEP_OUT" -eq 1 ]; then
+    echo "  artifacts written to: ${OUT_DIR}"
+fi

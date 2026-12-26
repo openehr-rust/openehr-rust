@@ -35,11 +35,11 @@ postgres = { version = "0.19.15", features = ["with-time-0_3"] }
 # aws-lc-rs needs a C compiler.
 # 0.23.22: the first release with `prefer-post-quantum`; "0.23" admitted
 # releases that do not have the feature and so do not resolve (`W-32`).
-rustls = { version = "0.23.22", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
 rustls-native-certs = "0.8"
 tokio-postgres-rustls = { version = "0.14", default-features = false, features = ["aws-lc-rs"] }
 # 1.0.149: see `SJ3` and `openehr`'s manifest.
-serde_json = { version = "1.0.149", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
+serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
 # The other half of `with-time-0_3` above: this crate's own conversion code
 # calls `OffsetDateTime::from_unix_timestamp`/`unix_timestamp` directly, not
 # only through `postgres`'s own `ToSql`/`FromSql` impls.

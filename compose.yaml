@@ -1,37 +1,52 @@
-# One service and one volume — nothing else, because there is nothing else
-# to compose. `openehr-axa`'s only store is `openehr-sqlite`, a file this
-# process opens directly (`openehr-sqlite/src/store.rs`'s own doc comment:
-# "a complete store in process, with no daemon"). A second container for a
-# database server would be composing infrastructure this service does not
-# have, the way `openEHR/adl-archetypes`'s own thread #9 lost an afternoon to
-# a compose override nobody needed.
+# One service and one volume — `openehr-axa`'s only store is `openehr-sqlite`,
+# an embedded in-process store (`openehr-sqlite/src/store.rs`).
 #
-#   OPENEHR_PASETO_PUBLIC_KEYS=k4.public.… podman compose up
+#   OPENEHR_PASETO_PUBLIC_KEYS=k4.public.… podman compose up --build
 #
 # `OPENEHR_PASETO_PUBLIC_KEYS` has no default here on purpose: this service
-# verifies tokens against a key it is given and holds no secret of its own
-# (`openehr-axa/src/auth.rs`'s own module documentation), so there is no
-# value that would be safe to commit as a default. `INSTALL.md` shows where a
-# throwaway one comes from for trying this out.
+# verifies tokens against a public key it is given and holds no signing secret
+# of its own (`openehr-axa/src/auth.rs`, `db:PR12.15`). `INSTALL.md` shows how
+# to generate a throwaway keypair for local testing.
+#
+# Hardened defaults (`W0.43`): explicit non-root UID:GID (`65532:65532`),
+# read-only root filesystem, all Linux capabilities dropped,
+# `no-new-privileges`, loopback default port binding, resource limits, and
+# minimal writable mounts (`/tmp` tmpfs plus `/home/openehr/data` volume).
 
 services:
   openehr-axa:
     build:
       context: .
       dockerfile: Containerfile
+      target: runtime
+    user: "65532:65532"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=64m
+    cpus: 2.0
+    mem_limit: 512m
+    pids_limit: 128
     ports:
-      - "5150:5150"
+      - "${OPENEHR_BIND_ADDRESS:-127.0.0.1}:${OPENEHR_HOST_PORT:-5150}:5150"
     environment:
       OPENEHR_SQLITE_PATH: /home/openehr/data/openehr.sqlite3
       OPENEHR_PASETO_PUBLIC_KEYS: ${OPENEHR_PASETO_PUBLIC_KEYS:?set this to a k4.public.… key; see INSTALL.md}
       OPENEHR_PASETO_AUDIENCE: ${OPENEHR_PASETO_AUDIENCE:-}
       # Reads are audited in this deployment by default, on the data volume
-      # (db:PR12.5, db:PR12.6). The default is a path, not empty: an empty
-      # setting refuses startup (db:PR12.24), so turning auditing off is a
-      # decision to unset it, not a typo.
+      # (db:PR12.5, db:PR12.6). Turning auditing off requires unsetting it.
       OPENEHR_ACCESS_LOG: ${OPENEHR_ACCESS_LOG:-/home/openehr/data/access.jsonl}
     volumes:
       - openehr-data:/home/openehr/data
+    networks:
+      - openehr-internal
 
 volumes:
   openehr-data: {}
+
+networks:
+  openehr-internal:
+    driver: bridge
