@@ -16,7 +16,7 @@ readme = "README.md"
 openehr = { path = "../openehr", version = "0.20.0" }
 openehr-store = { path = "../openehr-store", version = "0.20.0" }
 # 1.0.149: see `SJ3` and `openehr`'s manifest.
-serde_json = { version = "1.0.149", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
+serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
 
 
 [lints.rust]

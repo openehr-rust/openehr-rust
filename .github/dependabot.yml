@@ -3,10 +3,10 @@
 # reporting and secret scanning; this file registers every lockfile so those
 # have full coverage, while keeping routine version-update PRs off.
 #
-# One cargo entry per workspace: this monorepo is eighteen separate Cargo
+# One cargo entry per workspace: this monorepo is twenty-two separate Cargo
 # workspaces with no root workspace (see AGENTS.md), every one with a
 # committed Cargo.lock, and dependabot scopes cargo to a directory's own
-# lockfile.
+# lockfile. Checked by `scripts/check-docs.py`.
 #
 # `open-pull-requests-limit: 0` on every cargo entry, deliberately: version
 # updates here are security posture, not a treadmill. The sibling fhir-rust
@@ -99,6 +99,30 @@ updates:
       day: monday
   - package-ecosystem: cargo
     directory: /openehr-assets
+    open-pull-requests-limit: 0
+    schedule:
+      interval: weekly
+      day: monday
+  - package-ecosystem: cargo
+    directory: /openehr-aql
+    open-pull-requests-limit: 0
+    schedule:
+      interval: weekly
+      day: monday
+  - package-ecosystem: cargo
+    directory: /openehr-json
+    open-pull-requests-limit: 0
+    schedule:
+      interval: weekly
+      day: monday
+  - package-ecosystem: cargo
+    directory: /openehr-archetype
+    open-pull-requests-limit: 0
+    schedule:
+      interval: weekly
+      day: monday
+  - package-ecosystem: cargo
+    directory: /openehr-server
     open-pull-requests-limit: 0
     schedule:
       interval: weekly

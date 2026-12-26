@@ -29,12 +29,12 @@ publish = false
 # `openehr::aql`'s.
 openehr = { path = "../openehr", version = "0.20.0" }
 # `derive` for the inventory (`FC4`) and the CLI's `--json` output (`FC3`).
-serde = { version = "1.0.220", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
 # The same features `openehr` enables, and the same floor (`SJ3`, `W-32`):
 # one `serde_json` build per dependency tree, and a `--param` value read with
 # `arbitrary_precision` keeps its digits, so an integer too wide for `i64` is
 # refused instead of silently becoming a float.
-serde_json = { version = "1.0.149", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
+serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
 # Library errors are enumerable and matched on by callers.
 thiserror = "2"
 
