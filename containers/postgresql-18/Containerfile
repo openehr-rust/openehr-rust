@@ -1,0 +1,42 @@
+# Shared PostgreSQL 18 test-service image built from signed Fedora 43 packages.
+# Independent of Docker Hub and Google registries, supports amd64 and arm64,
+# and ships OpenSSL 3.5 with X25519MLKEM768 hybrid TLS (`db:O10.22`).
+#
+# Owner: MAINTAINERS.md (sole maintainer).
+# Package versions are recorded at build time in `/etc/openehr-base-packages.txt`.
+
+# version: Fedora 43
+FROM registry.fedoraproject.org/fedora:43@sha256:540a478fc25d266a6c63f13050b6dfd6232e9937c8af9025e7eb3c4e6e7d8a51
+
+RUN dnf install -y --setopt=install_weak_deps=False \
+        postgresql-server \
+        postgresql \
+        openssl \
+        glibc-langpack-en \
+        findutils \
+        coreutils \
+    && rpm -q postgresql-server postgresql openssl glibc-langpack-en \
+        | sort > /etc/openehr-base-packages.txt \
+    && dnf clean all \
+    && rm -rf /var/cache/dnf
+
+# Prepare directories owned by Fedora's standard `postgres` UID:GID (26:26).
+# `/var/lib/postgresql` is kept writable by 26:26 so `verify-store.sh` can
+# install ephemeral TLS certificates without switching to root.
+RUN mkdir -p /var/lib/pgsql/data /var/lib/postgresql /run/postgresql \
+    && chown -R 26:26 /var/lib/pgsql /var/lib/postgresql /run/postgresql \
+    && chmod 0700 /var/lib/pgsql/data /var/lib/postgresql \
+    && chmod 2775 /run/postgresql
+
+COPY --chmod=0755 entrypoint.sh /usr/local/bin/openehr-pg-entrypoint
+
+ENV PGDATA=/var/lib/pgsql/data \
+    LANG=en_US.UTF-8 \
+    LC_ALL=en_US.UTF-8
+
+USER 26:26
+
+EXPOSE 5432
+
+ENTRYPOINT ["/usr/local/bin/openehr-pg-entrypoint"]
+CMD ["postgres"]

@@ -163,23 +163,23 @@ export OPENEHR_PASETO_PUBLIC_KEYS=k4.public...   # from the line above
 podman compose up --build
 ```
 
-Inside the dev container (Docker-in-Docker, no Podman) the same thing is
-`docker compose up --build`. The host command above is the one that has been
-run; the Docker one inside the container has not (`tasks.md`, audit intake
-2026-11-25).
+The compose stack binds to loopback (`127.0.0.1:5150`) by default with a
+read-only root filesystem, all Linux capabilities dropped,
+`no-new-privileges`, and non-root UID:GID `65532:65532`.
 
 In another shell, using the `Authorization` value from the same output:
 
 ```sh
-curl -H "Authorization: Bearer ..." http://localhost:5150/openehr/v1/metadata
+curl -H "Authorization: Bearer ..." http://127.0.0.1:5150/openehr/v1/metadata
 ```
 
-The image is a multi-stage build (`Containerfile`, repo root): SQLite is compiled
-into the binary (`rusqlite`'s `bundled` feature), so the runtime stage carries
-no database server, and `rustls` throughout the dependency tree means it
-carries no TLS library either — just `ca-certificates` and the binary itself,
-run as a non-root user. `.devcontainer/` opens the same repository, with a full
-Rust toolchain, in a Codespace or a local devcontainer-aware editor.
+The image is a multi-stage OCI build (`Containerfile`, repo root) on a
+digest-pinned Fedora 43 builder with SHA-256-verified Rust MSRV tarballs and a
+`FROM scratch` runtime stage carrying only the statically linked `musl` binary
+(with bundled SQLite), CA certificates, time zone data, user/group records
+(`65532:65532`), and `/home/openehr/data`. `.devcontainer/` builds from the
+same `Containerfile` toolchain stage without Docker Hub or Docker-in-Docker
+(`spec/containerization-with-podman/index.md`, `W0.43`).
 
 ## Documentation
 

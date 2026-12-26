@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Check (or update) pinned OCI image digests in `containers/images.sh`.
+
+Queries upstream non-Docker, non-Google OCI v2 registries unauthenticated.
+
+    bin/update-container-digests --check
+    bin/update-container-digests --write
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import pathlib
+import re
+import sys
+import urllib.parse
+import urllib.request
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+IMAGES_SH = ROOT / "containers/images.sh"
+ACCEPT = ", ".join(
+    [
+        "application/vnd.oci.image.index.v1+json",
+        "application/vnd.docker.distribution.manifest.list.v2+json",
+        "application/vnd.oci.image.manifest.v1+json",
+        "application/vnd.docker.distribution.manifest.v2+json",
+    ]
+)
+
+
+def parse_ref(ref: str) -> tuple[str, str, str, str]:
+    image, digest = ref.split("@", 1)
+    registry, rest = image.split("/", 1)
+    repo, tag = rest.rsplit(":", 1)
+    return registry, repo, tag, digest
+
+
+def fetch_token(challenge: str) -> str | None:
+    if not challenge.lower().startswith("bearer "):
+        return None
+    params = dict(re.findall(r'([a-z]+)="([^"]*)"', challenge[7:]))
+    realm = params.pop("realm", None)
+    if not realm:
+        return None
+    url = f"{realm}?{urllib.parse.urlencode(params)}"
+    with urllib.request.urlopen(url, timeout=20) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+        return data.get("token") or data.get("access_token")
+
+
+def resolve_digest(registry: str, repo: str, tag: str) -> str:
+    url = f"https://{registry}/v2/{repo}/manifests/{tag}"
+    req = urllib.request.Request(url, headers={"Accept": ACCEPT})
+    try:
+        resp = urllib.request.urlopen(req, timeout=20)
+    except urllib.error.HTTPError as err:
+        if err.code != 401:
+            raise
+        challenge = err.headers.get("WWW-Authenticate", "")
+        token = fetch_token(challenge)
+        if not token:
+            raise RuntimeError(f"cannot obtain anonymous token for {registry}/{repo}") from err
+        req = urllib.request.Request(
+            url,
+            headers={"Accept": ACCEPT, "Authorization": f"Bearer {token}"},
+        )
+        resp = urllib.request.urlopen(req, timeout=20)
+    with resp:
+        header_digest = resp.headers.get("Docker-Content-Digest")
+        body = resp.read()
+        if header_digest and header_digest.startswith("sha256:"):
+            return header_digest
+        return "sha256:" + hashlib.sha256(body).hexdigest()
+
+
+def main() -> int:
+    write = "--write" in sys.argv
+    text = IMAGES_SH.read_text(encoding="utf-8")
+    updated = text
+    drift = 0
+    seen: dict[str, str] = {}
+
+    for m in re.finditer(r'^([A-Z0-9_]*IMAGE[A-Z0-9_]*)="([^"]+@sha256:[0-9a-f]{64})"$', text, re.MULTILINE):
+        key, ref = m.group(1), m.group(2)
+        registry, repo, tag, current = parse_ref(ref)
+        lookup_key = f"{registry}/{repo}:{tag}"
+        if lookup_key not in seen:
+            seen[lookup_key] = resolve_digest(registry, repo, tag)
+        latest = seen[lookup_key]
+        if latest == current:
+            print(f"OK   {key}: {lookup_key}@{current}")
+        else:
+            drift += 1
+            print(f"DRIFT {key}: {current} -> {latest}")
+            new_ref = f"{registry}/{repo}:{tag}@{latest}"
+            updated = updated.replace(ref, new_ref)
+
+    if drift and write:
+        IMAGES_SH.write_text(updated, encoding="utf-8")
+        print(f"updated {IMAGES_SH.relative_to(ROOT)} ({drift} pin(s)); update Containerfile(s) and inventory.md to match")
+        return 0
+    return 1 if drift else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

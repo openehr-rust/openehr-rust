@@ -22,6 +22,9 @@ set -eu
 ENGINE="${1:?usage: verify-schema.sh postgresql|mysql|mariadb|mssql|oracle}"
 CONTAINER="${CONTAINER:-podman}"
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+# Single source of truth for pinned non-Docker, non-Google test images (W0.43).
+# shellcheck source=../../containers/images.sh
+. "$ROOT/containers/images.sh"
 NAME="openehr-verify-$ENGINE"
 PASS="openehr_Passw0rd"
 
@@ -72,7 +75,7 @@ cargo run -q --manifest-path "$ROOT/openehr-$ENGINE/Cargo.toml" --example ddl >"
 
 case "$ENGINE" in
 postgresql)
-  IMAGE=docker.io/library/postgres:18-alpine
+  IMAGE=$(ensure_postgresql_test_image "$CONTAINER" "$ROOT")
   $CONTAINER run -d --rm --name "$NAME" -e POSTGRES_PASSWORD="$PASS" \
     -e POSTGRES_DB=openehr "$IMAGE" >/dev/null
   # Readiness is a successful query against the *target database*, not
@@ -123,7 +126,7 @@ SEED
   refuse() { pg -c "$1" 2>&1 | grep -c 'append-only' || true; }
   ;;
 mysql)
-  IMAGE=docker.io/library/mysql:8.4
+  IMAGE=$(mysql_test_image)
   $CONTAINER run -d --rm --name "$NAME" -e MYSQL_ROOT_PASSWORD="$PASS" \
     -e MYSQL_DATABASE=openehr "$IMAGE" >/dev/null
   # Not `mysqladmin ping`: see the note in the postgresql branch. MySQL's
@@ -164,7 +167,7 @@ SEED
   refuse() { my -e "$1" | grep -c 'append-only' || true; }
   ;;
 mariadb)
-  IMAGE=docker.io/library/mariadb:11.4
+  IMAGE="$MARIADB_IMAGE"
   $CONTAINER run -d --rm --name "$NAME" -e MARIADB_ROOT_PASSWORD="$PASS" \
     -e MARIADB_DATABASE=openehr "$IMAGE" >/dev/null
   # A real query against the real database, not `mariadb-admin ping`: see the
@@ -204,7 +207,7 @@ SEED
   refuse() { my -e "$1" | grep -c 'append-only' || true; }
   ;;
 mssql)
-  IMAGE=mcr.microsoft.com/mssql/server:2022-latest
+  IMAGE="$MSSQL_IMAGE"
   # `MSSQL_DB` (not `MSSQL_DATABASE` — no variable of that name exists) creates
   # the target database on first startup, so there is no separate
   # readiness-gated `CREATE DATABASE` step to race against the server's own
@@ -324,7 +327,7 @@ SEED
   refuse() { ms -d openehr -Q "$1" 2>&1 | grep -c 'append-only' || true; }
   ;;
 oracle)
-  IMAGE=docker.io/gvenzl/oracle-free:latest
+  IMAGE="$ORACLE_IMAGE"
   $CONTAINER run -d --rm --name "$NAME" -e ORACLE_PASSWORD="$PASS" \
     -e APP_USER=openehr -e APP_USER_PASSWORD="$PASS" "$IMAGE" >/dev/null
   # The slowest of the five to initialize — a fresh *database*, not only a

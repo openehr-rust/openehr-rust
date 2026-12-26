@@ -1,86 +1,164 @@
-# Multi-stage build for `openehr-axa`, the one crate here that is a service
-# rather than a library — see `AGENTS.md` for why it is versioned outside the
-# eight published crates and never itself published to crates.io.
+# Multi-stage, fully static build for `openehr-axa` (`W0.43`).
 #
-# # "Static", precisely
-#
-# `rusqlite`'s `bundled` feature (`openehr-sqlite/Cargo.toml`) compiles
-# `SQLite` into the binary at build time — no `libsqlite3` is loaded at
-# runtime, and none needs to be present in the final image. That closes the
-# one dependency this service would otherwise need a system package for.
-# What this build does **not** do is a fully static, `musl`-linked binary:
-# the binary still dynamically links `glibc`, so the runtime stage is a slim
-# Debian image with `glibc` present, not `scratch`. TLS is `rustls`
-# throughout this crate's dependency tree (confirmed by `cargo deny check`,
-# `deny.toml`'s own comments) — no `openssl` shared library to carry either.
-#
-# # Why two stages
-#
-# The builder stage needs a full Rust toolchain and a C compiler (for
-# `rusqlite`'s bundled build); the runtime stage needs neither. Shipping the
-# builder's own image would ship a compiler and every crate source tree next
-# to a clinical record service's actual attack surface for no reason.
+# - Base image: digest-pinned Fedora 43 from `registry.fedoraproject.org`
+#   (no Docker Hub or Google registries).
+# - Compiler toolchain: standalone Rust MSRV (N-2) tarballs from
+#   `static.rust-lang.org`, verified by exact SHA-256 before extraction.
+# - Runtime stage: `FROM scratch` carrying only the statically linked `musl`
+#   executable, CA trust bundle, time zone data, explicit non-root user/group
+#   records (`65532:65532`), and `/home/openehr/data`. No compiler, package
+#   manager, shell, or debugging tool is present in the final image.
 
-FROM docker.io/library/rust:1.99-bookworm AS builder
+# version: Fedora 43
+FROM registry.fedoraproject.org/fedora:43@sha256:540a478fc25d266a6c63f13050b6dfd6232e9937c8af9025e7eb3c4e6e7d8a51 AS toolchain
+
+ARG RUST_MSRV=1.99
+ARG RUST_VERSION=1.99.0
+ARG RUST_X86_64_GNU_SHA256=891c6366d7100feda0bca4c03ce63f3c9ac827cbebbc283e7433061d42c6a376
+ARG RUST_AARCH64_GNU_SHA256=5a30ce742be0835d9b23fc862db5cbbbc71464e1c9b1fca22917e10e4ba32a92
+ARG RUST_STD_X86_64_MUSL_SHA256=b106b0aa4565cc3525fd3161c69203a9e39044e6e6b4d618f261c3eeda14ad50
+ARG RUST_STD_AARCH64_MUSL_SHA256=ea8fd309578a09c9e12401621a470e6d6b1047f25933207fb8a39d66647d4561
+
+# Fedora 43 ships `curl-minimal` in the base image; install explicit build
+# tools without weak dependencies. `musl-gcc`, `musl-devel`, and
+# `musl-libc-static` produce a fully static executable (`+crt-static`) with
+# bundled SQLite (`libsqlite3-sys`) and `aws-lc-sys`.
+RUN dnf install -y --setopt=install_weak_deps=False \
+        binutils \
+        ca-certificates \
+        cmake \
+        coreutils \
+        findutils \
+        gcc \
+        gcc-c++ \
+        kernel-headers \
+        make \
+        musl-devel \
+        musl-gcc \
+        musl-libc-static \
+        perl \
+        tar \
+        tzdata \
+        xz \
+    && dnf clean all \
+    && rm -rf /var/cache/dnf \
+    && arch="$(uname -m)" \
+    && mkdir -p "/usr/${arch}-linux-musl/include" \
+    && for h in linux asm asm-generic; do \
+         if [ -d "/usr/include/${h}" ] && [ ! -e "/usr/${arch}-linux-musl/include/${h}" ]; then \
+           ln -s "/usr/include/${h}" "/usr/${arch}-linux-musl/include/${h}"; \
+         fi; \
+       done
+
+RUN set -eu; \
+    arch="$(uname -m)"; \
+    case "${arch}" in \
+        x86_64)  rust_sha="${RUST_X86_64_GNU_SHA256}"; std_sha="${RUST_STD_X86_64_MUSL_SHA256}" ;; \
+        aarch64) rust_sha="${RUST_AARCH64_GNU_SHA256}"; std_sha="${RUST_STD_AARCH64_MUSL_SHA256}" ;; \
+        *) echo "unsupported architecture: ${arch}" >&2; exit 1 ;; \
+    esac; \
+    rust_pkg="rust-${RUST_VERSION}-${arch}-unknown-linux-gnu"; \
+    std_pkg="rust-std-${RUST_VERSION}-${arch}-unknown-linux-musl"; \
+    curl -fsSL "https://static.rust-lang.org/dist/${rust_pkg}.tar.xz" -o "/tmp/${rust_pkg}.tar.xz"; \
+    curl -fsSL "https://static.rust-lang.org/dist/${std_pkg}.tar.xz" -o "/tmp/${std_pkg}.tar.xz"; \
+    printf '%s  /tmp/%s.tar.xz\n%s  /tmp/%s.tar.xz\n' \
+        "${rust_sha}" "${rust_pkg}" \
+        "${std_sha}" "${std_pkg}" \
+      | sha256sum -c -; \
+    mkdir -p /tmp/rust-unpack; \
+    tar -xJf "/tmp/${rust_pkg}.tar.xz" -C /tmp/rust-unpack; \
+    "/tmp/rust-unpack/${rust_pkg}/install.sh" --prefix=/usr/local --without=rust-docs; \
+    tar -xJf "/tmp/${std_pkg}.tar.xz" -C /tmp/rust-unpack; \
+    "/tmp/rust-unpack/${std_pkg}/install.sh" --prefix=/usr/local; \
+    rm -rf /tmp/rust-unpack "/tmp/${rust_pkg}.tar.xz" "/tmp/${std_pkg}.tar.xz"; \
+    rustc --version; \
+    cargo --version
+
+# Development container stage: explicit non-root user, no Docker-in-Docker.
+FROM toolchain AS devcontainer
+RUN groupadd --gid 1000 dev \
+    && useradd --uid 1000 --gid 1000 --create-home --home-dir /home/dev dev
+USER 1000:1000
+WORKDIR /workspaces/openehr-rust
+ENTRYPOINT ["/bin/bash"]
+
+FROM toolchain AS builder
+
+ARG CARGO_OFFLINE=false
+ARG BUILD_NONCE=default
 
 WORKDIR /build
 
-# The crate and its two path dependencies, in the shape `cargo build` needs
-# to resolve them — `openehr-axa` depends on `openehr`, `openehr-store`, and
-# `openehr-sqlite` by path (see `openehr-axa/Cargo.toml`), and each of those
-# is its own Cargo workspace (`CLAUDE.md`: "There is no root workspace").
-# Copying only these four keeps the build's own cache invalidated only by
-# what the binary can actually depend on, not by an unrelated dialect crate's
-# edit.
 COPY openehr ./openehr
 COPY openehr-store ./openehr-store
 COPY openehr-sqlite ./openehr-sqlite
 COPY openehr-axa ./openehr-axa
 
 WORKDIR /build/openehr-axa
-RUN cargo build --release --bin openehr-axa
 
-FROM docker.io/library/debian:bookworm-slim AS runtime
+# Compile statically against musl and verify actual ELF linkage in-stage:
+# zero `PT_INTERP` dynamic loader segments and zero `NEEDED` shared libraries.
+RUN set -eu; \
+    echo "build-nonce=${BUILD_NONCE}" >/dev/null; \
+    arch="$(uname -m)"; \
+    target="${arch}-unknown-linux-musl"; \
+    target_cc_var="CC_$(printf '%s' "${target}" | tr '-' '_')"; \
+    target_linker_var="CARGO_TARGET_$(printf '%s' "${target}" | tr '[:lower:]-' '[:upper:]_')_LINKER"; \
+    export "${target_cc_var}=musl-gcc"; \
+    export "${target_linker_var}=musl-gcc"; \
+    export RUSTFLAGS="-C target-feature=+crt-static"; \
+    if [ "${CARGO_OFFLINE}" = "true" ]; then \
+        cargo build --locked --offline --release --target "${target}" --bin openehr-axa; \
+    else \
+        cargo build --locked --release --target "${target}" --bin openehr-axa; \
+    fi; \
+    mkdir -p /out; \
+    cp "target/${target}/release/openehr-axa" /out/openehr-axa; \
+    chmod 0755 /out/openehr-axa; \
+    readelf -h /out/openehr-axa; \
+    if readelf -l /out/openehr-axa | grep -q 'INTERP'; then \
+        echo "ERROR: openehr-axa is dynamically linked (PT_INTERP present)" >&2; \
+        readelf -l /out/openehr-axa >&2; \
+        exit 1; \
+    fi; \
+    if readelf -d /out/openehr-axa | grep -q 'NEEDED'; then \
+        echo "ERROR: openehr-axa has NEEDED shared libraries" >&2; \
+        readelf -d /out/openehr-axa >&2; \
+        exit 1; \
+    fi; \
+    echo "Verified static ELF binary: zero PT_INTERP, zero NEEDED"
 
-# `ca-certificates`: `rustls` verifies against the system trust store, and
-# without it present every outbound TLS connection this service or its
-# dependencies make fails closed. Nothing else here needs a package — no
-# `libsqlite3`, no `libssl`, per the stage comment above. Copied from the
-# builder rather than `apt-get install`ed here: `rust:*-bookworm` already
-# carries the package (it is `buildpack-deps`-based), so this avoids a
-# second package-index fetch, from a different mirror set, for a bundle the
-# first stage already has — found to matter in practice, not just in
-# principle, when the runtime stage's own `apt-get update` hit a Debian
-# mirror this machine's network could not complete a transfer with, on a
-# host where the identical fetch had just succeeded in the builder stage
-# seconds earlier.
-COPY --from=builder /etc/ssl/certs /etc/ssl/certs
+# Stage minimal runtime filesystem entries for `FROM scratch`.
+RUN set -eu; \
+    mkdir -p /rootfs/etc/ssl/certs /rootfs/usr/share /rootfs/home/openehr/data; \
+    cp /etc/pki/tls/certs/ca-bundle.crt /rootfs/etc/ssl/certs/ca-certificates.crt; \
+    cp -a /usr/share/zoneinfo /rootfs/usr/share/zoneinfo; \
+    printf 'openehr:x:65532:65532:openEHR service:/home/openehr:/sbin/nologin\n' > /rootfs/etc/passwd; \
+    printf 'openehr:x:65532:\n' > /rootfs/etc/group; \
+    chmod 0644 /rootfs/etc/passwd /rootfs/etc/group /rootfs/etc/ssl/certs/ca-certificates.crt; \
+    chmod 0750 /rootfs/home/openehr /rootfs/home/openehr/data
 
-# Not `root`. A clinical record service that a request can reach should not
-# also be able to write anywhere its own container image can.
-RUN useradd --system --create-home --home-dir /home/openehr openehr
-USER openehr
+# version: OCI scratch (empty base)
+FROM scratch AS runtime
+
+COPY --from=builder /rootfs/etc/passwd /etc/passwd
+COPY --from=builder /rootfs/etc/group /etc/group
+COPY --from=builder /rootfs/etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=builder /rootfs/usr/share/zoneinfo /usr/share/zoneinfo
+COPY --from=builder --chown=65532:65532 /rootfs/home/openehr /home/openehr
+COPY --from=builder /out/openehr-axa /usr/local/bin/openehr-axa
+
+USER 65532:65532
 WORKDIR /home/openehr
 
-COPY --from=builder /build/openehr-axa/target/release/openehr-axa /usr/local/bin/openehr-axa
+ENV PATH=/usr/local/bin \
+    SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
+    TZ=UTC \
+    APP_ENV=production \
+    BINDING=0.0.0.0
 
-# Axa reads no configuration file: its settings are environment variables with
-# defaults in `openehr_axa::app::defaults`. A release build already answers
-# `production` when `APP_ENV` is unset; it is stated here so that the image's
-# behaviour does not depend on how it was built. `BINDING` is the one setting
-# that must differ from the default inside a container: `localhost` is the
-# container's own loopback, which a published port never reaches.
-ENV APP_ENV=production
-ENV BINDING=0.0.0.0
-# The ten-second request limit is in `app::defaults()`, not here, so it holds
-# outside a container too.
-
-# `OPENEHR_SQLITE_PATH` names a file under this volume, not the volume path
-# itself — see `compose.yaml`, which is the piece that actually
-# declares the volume and sets this variable to a path inside it.
 VOLUME ["/home/openehr/data"]
-
 EXPOSE 5150
 
-ENTRYPOINT ["openehr-axa"]
+ENTRYPOINT ["/usr/local/bin/openehr-axa"]
 CMD ["start"]

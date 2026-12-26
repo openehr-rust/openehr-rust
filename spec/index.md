@@ -511,6 +511,28 @@ is genuinely worse. The rules below keep the copies and make them mechanical.
   [`audit.md`](audit.md) **W-09** for what the number was before it had a rule
   behind it.
 
+## Containerization
+
+- **W0.43** *(added 2026-12-26)* Every container recipe, compose file,
+  devcontainer, and container-backed verification script in this repository MUST
+  conform to
+  [`containerization-with-podman/index.md`](containerization-with-podman/index.md)
+  and record its dependency, replacement, privilege, exception, and
+  independence-test inventory in
+  [`containerization-with-podman/inventory.md`](containerization-with-podman/inventory.md):
+  rootless Podman, `Containerfile`, Open Container Initiative (OCI) images, no
+  Docker or Google accounts, software, registries, or hosted services, fully
+  qualified SHA-256-pinned external image references with human-readable
+  versions recorded alongside each digest, and a statically linked
+  `FROM scratch` runtime image for `openehr-axa` running as explicit numeric
+  non-root `65532:65532` under a read-only root filesystem with all Linux
+  capabilities dropped, `no-new-privileges`, loopback default local port
+  bindings, vulnerability scanning with scanner coverage verification, a
+  CycloneDX SBOM, build provenance, independent Ed25519 SSH digest signing, and
+  portable OCI archive verification. Enforced statically by
+  `scripts/check-containers.py` (with negative self-tests, `db:T11.10`) and
+  dynamically by `bin/verify-containers`, run identically locally and in CI.
+
 ## Status, not requirements
 
 - [`decisions.md`](decisions.md) — the standing decisions, each linked to the
