@@ -533,6 +533,16 @@ is genuinely worse. The rules below keep the copies and make them mechanical.
   `scripts/check-containers.py` (with negative self-tests, `db:T11.10`) and
   dynamically by `bin/verify-containers`, run identically locally and in CI.
 
+## Distribution
+
+- **W0.44** *(added 2026-12-26)* Prebuilt command-line tool archives for
+  `openehr-aql`, `openehr-archetype`, `openehr-json`, and `openehr-server` are
+  built from signed `v<version>` tags (verified against `allowed_signers`) by
+  `.github/workflows/release.yml` and packaged for
+  [Homebrew](homebrew/index.md) (`openehr-rust/tap/openehr`) and
+  [winget](winget/index.md) (`openehr-rust.openehr`). Generators are tested in
+  CI by `bin/homebrew-formula-selftest` and `bin/winget-manifest-selftest`.
+
 ## Status, not requirements
 
 - [`decisions.md`](decisions.md) — the standing decisions, each linked to the

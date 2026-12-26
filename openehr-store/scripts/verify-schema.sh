@@ -127,7 +127,13 @@ SEED
   ;;
 mysql)
   IMAGE=$(mysql_test_image)
-  $CONTAINER run -d --rm --name "$NAME" -e MYSQL_ROOT_PASSWORD="$PASS" \
+  # Oracle's MySQL image restricts `root` to socket-only `localhost` unless
+  # MYSQL_ROOT_HOST=% is set, and bounding `nofile` prevents `mysqld` on Linux
+  # runners with high descriptor limits from stalling during startup.
+  $CONTAINER run -d --rm --name "$NAME" \
+    --ulimit nofile=65536:65536 \
+    -e MYSQL_ROOT_PASSWORD="$PASS" \
+    -e MYSQL_ROOT_HOST=% \
     -e MYSQL_DATABASE=openehr "$IMAGE" >/dev/null
   # Not `mysqladmin ping`: see the note in the postgresql branch. MySQL's
   # entrypoint starts a temporary server to run initialization, and ping answers

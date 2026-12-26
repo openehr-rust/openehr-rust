@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Print licence notices for third-party code built into the four CLI binaries.
+
+Scans each independent workspace (`openehr-aql`, `openehr-archetype`,
+`openehr-json`, and `openehr-server`), deduplicates reachable non-dev
+third-party packages by `(name, version)`, and appends the Rust standard
+library and musl notices.
+"""
+
+from __future__ import annotations
+
+import json
+import pathlib
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+CRATES = ("openehr-aql", "openehr-archetype", "openehr-json", "openehr-server")
+
+MUSL = """\
+musl as a whole is licensed under the MIT license:
+
+Copyright (c) 2005-2020 Rich Felker, et al.
+"""
+
+MIT = """\
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+"""
+
+
+def collect_crate_deps(crate: str) -> dict[tuple[str, str], dict]:
+    metadata = json.loads(
+        subprocess.check_output(
+            ["cargo", "metadata", "--locked", "--format-version", "1"],
+            cwd=ROOT / crate,
+        )
+    )
+    packages = {p["id"]: p for p in metadata["packages"]}
+    nodes = {n["id"]: n for n in metadata["resolve"]["nodes"]}
+    pending = [i for i, p in packages.items() if p["name"] == crate and p["source"] is None]
+    if not pending:
+        sys.exit(f"third-party-notices: unknown workspace crate: {crate}")
+    seen: set[str] = set()
+    while pending:
+        current = pending.pop()
+        if current in seen:
+            continue
+        seen.add(current)
+        for dep in nodes[current]["deps"]:
+            # Include normal (None) and build dependencies; skip dev-only deps.
+            if any(k["kind"] in (None, "build") for k in dep["dep_kinds"]):
+                pending.append(dep["pkg"])
+    out: dict[tuple[str, str], dict] = {}
+    for pid in seen:
+        pkg = packages[pid]
+        if pkg["source"] is not None:
+            out[(pkg["name"], pkg["version"])] = pkg
+    return out
+
+
+def licence_files(directory: pathlib.Path) -> list[pathlib.Path]:
+    for pattern in ("LICENSE*", "LICENCE*", "COPYING*", "COPYRIGHT*", "UNLICENSE*"):
+        found = sorted(p for p in directory.glob(pattern) if p.is_file())
+        if found:
+            return found
+    return []
+
+
+def main() -> int:
+    selected = tuple(sys.argv[1:]) if len(sys.argv) > 1 else CRATES
+    for crate in selected:
+        if crate not in CRATES:
+            sys.exit(f"usage: bin/third-party-notices [{'|'.join(CRATES)} ...]")
+    deps: dict[tuple[str, str], dict] = {}
+    for crate in selected:
+        deps.update(collect_crate_deps(crate))
+
+    print(f"Third-party software built into {', '.join(selected)}.\n")
+    for (name, version) in sorted(deps):
+        pkg = deps[(name, version)]
+        directory = pathlib.Path(pkg["manifest_path"]).parent
+        files = licence_files(directory)
+        print(f"== {name} {version} ({pkg.get('license') or 'unspecified'})\n")
+        if files:
+            for file in files:
+                print(file.read_text(encoding="utf-8", errors="replace").rstrip() + "\n")
+        else:
+            print(f"(No separate licence file found in {name} {version}; declared SPDX: {pkg.get('license')})\n")
+
+    print("== Rust standard library (MIT OR Apache-2.0)\n")
+    print("Copyright (c) The Rust Project Contributors\n")
+    print(MIT)
+    print("== musl (MIT), in the static Linux builds\n")
+    print(MUSL)
+    print(MIT)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,122 @@
+#!/bin/sh
+# Prints the Homebrew formula for the current openEHR release version, installing
+# prebuilt binaries of the four CLI tools from the GitHub release, and writes
+# deterministic ownerless bottles (`spec/homebrew/index.md`).
+#
+# Usage: bin/homebrew-formula DIR BOTTLES
+#   DIR      holds openehr-<version>-<target>.tar.gz archives
+#   BOTTLES  is a new directory for the generated bottles
+set -eu
+
+[ "$#" -eq 2 ] || { echo "usage: bin/homebrew-formula DIR BOTTLES" >&2; exit 2; }
+dir=$1
+bottles=$2
+[ ! -e "$bottles" ] || { echo "homebrew-formula: already exists: $bottles" >&2; exit 2; }
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+version=$(tr -d '\r' < "$root/openehr/Cargo.toml" | sed -n 's/^version = "\(.*\)"$/\1/p')
+[ -n "$version" ] || { echo "homebrew-formula: no version in openehr/Cargo.toml" >&2; exit 1; }
+
+for target in aarch64-apple-darwin x86_64-apple-darwin \
+    aarch64-unknown-linux-musl x86_64-unknown-linux-musl; do
+    archive="$dir/openehr-$version-$target.tar.gz"
+    [ -s "$archive" ] || { echo "homebrew-formula: no such file, or empty: $archive" >&2; exit 2; }
+done
+
+printf '' | shasum -a 256 >/dev/null || { echo "homebrew-formula: shasum does not work" >&2; exit 1; }
+
+stanza() {
+    archive="openehr-$version-$1.tar.gz"
+    echo "      url \"https://github.com/openehr-rust/openehr-rust/releases/download/v$version/$archive\""
+    echo "      sha256 \"$(shasum -a 256 "$dir/$archive" | cut -d ' ' -f 1)\""
+}
+
+formula() {
+cat <<FORMULA
+class Openehr < Formula
+  desc "openEHR command-line tools for AQL, JSON, archetypes, and the HTTP service"
+  homepage "https://openehr-rust.github.io/"
+  license any_of: [
+    "MIT",
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "GPL-2.0-only",
+    "GPL-3.0-only",
+    "OGL-UK-3.0",
+    "CC-BY-SA-4.0",
+  ]
+$1
+  on_macos do
+    on_arm do
+$(stanza aarch64-apple-darwin)
+    end
+    on_intel do
+$(stanza x86_64-apple-darwin)
+    end
+  end
+
+  on_linux do
+    on_arm do
+$(stanza aarch64-unknown-linux-musl)
+    end
+    on_intel do
+$(stanza x86_64-unknown-linux-musl)
+    end
+  end
+
+  def install
+    bin.install "openehr-aql", "openehr-archetype", "openehr-json", "openehr-server"
+  end
+
+  test do
+    assert_match "usage: openehr-aql", shell_output("#{bin}/openehr-aql --help")
+    assert_match "usage: openehr-archetype", shell_output("#{bin}/openehr-archetype --help")
+    assert_match "usage: openehr-json", shell_output("#{bin}/openehr-json --help")
+    assert_match version.to_s, shell_output("#{bin}/openehr-server --version")
+  end
+end
+FORMULA
+}
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$bottles"
+formula "" > "$tmp/openehr.rb"
+tap="https://github.com/openehr-rust/homebrew-tap/releases/download/openehr-$version"
+
+if tar --version | grep -q bsdtar; then
+    anonymous="--uid 0 --gid 0 --numeric-owner"
+else
+    anonymous="--owner=0 --group=0 --numeric-owner"
+fi
+
+bottle() {
+    keg="$tmp/$1/openehr/$version"
+    mkdir -p "$keg/bin" "$keg/.brew"
+    tar -xzf "$dir/openehr-$version-$2.tar.gz" -C "$keg"
+    for b in openehr-aql openehr-archetype openehr-json openehr-server; do
+        mv "$keg/$b" "$keg/bin/$b"
+    done
+    cp "$tmp/openehr.rb" "$keg/.brew/openehr.rb"
+    file="$bottles/openehr-$version.$1.bottle.tar.gz"
+    chmod -R u=rwX,go=rX "$tmp/$1/openehr"
+    find "$tmp/$1/openehr" -exec env TZ=UTC touch -t 202001010000 {} +
+    (cd "$tmp/$1" && find openehr | LC_ALL=C sort) > "$tmp/files"
+    # shellcheck disable=SC2086
+    COPYFILE_DISABLE=1 tar $anonymous --no-recursion -cf "$tmp/bottle.tar" -C "$tmp/$1" -T "$tmp/files"
+    gzip -nc "$tmp/bottle.tar" > "$file"
+    printf '    sha256 cellar: :any_skip_relocation, %-14s "%s"\n' "$1:" "$(shasum -a 256 "$file" | cut -d ' ' -f 1)"
+}
+
+{
+    echo
+    echo "  bottle do"
+    echo "    root_url \"$tap\""
+    bottle arm64_big_sur aarch64-apple-darwin
+    bottle big_sur x86_64-apple-darwin
+    bottle arm64_linux aarch64-unknown-linux-musl
+    bottle x86_64_linux x86_64-unknown-linux-musl
+    echo "  end"
+} > "$tmp/bottle"
+
+formula "$(cat "$tmp/bottle")"

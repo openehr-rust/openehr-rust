@@ -17,6 +17,21 @@
   **podman** only if you want to re-run the schema verification
   yourself.
 
+## Install command-line tools
+
+Prebuilt binaries for `openehr-aql`, `openehr-archetype`, `openehr-json`, and
+`openehr-server` are packaged for [Homebrew](spec/homebrew/index.md) and
+[winget](spec/winget/index.md) (`W0.44`):
+
+- **macOS and Linux (Homebrew)**:
+  ```sh
+  brew install openehr-rust/tap/openehr
+  ```
+- **Windows (winget)** — *not yet published in `microsoft/winget-pkgs`*:
+  ```sh
+  winget install --id openehr-rust.openehr
+  ```
+
 ## Add it to a project
 
 ```sh

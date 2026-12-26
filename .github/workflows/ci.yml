@@ -792,6 +792,10 @@ jobs:
       - name: Container policy and pin inventory match W0.43
         run: python3 scripts/check-containers.py --self-test && python3 scripts/check-containers.py
 
+      # `W0.44`: Homebrew and winget generators produce valid, reproducible output.
+      - name: Homebrew and winget generators pass self-tests
+        run: sh bin/homebrew-formula-selftest && sh bin/winget-manifest-selftest
+
       # `openehr-oracle` left this loop 2026-09-06 (`schema / oracle`,
       # `M14.7`), `openehr-mssql` the same day (`schema / mssql`, `M14.6`,
       # `D-12`) — every engine crate now has a `schema` job backing its
