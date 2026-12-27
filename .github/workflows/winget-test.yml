@@ -1,0 +1,88 @@
+# Install the winget package from its generated manifest, run it, and remove it.
+# Run it after a release tag builds the Windows archives and before submitting
+# the manifest to Microsoft (`spec/winget/index.md`). It publishes nothing.
+
+name: winget package
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["**"]
+    paths:
+      - .github/workflows/winget-test.yml
+      - bin/winget-manifest
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: install, run, and uninstall
+    # x64 only: GitHub keeps winget off its arm64 images, where setting it up
+    # is unreliable (actions/runner-images issue 14083).
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: write the manifest from the release's archives
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(tr -d '\r' < openehr/Cargo.toml | sed -n 's/^version = "\(.*\)"$/\1/p')
+          gh release download "v$version" --pattern '*.zip' --dir dist
+          bin/winget-manifest dist winget
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: update winget
+        # Windows PowerShell, because Add-AppxPackage is its own module.
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The image's winget can be too old to know schema 1.28.0, and
+          # Repair-WinGetPackageManager cannot replace it there.
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          gh release download --repo microsoft/winget-cli --dir client --pattern '*.msixbundle' --pattern DesktopAppInstaller_Dependencies.zip
+          if ($LASTEXITCODE -ne 0) { throw 'cannot download winget' }
+          Expand-Archive client/DesktopAppInstaller_Dependencies.zip client/dependencies
+          Add-AppxPackage -Path (Get-Item client/*.msixbundle).FullName `
+            -DependencyPath (Get-ChildItem client/dependencies/x64/*.appx).FullName `
+            -ForceApplicationShutdown
+          winget --version
+      - name: validate the manifest
+        shell: pwsh
+        run: winget validate --manifest winget --disable-interactivity
+      - name: install, run, and uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          winget settings --enable LocalManifestFiles
+          winget install --manifest winget --disable-interactivity --accept-package-agreements --accept-source-agreements
+
+          # A new terminal would read the PATH that winget changed.
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
+            [Environment]::GetEnvironmentVariable('Path', 'User')
+          $commands = @()
+          foreach ($name in @('openehr-aql', 'openehr-archetype', 'openehr-json', 'openehr-server')) {
+            $command = (Get-Command $name).Source
+            Write-Output "installed $name as $command"
+            $commands += $command
+          }
+
+          openehr-aql --help | Out-Null
+          openehr-archetype --help | Out-Null
+          openehr-json --help | Out-Null
+          $reported = openehr-server --version
+          if ($reported -notmatch [regex]::Escape($env:VERSION)) {
+            throw "openehr-server --version printed: $reported"
+          }
+
+          winget uninstall --manifest winget --disable-interactivity --accept-source-agreements
+          foreach ($command in $commands) {
+            if (Test-Path $command) { throw "still installed: $command" }
+          }
