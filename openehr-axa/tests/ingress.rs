@@ -24,8 +24,7 @@ use pasetors::{
     claims::Claims,
     keys::{AsymmetricKeyPair, Generate as _},
     paserk::FormatAsPaserk as _,
-    public,
-    version4::V4,
+    version4::{PublicToken, V4},
 };
 use std::path::PathBuf;
 use std::process::Command;
@@ -77,7 +76,13 @@ fn token(pair: &AsymmetricKeyPair<V4>, grants: Option<serde_json::Value>) -> Str
             .add_additional(openehr_axa::authz::GRANTS_CLAIM, grants)
             .expect("claim");
     }
-    public::sign(&pair.secret, &claims, None, None).expect("signs")
+    PublicToken::sign(
+        &pair.secret,
+        &claims.to_string().expect("claims JSON"),
+        None,
+        None,
+    )
+    .expect("signs")
 }
 
 /// `curl`, returning the HTTP status. The body goes to a scratch file and is

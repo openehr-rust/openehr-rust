@@ -12,7 +12,7 @@ a claim that anything here is "quantum-safe" (`W0.42`).
 | Server certificate | the same | the server's, verified by `rustls`; classical signatures | Later | Deployer | Unchanged |
 | Database password authentication | `postgres` driver | SCRAM-SHA-256 (`sha2`, `hmac`), or `md-5` if the server asks | No | Deployer | Prefer `scram-sha-256` on the server |
 | Client to `openehr-axa` | not in this tree | plain HTTP; TLS ends at the deployer's reverse proxy | Key exchange, now | Deployer | Proxy and the hop behind it are the deployer's to configure and measure |
-| Caller's token | `openehr-axa/src/auth.rs` | `pasetors`, PASETO `v4.public`, Ed25519; verify only | Later | Token issuer | Wait: PASETO has no post-quantum version |
+| Caller's token | `openehr-axa/src/auth.rs` | `pasetors`, PASETO `v4.public`, Ed25519; verify only | Later | Token issuer | Keep v4 explicit under `db:PR12.14`. The pasetors 0.9 default is v6. |
 | Version history chain | `openehr/src/security/audit_chain.rs` | SHA-256, HMAC-SHA-256 with key ids | No | This project | Unchanged. The stored digest names no algorithm; changing it needs a schema change |
 | `VERSION.signature` | `openehr_version.signature` | carried, never verified (`db:S1.11`) | Later, for whoever signs | Writer | Column is unbounded text, so a larger signature fits |
 | Data at rest, backups | the engine's | none here | Wrapped keys: now | Deployer | Includes how backup keys are wrapped |

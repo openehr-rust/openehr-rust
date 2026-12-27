@@ -41,8 +41,7 @@ use pasetors::{
     claims::Claims,
     keys::{AsymmetricKeyPair, Generate as _},
     paserk::FormatAsPaserk as _,
-    public,
-    version4::V4,
+    version4::{PublicToken, V4},
 };
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt as _;
@@ -141,7 +140,13 @@ fn sign_with_grants(pair: &AsymmetricKeyPair<V4>, grants: &serde_json::Value) ->
             .add_additional(openehr_axa::authz::GRANTS_CLAIM, grants.clone())
             .expect("claim");
     }
-    public::sign(&pair.secret, &claims, None, None).expect("signs")
+    PublicToken::sign(
+        &pair.secret,
+        &claims.to_string().expect("claims JSON"),
+        None,
+        None,
+    )
+    .expect("signs")
 }
 
 /// Every version the tests below commit through `CONTRIBUTION`, declared up
@@ -725,7 +730,13 @@ async fn a_service_without_its_store_reports_503_and_not_404() {
         .expect("router");
     let mut claims = Claims::new().expect("claims");
     claims.subject("clinician-4417").expect("subject");
-    let token = public::sign(&pair.secret, &claims, None, None).expect("signs");
+    let token = PublicToken::sign(
+        &pair.secret,
+        &claims.to_string().expect("claims JSON"),
+        None,
+        None,
+    )
+    .expect("signs");
 
     let response = router
         .oneshot(
@@ -2889,7 +2900,13 @@ async fn nothing_is_inferred_from_other_claims() {
         .expect("claim");
     let token = format!(
         "Bearer {}",
-        public::sign(&served.pair.secret, &claims, None, None).expect("signs")
+        PublicToken::sign(
+            &served.pair.secret,
+            &claims.to_string().expect("claims JSON"),
+            None,
+            None
+        )
+        .expect("signs")
     );
     let (status, body) = served.call("GET", "/openehr/v1/ehr/{ehr_id}", &token).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");

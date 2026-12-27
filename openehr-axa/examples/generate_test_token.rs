@@ -16,8 +16,7 @@ use pasetors::{
     claims::Claims,
     keys::{AsymmetricKeyPair, Generate as _},
     paserk::FormatAsPaserk as _,
-    public,
-    version4::V4,
+    version4::{PublicToken, V4},
 };
 
 fn main() {
@@ -37,7 +36,13 @@ fn main() {
             serde_json::json!([{"ehr": "*", "actions": ["read", "write"]}]),
         )
         .expect("grants claim");
-    let token = public::sign(&pair.secret, &claims, None, None).expect("signs");
+    let token = PublicToken::sign(
+        &pair.secret,
+        &claims.to_string().expect("claims JSON"),
+        None,
+        None,
+    )
+    .expect("signs");
 
     println!("OPENEHR_PASETO_PUBLIC_KEYS={paserk}");
     println!("Authorization: Bearer {token}");

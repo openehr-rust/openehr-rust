@@ -49,7 +49,7 @@ Guidance for any typical coding project, in any typical programming language. Re
 | Key exchange in SSH | `mlkem768x25519-sha256`, the default since OpenSSH 10.0 (April 2025) [OPENSSH] | OpenSSH 10.1 and later warn when a connection is not post-quantum |
 | Encrypting to a public key | HPKE with a hybrid KEM, `MLKEM768-X25519` (also known as X-Wing) | Use it in place of composing a KEM, a KDF and a cipher by hand. Not the same construction as the TLS group with the similar name |
 | Signatures | ML-DSA, FIPS 204; ML-DSA-65 as default [NCSC24] | Public key 1,952 bytes, signature 3,309, against 32 and 64 for Ed25519 [RFC9964] |
-| Signatures in tokens | RFC 9964 (May 2026, Proposed Standard): `ML-DSA-44`, `-65`, `-87`, key type `AKP` [RFC9964] | PASETO has no post-quantum version [PASETO] |
+| Signatures in tokens | RFC 9964 (May 2026, Proposed Standard): `ML-DSA-44`, `-65`, `-87`, key type `AKP` [RFC9964] | The service accepts PASETO v4.public only (`db:PR12.14`), even though pasetors 0.9 defaults to v6 [PASETO] |
 | Signatures in web certificates | ML-DSA in X.509 | Browsers do not verify it yet; Chrome plans Merkle Tree Certificates instead [CF] |
 | Firmware and software signing | SLH-DSA (FIPS 205); LMS, XMSS (SP 800-208) | State must be managed for LMS and XMSS |
 | Symmetric, hash, MAC | AES with 128 bits or more, SHA-256 and up, HMAC | No change needed |
