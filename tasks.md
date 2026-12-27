@@ -148,9 +148,27 @@ an external system is listed separately below.
       `5b6edbc6cad2b2a9586a9eebe7aba696f585139c00be21881f944e1f09399158`.
       Both runners loaded the signed manifest with digest
       `sha256:8ccf7076ba156484512a55cda805fa13cbefbd855af7284a3d15e41f4d0154d9`.
-- [ ] **11.** Record native x64 and ARM64 Windows package smoke test runs.
-- [ ] **12.** Install from the public Homebrew tap and run `brew test`
-      before advertising availability.
+- [x] **11.** All four Windows tools ran on
+      [x64](https://github.com/openehr-rust/openehr-rust/actions/runs/52107055926/job/161121345621)
+      and [ARM64](https://github.com/openehr-rust/openehr-rust/actions/runs/52107055926/job/161121345581).
+      Git Bash reported x64 under emulation on ARM64 in run 52105114626.
+      The corrected check reads the Windows OS architecture. The release
+      ZIPs also passed PE architecture and manifest checksum checks.
+- [ ] **Finish binary release 0.20.1.** At handoff both Darwin builds in
+      [run 52107055926](https://github.com/openehr-rust/openehr-rust/actions/runs/52107055926)
+      were running. Linux and Windows passed on both architectures. Check
+      the final upload, verify all six archives against `SHA256SUMS` and
+      GitHub attestations, and replace the pending note on the release.
+      Keep the signed tag on `8d6efd5`. The retry uses packaging tools from
+      `96786ba`. Verify its main CI run 52107026742 too.
+- [ ] **12.** Follow [Homebrew publishing](spec/homebrew/index.md) with
+      the verified archives. The public tap and test workflow are prepared.
+      Publish the four bottles and formula, test locally on Apple Silicon
+      and confirm all four tap jobs pass before updating `INSTALL.md`.
+- [ ] **Winget.** Regenerate manifests from the published ZIPs. The CI
+      artifacts passed schema and architecture checks. Submit the manifest
+      set to Microsoft per [WG6](spec/winget/index.md), then verify
+      installation after acceptance and update the installation guide.
 - [ ] **Operational deployment.** Supply the maintainer-controlled image
       signer and separate trust file, destination registry and deployment
       target before publishing the service image. Follow the
@@ -2516,6 +2534,11 @@ What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
 - [x] **Release 0.20.1 on crates.io.** Published 2026-12-27 from `8d6efd5`
       (CI run 52096065399, all 80 jobs passed). Verified the signed tag,
       the registry version and archive SHA-256 for each of the eight crates.
+      All eight docs.rs builds succeeded. Verified eight CycloneDX SBOMs on
+      the [release](https://github.com/openehr-rust/openehr-rust/releases/tag/v0.20.1).
+      Site commit `29c0d40` matched `6296770` and
+      [deployment 52105644969](https://github.com/openehr-rust/openehr-rust.github.io/actions/runs/52105644969)
+      served the dated changelog.
 - [x] **Release 0.20.0.** Published 2026-12-25 from `154ef32` (CI run
       51790491073). The tag `v0.20.0` is signed and is on that commit, and the
       SBOMs are on its GitHub release.
