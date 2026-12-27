@@ -282,7 +282,7 @@ impl ValuedId {
                             // of a class the sender did not mean.
                             if ty != self.0 {
                                 return Err(A::Error::custom(format!(
-                                    "_type is {ty}, expected {}",
+                                    "expected {} for _type",
                                     self.0
                                 )));
                             }
@@ -305,6 +305,19 @@ impl ValuedId {
 mod tests {
     use crate::base::{GenericId, HierObjectId, ObjectId, TemplateId, Uid, UidBasedId};
     use crate::security::access::{AccessControlSettings, OpaqueSettings};
+
+    #[test]
+    fn an_identifier_type_error_does_not_echo_the_supplied_tag() {
+        let input = r#"{"_type":"MARKER","value":"a"}"#;
+        for error in [
+            serde_json::from_str::<TemplateId>(input).unwrap_err(),
+            serde_json::from_str::<UidBasedId>(input).unwrap_err(),
+            serde_json::from_str::<ObjectId>(input).unwrap_err(),
+        ] {
+            assert!(error.to_string().contains("_type"), "{error}");
+            assert!(!error.to_string().contains("MARKER"), "{error}");
+        }
+    }
 
     /// `J9.16`, for the three hand-written identifier readers. Each of these was
     /// accepted, keeping the last (`A-100`).

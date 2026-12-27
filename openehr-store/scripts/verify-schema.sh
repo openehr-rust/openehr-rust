@@ -21,14 +21,15 @@ set -eu
 
 ENGINE="${1:?usage: verify-schema.sh postgresql|mysql|mariadb|mssql|oracle}"
 CONTAINER="${CONTAINER:-podman}"
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 # Single source of truth for pinned non-Docker, non-Google test images (W0.43).
 # shellcheck source=../../containers/images.sh
 . "$ROOT/containers/images.sh"
-NAME="openehr-verify-$ENGINE"
+NAME="openehr-verify-$ENGINE-$$"
 PASS="openehr_Passw0rd"
 
-cleanup() { $CONTAINER rm -f "$NAME" >/dev/null 2>&1 || true; }
+sql=
+cleanup() { rm -f "${sql:-}"; $CONTAINER rm -f "$NAME" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
 # Every failure dumps the engine's own log. Without this the script reports
@@ -78,6 +79,8 @@ await() {
 sql=$(mktemp) || exit 1
 cargo run -q --manifest-path "$ROOT/openehr-$ENGINE/Cargo.toml" --example ddl >"$sql"
 
+check_rows="SELECT count(*) FROM openehr_version v CROSS JOIN openehr_contribution c WHERE v.uid='vo1::sys::1' AND v.lifecycle_state_code='532' AND c.uid IN ('c1','c2') AND c.audit_committer_name='Committer'"
+
 case "$ENGINE" in
 postgresql)
   IMAGE=$(ensure_postgresql_test_image "$CONTAINER" "$ROOT")
@@ -104,19 +107,21 @@ postgresql)
   await PostgreSQL pg -c 'SELECT 1'
   apply() {
     $CONTAINER exec -i -e PGPASSWORD="$PASS" "$NAME" \
-      psql -h 127.0.0.1 -U postgres -d openehr -v ON_ERROR_STOP=1 -f - <"$sql" 2>&1 |
-      grep -E '^(psql:.*)?ERROR' || true
+      psql -h 127.0.0.1 -U postgres -d openehr -v ON_ERROR_STOP=1 -f - <"$sql"
   }
   # A row must exist before the mutations: a FOR EACH ROW trigger on zero rows
   # never fires, so an empty table reports refusal it never performed.
   seed() {
     $CONTAINER exec -i -e PGPASSWORD="$PASS" "$NAME" \
-      psql -h 127.0.0.1 -U postgres -d openehr -q >/dev/null 2>&1 <<'SEED'
+      psql -h 127.0.0.1 -U postgres -d openehr -v ON_ERROR_STOP=1 -q >/dev/null <<'SEED'
 INSERT INTO openehr_ehr VALUES ('e1','sys','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z','st1','ac1');
 INSERT INTO openehr_versioned_object VALUES ('vo1','e1','VERSIONED_COMPOSITION','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z');
 INSERT INTO openehr_contribution (uid, ehr_id, audit_change_type_code, audit_system_id,
   audit_committer_name, audit_committer_json, audit_time_committed_text, audit_time_committed_utc, versions_json)
 VALUES ('c1','e1','249','sys','Committer','{"_type":"PARTY_SELF"}','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z','["vo1::sys::1"]');
+INSERT INTO openehr_contribution (uid, ehr_id, audit_change_type_code, audit_system_id,
+  audit_committer_name, audit_committer_json, audit_time_committed_text, audit_time_committed_utc, versions_json)
+VALUES ('c2','e1','249','sys','Committer','{"_type":"PARTY_SELF"}','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z','[]');
 INSERT INTO openehr_version (uid, versioned_object_uid, creating_system_id, trunk_version, branch_number, branch_version,
   lifecycle_state_code, is_deleted, contribution_uid, audit_system_id,
   audit_change_type_code, audit_committer_json, audit_time_committed_text, data_json,
@@ -126,7 +131,7 @@ VALUES ('vo1::sys::1','vo1','sys',1,0,0,'532',false,'c1','sys','249','{"_type":"
   decode(repeat('00',32),'hex'), decode(repeat('11',32),'hex'), decode(repeat('22',32),'hex'));
 SEED
   }
-  rows() { pg -Atc "SELECT count(*) FROM openehr_version"; }
+  rows() { pg -Atc "$check_rows"; }
   json_out() { pg -Atc "SELECT data_json FROM openehr_version WHERE uid = 'vo1::sys::1'"; }
   refuse() { pg -c "$1" 2>&1 | grep -c 'append-only' || true; }
   ;;
@@ -144,17 +149,13 @@ mysql)
   # query against the real database.
   # TCP, not the socket: see the note in the postgresql branch. This is the
   # difference that made this job, and only this job, fail in CI.
-  await MySQL $CONTAINER exec "$NAME" \
+  await MySQL "$CONTAINER" exec "$NAME" \
     mysql -h 127.0.0.1 --protocol=TCP -uroot -p"$PASS" openehr -e 'SELECT 1'
-  # `|| true` because grep exits 1 when it filters every line, and a bare
-  # `seed` call under `set -e` would then abort the script before `fail` could
-  # report why — which is how this script first appeared to fail with no message.
   my() {
     $CONTAINER exec -i "$NAME" \
-      mysql -h 127.0.0.1 --protocol=TCP -uroot -p"$PASS" openehr "$@" 2>&1 |
-      { grep -v 'Using a password' || true; }
+      mysql -h 127.0.0.1 --protocol=TCP -uroot -p"$PASS" openehr "$@"
   }
-  apply() { my <"$sql" | grep -E '^ERROR' || true; }
+  apply() { my <"$sql"; }
   seed() {
     my >/dev/null 2>&1 <<'SEED'
 INSERT INTO openehr_ehr VALUES ('e1','sys','2026-01-01T00:00:00Z','2026-01-01 00:00:00','st1','ac1');
@@ -162,6 +163,9 @@ INSERT INTO openehr_versioned_object VALUES ('vo1','e1','VERSIONED_COMPOSITION',
 INSERT INTO openehr_contribution (uid, ehr_id, audit_change_type_code, audit_system_id,
   audit_committer_name, audit_committer_json, audit_time_committed_text, audit_time_committed_utc, versions_json)
 VALUES ('c1','e1','249','sys','Committer','{"_type":"PARTY_SELF"}','2026-01-01T00:00:00Z','2026-01-01 00:00:00','["vo1::sys::1"]');
+INSERT INTO openehr_contribution (uid, ehr_id, audit_change_type_code, audit_system_id,
+  audit_committer_name, audit_committer_json, audit_time_committed_text, audit_time_committed_utc, versions_json)
+VALUES ('c2','e1','249','sys','Committer','{"_type":"PARTY_SELF"}','2026-01-01T00:00:00Z','2026-01-01 00:00:00','[]');
 INSERT INTO openehr_version (uid, versioned_object_uid, creating_system_id, trunk_version, branch_number, branch_version,
   lifecycle_state_code, is_deleted, contribution_uid, audit_system_id,
   audit_change_type_code, audit_committer_json, audit_time_committed_text, data_json,
@@ -171,9 +175,9 @@ VALUES ('vo1::sys::1','vo1','sys',1,0,0,'532',0,'c1','sys','249','{"_type":"PART
   UNHEX(REPEAT('00',32)), UNHEX(REPEAT('11',32)), UNHEX(REPEAT('22',32)));
 SEED
   }
-  rows() { my -Nse "SELECT count(*) FROM openehr_version"; }
+  rows() { my -Nse "$check_rows"; }
   json_out() { my -Nse "SELECT data_json FROM openehr_version WHERE uid = 'vo1::sys::1'"; }
-  refuse() { my -e "$1" | grep -c 'append-only' || true; }
+  refuse() { my -e "$1" 2>&1 | grep -c 'append-only' || true; }
   ;;
 mariadb)
   IMAGE="$MARIADB_IMAGE"
@@ -183,7 +187,7 @@ mariadb)
   # note in the postgresql branch. This branch happened to pass in CI, which is
   # luck rather than a difference — the same race is present.
   # TCP, not the socket: see the note in the postgresql branch.
-  await MariaDB $CONTAINER exec "$NAME" \
+  await MariaDB "$CONTAINER" exec "$NAME" \
     mariadb -h 127.0.0.1 --protocol=TCP -uroot -p"$PASS" openehr -e 'SELECT 1'
   # The client is `mariadb`, not `mysql`: MariaDB 11 renamed every binary and
   # the compatibility symlinks are deprecated. Using `mysql` here would work
@@ -191,10 +195,9 @@ mariadb)
   # difference this branch exists to keep visible.
   my() {
     $CONTAINER exec -i "$NAME" \
-      mariadb -h 127.0.0.1 --protocol=TCP -uroot -p"$PASS" openehr "$@" 2>&1 |
-      { grep -v 'Using a password' || true; }
+      mariadb -h 127.0.0.1 --protocol=TCP -uroot -p"$PASS" openehr "$@"
   }
-  apply() { my <"$sql" | grep -E '^ERROR' || true; }
+  apply() { my <"$sql"; }
   seed() {
     my >/dev/null 2>&1 <<'SEED'
 INSERT INTO openehr_ehr VALUES ('e1','sys','2026-01-01T00:00:00Z','2026-01-01 00:00:00','st1','ac1');
@@ -202,6 +205,9 @@ INSERT INTO openehr_versioned_object VALUES ('vo1','e1','VERSIONED_COMPOSITION',
 INSERT INTO openehr_contribution (uid, ehr_id, audit_change_type_code, audit_system_id,
   audit_committer_name, audit_committer_json, audit_time_committed_text, audit_time_committed_utc, versions_json)
 VALUES ('c1','e1','249','sys','Committer','{"_type":"PARTY_SELF"}','2026-01-01T00:00:00Z','2026-01-01 00:00:00','["vo1::sys::1"]');
+INSERT INTO openehr_contribution (uid, ehr_id, audit_change_type_code, audit_system_id,
+  audit_committer_name, audit_committer_json, audit_time_committed_text, audit_time_committed_utc, versions_json)
+VALUES ('c2','e1','249','sys','Committer','{"_type":"PARTY_SELF"}','2026-01-01T00:00:00Z','2026-01-01 00:00:00','[]');
 INSERT INTO openehr_version (uid, versioned_object_uid, creating_system_id, trunk_version, branch_number, branch_version,
   lifecycle_state_code, is_deleted, contribution_uid, audit_system_id,
   audit_change_type_code, audit_committer_json, audit_time_committed_text, data_json,
@@ -211,9 +217,9 @@ VALUES ('vo1::sys::1','vo1','sys',1,0,0,'532',0,'c1','sys','249','{"_type":"PART
   UNHEX(REPEAT('00',32)), UNHEX(REPEAT('11',32)), UNHEX(REPEAT('22',32)));
 SEED
   }
-  rows() { my -Nse "SELECT count(*) FROM openehr_version"; }
+  rows() { my -Nse "$check_rows"; }
   json_out() { my -Nse "SELECT data_json FROM openehr_version WHERE uid = 'vo1::sys::1'"; }
-  refuse() { my -e "$1" | grep -c 'append-only' || true; }
+  refuse() { my -e "$1" 2>&1 | grep -c 'append-only' || true; }
   ;;
 mssql)
   IMAGE="$MSSQL_IMAGE"
@@ -277,10 +283,10 @@ mssql)
   # through to the container process, the same mechanism the postgresql,
   # mysql, and mariadb branches above already use for exactly this reason.
   #
-  # The grep is widened to any `^Sqlcmd:` line, not only `Sqlcmd: Error:`:
+  # apply_checked reports any `^Sqlcmd:` line, not only `Sqlcmd: Error:`:
   # this error shape had no "Error" in it, and matching only the one shape
   # already seen is how it went uncaught for four rounds of the wrong fix.
-  apply() { ms -d openehr <"$sql" 2>&1 | grep -E '^(Msg [0-9]+|Sqlcmd:)' || true; }
+  apply() { ms -d openehr <"$sql"; }
   # A row must exist before the mutations: an `INSTEAD OF` trigger on zero rows
   # never fires, so an empty table reports refusal it never performed.
   #
@@ -299,6 +305,8 @@ INSERT INTO [openehr_versioned_object] ([uid],[ehr_id],[rm_type],[time_created_t
 VALUES ('vo1','e1','VERSIONED_COMPOSITION','2026-01-01T00:00:00Z');
 INSERT INTO [openehr_contribution] ([uid],[ehr_id],[audit_change_type_code],[audit_system_id],[audit_committer_name],[audit_committer_json],[audit_time_committed_text],[versions_json])
 VALUES ('c1','e1','249','sys','Committer','{"_type":"PARTY_SELF"}','2026-01-01T00:00:00Z','["vo1::sys::1"]');
+INSERT INTO [openehr_contribution] ([uid],[ehr_id],[audit_change_type_code],[audit_system_id],[audit_committer_name],[audit_committer_json],[audit_time_committed_text],[versions_json])
+VALUES ('c2','e1','249','sys','Committer','{"_type":"PARTY_SELF"}','2026-01-01T00:00:00Z','[]');
 INSERT INTO [openehr_version]
   ([uid],[versioned_object_uid],[creating_system_id],[trunk_version],[branch_number],[branch_version],
    [lifecycle_state_code],[is_deleted],[contribution_uid],[audit_system_id],
@@ -324,14 +332,14 @@ SEED
     # printed unconditionally below and matching neither grep this branch had
     # until now, which is exactly why `apply` reporting "parses"/"idempotent"
     # was never real: no DDL had been applied for either call to fail against.
-    out=$(ms -d openehr <"$q" 2>&1) || true
+    out=$(ms -d openehr <"$q" 2>&1) || fail "seed client failed: $out"
     rm -f "$q"
     printf '  seed() sqlcmd transcript:\n%s\n' "$out" >&2
     if printf '%s\n' "$out" | grep -qE '^(Msg [0-9]+|Sqlcmd:)'; then
       fail "seed insert failed: $out"
     fi
   }
-  rows() { ms -d openehr -h -1 -Q 'SET NOCOUNT ON; SELECT count(*) FROM [openehr_version]'; }
+  rows() { ms -d openehr -h -1 -Q "SET NOCOUNT ON; $check_rows"; }
   json_out() { ms -d openehr -h -1 -Q "SET NOCOUNT ON; SELECT [data_json] FROM [openehr_version] WHERE [uid] = 'vo1::sys::1'"; }
   refuse() { ms -d openehr -Q "$1" 2>&1 | grep -c 'append-only' || true; }
   ;;
@@ -357,12 +365,14 @@ oracle)
   # off entirely; found by hitting the error first, not by reading ahead.
   ora_run() {
     tmp=$(mktemp)
-    { printf 'SET DEFINE OFF\nWHENEVER SQLERROR CONTINUE\n'; cat "$1"; } >"$tmp"
+    { printf 'SET DEFINE OFF\nWHENEVER OSERROR EXIT FAILURE\nWHENEVER SQLERROR EXIT FAILURE ROLLBACK\n'; cat "$1"; } >"$tmp"
     remote="/tmp/openehr-verify-$$.sql"
-    $CONTAINER cp "$tmp" "$NAME:$remote" >/dev/null
+    $CONTAINER cp "$tmp" "$NAME:$remote" >/dev/null || return 1
     rm -f "$tmp"
-    $CONTAINER exec -i "$NAME" sqlplus -s "openehr/${PASS}@//localhost/FREEPDB1" "@$remote"
+    rc=0
+    $CONTAINER exec -i "$NAME" sqlplus -L -s "openehr/${PASS}@//localhost/FREEPDB1" "@$remote" || rc=$?
     $CONTAINER exec "$NAME" rm -f "$remote" >/dev/null 2>&1 || true
+    return "$rc"
   }
   # Not a bare exit-code check: sqlplus exits 0 even on a failed *connection*
   # (confirmed against this same image: `ORA-01109: database not open` while
@@ -375,7 +385,7 @@ oracle)
   ora_ready() { ora_run "$probe" 2>&1 | tr -d '[:space:]' | grep -qx 1; }
   await Oracle ora_ready
   rm -f "$probe"
-  apply() { ora_run "$sql" 2>&1 | grep -E '^ORA-' || true; }
+  apply() { ora_run "$sql"; }
   # A row must exist before the mutations: a `FOR EACH ROW` trigger on zero
   # rows never fires, so an empty table reports refusal it never performed.
   # Oracle folds every unquoted identifier to uppercase; the DDL quotes all of
@@ -390,6 +400,8 @@ INSERT INTO "openehr_versioned_object" ("uid","ehr_id","rm_type","time_created_t
 VALUES ('vo1','e1','VERSIONED_COMPOSITION','2026-01-01T00:00:00Z');
 INSERT INTO "openehr_contribution" ("uid","ehr_id","audit_change_type_code","audit_system_id","audit_committer_name","audit_committer_json","audit_time_committed_text","versions_json")
 VALUES ('c1','e1','249','sys','Committer','{"_type":"PARTY_SELF"}','2026-01-01T00:00:00Z','["vo1::sys::1"]');
+INSERT INTO "openehr_contribution" ("uid","ehr_id","audit_change_type_code","audit_system_id","audit_committer_name","audit_committer_json","audit_time_committed_text","versions_json")
+VALUES ('c2','e1','249','sys','Committer','{"_type":"PARTY_SELF"}','2026-01-01T00:00:00Z','[]');
 INSERT INTO "openehr_version"
   ("uid","versioned_object_uid","creating_system_id","trunk_version","branch_number","branch_version",
    "lifecycle_state_code","is_deleted","contribution_uid","audit_system_id",
@@ -411,12 +423,15 @@ SEED
   ora_query() {
     q=$(mktemp)
     printf 'SET PAGESIZE 0 FEEDBACK OFF HEADING OFF LINESIZE 32767 LONG 100000 LONGCHUNKSIZE 100000 TRIMSPOOL ON\n%s\n' "$1" >"$q"
-    ora_run "$q"
+    ora_run "$q" || return 1
     rm -f "$q"
   }
-  rows() { ora_query 'SELECT count(*) FROM "openehr_version";'; }
+  rows() {
+    quoted=$(printf '%s' "$check_rows" | sed -E 's/(openehr_version|openehr_contribution|uid|lifecycle_state_code|audit_committer_name)/"\1"/g')
+    ora_query "$quoted;"
+  }
   json_out() { ora_query 'SELECT "data_json" FROM "openehr_version" WHERE "uid" = '"'"'vo1::sys::1'"'"';'; }
-  # The three mutation statements in the shared tail below are written once,
+  # The four mutation statements in the shared tail below are written once,
   # unquoted, for engines that fold or compare identifiers case-insensitively
   # by default. Oracle does not: the DDL quotes every identifier lowercase, so
   # an unquoted reference here folds to uppercase and resolves to no such
@@ -426,7 +441,7 @@ SEED
   # Plain literal substitution, not a `\b`-bounded regex: BSD `sed` (macOS,
   # used to develop and hand-verify this branch) has no `\b` token at all, and
   # a literal match is exact here anyway, since none of these five names is a
-  # substring of anything else in the three fixed statements this is ever
+  # substring of anything else in the four fixed statements this is ever
   # called with.
   refuse() {
     q=$(mktemp)
@@ -438,7 +453,7 @@ SEED
           -e 's/uid/"uid"/g' \
       >"$q"
     printf ';\n' >>"$q"
-    ora_run "$q" 2>&1 | grep -c 'append-only'
+    ora_run "$q" 2>&1 | grep -c 'append-only' || true
     rm -f "$q"
   }
   ;;
@@ -449,18 +464,27 @@ esac
 
 printf '%s: ' "$ENGINE"
 
-out=$(apply)
-[ -z "$out" ] || fail "the engine rejected the DDL: $out"
+# Never infer client success from the absence of a particular error string.
+# SQL*Plus can also report failures on stdout with a successful status.
+apply_checked() {
+  out=$(apply 2>&1) || fail "$1 DDL client failed: $out"
+  if printf '%s\n' "$out" | grep -Eq '(^|[[:space:]])(ERROR|FATAL|ORA-[0-9]+|SP2-[0-9]+|PLS-[0-9]+|Msg [0-9]+|Sqlcmd:)|created with compilation errors'; then
+    fail "$1 DDL application reported errors: $out"
+  fi
+}
+
+# One version joined to both contributions, with their original values.
+# c2 has no referring version, so no foreign key can mask a missing trigger.
+assert_rows() {
+  actual=$(rows) || fail "could not count seeded rows"
+  [ "$(printf '%s' "$actual" | tr -d '[:space:]')" = 2 ] || fail "seeded rows missing or changed: $actual"
+}
+apply_checked first
 printf 'parses '
-
-out=$(apply)
-[ -z "$out" ] || fail "re-running the DDL is not a no-op: $out"
+apply_checked second
 printf 'idempotent '
-
 seed
-row_count=$(rows | tr -d '[:space:]')
-[ "$row_count" = "1" ] || fail "seed row absent; enforcement below would prove nothing
-  rows() returned: '$row_count'"
+assert_rows
 
 # M3.43: canonical JSON must come back as the bytes it went in as.
 #
@@ -488,11 +512,12 @@ printf 'json byte-exact '
 for stmt in \
   "UPDATE openehr_version SET lifecycle_state_code = '523' WHERE uid = 'vo1::sys::1'" \
   "DELETE FROM openehr_version WHERE uid = 'vo1::sys::1'" \
-  "UPDATE openehr_contribution SET audit_committer_name = 'x' WHERE uid = 'c1'"; do
-  [ "$(refuse "$stmt" | tr -d '[:space:]')" = "0" ] &&
-    fail "not refused, and it must be: $stmt"
+  "UPDATE openehr_contribution SET audit_committer_name = 'x' WHERE uid = 'c1'" \
+  "DELETE FROM openehr_contribution WHERE uid = 'c2'"; do
+  refusals=$(refuse "$stmt") || fail "could not check refusal: $stmt"
+  case "$refusals" in
+    ''|0|*[!0-9]*) fail "missing append-only refusal: $stmt" ;;
+  esac
+  assert_rows
 done
-printf 'append-only enforced '
-
-[ "$(rows | tr -d '[:space:]')" = "1" ] || fail "a refused statement still changed the table"
-printf 'row intact\n'
+printf 'append-only enforced rows intact\n'

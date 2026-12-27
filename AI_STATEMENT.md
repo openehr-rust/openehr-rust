@@ -98,8 +98,8 @@ because no defensible way to measure one exists.
 AI-produced work gets no shortcut around process. The gates are committed
 scripts, not intentions, and they are the reason this disclosure is checkable:
 
-- **Continuous integration runs fifteen jobs** on every change: `test`, `supply-chain`, `msrv`,
-  `minimal-versions`, `examples`, `bench`, `schema`, `fuzz`, `assets`, `layering`,
+- **Continuous integration runs sixteen jobs** on pushes to main and pull requests: `test`, `supply-chain`, `msrv`,
+  `minimal-versions`, `examples`, `bench`, `schema`, `fuzz`, `restore`, `assets`, `layering`,
   `trademarks`, `claims`, `coverage`, `mutants`, and `format`. Their names and purposes are tabulated in [`AGENTS.md`](AGENTS.md)
   and in [`spec/audit.md`](spec/audit.md), and `scripts/check-docs.py` fails if
   the tables and the workflow disagree.

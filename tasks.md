@@ -52,6 +52,102 @@ capabilities a CDR reader looks for first; each begins with a requirement.
 **P2** — operability and evidence. **P3** — larger scope or awaiting a
 decision. Size: S (hours), M (days), L (weeks), XL (a track).
 
+### Audit intake 2026-12-26 and follow-up code review
+
+Numbers refer to the [audit of `0f9f78e`](docs/audits/2026-12-26.md).
+The review also compared changes on `main` from 13–26 December. A check
+marks a code or documentation correction. Release evidence that still needs
+an external system is listed separately below.
+
+**P0 — data loss and disclosure**
+
+- [x] **01. Require a persistent SQLite file.** Reject temporary and memory
+      databases in service startup and preflight. Verify that a normal file
+      keeps a record across restarts (`db:PR12.24`, `FC7`).
+- [x] **02. Keep rejected values out of JSON diagnostics.** Use fixed parser
+      categories and positions. Test embedded quotes, backticks and unquoted
+      values through the library, both check formats and canonical output
+      (`lib:X11.7`, `FC5`).
+
+**P1 — missing checks and overstated evidence**
+
+- [x] **03. Run the service preflight regardless of flag order.** With no
+      verification key, both `check -e test` and `-e test check` must fail.
+- [x] **04. Audit authenticated searches that fail argument extraction.**
+      Assert one refusal record for a missing filter and for a malformed count.
+- [x] **05. Exercise contribution deletion in every live schema check.**
+      Check both seeded rows survive and distinguish trigger and foreign-key refusals.
+- [x] **06. Check client exit status on both DDL runs.** Simulate lost
+      connections and SQL errors on each engine before crediting idempotence.
+- [x] **07. Include every buildable crate in mutation testing.** Derive
+      membership and test that a diff in each dialect reaches the job.
+- [x] **08. Block known exploited vulnerabilities independently of severity
+      and fix status.** Check SBOM package identities against the build.
+- [x] **09. Enforce container verification policy on the verifier itself.**
+      Check rootless operation, runtime constraints and graceful shutdown.
+- [x] **10. Tie the release tag to the verified image digest.** Check the
+      signed archive, loaded image and version tag. Add a separate restore
+      job that takes trust material from outside the bundle.
+- [x] **11. Select both native Windows smoke tests.** The packaging script
+      now requires a matching host and runs each packaged executable. The
+      selection self-test covers x64 and both ARM64 host names.
+- [x] **12. Correct Homebrew availability.** The guide and specification now
+      describe a planned distribution channel. The public formula was
+      unavailable to the reviewer on 27 December (GitHub API 404).
+
+**P2 — edge cases and maintenance**
+
+- [x] **13. Refuse a directory cycle with no archetypes.** Test the same
+      tree with one file and require exactly one verdict.
+- [x] **14. Handle non-Unicode AQL arguments without panicking.** Test the
+      executable with invalid bytes and require exit 2 on unreadable input.
+- [x] **15. Derive the dialect comparison set from the tree.** Prove the
+      guard detects an engine missing from both manual lists.
+- [x] **16. Exclude inline test modules from production coverage.** Annotate
+      the four modules in the report and check all buildable crates for
+      missing exclusions in `scripts/check-docs.py`.
+- [x] **17. Correct publication, build, benchmark and CI trigger claims.**
+      Extend the documentation checks to catch the missed phrasings.
+- [x] **Share path metadata access.** Use `Node::locatable` for the node id,
+      archetype details and name in `openehr/src/path.rs`. Retain exhaustive
+      checks for new variants and test all locatable kinds.
+- [x] **Resolve AQL filter and sort paths once.** Return the scalar and
+      temporal metadata together in `openehr-store/src/aql.rs`. Test both
+      path spellings, missing and repeated matches, and temporal ordering.
+- [x] **Restore fuzz executions per target.** `3453f8a` corrected `6cd9580`
+      on 2026-12-24. `bin/fuzz-targets` defaults to two jobs and records
+      the execution ratios measured on both runners.
+
+**Local verification on 27 December**
+
+- Rust 1.99 on Linux passed formatting, tests and Clippy with warnings
+  denied in each buildable workspace, including a separate server rerun.
+  Across the final runs 1,872 tests passed and 83 were ignored.
+- The schema probes passed on all five servers. PostgreSQL used the
+  full script. For the others, existing DDL binaries produced SQL identical
+  to the committed assets after the generated header. The probes used that
+  output directly. Oracle used a temporary memory volume.
+- Nightly Linux LCOV with library tests and only the four attributes
+  toggled counted 144 then 107 lines in `openehr-aql/src/bind.rs` and
+  1,088 then 983 in `openehr-postgresql/src/store.rs`. The four modules
+  had contributed 17 functions to those reports. This comparison measures
+  the exclusions only.
+- Rootless Podman on ARM64 built the service and rebuilt it offline with
+  host-backed build directories. Cargo audit and deny passed. Trivy
+  accounted for all 233 package identities including the root application.
+  The signed archive restored locally with a separate test trust file.
+  The service shut down cleanly and retained the test record.
+  A temporary tag matched the signed identity and an unrelated image failed
+  the same check. No release was published.
+
+**Release evidence still required**
+
+- [ ] **10.** Run the signed restore on a second host with separately
+      provisioned trust and record both image identifiers.
+- [ ] **11.** Record native x64 and ARM64 Windows package smoke test runs.
+- [ ] **12.** Install from the public Homebrew tap and run `brew test`
+      before advertising availability.
+
 ### P0 — land what exists, and stop saying stale things
 
 - [x] **Reach and hold 100% production-source test coverage** (`W0.41`,

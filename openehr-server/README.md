@@ -42,6 +42,10 @@ openehr-server serve            # or no subcommand: run the service
 openehr-server start --port 9000  # Axa's own commands, parsed by Axa
 ```
 
+Use a filesystem path for `OPENEHR_SQLITE_PATH`. Previously `check` could
+approve a SQLite URI that lost all records on restart. The service path
+reader now rejects `file:` URIs in preflight and at boot (`db:D-60`).
+
 ## Library
 
 ```rust

@@ -6,7 +6,7 @@ document:
 
 > Benchmarks are **run, never gated on.**
 
-CI runs both suites with criterion's `--test` flag — one iteration, correctness
+CI runs all four suites with criterion's `--test` flag — one iteration, correctness
 only — and asserts nothing about wall-clock time. That is deliberate. A timing
 threshold on a shared runner fails for reasons that have nothing to do with the
 change under test, and a check that fails for unrelated reasons is a check that

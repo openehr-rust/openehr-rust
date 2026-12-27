@@ -259,6 +259,7 @@ pub fn literal_from_json(value: &serde_json::Value) -> Result<Literal, LiteralEr
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
 

@@ -64,9 +64,9 @@
 //!   digest is taken over are `openehr::security::canonical`'s.
 //! - **No `VERSIONED_OBJECT`**, which canonical JSON does not exchange as a
 //!   document.
-//! - **It never prints a clinical value.** A report carries JSON pointers,
-//!   invariant names and `openehr`'s fixed details; a `serde_json` message that
-//!   quotes the input has the quotation removed ([`ReadError`]).
+//! - **Parser diagnostics.** [`ReadError`] keeps the error category and
+//!   position. The original parser message can include clinical values
+//!   and is discarded. An unknown class name is bounded to 64 characters.
 //!
 //! # Requirements
 //!

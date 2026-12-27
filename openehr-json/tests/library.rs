@@ -166,7 +166,7 @@ fn not_json_is_refused_with_its_position() {
         matches!(error, ReadError::NotJson { line: 2, .. }),
         "{error:?}"
     );
-    assert!(error.to_string().starts_with("not JSON: EOF while parsing"));
+    assert!(error.to_string().starts_with("not JSON: truncated JSON"));
 }
 
 #[test]
@@ -234,6 +234,21 @@ fn a_type_this_crate_does_not_read_is_refused_by_name() {
         panic!()
     };
     assert_eq!(name.chars().count(), 64);
+    for name in [
+        "",
+        "1INVALID",
+        "NAME\"MARKER",
+        "NAME`MARKER",
+        "patient data",
+    ] {
+        let error = refusal(&json!({"_type": name}).to_string());
+        assert!(
+            error.to_string().contains("<invalid class name>"),
+            "{error}"
+        );
+    }
+    let error = refusal(r#"{"_type":"VERSIONED_2"}"#);
+    assert!(error.to_string().contains("VERSIONED_2"));
 }
 
 #[test]
@@ -260,6 +275,26 @@ fn openehrs_refusal_is_reported_without_echoing_the_input() {
     assert_eq!(*class, "EHR");
     assert!(!reason.contains("patient"), "{reason}");
     assert!(!error.to_string().contains("patient"), "{error}");
+    let mut value: Value = serde_json::from_str(&fixture_text("ehr_status.json")).unwrap();
+    for bad in [json!("a\"MARKER"), json!("a`MARKER"), json!(918_273_645)] {
+        value["is_queryable"] = bad;
+        let error = read(&value.to_string()).unwrap_err();
+        let ReadError::Unreadable {
+            reason,
+            line,
+            column,
+            ..
+        } = &error
+        else {
+            panic!("{error:?}");
+        };
+        assert_eq!(reason, "JSON does not fit the model");
+        assert_eq!(*line, 1);
+        assert!(*column > 0);
+        let diagnostic = format!("{error} {error:?}");
+        assert!(!diagnostic.contains("MARKER"));
+        assert!(!diagnostic.contains("918273645"));
+    }
 }
 
 #[test]

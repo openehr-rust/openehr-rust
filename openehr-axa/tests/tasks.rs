@@ -59,6 +59,17 @@ fn seed(path: &Path) {
     }
 }
 
+#[test]
+fn a_file_keeps_a_committed_ehr_after_reopening() {
+    let path = temp_db("reopen");
+    let ehr = conformance::sample_ehr();
+    open_store_at(&path).unwrap().create_ehr(&ehr).unwrap();
+    let reopened = open_store_at(&path).unwrap();
+    assert_eq!(reopened.get_ehr(ehr.ehr_id()).unwrap(), ehr);
+    drop(reopened);
+    std::fs::remove_file(path).unwrap();
+}
+
 fn vars(path: &Path) -> Vars {
     Vars::from_cli_args(vec![
         ("container".to_owned(), conformance::RECORD.to_owned()),

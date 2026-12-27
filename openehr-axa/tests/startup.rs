@@ -136,7 +136,13 @@ fn a_database_path_that_is_not_unicode_refuses_startup() {
 
 #[test]
 fn an_empty_or_memory_database_path_refuses_startup() {
-    for value in ["", "   ", ":memory:"] {
+    for value in [
+        "",
+        "   ",
+        ":memory:",
+        "file::memory:",
+        "file:audit?mode=memory",
+    ] {
         let (ok, out) = start_with(&[("OPENEHR_SQLITE_PATH", value.into())])
             .expect("an ephemeral database path must refuse startup, not serve");
         assert!(!ok, "{value:?}: {out}");

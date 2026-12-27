@@ -86,12 +86,11 @@ use axum::{
 };
 use pasetors::{
     Public,
-    claims::ClaimsValidationRules,
+    claims::{Claims, ClaimsValidationRules},
     errors::{ClaimValidationError, Error as PasetoError},
     keys::AsymmetricPublicKey,
-    public,
     token::UntrustedToken,
-    version4::V4,
+    version4::{PublicToken, V4},
 };
 
 /// Environment variable holding the verification keys.
@@ -381,8 +380,13 @@ impl PasetoVerifier {
         // failure on a later key cannot mask it.
         let mut denial = Denial::Invalid;
         for key in &self.keys {
-            match public::verify(key, &untrusted, &self.rules, None, self.implicit.as_deref()) {
-                Ok(trusted) => return Principal::from_trusted(&trusted),
+            // The default API in pasetors 0.9 is v6. PR12.14 requires v4.
+            // Validate claims only after authenticating the signed payload.
+            let verified = PublicToken::verify(key, &untrusted, None, self.implicit.as_deref())
+                .and_then(|token| Claims::from_string(token.payload()))
+                .and_then(|claims| self.rules.validate_claims(&claims).map(|()| claims));
+            match verified {
+                Ok(claims) => return Principal::from_trusted(&claims),
                 Err(PasetoError::ClaimValidation(ClaimValidationError::Exp)) => {
                     denial = Denial::Expired;
                 }
@@ -394,8 +398,7 @@ impl PasetoVerifier {
 }
 
 impl Principal {
-    fn from_trusted(trusted: &pasetors::token::TrustedToken) -> Result<Self, Denial> {
-        let claims = trusted.payload_claims().ok_or(Denial::Invalid)?;
+    fn from_trusted(claims: &Claims) -> Result<Self, Denial> {
         let string = |name: &str| {
             claims
                 .get_claim(name)
@@ -491,8 +494,7 @@ mod tests {
         claims::Claims,
         keys::{AsymmetricKeyPair, Generate},
         paserk::FormatAsPaserk,
-        public,
-        version4::V4,
+        version4::{PublicToken, V4},
     };
 
     fn paserk(pair: &AsymmetricKeyPair<V4>) -> String {
@@ -502,7 +504,13 @@ mod tests {
     }
 
     fn signed(pair: &AsymmetricKeyPair<V4>, claims: &Claims) -> String {
-        public::sign(&pair.secret, claims, None, None).expect("signs")
+        PublicToken::sign(
+            &pair.secret,
+            &claims.to_string().expect("claims JSON"),
+            None,
+            None,
+        )
+        .expect("signs")
     }
 
     fn subject_claims(subject: &str) -> Claims {
@@ -634,11 +642,22 @@ mod tests {
             PasetoVerifier::new(&paserk(&pair), None, None, Some("production")).expect("verifier");
         let claims = subject_claims("clinician-4417");
 
-        let staging = public::sign(&pair.secret, &claims, None, Some(b"staging")).expect("signs");
+        let staging = PublicToken::sign(
+            &pair.secret,
+            &claims.to_string().expect("claims JSON"),
+            None,
+            Some(b"staging"),
+        )
+        .expect("signs");
         assert_eq!(verifier.verify(&staging), Err(Denial::Invalid));
 
-        let production =
-            public::sign(&pair.secret, &claims, None, Some(b"production")).expect("signs");
+        let production = PublicToken::sign(
+            &pair.secret,
+            &claims.to_string().expect("claims JSON"),
+            None,
+            Some(b"production"),
+        )
+        .expect("signs");
         assert!(verifier.verify(&production).is_ok());
     }
 

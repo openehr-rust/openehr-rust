@@ -28,7 +28,7 @@ Every check is a **fixed-form phrase with the number punched out**. The script
 finds `<number> crates, **each its own Cargo workspace**` wherever it occurs and
 asserts the number is the one on disk. It does not try to understand prose, and
 it does not scan for bare numerals: "six dialect crates", "the eight published
-crates", and "the ten buildable crates" are all correct and all different, and a
+crates", and "the fourteen buildable crates" are all correct and all different, and a
 checker that could not tell them apart would be noise.
 
 The cost is that a *new* phrasing is invisible to this script until someone adds
@@ -144,6 +144,7 @@ def facts() -> dict[str, int]:
         "lib_open": library_open_findings(),
         "crates": len(crates),
         "published": len(published),
+        "buildable": len(buildable_crates()),
         "unpublished": len(crates) - len(published),
         "dialects": len(dialect_crates()),
         "fuzz_crates": len(fuzz_crates),
@@ -191,6 +192,8 @@ def schema_shape() -> dict[str, int]:
 # Each pattern must match the number and enough surrounding words that it cannot
 # match a different, correct count elsewhere.
 PATTERNS: list[tuple[str, str, str]] = [
+    ("buildable", rf"Every buildable crate\. The list is ({NUMBER})", "the buildable count"),
+    ("bench_crates", rf"CI runs (?:all )?({NUMBER}) suites", "the benchmark suite count"),
     ("crates", rf"({NUMBER}) crates, \*\*each its own Cargo workspace\*\*", "the crate count"),
     ("crates", rf"({NUMBER}) crates, each its own Cargo workspace", "the crate count"),
     ("crates", rf"The repository holds \*\*({NUMBER})\*\* crates", "the crate count"),
@@ -452,6 +455,32 @@ def check_dependabot_coverage() -> int:
     return bad
 
 
+def buildable_crates() -> set[str]:
+    return {p.parent.name for p in ROOT.glob("*/Cargo.toml") if not p.parent.name.endswith("-fuzz")}
+
+
+def check_review_guards(counts: dict[str, int]) -> int:
+    """Keep the December audit regressions visible even when totals still match."""
+    errors = []
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+    if "fromJSON(needs.claims.outputs.buildable)" not in workflow.split("\n  mutants:\n")[-1]:
+        errors.append("mutation matrix must consume the derived buildable workspaces")
+    for name in buildable_crates():
+        for src in (ROOT / name / "src").rglob("*.rs"):
+            for match in re.finditer(r"(?m)^\s*#\[cfg\(test\)\]((?:\s*#\[[^\n]+\])*)\s*(?:pub(?:\(crate\))?\s+)?mod\s+\w+\s*\{", src.read_text()):
+                if "cfg_attr(coverage_nightly, coverage(off))" not in match[1]:
+                    errors.append(f"{src.relative_to(ROOT)} inline test module lacks coverage(off)")
+    if "branches: [main]" in workflow and "on every push" in (ROOT / "AGENTS.md").read_text():
+        errors.append("AGENTS.md implies CI runs on pushes outside main")
+    if counts["unpublished"] and "Every crate here is published" in (ROOT / "spec/index.md").read_text():
+        errors.append("W0.20 claims unpublished workspaces are published")
+    if counts["bench_crates"] != 2 and "CI runs both suites" in (ROOT / "BENCHMARKS.md").read_text():
+        errors.append("BENCHMARKS.md claims there are two suites")
+    for error in errors:
+        print(f"::error::{error}")
+    return int(bool(errors))
+
+
 def check_coverage_matrix() -> int:
     """CI measures the coverage of every crate but the fuzz harnesses (`W0.41`).
 
@@ -461,7 +490,7 @@ def check_coverage_matrix() -> int:
     workflow = (ROOT / ".github/workflows/ci.yml").read_text()
     job = workflow.split("\n  coverage:\n", 1)[1]
     listed = set(re.search(r"^ +crate: \[([^\]]+)\]", job, re.MULTILINE).group(1).split(", "))
-    crates = {p.parent.name for p in ROOT.glob("*/Cargo.toml") if not p.parent.name.endswith("-fuzz")}
+    crates = buildable_crates()
     bad = 0
     for problem, names in (("not measured", crates - listed), ("not a crate", listed - crates)):
         for name in sorted(names):
@@ -1592,6 +1621,10 @@ def check_released_findings_say_so() -> int:
 
 
 def main() -> int:
+    if "--buildable" in sys.argv:
+        import json
+        print(json.dumps(sorted(buildable_crates())))
+        return 0
     fix = "--fix" in sys.argv
     f = facts()
     bad = (
@@ -1601,6 +1634,7 @@ def main() -> int:
         | check_dependency_snippets()
         | check_ci_jobs()
         | check_coverage_matrix()
+        | check_review_guards(f)
         | check_dependabot_coverage()
         | check_audit_summary()
         | check_database_audit_summary()

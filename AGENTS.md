@@ -85,10 +85,7 @@ cd openehr && cargo test
 # theoretical: a lint that fires only under it passed locally and failed in CI.
 cd openehr && RUSTFLAGS="-D warnings" cargo clippy --all-targets
 
-# Every buildable crate. The list is ten, not eight: `openehr-axa` and
-# `openehr-assets` build and test like the rest, and `openehr-assets` spent its
-# whole life outside every matrix with nine tests nobody ran (`spec/audit.md`
-# W-12).
+# Every buildable crate. The list is fourteen workspaces, derived from the tree.
 bin/check-crates   # exits nonzero, naming the crates, if any fails
 
 # The committed assets are what the code renders
@@ -177,7 +174,7 @@ anything useful about it — CI's own x86_64 runners are what verify it now.
 
 ### CI
 
-`.github/workflows/ci.yml` runs on every push and pull request:
+`.github/workflows/ci.yml` runs on pushes to `main`, pull requests, a weekly schedule and manual dispatch.
 
 | Job | Covers |
 | --- | --- |
@@ -187,6 +184,7 @@ anything useful about it — CI's own x86_64 runners are what verify it now.
 | `examples` | the six runnable tutorials in `openehr`, plus the persistence tutorial in `openehr-sqlite` |
 | `bench` | `cargo bench -- --test`: every criterion benchmark runs once. Nothing is gated on wall-clock (`W0.35`) — a threshold on a shared runner fails for unrelated reasons and gets silenced |
 | `schema` | `verify-schema.sh` against real PostgreSQL, MySQL, MariaDB, SQL Server, and Oracle containers — all five pass |
+| `restore` | Checks the archive signature with a key supplied separately from the bundle, then loads and exercises the saved image on another runner |
 | `assets` | `openehr-assets` regenerates the committed DDL/schema files and fails the build if a committed one is stale |
 | `supply-chain` | `cargo deny check` and `cargo audit` against all twenty-two crates, fuzz crates included, using one shared `deny.toml` at the repository root — no crate is out of either check's list. One job runs `bin/check-supply-chain`, which reads the crate list from the tree |
 | `fuzz` | `bin/fuzz-targets`: a short regression run of every target the harness declares — a target that did not run, a crash, panic, or abort fails the build; this is a gate, not a campaign |
@@ -239,7 +237,7 @@ Seed corpora are committed and inputs the fuzzer discovers are not — and the
 seed that quietly stopped deserializing is an unseeded target wearing a corpus
 and no fuzz run's output would say so (**W-15**).
 
-CI runs every target on every push, because a committed fuzz target nobody
+CI runs every target on pushes to main and on pull requests, because a committed fuzz target nobody
 executes is a claim rather than a check (`T11.9`). One of them has a result:
 `uri` was written against the code as it stood and found `lib:A-36` — a panic
 reachable from any JSON document — from an empty corpus.
@@ -273,8 +271,9 @@ version:
 1. A dialect owns **four** things: type spellings, identifier quoting,
    placeholder style, append-only enforcement. Nothing else.
 2. Implement `Dialect` from scratch. Do not copy a sibling crate.
-3. Add it to `openehr-sqlite/tests/dialects.rs` — both the `all()` list **and**
-   the `ENGINE_CRATES` count — and to that crate's dev-dependencies.
+3. Add the dialect to the SQLite comparison in `tests/dialects.rs`
+   and to that crate's dev-dependencies. The test derives the engine set
+   from the DDL examples.
 4. Add a branch to `verify-schema.sh` and run it. Until you have, the crate is at
    **Dialect** and its documentation must say so.
 5. Write the dialect annex (`X15.6`) — `spec/14-<engine>-dialect.md`, covering

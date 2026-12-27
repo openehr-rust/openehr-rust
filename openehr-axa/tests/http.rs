@@ -41,8 +41,7 @@ use pasetors::{
     claims::Claims,
     keys::{AsymmetricKeyPair, Generate as _},
     paserk::FormatAsPaserk as _,
-    public,
-    version4::V4,
+    version4::{PublicToken, V4},
 };
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt as _;
@@ -141,7 +140,13 @@ fn sign_with_grants(pair: &AsymmetricKeyPair<V4>, grants: &serde_json::Value) ->
             .add_additional(openehr_axa::authz::GRANTS_CLAIM, grants.clone())
             .expect("claim");
     }
-    public::sign(&pair.secret, &claims, None, None).expect("signs")
+    PublicToken::sign(
+        &pair.secret,
+        &claims.to_string().expect("claims JSON"),
+        None,
+        None,
+    )
+    .expect("signs")
 }
 
 /// Every version the tests below commit through `CONTRIBUTION`, declared up
@@ -725,7 +730,13 @@ async fn a_service_without_its_store_reports_503_and_not_404() {
         .expect("router");
     let mut claims = Claims::new().expect("claims");
     claims.subject("clinician-4417").expect("subject");
-    let token = public::sign(&pair.secret, &claims, None, None).expect("signs");
+    let token = PublicToken::sign(
+        &pair.secret,
+        &claims.to_string().expect("claims JSON"),
+        None,
+        None,
+    )
+    .expect("signs");
 
     let response = router
         .oneshot(
@@ -2450,6 +2461,37 @@ async fn a_refused_page_is_recorded_as_refused_not_as_a_read() {
 }
 
 #[tokio::test]
+async fn malformed_page_and_filter_requests_are_recorded_once() {
+    let path = temp_log("malformed-query");
+    let served = Served::with_log(AccessLog::at(&path).expect("log"));
+    let search = format!("/openehr/v1/ehr/{}/composition", served.ehr_id());
+    for (i, (route, action)) in [
+        (
+            format!("{search}?archetype_id=demo&_count=MARKER"),
+            "search",
+        ),
+        (search.clone(), "search"),
+        (format!("{search}?archetype_id=x&archetype_id=y"), "search"),
+        (
+            format!("{}/_history?_offset=MARKER", served.composition(LIVE)),
+            "history",
+        ),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let (status, body, _) = served.get(route).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        let rows = lines(&path);
+        assert_eq!(rows.len(), i + 1);
+        assert_eq!(rows[i]["action"], *action);
+        assert_eq!(rows[i]["outcome"], "refused");
+        assert!(!format!("{body} {}", rows[i]).contains("MARKER"));
+    }
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
 async fn a_status_lookup_under_a_missing_ehr_is_recorded() {
     // `db:D-29`: it returned `404` before the record was written, so an
     // authenticated probe for a record that does not exist left no trace.
@@ -2858,7 +2900,13 @@ async fn nothing_is_inferred_from_other_claims() {
         .expect("claim");
     let token = format!(
         "Bearer {}",
-        public::sign(&served.pair.secret, &claims, None, None).expect("signs")
+        PublicToken::sign(
+            &served.pair.secret,
+            &claims.to_string().expect("claims JSON"),
+            None,
+            None
+        )
+        .expect("signs")
     );
     let (status, body) = served.call("GET", "/openehr/v1/ehr/{ehr_id}", &token).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");

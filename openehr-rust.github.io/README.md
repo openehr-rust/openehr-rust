@@ -12,12 +12,12 @@ static files by `@sveltejs/adapter-static`, and published by GitHub Pages.
 It is a **renderer**. The crates are the source of truth: every page on the
 site is a Markdown file copied verbatim from
 [openehr-rust](https://github.com/openehr-rust/openehr-rust), the one
-monorepo that holds all eighteen crates, so a page here and the README a
+monorepo that holds all twenty-two crates, so a page here and the README a
 reader sees on GitHub are the same document. No page content is written in
 this repository.
 
 That means a documentation fix belongs upstream, in the crate — not here. Edit
-the crate, then re-run `npm run sync`.
+the crate, then re-run `pnpm run sync`.
 
 ## Content
 
@@ -44,14 +44,14 @@ The overview at `/` and the crate list at `/crates/` are the two pages written
 here rather than synced, because no upstream file corresponds to them.
 
 ```sh
-npm run sync        # re-vendor crate Markdown into content/
+pnpm run sync        # re-vendor crate Markdown into content/
 ```
 
 The source defaults to the sibling checkout `../..` — this site's own parent
 directory, i.e. the monorepo root — and is overridable:
 
 ```sh
-OPENEHR_RUST=/path/to/openehr-rust npm run sync
+OPENEHR_RUST=/path/to/openehr-rust pnpm run sync
 ```
 
 `llms.txt`/`llms.json` (the monorepo root's own, per
@@ -64,7 +64,7 @@ and leaves everything else (most of the repository: root documents,
 render) pointing at GitHub, same as `paths.js` does for those.
 
 ```sh
-npm run sync:llms   # re-vendor llms.txt/llms.json into static/, rewritten for this domain
+pnpm run sync:llms   # re-vendor llms.txt/llms.json into static/, rewritten for this domain
 ```
 
 Links inside the vendored Markdown are written for the crate directory
@@ -85,8 +85,8 @@ and `vite.config.js` points that name at the vendored copies instead of adding
 the package as a dependency.
 
 ```sh
-npm run sync:lily                        # from ~/git/lilydesignsystem/lily-design-system
-LILY=/path/to/lily-design-system npm run sync:lily
+pnpm run sync:lily                        # from ~/git/lilydesignsystem/lily-design-system
+LILY=/path/to/lily-design-system pnpm run sync:lily
 ```
 
 Six themes ship in `static/themes/`: light, dark, Nord, Dracula, Emerald, and
@@ -96,13 +96,16 @@ follows the system preference until a reader chooses one.
 ## Develop
 
 ```sh
-npm install
-npm run dev        # http://localhost:5173
-npm run build      # prerender to build/
-npm run preview    # serve build/ as GitHub Pages will
+pnpm install --frozen-lockfile
+pnpm run dev        # http://localhost:5173
+pnpm run build      # prerender to build/
+pnpm run preview    # serve build/ as GitHub Pages will
 ```
 
 ## Deploy
+
+From the parent monorepo run `make publish` to sync the committed website
+tree to this repository. `bin/publish-website` preserves the published history.
 
 `.github/workflows/deploy.yml` builds on every push to `main` and publishes
 `build/` to GitHub Pages. In the repository settings, **Pages → Build and

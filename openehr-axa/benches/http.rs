@@ -40,8 +40,7 @@ use pasetors::{
     claims::Claims,
     keys::{AsymmetricKeyPair, Generate as _},
     paserk::FormatAsPaserk as _,
-    public,
-    version4::V4,
+    version4::{PublicToken, V4},
 };
 use std::hint::black_box;
 use std::sync::{Arc, Mutex};
@@ -61,7 +60,13 @@ fn served() -> (Router, String, String) {
             serde_json::json!([{"ehr": "*", "actions": ["read"]}]),
         )
         .expect("claim");
-    let token = public::sign(&pair.secret, &claims, None, None).expect("signs");
+    let token = PublicToken::sign(
+        &pair.secret,
+        &claims.to_string().expect("claims JSON"),
+        None,
+        None,
+    )
+    .expect("signs");
 
     let mut store = SqliteStore::in_memory().expect("store");
     store.install().expect("install");

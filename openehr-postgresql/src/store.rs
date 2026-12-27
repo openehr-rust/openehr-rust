@@ -1322,6 +1322,7 @@ fn insert_composition_index(
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 mod tls_tests {
     use super::{client_config, default_provider, platform_roots};
     use rustls::pki_types::CertificateDer;
@@ -1373,6 +1374,7 @@ mod tls_tests {
 /// directly: a temporary table carries a constraint of the same name, and the
 /// server's own error is classified.
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 mod classifier_tests {
     use super::{PostgresqlStore, absent_if_undefined_table, commit_conflict, engine};
     use openehr::rm::common::CommitError;
@@ -1494,6 +1496,7 @@ mod classifier_tests {
 }
 
 #[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
 mod conversion_tests {
     use super::PostgresqlStore;
     use openehr_store::StoreError;

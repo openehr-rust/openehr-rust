@@ -10,6 +10,41 @@ fn binary() -> Command {
     Command::new(env!("CARGO_BIN_EXE_openehr-aql"))
 }
 
+#[cfg(unix)]
+#[test]
+fn non_unicode_arguments_and_unreadable_paths_exit_two() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt as _;
+    let bad = OsStr::from_bytes(b"bad-\xff");
+    let path = missing().with_file_name(bad);
+    for args in [
+        vec![bad],
+        vec![OsStr::new("check"), path.as_os_str()],
+        vec![
+            OsStr::new("bind"),
+            OsStr::new("-"),
+            OsStr::new("--param"),
+            bad,
+        ],
+    ] {
+        let output = binary().args(args).output().unwrap();
+        assert_eq!(output.status.code(), Some(2));
+    }
+}
+
+// Linux permits filenames that macOS rejects at creation time.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_readable_non_unicode_path_keeps_its_bytes() {
+    use std::os::unix::ffi::OsStrExt as _;
+    let bad = std::ffi::OsStr::from_bytes(b"bad-\xff");
+    let dir = fixture("bytes.aql", "SELECT c/uid FROM COMPOSITION c");
+    let file = dir.with_file_name(bad);
+    std::fs::rename(dir, &file).unwrap();
+    let output = binary().arg("check").arg(file).output().unwrap();
+    assert_eq!(output.status.code(), Some(0));
+}
+
 #[test]
 fn clean_input_exits_0() {
     let path = fixture("bin-good.aql", "SELECT c/uid FROM COMPOSITION c");
