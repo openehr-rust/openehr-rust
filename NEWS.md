@@ -8,6 +8,8 @@ page is the short form, plus what is coming and how to reach a human.
 All eight crates move to 0.20.1, a patch release. No public Rust API or stored
 format changed.
 
+- The service refuses disposable SQLite URIs. Use a plain file path.
+  JSON diagnostics keep parser input out of error messages.
 - Rootless Podman containerization (`W0.43`) with a static `musl`
   `FROM scratch` service image and local Fedora 43 PostgreSQL 18 and MySQL 8.4
   test images.

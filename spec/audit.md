@@ -1544,6 +1544,10 @@ Fixes and outstanding verification are tracked in the [task list](../tasks.md#au
 The maintainer's cargo configuration refuses a version younger than 2 days.
 Each exception is recorded here.
 
+- **2026-12-27, release 0.20.1.** The maintainer requested publication
+  without the cooldown. The dependency refresh and publication commands
+  use `CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE="0 seconds"` for this release.
+  The user-wide Cargo configuration is unchanged.
 - **2026-12-25, release 0.20.0.** Approved by the maintainer ("y", answering a
   request to publish all eight with the wait waived). Run with
   `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow` for the seven crates after
