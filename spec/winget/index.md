@@ -26,7 +26,9 @@ archives.
   refuses any executable containing a `vcruntime140` reference.
 - **WG4** `bin/package-windows TARGET OUTDIR` builds all four executables,
   copies `LICENSE.md`, generates `THIRD-PARTY-NOTICES.txt`, and creates
-  `openehr-<version>-<target>.zip`.
+  `openehr-<version>-<target>.zip`. In CI it MUST run all four executables
+  on the matching Windows architecture before packaging. Use the operating
+  system architecture because Git Bash may run under x64 emulation on ARM64.
 - **WG5** `bin/winget-manifest DIR OUTDIR` generates the three Winget schema
   `1.28.0` manifest files (`openehr-rust.openehr.yaml`,
   `openehr-rust.openehr.installer.yaml`, and

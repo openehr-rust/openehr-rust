@@ -6,17 +6,34 @@
 #   writes OUTDIR/openehr-<version>-<TARGET>.zip
 set -eu
 
+# Git Bash can report its own x64 architecture on Windows ARM64.
+# Ask Windows for the OS architecture, independently of the requested target.
+host_architecture() {
+    if [ "${OS:-}" = Windows_NT ] && command -v pwsh >/dev/null 2>&1; then
+        arch=$(pwsh -NoProfile -NonInteractive -Command \
+            '[System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()') || return 1
+        printf '%s' "$arch" | tr -d '\r'
+    else
+        uname -m
+    fi
+}
+
 native_target() {
     case "$1:$2" in
-        x86_64:x86_64-pc-windows-msvc|aarch64:aarch64-pc-windows-msvc|arm64:aarch64-pc-windows-msvc) return 0 ;;
+        X64:x86_64-pc-windows-msvc|x86_64:x86_64-pc-windows-msvc|\
+        Arm64:aarch64-pc-windows-msvc|aarch64:aarch64-pc-windows-msvc|arm64:aarch64-pc-windows-msvc) return 0 ;;
         *) return 1 ;;
     esac
 }
 
 if [ "${1:-}" = --self-test ]; then
-    for arch in x86_64 arm64 aarch64; do
+    OS=Windows_NT
+    pwsh() { printf 'Arm64\r\n'; }
+    uname() { printf 'x86_64\n'; }
+    [ "$(host_architecture)" = Arm64 ] || exit 1
+    for arch in x86_64 X64 arm64 Arm64 aarch64; do
         case "$arch" in
-            x86_64) native=x86_64; cross=aarch64 ;;
+            X64|x86_64) native=x86_64; cross=aarch64 ;;
             *) native=aarch64; cross=x86_64 ;;
         esac
         native_target "$arch" "$native-pc-windows-msvc" || exit 1
@@ -58,7 +75,7 @@ done
 cp LICENSE.md "$stage/LICENSE.md"
 PYTHONUTF8=1 python3 bin/third-party-notices > "$stage/THIRD-PARTY-NOTICES.txt"
 
-host_arch=$(uname -m)
+host_arch=$(host_architecture)
 if native_target "$host_arch" "$target"; then
     echo "Running all four Windows executables on $host_arch"
     for crate in openehr-aql openehr-archetype openehr-json openehr-server; do
