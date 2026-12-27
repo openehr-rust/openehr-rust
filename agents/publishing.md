@@ -19,10 +19,15 @@ publish a crate with an open finding against its claims (`W0.21`).
 
 ## State today
 
-**Local is 0.20.1 and NOT yet published.** A patch release: what changed is in
-[`CHANGELOG.md`](../CHANGELOG.md).
+**Published 2026-12-27.** All eight publishable crates are live at **0.20.1** on crates.io.
+The registry returned 0.20.1 as the maximum version and the expected archive
+checksum for each crate. docs.rs built all eight successfully.
+All eight came from `8d6efd5`
+([CI run 52096065399](https://github.com/openehr-rust/openehr-rust/actions/runs/52096065399))
+under the [publish-age waiver](../spec/audit.md#publish-age-waivers).
+See the [changelog](../CHANGELOG.md) for the patch details.
 
-**Published 2026-12-25.** All eight publishable crates are live at **0.20.0**
+**Published 2026-12-25.** All eight publishable crates went live at **0.20.0**
 on crates.io. Verified against the registry API:
 `max_version` and archive checksum for all eight. All went out from `154ef32`
 (CI run 51790491073, 75 of 75 green), the seven after `openehr` under a publish-age
@@ -220,14 +225,14 @@ formality: the run before 0.4.0's was **red**, and reading it is what produced
 
 | Crate | crates.io | Local |
 | --- | --- | --- |
-| `openehr` | 0.1.0, 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.11.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0**, **0.19.0**, **0.20.0** | 0.20.1 |
-| `openehr-store` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0**, **0.19.0**, **0.20.0** | 0.20.1 |
-| `openehr-sqlite` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0**, **0.19.0**, **0.20.0** | 0.20.1 |
-| `openehr-postgresql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0**, **0.19.0**, **0.20.0** | 0.20.1 |
-| `openehr-mysql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0**, **0.19.0**, **0.20.0** | 0.20.1 |
-| `openehr-mariadb` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0**, **0.19.0**, **0.20.0** | 0.20.1 |
-| `openehr-mssql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0**, **0.19.0**, **0.20.0** | 0.20.1 |
-| `openehr-oracle` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0**, **0.19.0**, **0.20.0** | 0.20.1 |
+| `openehr` | 0.1.0, 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.11.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0**, **0.19.0**, **0.20.0**, **0.20.1** | 0.20.1 |
+| `openehr-store` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0**, **0.19.0**, **0.20.0**, **0.20.1** | 0.20.1 |
+| `openehr-sqlite` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0**, **0.19.0**, **0.20.0**, **0.20.1** | 0.20.1 |
+| `openehr-postgresql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0**, **0.19.0**, **0.20.0**, **0.20.1** | 0.20.1 |
+| `openehr-mysql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0**, **0.19.0**, **0.20.0**, **0.20.1** | 0.20.1 |
+| `openehr-mariadb` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0**, **0.19.0**, **0.20.0**, **0.20.1** | 0.20.1 |
+| `openehr-mssql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0**, **0.19.0**, **0.20.0**, **0.20.1** | 0.20.1 |
+| `openehr-oracle` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0**, **0.19.0**, **0.20.0**, **0.20.1** | 0.20.1 |
 
 `openehr-axa`, `openehr-assets`, and the eight fuzz crates are `publish = false`
 and are not on crates.io. `openehr-axa`'s own version moves in lockstep with
@@ -266,10 +271,12 @@ reloads. Say that in the release notes rather than leaving it to be discovered.
 
 ## Tagging
 
-- A release is tagged **`v<version>`**, annotated, on the `Record that <version>
-  is published` commit — the one that records the release, not the one that cut
-  it. The distinction matters: what a tag should point at is the tree that was
-  verified against crates.io, and that is the later commit.
+Use a signed, annotated `v<version>` tag on the exact commit that passed CI
+and supplied the crate archives. The binary release workflow verifies the
+signature and builds the tagged source (`W0.44`). For example, `v0.20.0`
+points at `154ef32` and `v0.20.1` at `8d6efd5`. Earlier instructions pointed
+at the later commit recording publication, which differs from the commit
+identified by Cargo in each archive.
 
 `v0.2.0` established both the name and the placement. `openehr-v0.3.0` then used
 a per-crate name that was never continued — these eight crates are versioned in
@@ -283,14 +290,14 @@ the question "are you tracking tasks" prompted a look at what had been missed.
 Tag as part of publishing, not after it — a tag added later points at the right
 commit only because the history was still legible.
 
-The same commit changes "Not released" to "Released in <version>" in the three
-audit registers, for each fix the release carries. `check-docs.py` fails until
-it does (`W-35`).
+When recording publication, update the three audit registers for the fixes
+the release carries (`W-35`). Set `V` to the published version and
+`COMMIT` to the verified source revision.
 
 ```sh
-git tag -a "v$V" "$(git log --format=%H -1 --grep="^Record that $V is published")" \
-  -m "openEHR crates $V"
-git push --tags
+git tag -s "v$V" "$COMMIT" -m "openEHR crates $V"
+git -c gpg.ssh.allowedSignersFile=allowed_signers verify-tag "v$V"
+git push origin "refs/tags/v$V"
 ```
 
 ## Order
@@ -506,7 +513,7 @@ whole publishing surface.
   between it and the same finding.
 - Check <https://docs.rs/<crate>> built. A docs.rs failure is usually a doctest
   or an intra-doc link that resolves locally and not in isolation.
-- Tag the release: `git tag openehr-v0.3.0 && git push --tags`.
+- Verify the [signed tag](#tagging) on the published commit.
 - If you find a bad claim after publishing, **do not yank silently**. Record it
   in [`spec/audit.md`](../spec/audit.md), fix it, and publish a new version. A
   yank removes the version from resolution and leaves the claim readable.

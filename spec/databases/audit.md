@@ -163,7 +163,7 @@ The [26 December audit](../../docs/audits/2026-12-26.md) found that
 committed records on restart. `D-41` only covered literal `:memory:` and
 blank paths.
 
-**Fixed in source** under `PR12.24` and `FC7`. Preflight, startup and the
+**Fixed in 0.20.1** under `PR12.24` and `FC7`. Preflight, startup and the
 explicit writable opener require filesystem paths. The two-process probe
 refused both URIs and the encoded memory name on each run. A normal file
 retained the first row when the second process added another. This prevents

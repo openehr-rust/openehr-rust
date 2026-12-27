@@ -17,10 +17,12 @@ is a different skill: openEHR concepts, not this repository's conventions.
 ## Layout
 
 Twenty-two crates, **each its own Cargo workspace**. There is no root workspace —
-run cargo from inside a crate directory. Eight are published at 0.20.0; the other
+run cargo from inside a crate directory. Eight are published at 0.20.1; the other
 fourteen are `publish = false`.
 
-**0.20.1 is staged locally. 0.20.0 was published on 2026-12-25**: slot rules, text patterns and the parents of
+**0.20.1 (2026-12-27)** keeps rejected JSON values out of diagnostics
+and requires persistent SQLite paths in the service.
+**0.20.0 (2026-12-25)**: slot rules, text patterns and the parents of
 a specialised archetype are evaluated (`lib:K15.44`–`lib:K15.46`), so much that was
 unchecked now passes or is a violation. **0.19.0 (2026-12-24)**: checking a record against an archetype
 gives different answers (`lib:A-177`–`lib:A-182`), and `am::flatten` merges a

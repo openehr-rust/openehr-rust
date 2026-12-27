@@ -30,7 +30,7 @@ Thirty-six findings: four High (**W-01**, **W-02**, **W-04**, **W-36**), eightee
 (**W-03**, **W-05**, **W-06**, **W-09**, **W-11**, **W-12**, **W-13**,
 **W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**, **W-32**, **W-33**, **W-34**), fourteen Low (**W-07**, **W-08**, **W-10**,
 **W-15**, **W-17**, **W-19**, **W-21**, **W-22**, **W-26**, **W-27**,
-**W-28**, **W-30**, **W-31**, **W-35**). **Thirty-four are fixed**; **W-03** is fixed going forward only, because the
+**W-28**, **W-30**, **W-31**, **W-35**). **Thirty-five are fixed**; **W-03** is fixed going forward only, because the
 published `openehr` 0.1.0 is immutable and keeps its wrong `repository` field.
 
 **W-09 through W-18 were added on 2026-08-20 and -21**, outside the original audit date
@@ -1290,7 +1290,7 @@ sent without one; it is now a `500`.
 crate's. A `?` is still counted as run when only its success is: a line that
 calls a fallible function is covered without its failure having happened.
 
-## W-24 — Published statements are behind the tree — **Medium, open**
+## W-24 — Published statements are behind the tree — **Medium, fixed**
 
 Found 2026-12-04, checking the remediation record of an external audit dated
 2026-11-30, which listed both as dealt with or deferred.
@@ -1332,6 +1332,12 @@ the live home page reads `openehr = "0.18"`. Still open for the same reason.
 **2026-12-24, 0.19.0.** The sibling repository is at `458c8aa`, whose tree is
 `openehr-rust.github.io/` at `6baeeb3`. The deploy run (51682866547) succeeded, and
 the live home page reads `openehr = "0.19"`. Still open for the same reason.
+
+**Fixed 2026-12-27.** `make publish` now runs `bin/publish-website` on
+`main` and appends a commit to the website history. Website commit
+`ad092a6` matched the site directory at `8d6efd5` byte for byte.
+[Deployment 52096114194](https://github.com/openehr-rust/openehr-rust.github.io/actions/runs/52096114194)
+succeeded. The live changelog included the pending patch.
 
 ## W-25 — CI does not run some checks the tree provides — **Medium, fixed**
 
@@ -1529,7 +1535,7 @@ or backtick inside a value defeated the quotation filter in `openehr-json`.
 Some model readers also interpolated a submitted `_type` directly. A synthetic
 marker reached the output of both check formats and canonicalization.
 
-**Fixed 2026-12-27** in the working tree. `ReadError` takes a fixed category
+**Released in 0.20.1** on 2026-12-27. `ReadError` takes a fixed category
 and position from the parser (`FC5`, `lib:X11.7`). The text and identifier
 readers report the expected class. Dispatch errors limit class names to 64
 characters (`lib:X11.7a`). See `openehr-json/tests/binary.rs` and

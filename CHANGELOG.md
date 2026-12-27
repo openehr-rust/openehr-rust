@@ -5,10 +5,10 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
-## 0.20.1 — unreleased
+## 0.20.1 — 2026-12-27
 
-All eight crates move to 0.20.1. Not yet published. A patch release: no public
-Rust API signature or wire-byte format changed in the eight published crates.
+All eight crates are published at 0.20.1. This patch keeps every public
+Rust API signature and wire format unchanged in the eight published crates.
 
 - **Persistence and diagnostics** (`db:D-60`, `W-36`). The HTTP service
   requires a filesystem path for SQLite and refuses all `file:` URIs.

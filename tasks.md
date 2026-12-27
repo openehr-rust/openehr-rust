@@ -138,15 +138,26 @@ an external system is listed separately below.
   The signed archive restored locally with a separate test trust file.
   The service shut down cleanly and retained the test record.
   A temporary tag matched the signed identity and an unrelated image failed
-  the same check. No release was published.
+  the same check. That local test used a disposable signing key.
 
-**Release evidence still required**
+**Release verification and handoff on 27 December**
 
-- [ ] **10.** Run the signed restore on a second host with separately
-      provisioned trust and record both image identifiers.
+- [x] **10.** [CI run 52096065399](https://github.com/openehr-rust/openehr-rust/actions/runs/52096065399)
+      restored the signed archive and smoke-tested it on a fresh runner
+      with a separately supplied CI public key. The image ID was
+      `5b6edbc6cad2b2a9586a9eebe7aba696f585139c00be21881f944e1f09399158`.
+      Both runners loaded the signed manifest with digest
+      `sha256:8ccf7076ba156484512a55cda805fa13cbefbd855af7284a3d15e41f4d0154d9`.
 - [ ] **11.** Record native x64 and ARM64 Windows package smoke test runs.
 - [ ] **12.** Install from the public Homebrew tap and run `brew test`
       before advertising availability.
+- [ ] **Operational deployment.** Supply the maintainer-controlled image
+      signer and separate trust file, destination registry and deployment
+      target before publishing the service image. Follow the
+      [release procedure](spec/containerization-with-podman/inventory.md#publishing-signing-and-restoring-releases).
+- [ ] **Branch cleanup.** Confirm ownership and continued use before
+      removing the merged remote branches on GitHub, GitLab and CodeFloe.
+      Review the seven local branches with unique commits separately.
 
 ### P0 — land what exists, and stop saying stale things
 
@@ -2334,11 +2345,9 @@ Do the two **S** corrections first, then the `ingress` job.
 - [x] **Publish the site, and decide which copy is the source** (`W-24`,
       `AG-14`): *done 2026-12-05 from `d95372e`; live repository `0aae93e`. The
       tracked directory is the source, as its README says.*
-- [ ] **Merge the publish script to `main`** (`W-24`):
-      `scripts/publish-pages-subtree.py` and `spec/monorepo-github-pages/` are
-      only on `chore/publish-pages-via-subtree`. It force-pushes; the 2026-12-05
-      publication merged instead, which kept the live history. Decide which, then
-      change the script to match. — **S**
+- [x] **Put repeatable site publication on `main`** (`W-24`). Verified
+      `make publish` on 2026-12-27. The site retained its history and
+      the deployed tree matched the source (run 52096114194).
 - [x] **Run `openehr-axa/tests/ingress.rs` in CI** (`W-25`, `AG-12`). *Passed in
   CI 2026-12-05, with no 401.*
 - [x] **Add `openehr-postgresql` to `mutants` and `coverage`** (`W-25`, `W-23`).
@@ -2504,6 +2513,9 @@ already at 18, so no upgrade was made.
 
 What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
 
+- [x] **Release 0.20.1 on crates.io.** Published 2026-12-27 from `8d6efd5`
+      (CI run 52096065399, all 80 jobs passed). Verified the signed tag,
+      the registry version and archive SHA-256 for each of the eight crates.
 - [x] **Release 0.20.0.** Published 2026-12-25 from `154ef32` (CI run
       51790491073). The tag `v0.20.0` is signed and is on that commit, and the
       SBOMs are on its GitHub release.
