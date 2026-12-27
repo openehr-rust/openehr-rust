@@ -154,21 +154,35 @@ an external system is listed separately below.
       Git Bash reported x64 under emulation on ARM64 in run 52105114626.
       The corrected check reads the Windows OS architecture. The release
       ZIPs also passed PE architecture and manifest checksum checks.
-- [ ] **Finish binary release 0.20.1.** At handoff both Darwin builds in
+- [x] **Finish binary release 0.20.1.** All eight jobs of
       [run 52107055926](https://github.com/openehr-rust/openehr-rust/actions/runs/52107055926)
-      were running. Linux and Windows passed on both architectures. Check
-      the final upload, verify all six archives against `SHA256SUMS` and
-      GitHub attestations, and replace the pending note on the release.
-      Keep the signed tag on `8d6efd5`. The retry uses packaging tools from
-      `96786ba`. Verify its main CI run 52107026742 too.
-- [ ] **12.** Follow [Homebrew publishing](spec/homebrew/index.md) with
-      the verified archives. The public tap and test workflow are prepared.
-      Publish the four bottles and formula, test locally on Apple Silicon
-      and confirm all four tap jobs pass before updating `INSTALL.md`.
-- [ ] **Winget.** Regenerate manifests from the published ZIPs. The CI
-      artifacts passed schema and architecture checks. Submit the manifest
-      set to Microsoft per [WG6](spec/winget/index.md), then verify
-      installation after acceptance and update the installation guide.
+      and main [CI run 52107026742](https://github.com/openehr-rust/openehr-rust/actions/runs/52107026742)
+      succeeded. Verified all six release archives against `SHA256SUMS`,
+      archive contents, and GitHub SLSA build-provenance attestations
+      (`gh attestation verify`), kept the signed tag `v0.20.1` on `8d6efd5`,
+      and updated the [release notes](https://github.com/openehr-rust/openehr-rust/releases/tag/v0.20.1).
+- [x] **12.** Published the four `0.20.1` bottles on
+      [`openehr-rust/homebrew-tap` release `openehr-0.20.1`](https://github.com/openehr-rust/homebrew-tap/releases/tag/openehr-0.20.1)
+      and `Formula/openehr.rb` (`8cebc98`). All four `Test` workflow jobs
+      (`macos-latest`, `macos-15-intel`, `ubuntu-latest`, and
+      `ubuntu-24.04-arm`) passed `brew install --force-bottle` and
+      `brew test` ([run 52120792933](https://github.com/openehr-rust/homebrew-tap/actions/runs/52120792933)),
+      and the published `arm64_big_sur` bottle executables ran cleanly on
+      this Apple Silicon host (`/opt/homebrew` itself is owned by
+      `brew:admin`). Updated `INSTALL.md` and `spec/homebrew/index.md`.
+- [ ] **Winget.** Generated and attached the `0.20.1` manifests from the
+      published ZIPs, verified `winget validate`, `winget install --manifest`,
+      command execution, and `winget uninstall` on Windows x64
+      ([run 52120919950](https://github.com/openehr-rust/openehr-rust/actions/runs/52120919950),
+      `.github/workflows/winget-test.yml`), and pushed branch
+      [`openehr-rust.openehr-0.20.1`](https://github.com/joelparkerhenderson/winget-pkgs/tree/openehr-rust.openehr-0.20.1/manifests/o/openehr-rust/openehr/0.20.1)
+      (`81b4ed0`). GitHub CLI's `gho_*` OAuth token cannot open a pull
+      request against `microsoft/winget-pkgs` directly (`CreatePullRequest`
+      blocked by organization OAuth App restrictions): open the pull request
+      from [the prepared branch](https://github.com/microsoft/winget-pkgs/compare/master...joelparkerhenderson:winget-pkgs:openehr-rust.openehr-0.20.1?expand=1)
+      per [WG6](spec/winget/index.md), then verify
+      `winget install --id openehr-rust.openehr` after Microsoft merges it
+      and update `INSTALL.md` and `spec/winget/index.md`.
 - [ ] **Operational deployment.** Supply the maintainer-controlled image
       signer and separate trust file, destination registry and deployment
       target before publishing the service image. Follow the

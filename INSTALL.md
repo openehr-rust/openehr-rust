@@ -23,7 +23,7 @@ Prebuilt binaries for `openehr-aql`, `openehr-archetype`, `openehr-json`, and
 `openehr-server` are packaged for [Homebrew](spec/homebrew/index.md) and
 [winget](spec/winget/index.md) (`W0.44`):
 
-- **macOS and Linux (Homebrew)** — *planned, pending a public formula and successful installation tests*
+- **macOS and Linux (Homebrew)**:
   ```sh
   brew install openehr-rust/tap/openehr
   ```
