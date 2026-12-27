@@ -2067,17 +2067,15 @@ mod tests {
                 )
                 .into(),
             );
-        let many = IdentifiedPath {
-            root: "c".to_owned(),
-            predicate: None,
-            path: Some("/content/name/value".to_owned()),
-        };
-        assert!(
-            resolve_scalar(&repeated, &many, "uid")
-                .unwrap_err()
-                .to_string()
-                .contains("matched 2 nodes")
-        );
+        for path in ["/content/name", "/content/name/value"] {
+            let many = IdentifiedPath {
+                root: "c".to_owned(),
+                predicate: None,
+                path: Some(path.to_owned()),
+            };
+            let error = resolve_scalar(&repeated, &many, "uid").expect_err(path);
+            assert!(error.to_string().contains("matched 2 nodes"), "{error}");
+        }
 
         // Two *containers*. This once pushed a clone of the same row, i.e. the
         // same container twice, and asserted two result rows -- which is the

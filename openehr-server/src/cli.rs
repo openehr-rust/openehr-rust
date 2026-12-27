@@ -331,6 +331,10 @@ mod tests {
         for version in ["-V", "--version"] {
             assert_eq!(parse(&args(&[version])), Ok(Invocation::Version));
         }
+        // A task named check and an environment named check still belong to Axa.
+        for prefix in ["task", "-e", "--environment"] {
+            assert_eq!(parse(&args(&[prefix, "check"])), Ok(Invocation::Delegate));
+        }
         for axa in ["start", "task", "db", "health", "-e", "nonsense"] {
             assert_eq!(parse(&args(&[axa, "x"])), Ok(Invocation::Delegate));
         }
