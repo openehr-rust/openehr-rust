@@ -310,6 +310,14 @@ fn walk(
     }
 }
 
+/// An unreadable entry invalidates the whole listing (FC3). Otherwise
+/// the report could silently omit a file after reporting its siblings.
+fn sorted_paths(entries: impl Iterator<Item = io::Result<PathBuf>>) -> io::Result<Vec<PathBuf>> {
+    let mut paths = entries.collect::<io::Result<Vec<_>>>()?;
+    paths.sort();
+    Ok(paths)
+}
+
 fn visit_dir(
     dir: &Path,
     visited: &mut BTreeMap<PathBuf, bool>,
@@ -319,10 +327,8 @@ fn visit_dir(
     if let Some(&found) = visited.get(&key) {
         return Ok(found);
     }
-    let mut paths = fs::read_dir(dir)?
-        .map(|entry| entry.map(|e| e.path()))
-        .collect::<io::Result<Vec<_>>>()?;
-    paths.sort();
+    let paths = fs::read_dir(dir)
+        .and_then(|entries| sorted_paths(entries.map(|entry| entry.map(|e| e.path()))))?;
     visited.insert(key.clone(), false);
     let mut any = false;
     for path in paths {
@@ -417,6 +423,16 @@ fn every_file<P: AsRef<Path>>(paths: &[P], verdict: fn(&[u8]) -> Verdict) -> Sum
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unreadable_entry_rejects_a_partial_directory_listing() {
+        let entries = [
+            Ok(PathBuf::from("first.adls")),
+            Err(io::Error::from(io::ErrorKind::PermissionDenied)),
+        ];
+        let error = sorted_paths(entries.into_iter()).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    }
 
     #[test]
     fn extensions_match_exactly() {

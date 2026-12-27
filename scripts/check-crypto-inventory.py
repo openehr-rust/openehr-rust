@@ -40,7 +40,7 @@ PLAIN = set(
     """
     base64ct bitflags block-buffer cc cfg-if cmake const-oid core-foundation
     core-foundation-sys cpufeatures der_derive dunce flagset hybrid-array js-sys
-    libc once_cell pkg-config ppv-lite86 proc-macro2 quote r-efi regex serde_json
+    libc once_cell pkg-config ppv-lite86 proc-macro2 quote r-efi regex serde serde_json
     syn time tls_codec wasi wasip2 wasm-bindgen windows-sys
     """.split()
 )
