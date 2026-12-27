@@ -5,6 +5,11 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
+## Unreleased
+
+- The `openehr-axa` container image ships its `Cargo.lock`, so that a scanner
+  sees its crates without the separate SBOM (`W0.43`).
+
 ## 0.20.1 — 2026-12-27
 
 All eight crates are published at 0.20.1. This patch keeps every public

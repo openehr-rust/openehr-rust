@@ -147,6 +147,8 @@ COPY --from=builder /rootfs/etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-
 COPY --from=builder /rootfs/usr/share/zoneinfo /usr/share/zoneinfo
 COPY --from=builder --chown=65532:65532 /rootfs/home/openehr /home/openehr
 COPY --from=builder /out/openehr-axa /usr/local/bin/openehr-axa
+# The crates inside the program, for vulnerability scanners.
+COPY --from=builder /build/openehr-axa/Cargo.lock /usr/share/doc/openehr-axa/Cargo.lock
 
 USER 65532:65532
 WORKDIR /home/openehr
