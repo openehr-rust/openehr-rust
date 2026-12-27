@@ -305,7 +305,7 @@ Twenty-three targets in total.
 
 ## Publishing
 
-- **W0.20** Every crate here is published to crates.io. A published version is
+- **W0.20** Crates marked `publish = false` stay unpublished. A published version is
   immutable, so a conformance claim in a crate's documentation becomes permanent
   the moment it is published, and cannot be corrected in place — only superseded.
 - **W0.21** A crate MUST NOT be published while any finding against its

@@ -83,6 +83,11 @@ is: it is one decision that four crates share, and no existing section owns it.
 
   Every document it reads is validated with `openehr`'s `Validate`. A class
   with no validation **MUST NOT** be reported as clean.
+  On a parser failure, library and CLI diagnostics MUST use a fixed failure
+  category and the parser's position. They MUST NOT copy the parser's
+  message, which can contain unquoted input (`lib:X11.7`). The dispatch
+  error for an unknown class may name bounded design-time vocabulary
+  (`lib:X11.7a`).
 - **FC5a** `check` reports every member of the input that writing the
   document back does not reproduce, by JSON pointer. That is the defect class
   of `lib:A-101`: reading a document dropped attributes, and every test still

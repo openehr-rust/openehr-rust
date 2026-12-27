@@ -788,10 +788,10 @@ impl<'de> Deserialize<'de> for Text {
         let is_coded = match wire.ty.as_deref() {
             Some("DV_CODED_TEXT") => true,
             Some("DV_TEXT") => false,
-            Some(other) => {
-                return Err(D::Error::custom(format!(
-                    "_type is {other}, expected DV_TEXT or DV_CODED_TEXT"
-                )));
+            Some(_) => {
+                return Err(D::Error::custom(
+                    "expected DV_TEXT or DV_CODED_TEXT for _type",
+                ));
             }
             // No declared type: the presence of `defining_code` is the only
             // signal, and it is a reliable one because `DV_TEXT` has no such
@@ -937,6 +937,10 @@ mod tests {
 
     #[test]
     fn errors_from_text_do_not_echo_the_text() {
+        let error =
+            serde_json::from_str::<Text>(r#"{"_type":"MARKER","value":"text"}"#).unwrap_err();
+        assert!(error.to_string().contains("DV_CODED_TEXT"));
+        assert!(!error.to_string().contains("MARKER"));
         let e = DvText::new("").unwrap_err();
         assert_eq!(e.input, "");
         // And the invariant name is the one openEHR uses, so a reader can find

@@ -19,6 +19,21 @@ fn server() -> Command {
 }
 
 #[test]
+fn check_always_checks_the_service_key() {
+    for args in [
+        &["check", "-e", "test"][..],
+        &["-e", "test", "check"],
+        &["--environment=test", "check"],
+        &["-etest", "check", "--json"],
+    ] {
+        let output = server().args(args).output().unwrap();
+        let out = String::from_utf8(output.stdout).unwrap();
+        assert_eq!(output.status.code(), Some(1), "{args:?}: {out}");
+        assert!(out.contains("OPENEHR_PASETO_PUBLIC_KEYS"), "{out}");
+    }
+}
+
+#[test]
 fn check_exits_0_on_a_clean_configuration() {
     let dir = scratch("bin-clean");
     let output = server()
@@ -35,6 +50,25 @@ fn check_exits_0_on_a_clean_configuration() {
         0,
         "check wrote a file"
     );
+}
+
+#[test]
+fn check_refuses_sqlite_uris_without_opening_a_store() {
+    let dir = scratch("bin-uri");
+    for uri in ["file::memory:", "file:audit?mode=memory", "file:db.sqlite"] {
+        let output = server()
+            .arg("check")
+            .envs(good(&dir))
+            .env("OPENEHR_SQLITE_PATH", uri)
+            .current_dir(&dir)
+            .output()
+            .expect("runs");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(output.status.code(), Some(1), "{uri}: {stdout}");
+        assert!(stdout.contains("OPENEHR_SQLITE_PATH"), "{stdout}");
+        assert!(!stdout.contains(uri), "{stdout}");
+    }
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
 }
 
 #[test]

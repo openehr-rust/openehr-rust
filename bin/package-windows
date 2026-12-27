@@ -6,6 +6,26 @@
 #   writes OUTDIR/openehr-<version>-<TARGET>.zip
 set -eu
 
+native_target() {
+    case "$1:$2" in
+        x86_64:x86_64-pc-windows-msvc|aarch64:aarch64-pc-windows-msvc|arm64:aarch64-pc-windows-msvc) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+if [ "${1:-}" = --self-test ]; then
+    for arch in x86_64 arm64 aarch64; do
+        case "$arch" in
+            x86_64) native=x86_64; cross=aarch64 ;;
+            *) native=aarch64; cross=x86_64 ;;
+        esac
+        native_target "$arch" "$native-pc-windows-msvc" || exit 1
+        if native_target "$arch" "$cross-pc-windows-msvc"; then exit 1; fi
+    done
+    echo "Windows host selection passed"
+    exit 0
+fi
+
 [ "$#" -eq 2 ] || { echo "usage: bin/package-windows TARGET OUTDIR" >&2; exit 2; }
 target=$1
 mkdir -p "$2"
@@ -39,11 +59,14 @@ cp LICENSE.md "$stage/LICENSE.md"
 PYTHONUTF8=1 python3 bin/third-party-notices > "$stage/THIRD-PARTY-NOTICES.txt"
 
 host_arch=$(uname -m)
-if { [ "$host_arch" = "x86_64" ] && [ "$target" = "x86_64-pc-windows-msvc" ]; } || \
-   { [ "$host_arch" = "aarch64" ] || [ "$host_arch" = "arm64" ]; } && [ "$target" = "aarch64-pc-windows-msvc" ]; then
+if native_target "$host_arch" "$target"; then
+    echo "Running all four Windows executables on $host_arch"
     for crate in openehr-aql openehr-archetype openehr-json openehr-server; do
         "$stage/${crate}.exe" --help >/dev/null
     done
+elif [ "${CI:-}" = true ]; then
+    echo "package-windows: no native smoke test for $target on $host_arch" >&2
+    exit 1
 fi
 
 zip="$out/openehr-${version}-${target}.zip"

@@ -95,6 +95,17 @@ pub fn parse(args: &[OsString]) -> Result<Invocation, String> {
                 .ok_or_else(|| format!("{} is not valid Unicode", arg.display()))?,
         );
     }
+    // Axa's global environment flag may precede the command. Route both
+    // orders through the same check parser without touching delegated tasks.
+    match words.as_slice() {
+        ["-e" | "--environment", _, "check", ..] => words[..3].rotate_right(1),
+        [flag, "check", ..]
+            if flag.starts_with("--environment=") || (flag.starts_with("-e") && flag.len() > 2) =>
+        {
+            words.swap(0, 1);
+        }
+        _ => {}
+    }
     let mut words = words.into_iter();
     match words.next() {
         None => Ok(Invocation::Serve),
@@ -125,7 +136,11 @@ fn check<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Invocation, Str
                     .ok_or_else(|| format!("{word} needs an environment name"))?;
                 environment = Some(value.to_owned());
             }
-            other => match other.strip_prefix("--environment=") {
+            other => match other
+                .strip_prefix("--environment=")
+                .or_else(|| other.strip_prefix("-e="))
+                .or_else(|| other.strip_prefix("-e"))
+            {
                 Some(value) => environment = Some(value.to_owned()),
                 None => return Err(format!("check does not take {other}")),
             },
@@ -282,6 +297,11 @@ mod tests {
             &["check", "-e", "test"][..],
             &["check", "--environment", "test"],
             &["check", "--environment=test"],
+            &["-e", "test", "check"],
+            &["--environment", "test", "check"],
+            &["--environment=test", "check"],
+            &["-etest", "check"],
+            &["-e=test", "check"],
         ] {
             assert_eq!(parse(&args(spelling)), Ok(check(false, Some("test"))));
         }

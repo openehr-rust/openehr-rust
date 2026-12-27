@@ -1316,9 +1316,9 @@ mod uid_based_id_serde {
                         Some("OBJECT_VERSION_ID") => Ok(UidBasedId::ObjectVersionId(
                             value.parse::<ObjectVersionId>().map_err(A::Error::custom)?,
                         )),
-                        Some(other) => Err(A::Error::custom(format!(
-                            "_type is {other}, expected HIER_OBJECT_ID or OBJECT_VERSION_ID"
-                        ))),
+                        Some(_) => Err(A::Error::custom(
+                            "expected HIER_OBJECT_ID or OBJECT_VERSION_ID for _type",
+                        )),
                         None => value.parse().map_err(A::Error::custom),
                     }
                 }
@@ -1403,9 +1403,7 @@ mod object_id_serde {
                                 GenericId::new(value, scheme).map_err(A::Error::custom)?,
                             ))
                         }
-                        Some(other) => Err(A::Error::custom(format!(
-                            "{other} is not an OBJECT_ID class"
-                        ))),
+                        Some(_) => Err(A::Error::custom("expected an OBJECT_ID class for _type")),
                         None => infer(&value).map_err(A::Error::custom),
                     }
                 }

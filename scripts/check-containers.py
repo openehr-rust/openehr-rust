@@ -68,12 +68,13 @@ def _active_files(root: pathlib.Path) -> list[pathlib.Path]:
         root / ".containerignore",
         root / ".devcontainer/devcontainer.json",
         root / "containers/images.sh",
+        root / "bin/verify-containers",
         root / "openehr-store/scripts/verify-schema.sh",
         root / "openehr-postgresql/scripts/verify-store.sh",
     ):
         if candidate.is_file():
             files.add(candidate)
-    for pattern in ("containers/**/Containerfile", ".github/workflows/*.yml", ".github/workflows/*.yaml"):
+    for pattern in ("bin/verify-*", "*/scripts/verify-*.sh", "containers/**/Containerfile", ".github/workflows/*.yml", ".github/workflows/*.yaml"):
         for path in root.glob(pattern):
             if path.is_file():
                 files.add(path)
@@ -98,11 +99,13 @@ def _check_forbidden_references(root: pathlib.Path) -> list[str]:
     for path in _active_files(root):
         rel = path.relative_to(root).as_posix()
         text = path.read_text(encoding="utf-8")
-        # In `bin/verify-containers`, blocked domains appear in `--add-host` flags
-        # specifically to block access; `_active_files` only scans recipes,
-        # compose, devcontainer, workflows, and DB scripts.
         cleaned = _strip_comments(text, is_jsonc=path.suffix == ".json")
         for lineno, line in enumerate(cleaned.splitlines(), 1):
+            # Only a standalone loopback block in the verifier is exempt.
+            if rel == "bin/verify-containers" and re.fullmatch(
+                r"\s*--add-host [a-z0-9.-]+:127\.0\.0\.1\s*", line
+            ):
+                continue
             for pattern, desc in FORBIDDEN_PATTERNS:
                 if pattern.search(line):
                     errors.append(f"{rel}:{lineno}: forbidden {desc}: {line.strip()}")
@@ -303,6 +306,8 @@ def _self_test() -> int:
         pin = "registry.fedoraproject.org/fedora:43@sha256:" + "a" * 64
         (base / "spec/containerization-with-podman").mkdir(parents=True)
         (base / "containers").mkdir(parents=True)
+        (base / "bin").mkdir()
+        (base / "bin/verify-containers").write_text("    --add-host docker.io:127.0.0.1\n")
         (base / ".devcontainer").mkdir(parents=True)
         (base / "spec/containerization-with-podman/inventory.md").write_text(
             f"# Inv\n{pin}\n\n## Vulnerability exception register\n"
@@ -343,6 +348,8 @@ def _self_test() -> int:
         if errs:
             raise AssertionError(f"self-test baseline failed: {errs}")
 
+    expect_fail("verifier", lambda b: (b / "bin/verify-containers").write_text(
+        "podman pull docker.io/library/alpine\n"), "Docker Hub")
     expect_fail("dockerignore", lambda b: (b / ".dockerignore").write_text("target/\n"), ".dockerignore")
     expect_fail("docker.io", lambda b: (b / "compose.yaml").write_text(
         (b / "compose.yaml").read_text() + "    image: docker.io/library/alpine\n"), "Docker Hub")
@@ -368,7 +375,7 @@ def _self_test() -> int:
         (b / "spec/containerization-with-podman/inventory.md").read_text()
         + "| CVE-2026-0001 | foo | test | me | none | 2026-01-01 |\n"), "expired")
 
-    print("check-containers.py self-test: 11/11 checks passed")
+    print("check-containers.py self-test: all checks passed")
     return 0
 
 

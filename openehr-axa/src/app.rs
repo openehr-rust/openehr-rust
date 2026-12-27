@@ -156,9 +156,7 @@ pub fn open_store() -> Result<SqliteStore> {
 /// The database path the service uses: `OPENEHR_SQLITE_PATH`, or
 /// `openehr.sqlite3` when it is unset.
 ///
-/// An empty value or `:memory:` is refused (`db:PR12.24`): `sqlite3_open("")`
-/// silently opens a private temporary database deleted on close, and
-/// `:memory:` discards every committed clinical record on restart.
+/// Requires a filesystem path (`db:PR12.24`, `db:D-60`).
 fn configured_path() -> Result<std::path::PathBuf> {
     configured_path_from(&|name| std::env::var_os(name)).map_err(axa::Error::Message)
 }
@@ -172,7 +170,7 @@ fn configured_path() -> Result<std::path::PathBuf> {
 /// # Errors
 ///
 /// A message naming `OPENEHR_SQLITE_PATH` when it is not Unicode, is empty,
-/// or is `:memory:`.
+/// is `:memory:`, or is a SQLite URI.
 pub fn configured_path_from(
     lookup: &impl Fn(&str) -> Option<std::ffi::OsString>,
 ) -> std::result::Result<std::path::PathBuf, String> {
@@ -184,22 +182,26 @@ pub fn configured_path_from(
             let path = raw
                 .into_string()
                 .map_err(|_| "OPENEHR_SQLITE_PATH is not valid Unicode".to_owned())?;
-            let trimmed = path.trim();
-            if trimmed.is_empty() {
-                return Err(
-                    "OPENEHR_SQLITE_PATH is set but empty; give it a file path, or unset it for the default"
-                        .to_owned(),
-                );
-            }
-            if trimmed.eq_ignore_ascii_case(":memory:") {
-                return Err(
-                    "OPENEHR_SQLITE_PATH cannot be :memory:; clinical records require a persistent file"
-                        .to_owned(),
-                );
-            }
+            require_file_path(&path)?;
             Ok(std::path::PathBuf::from(path))
         }
     }
+}
+
+/// SQLite interprets `file:` names as URIs. Even a named database can be
+/// disposable through URI options. Reject the scheme before SQLite decodes
+/// anything, so preflight and the writable opener agree (`db:D-60`).
+fn require_file_path(path: &str) -> std::result::Result<(), String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty()
+        || trimmed.eq_ignore_ascii_case(":memory:")
+        || trimmed
+            .split_once(':')
+            .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("file"))
+    {
+        return Err("OPENEHR_SQLITE_PATH requires a persistent file path; blank paths, :memory: and SQLite URIs are refused".to_owned());
+    }
+    Ok(())
 }
 
 /// Opens an existing store **read-only**, for the inspection tasks
@@ -232,8 +234,9 @@ pub fn open_store_read_only(path: Option<&std::path::Path>) -> Result<SqliteStor
 ///
 /// # Errors
 ///
-/// As [`open_store`].
+/// As [`open_store`]. Also refuses blank paths, `:memory:` and SQLite URIs.
 pub fn open_store_at(path: &std::path::Path) -> Result<SqliteStore> {
+    require_file_path(&path.to_string_lossy()).map_err(axa::Error::Message)?;
     let mut store = SqliteStore::open(path).map_err(|e| axa::Error::Message(e.to_string()))?;
     store
         .install()
@@ -793,9 +796,23 @@ mod tests {
             configured_path_from(&only(Some("/tmp/a.sqlite3".into()))),
             Ok(std::path::PathBuf::from("/tmp/a.sqlite3"))
         );
-        for bad in ["", "   ", ":memory:", " :MEMORY: "] {
+        for bad in [
+            "",
+            "   ",
+            ":memory:",
+            " :MEMORY: ",
+            "file:",
+            "file::memory:",
+            "file:%3Amemory%3A",
+            "file:audit?mode=memory",
+            " File:db.sqlite ",
+        ] {
             let err = configured_path_from(&only(Some(bad.into()))).expect_err(bad);
             assert!(err.contains("OPENEHR_SQLITE_PATH"), "{err}");
+            assert!(
+                super::open_store_at(std::path::Path::new(bad)).is_err(),
+                "{bad}"
+            );
         }
         #[cfg(unix)]
         {

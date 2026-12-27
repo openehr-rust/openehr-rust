@@ -622,88 +622,6 @@ impl<'a> Node<'a> {
             Self::History(h) => Some(h.locatable()),
             Self::Event(e) => Some(e.locatable()),
             Self::Activity(a) => Some(a.locatable()),
-            _ => None,
-        }
-    }
-
-    /// The node's `archetype_node_id`, where it has one.
-    #[must_use]
-    pub fn archetype_node_id(&self) -> Option<&'a str> {
-        Some(match self {
-            Self::Composition(c) => c.archetype_node_id(),
-            Self::Section(s) => s.archetype_node_id(),
-            Self::Entry(e) => e.locatable().archetype_node_id(),
-            Self::ItemStructure(s) => s.locatable().archetype_node_id(),
-            Self::Cluster(c) => c.archetype_node_id(),
-            Self::Element(e) => e.archetype_node_id(),
-            Self::History(h) => h.archetype_node_id(),
-            Self::Event(e) => e.locatable().archetype_node_id(),
-            Self::Activity(a) => a.archetype_node_id(),
-            Self::DataValue(_)
-            | Self::Text(_)
-            | Self::CodedText(_)
-            | Self::PlainText(_)
-            | Self::Interval(_)
-            | Self::ReferenceRange(_)
-            | Self::IsmTransition(_)
-            | Self::InstructionDetails(_)
-            | Self::CodePhrase(_)
-            | Self::TerminologyId(_)
-            | Self::DateTime(_)
-            | Self::Duration(_)
-            | Self::EventContext(_)
-            | Self::PartyProxy(_)
-            | Self::Participation(_)
-            | Self::ObjectRef(_)
-            | Self::PartyRef(_)
-            | Self::LocatableRef(_)
-            | Self::ObjectId(_)
-            | Self::Parsable(_)
-            | Self::Link(_)
-            | Self::EhrUri(_)
-            | Self::Uri(_)
-            | Self::TermMapping(_)
-            | Self::Multimedia(_)
-            | Self::TimeInterval(_)
-            | Self::FeederAudit(_)
-            | Self::FeederAuditDetails(_)
-            | Self::PartyIdentified(_)
-            | Self::Identifier(_)
-            | Self::Uid(_)
-            | Self::Archetyped(_)
-            | Self::ArchetypeId(_)
-            | Self::TemplateId(_)
-            | Self::Scalar(_) => return None,
-        })
-    }
-
-    /// The archetype and template that shaped this node, where it is an
-    /// archetype root — `None` everywhere else, including an internal node
-    /// of the same archetype, where `Locatable::archetype_details` is `None`
-    /// for the same reason (`Archetyped`'s own module documentation: "An
-    /// `ARCHETYPED` on every node would be a lie about where the archetype
-    /// boundaries are").
-    ///
-    /// This is what an `ARCHETYPE_SLOT` was filled with, if it was filled at
-    /// all: a slot's own position in the constraining archetype corresponds
-    /// exactly to where a filling archetype's root would appear in the
-    /// instance, so a `Some` here at that position names the filler and a
-    /// `None` says the slot was left open — `am::validate::walk_object`'s
-    /// `CObject::Slot` arm is the reason this accessor was added
-    /// (`lib:A-59`'s own "not able to be from where this crate currently
-    /// validates" note, now partly closed).
-    #[must_use]
-    pub fn archetype_details(&self) -> Option<&'a Archetyped> {
-        match self {
-            Self::Composition(c) => c.archetype_details(),
-            Self::Section(s) => s.archetype_details(),
-            Self::Entry(e) => e.archetype_details(),
-            Self::ItemStructure(s) => s.archetype_details(),
-            Self::Cluster(c) => c.archetype_details(),
-            Self::Element(e) => e.archetype_details(),
-            Self::History(h) => h.archetype_details(),
-            Self::Event(e) => e.archetype_details(),
-            Self::Activity(a) => a.archetype_details(),
             Self::DataValue(_)
             | Self::Text(_)
             | Self::CodedText(_)
@@ -742,55 +660,36 @@ impl<'a> Node<'a> {
         }
     }
 
+    /// The node's `archetype_node_id`, where it has one.
+    #[must_use]
+    pub fn archetype_node_id(&self) -> Option<&'a str> {
+        self.locatable().map(LocatableAttrs::archetype_node_id)
+    }
+
+    /// The archetype and template that shaped this node, where it is an
+    /// archetype root — `None` everywhere else, including an internal node
+    /// of the same archetype, where `Locatable::archetype_details` is `None`
+    /// for the same reason (`Archetyped`'s own module documentation: "An
+    /// `ARCHETYPED` on every node would be a lie about where the archetype
+    /// boundaries are").
+    ///
+    /// This is what an `ARCHETYPE_SLOT` was filled with, if it was filled at
+    /// all: a slot's own position in the constraining archetype corresponds
+    /// exactly to where a filling archetype's root would appear in the
+    /// instance, so a `Some` here at that position names the filler and a
+    /// `None` says the slot was left open — `am::validate::walk_object`'s
+    /// `CObject::Slot` arm is the reason this accessor was added
+    /// (`lib:A-59`'s own "not able to be from where this crate currently
+    /// validates" note, now partly closed).
+    #[must_use]
+    pub fn archetype_details(&self) -> Option<&'a Archetyped> {
+        self.locatable()?.archetype_details()
+    }
+
     /// The node's runtime name, where it has one.
     #[must_use]
     pub fn name(&self) -> Option<&'a str> {
-        Some(match self {
-            Self::Composition(c) => c.name().value(),
-            Self::Section(s) => s.name().value(),
-            Self::Entry(e) => e.locatable().name().value(),
-            Self::ItemStructure(s) => s.locatable().name().value(),
-            Self::Cluster(c) => c.name().value(),
-            Self::Element(e) => e.name().value(),
-            Self::History(h) => h.name().value(),
-            Self::Event(e) => e.locatable().name().value(),
-            Self::Activity(a) => a.name().value(),
-            Self::DataValue(_)
-            | Self::Text(_)
-            | Self::CodedText(_)
-            | Self::PlainText(_)
-            | Self::Interval(_)
-            | Self::ReferenceRange(_)
-            | Self::IsmTransition(_)
-            | Self::InstructionDetails(_)
-            | Self::CodePhrase(_)
-            | Self::TerminologyId(_)
-            | Self::DateTime(_)
-            | Self::Duration(_)
-            | Self::EventContext(_)
-            | Self::PartyProxy(_)
-            | Self::Participation(_)
-            | Self::ObjectRef(_)
-            | Self::PartyRef(_)
-            | Self::LocatableRef(_)
-            | Self::ObjectId(_)
-            | Self::Parsable(_)
-            | Self::Link(_)
-            | Self::EhrUri(_)
-            | Self::Uri(_)
-            | Self::TermMapping(_)
-            | Self::Multimedia(_)
-            | Self::TimeInterval(_)
-            | Self::FeederAudit(_)
-            | Self::FeederAuditDetails(_)
-            | Self::PartyIdentified(_)
-            | Self::Identifier(_)
-            | Self::Uid(_)
-            | Self::Archetyped(_)
-            | Self::ArchetypeId(_)
-            | Self::TemplateId(_)
-            | Self::Scalar(_) => return None,
-        })
+        Some(self.locatable()?.name().value())
     }
 
     /// The children reachable through one RM attribute.
@@ -820,7 +719,7 @@ impl<'a> Node<'a> {
                         .collect();
                 }
                 "archetype_details" => {
-                    return self
+                    return locatable
                         .archetype_details()
                         .map(Node::Archetyped)
                         .into_iter()

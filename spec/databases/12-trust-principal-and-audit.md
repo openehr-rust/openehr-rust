@@ -330,6 +330,13 @@ of this.
   error, invalid Unicode included, meant "auditing off", and `.ok()` made an
   unreadable audience into no audience at all.
 
+  The service MUST open its writable SQLite store by filesystem path.
+  An absent `OPENEHR_SQLITE_PATH` selects `openehr.sqlite3`. A supplied
+  setting must be Unicode. Startup and preflight MUST refuse blank paths,
+  `:memory:` and SQLite `file:` URIs, including encoded names and query
+  options. The explicit writable opener applies the same path restrictions.
+  URI options can select a temporary database even with a filename (`D-60`).
+
 - **PR12.23** A failed read MUST be recorded, with an outcome distinguishing it
   from a successful one. Someone probing for records they cannot see is what an
   investigation is looking for, and a log of successes only omits it.

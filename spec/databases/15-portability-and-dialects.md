@@ -60,8 +60,8 @@ Requirement prefix: `X15`.
   name-substituted copy of `openehr-mysql`, emitting byte-identical DDL and
   exporting a struct still called `MysqlDialect`. The comparison listed five
   dialects; that was the sixth (**W-01**). `X15.16` is the requirement that
-  finding produced: `openehr-sqlite/tests/dialects.rs` now ties the length of its
-  dialect list to the number of engine crates.
+  finding produced: `openehr-sqlite/tests/dialects.rs` compares dialect names with
+  the engine crates discovered by their DDL examples.
 
 - **X15.17** A new engine crate MUST NOT be created by copying an existing one.
   It MUST be written from the `Dialect` trait, deciding each method from the

@@ -42,22 +42,50 @@ fn all() -> Vec<&'static dyn Dialect> {
     ]
 }
 
-/// Fails if a dialect crate exists that this comparison does not cover.
-///
-/// The check above is only as good as `all()`, and `all()` is hand-maintained —
-/// which is exactly how `openehr-mariadb` went unexamined. Tying the count to
-/// the number of engine crates makes adding a seventh engine and forgetting to
-/// list it a test failure rather than a silent reduction in coverage.
+/// Derive engine membership from the DDL entry points, just as the
+/// repository's documentation check does (db:X15.16).
+fn engine_crates(root: &std::path::Path) -> std::collections::BTreeSet<String> {
+    std::fs::read_dir(root)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|dir| dir.join("Cargo.toml").is_file() && dir.join("examples/ddl.rs").is_file())
+        .map(|dir| dir.file_name().unwrap().to_str().unwrap().to_owned())
+        .collect()
+}
+
+fn compared_crates() -> std::collections::BTreeSet<String> {
+    let names: std::collections::BTreeSet<_> = all()
+        .iter()
+        .map(|d| {
+            let engine = match d.name() {
+                "SQL Server" => "mssql".to_owned(),
+                name => name.to_ascii_lowercase(),
+            };
+            format!("openehr-{engine}")
+        })
+        .collect();
+    assert_eq!(names.len(), all().len(), "two dialects report one name");
+    names
+}
+
 #[test]
 fn every_engine_crate_is_in_the_comparison() {
-    const ENGINE_CRATES: usize = 6;
-    assert_eq!(
-        all().len(),
-        ENGINE_CRATES,
-        "a dialect crate is missing from `all()`; the distinctness check does not cover it"
-    );
-    let names: std::collections::HashSet<&str> = all().iter().map(|d| d.name()).collect();
-    assert_eq!(names.len(), ENGINE_CRATES, "two dialects report one name");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap();
+    assert_eq!(compared_crates(), engine_crates(root));
+}
+
+#[test]
+fn discovery_finds_an_engine_absent_from_the_comparison_and_dependencies() {
+    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("discovery");
+    let engine = root.join("openehr-unlisted");
+    std::fs::create_dir_all(engine.join("examples")).unwrap();
+    std::fs::write(engine.join("Cargo.toml"), "").unwrap();
+    std::fs::write(engine.join("examples/ddl.rs"), "").unwrap();
+    let discovered = engine_crates(&root);
+    assert!(discovered.contains("openehr-unlisted"));
+    assert!(!discovered.is_subset(&compared_crates()));
 }
 
 #[test]

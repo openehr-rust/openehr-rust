@@ -4,8 +4,9 @@ How the four openEHR command-line tools (`openehr-aql`, `openehr-archetype`,
 `openehr-json`, and `openehr-server`; [`focused-crates/index.md`](../focused-crates/index.md))
 are offered through [Homebrew](https://brew.sh/).
 
-Status: prepared in this repository; tap repository `openehr-rust/homebrew-tap`
-is published on release `v0.20.1` and verified via `brew test openehr`.
+The generator is prepared here. On 2026-12-27 the GitHub API returned
+HTTP 404 for the tap formula and its workflow runs. Public installation
+remains unverified until the published formula passes HB7.
 
 ## Rules
 

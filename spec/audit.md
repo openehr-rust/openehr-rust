@@ -26,11 +26,11 @@ generated DDL of all six dialects compared byte for byte; the three engines that
 can be provisioned locally actually provisioned and the DDL run against them;
 crates.io queried for what is already published.
 
-Thirty-five findings: three High (**W-01**, **W-02**, **W-04**), eighteen Medium
+Thirty-six findings: four High (**W-01**, **W-02**, **W-04**, **W-36**), eighteen Medium
 (**W-03**, **W-05**, **W-06**, **W-09**, **W-11**, **W-12**, **W-13**,
 **W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**, **W-32**, **W-33**, **W-34**), fourteen Low (**W-07**, **W-08**, **W-10**,
 **W-15**, **W-17**, **W-19**, **W-21**, **W-22**, **W-26**, **W-27**,
-**W-28**, **W-30**, **W-31**, **W-35**). **Thirty-three are fixed**; **W-03** is fixed going forward only, because the
+**W-28**, **W-30**, **W-31**, **W-35**). **Thirty-four are fixed**; **W-03** is fixed going forward only, because the
 published `openehr` 0.1.0 is immutable and keeps its wrong `repository` field.
 
 **W-09 through W-18 were added on 2026-08-20 and -21**, outside the original audit date
@@ -159,6 +159,7 @@ exists. It runs, on every push and pull request:
 | `examples` | the five runnable tutorials the README points at, plus `openehr-sqlite`'s persistence tutorial |
 | `bench` | every criterion benchmark runs once (`--test`); nothing is gated on wall-clock (`W0.35`, `W0.36`) |
 | `schema` | `verify-schema.sh` against real PostgreSQL 18, MySQL 8.4, MariaDB 11.4, SQL Server 2022, and Oracle Database Free 26ai containers — all five now pass |
+| `restore` | Verifies the signed OCI bundle on a fresh runner with the public key from the build job and repeats the hardened smoke tests |
 | `assets` | that the committed `assets/` files are what the code renders — a stale generated artifact is a lie that reviews are read against |
 | `supply-chain` | `cargo deny check` and `cargo audit`, against all twenty-two crates including the eight fuzz crates, one shared `deny.toml` at the repository root — added 2026-09-06 to close **SECURITY.md**'s own "no SBOM, no cargo-deny/audit" line |
 | `fuzz` | a bounded run of every fuzz target (`W0.27`); a target that did not run, a crash, panic, or abort fails the build |
@@ -1520,6 +1521,23 @@ problem was told that it does not.
 as fixed. `check-docs.py` fails when an entry that said so in the
 commit that recorded the last release still does, so that commit has to
 correct them (`agents/publishing.md`).
+
+## W-36 — JSON rejection messages exposed submitted values — **High, fixed**
+
+The [26 December audit](../docs/audits/2026-12-26.md) found that a quote
+or backtick inside a value defeated the quotation filter in `openehr-json`.
+Some model readers also interpolated a submitted `_type` directly. A synthetic
+marker reached the output of both check formats and canonicalization.
+
+**Fixed 2026-12-27** in the working tree. `ReadError` takes a fixed category
+and position from the parser (`FC5`, `lib:X11.7`). The text and identifier
+readers report the expected class. Dispatch errors limit class names to 64
+characters (`lib:X11.7a`). See `openehr-json/tests/binary.rs` and
+`openehr-json/tests/library.rs` for the two output streams and library errors.
+
+The same audit's storage finding is `db:D-60`. For findings 03–17, the
+[audit](../docs/audits/2026-12-26.md) records the original observations.
+Fixes and outstanding verification are tracked in the [task list](../tasks.md#audit-intake-2026-12-26-and-follow-up-code-review).
 
 ## Publish-age waivers
 

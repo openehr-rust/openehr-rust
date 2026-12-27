@@ -24,6 +24,7 @@
 //!   report is also 2: the command could not do what it was asked.
 
 use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
 use std::io::{Read, Write};
 use std::path::PathBuf;
 
@@ -128,10 +129,15 @@ pub enum Command {
 /// read once), and a `--param` that is missing, not `NAME=JSON`, not JSON,
 /// not a literal ([`literal_from_json`]), or repeated.
 pub fn parse_args(args: &[String]) -> Result<Command, String> {
+    parse_os(args)
+}
+
+fn parse_os<S: AsRef<OsStr>>(args: &[S]) -> Result<Command, String> {
     let Some((sub, rest)) = args.split_first() else {
         return Err("no command given".to_owned());
     };
-    match sub.as_str() {
+    let sub = sub.as_ref().to_str().ok_or("command must be Unicode")?;
+    match sub {
         "--help" | "-h" | "help" => return Ok(Command::Help),
         "--version" | "-V" => return Ok(Command::Version),
         "check" | "fmt" | "inspect" | "bind" => {}
@@ -142,12 +148,18 @@ pub fn parse_args(args: &[String]) -> Result<Command, String> {
     let mut params: BTreeMap<String, Literal> = BTreeMap::new();
     let mut rest = rest.iter();
     while let Some(arg) = rest.next() {
-        match arg.as_str() {
+        let arg = arg.as_ref();
+        let Some(word) = arg.to_str() else {
+            files.push(Input::File(PathBuf::from(arg)));
+            continue;
+        };
+        match word {
             "--json" => json = true,
             "--param" if sub == "bind" => {
                 let Some(binding) = rest.next() else {
                     return Err("`--param` needs NAME=JSON".to_owned());
                 };
+                let binding = binding.as_ref().to_str().ok_or("binding must be Unicode")?;
                 let (name, value) = parse_param(binding)?;
                 if params.insert(name.clone(), value).is_some() {
                     return Err(format!("`--param {name}` given twice"));
@@ -178,7 +190,7 @@ pub fn parse_args(args: &[String]) -> Result<Command, String> {
     let (Some(input), None) = (files.next(), files.next()) else {
         return Err(format!("`{sub}` needs exactly one FILE"));
     };
-    Ok(match sub.as_str() {
+    Ok(match sub {
         "fmt" => Command::Fmt { input, json },
         "inspect" => Command::Inspect { input, json },
         _ => Command::Bind {
@@ -208,10 +220,11 @@ fn parse_param(binding: &str) -> Result<(String, Literal), String> {
 /// exit status. Nothing here panics or exits: `main` passes the status on.
 pub fn run<I>(args: I, stdin: &mut dyn Read, stdout: &mut dyn Write, stderr: &mut dyn Write) -> i32
 where
-    I: IntoIterator<Item = String>,
+    I: IntoIterator,
+    I::Item: Into<OsString>,
 {
-    let args: Vec<String> = args.into_iter().collect();
-    let outcome = match parse_args(&args) {
+    let args: Vec<OsString> = args.into_iter().map(Into::into).collect();
+    let outcome = match parse_os(&args) {
         Ok(command) => execute(&command, stdin),
         Err(message) => Outcome {
             code: EXIT_USAGE,

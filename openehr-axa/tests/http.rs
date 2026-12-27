@@ -2450,6 +2450,37 @@ async fn a_refused_page_is_recorded_as_refused_not_as_a_read() {
 }
 
 #[tokio::test]
+async fn malformed_page_and_filter_requests_are_recorded_once() {
+    let path = temp_log("malformed-query");
+    let served = Served::with_log(AccessLog::at(&path).expect("log"));
+    let search = format!("/openehr/v1/ehr/{}/composition", served.ehr_id());
+    for (i, (route, action)) in [
+        (
+            format!("{search}?archetype_id=demo&_count=MARKER"),
+            "search",
+        ),
+        (search.clone(), "search"),
+        (format!("{search}?archetype_id=x&archetype_id=y"), "search"),
+        (
+            format!("{}/_history?_offset=MARKER", served.composition(LIVE)),
+            "history",
+        ),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let (status, body, _) = served.get(route).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        let rows = lines(&path);
+        assert_eq!(rows.len(), i + 1);
+        assert_eq!(rows[i]["action"], *action);
+        assert_eq!(rows[i]["outcome"], "refused");
+        assert!(!format!("{body} {}", rows[i]).contains("MARKER"));
+    }
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
 async fn a_status_lookup_under_a_missing_ehr_is_recorded() {
     // `db:D-29`: it returned `404` before the record was written, so an
     // authenticated probe for a record that does not exist left no trace.

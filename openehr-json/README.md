@@ -91,5 +91,9 @@ tests/fixtures/ehr_status_extra_member.json: findings, EHR_STATUS, 0 violations,
 1 file: 0 clean, 1 with findings, 0 refused, 0 unreadable
 ```
 
-No report prints a value from a document: losses are JSON pointers, and a
-`serde_json` message that quotes the input has the quotation replaced by `…`.
+Losses are reported by JSON pointer. Parser failures give a fixed category,
+line and column. Earlier versions tried to remove quoted spans from parser
+messages, which could leave part of a rejected value in the output. The
+reader now discards those messages entirely. For an unknown document or
+version data class, the dispatch error can include up to 64 characters of
+a class name (`lib:X11.7a`).

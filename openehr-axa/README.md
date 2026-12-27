@@ -12,7 +12,7 @@ Not published, and it sits **outside the conformance ladder** — every rung the
 is defined by DDL, a `Store` implementation, or a database server, and this
 crate is none of those. So it states evidence instead of a level (`W0.32`).
 
-**Demonstrated.** `tests/http.rs` holds 99 tests and serves real requests through the
+**Demonstrated.** `tests/http.rs` holds 100 tests and serves real requests through the
 service's own router (Axa's `AppRoutes::into_app`, so the standard middleware is in the path): `410` for a deleted composition against `404` for one that never
 existed, the history still readable behind that `410`, `401` on every clinical
 route without a token and an identical body whether or not the record exists,
@@ -396,6 +396,12 @@ OPENEHR_PASETO_PUBLIC_KEYS=k4.public.… \
 OPENEHR_PASETO_AUDIENCE=openehr-axa \
   cargo run -- start
 ```
+
+`OPENEHR_SQLITE_PATH` accepts a filesystem path and defaults to
+`openehr.sqlite3` when unset. Use the path directly, without a `file:`
+prefix or URI options. Earlier builds accepted SQLite URIs that discarded
+committed records on restart (`db:D-60`). Startup now refuses all such URIs,
+including those naming disk files, as well as blank paths and `:memory:`.
 
 ```sh
 curl -H 'Authorization: Bearer v4.public.…' \

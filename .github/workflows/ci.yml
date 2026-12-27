@@ -38,9 +38,10 @@ env:
 
 jobs:
   # Every crate is its own Cargo workspace, so each is built and tested
-  # separately. A single `cargo test --workspace` would silently cover one of
-  # the eight.
+  # separately. Each invocation of `cargo test --workspace` covers just one.
   test:
+    outputs:
+      restore_key: ${{ steps.container_check.outputs.restore_key }}
     name: test / ${{ matrix.crate }}
     runs-on: ubuntu-latest
     strategy:
@@ -127,6 +128,7 @@ jobs:
       # image + SBOM scan with coverage check, CycloneDX SBOM, provenance,
       # SSH digest signing, archive load without registry, and hardened smoke test.
       - name: Verify container build, scan, signing, and runtime posture
+        id: container_check
         if: matrix.crate == 'openehr-axa'
         run: |
           set -euo pipefail
@@ -139,7 +141,21 @@ jobs:
           tar -xzf "/tmp/${TRIVY_TGZ}" -C /tmp trivy
           sudo install -m 0755 /tmp/trivy /usr/local/bin/trivy
           rm -f "/tmp/${TRIVY_TGZ}" /tmp/trivy_checksums.txt /tmp/trivy
-          bin/verify-containers
+          # The restore job gets the public key separately from the bundle.
+          key="$RUNNER_TEMP/container-key"
+          ssh-keygen -q -t ed25519 -N '' -f "$key"
+          echo "restore_key=$(cut -d ' ' -f2 "$key.pub")" >> "$GITHUB_OUTPUT"
+          echo "ci $(cat "$key.pub")" > "$key.allowed"
+          OPENEHR_CONTAINER_SIGNER_ID=ci OPENEHR_CONTAINER_SIGNING_KEY="$key" \
+            OPENEHR_CONTAINER_ALLOWED_SIGNERS="$key.allowed" \
+            bin/verify-containers --output-dir "$RUNNER_TEMP/container-bundle"
+      - uses: actions/upload-artifact@v7
+        if: matrix.crate == 'openehr-axa'
+        with:
+          name: verified-container
+          path: ${{ runner.temp }}/container-bundle/
+          if-no-files-found: error
+          retention-days: 1
 
       # Doctests are claims that compile and run. A crate whose examples stop
       # working has documentation that is wrong, which is the defect class this
@@ -681,6 +697,27 @@ jobs:
           path: ${{ matrix.crate }}-fuzz/artifacts/
           if-no-files-found: ignore
 
+  restore:
+    name: verify and smoke-test the signed archive on a fresh runner
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: verified-container
+          path: ${{ runner.temp }}/container-bundle
+      - name: Restore with the separately supplied CI key
+        env:
+          PUBLIC_KEY: ${{ needs.test.outputs.restore_key }}
+          OPENEHR_CONTAINER_SIGNER_ID: ci
+          OPENEHR_CONTAINER_ALLOWED_SIGNERS: ${{ runner.temp }}/ci.allowed
+        run: |
+          set -euo pipefail
+          test -n "$PUBLIC_KEY"
+          printf 'ci ssh-ed25519 %s\n' "$PUBLIC_KEY" > "$OPENEHR_CONTAINER_ALLOWED_SIGNERS"
+          bin/verify-containers --restore "$RUNNER_TEMP/container-bundle"
+
   # Generated artifacts under assets/ must match what the code renders. A
   # regeneration step nobody verifies is one that stops happening, and a stale
   # committed artifact is a lie that reviews are read against.
@@ -773,9 +810,15 @@ jobs:
 
   claims:
     name: conformance claims match evidence
+    outputs:
+      buildable: ${{ steps.workspaces.outputs.crates }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Derive mutation workspaces from all non-fuzz manifests
+        id: workspaces
+        run: echo "crates=$(python3 scripts/check-docs.py --buildable)" >> "$GITHUB_OUTPUT"
 
       # A lockfile that no longer matches its manifest. `cargo metadata
       # --no-deps` cannot see this; six fuzz locks were stale at 0.11.0.
@@ -790,7 +833,11 @@ jobs:
       # `W0.43`: container recipes, pins, compose hardening, devcontainer, and
       # vulnerability exceptions must match the Podman specification.
       - name: Container policy and pin inventory match W0.43
-        run: python3 scripts/check-containers.py --self-test && python3 scripts/check-containers.py
+        run: |
+          python3 scripts/check-containers.py --self-test
+          python3 scripts/check-containers.py
+          python3 scripts/test_container_checks.py
+          python3 scripts/test_schema_checks.py
 
       # `W0.44`: Homebrew and winget generators produce valid, reproducible output.
       - name: Homebrew and winget generators pass self-tests
@@ -1203,6 +1250,7 @@ jobs:
 
   mutants:
     name: changed lines are mutation-tested
+    needs: claims
     runs-on: ubuntu-latest
     # Needs a base to diff against, and **both** event kinds have one.
     #
@@ -1222,10 +1270,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # `openehr-assets` joined on 2026-12-21: a whole-crate run found 40 of
-        # its 87 mutants surviving, because no test compared what it builds with
-        # what is committed (`lib:A-165`).
-        crate: [openehr, openehr-store, openehr-sqlite, openehr-postgresql, openehr-axa, openehr-aql, openehr-json, openehr-archetype, openehr-server, openehr-assets]
+        crate: ${{ fromJSON(needs.claims.outputs.buildable) }}
     steps:
       - uses: actions/checkout@v7
         with:

@@ -51,6 +51,7 @@ name = "main"
 path = "tests/main.rs"
 
 [lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage_nightly)'] }
 missing_docs = "deny"
 unsafe_code = "forbid"
 

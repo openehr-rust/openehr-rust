@@ -4,7 +4,7 @@
 # (`spec/containerization-with-podman/index.md`, `W0.43`).
 #
 # Usage:
-#   bin/verify-containers [--output-dir DIR] [--skip-offline-rebuild]
+#   bin/verify-containers [--output-dir DIR] [--skip-offline-rebuild] [--release-tag] | --restore DIR
 #
 # Safe alongside concurrent Podman sessions: every container, volume, secret,
 # and temporary image tag carries an `openehr-verify-<pid>` prefix, an unused
@@ -13,14 +13,25 @@
 
 set -euo pipefail
 
-ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
 # shellcheck source=../containers/images.sh
 . "$ROOT/containers/images.sh"
 
 OUTPUT_DIR=""
+RESTORE=0
+RELEASE_TAG=0
 SKIP_OFFLINE=0
 while [ "$#" -gt 0 ]; do
     case "$1" in
+        --release-tag)
+            RELEASE_TAG=1
+            shift
+            ;;
+        --restore)
+            RESTORE=1
+            OUTPUT_DIR="${2:?--restore requires an archive directory}"
+            shift 2
+            ;;
         --output-dir)
             OUTPUT_DIR="${2:?--output-dir requires a directory}"
             shift 2
@@ -30,7 +41,7 @@ while [ "$#" -gt 0 ]; do
             shift
             ;;
         *)
-            echo "usage: bin/verify-containers [--output-dir DIR] [--skip-offline-rebuild]" >&2
+            echo "usage: bin/verify-containers [--output-dir DIR] [--skip-offline-rebuild] [--release-tag] | --restore DIR" >&2
             exit 2
             ;;
     esac
@@ -47,7 +58,7 @@ TMP_DIR="$(mktemp -d)"
 KEEP_OUT=0
 if [ -n "$OUTPUT_DIR" ]; then
     mkdir -p "$OUTPUT_DIR"
-    OUT_DIR="$(CDPATH= cd -- "$OUTPUT_DIR" && pwd)"
+    OUT_DIR="$(CDPATH='' cd -- "$OUTPUT_DIR" && pwd)"
     KEEP_OUT=1
 else
     OUT_DIR="$TMP_DIR/out"
@@ -58,10 +69,11 @@ cleanup() {
     "$CONTAINER" rm -f "$CNAME" >/dev/null 2>&1 || true
     "$CONTAINER" volume rm -f "$VOL" >/dev/null 2>&1 || true
     "$CONTAINER" secret rm "$SECRET" >/dev/null 2>&1 || true
-    "$CONTAINER" rmi -f "$TAG" "$OFFLINE_TAG" >/dev/null 2>&1 || true
+    if [ "$RESTORE" -eq 0 ]; then
+        "$CONTAINER" rmi "$TAG" "$OFFLINE_TAG" >/dev/null 2>&1 || true
+    fi
     rm -rf "$TMP_DIR"
 }
-trap cleanup EXIT
 
 command -v "$CONTAINER" >/dev/null || { echo "ERROR: podman is required" >&2; exit 1; }
 command -v python3 >/dev/null || { echo "ERROR: python3 is required" >&2; exit 1; }
@@ -69,6 +81,21 @@ command -v ssh-keygen >/dev/null || { echo "ERROR: ssh-keygen is required" >&2; 
 command -v curl >/dev/null || { echo "ERROR: curl is required" >&2; exit 1; }
 
 ROOTLESS="$("$CONTAINER" info --format '{{.Host.Security.Rootless}}' 2>/dev/null || echo unknown)"
+[ "$ROOTLESS" = true ] || { echo "ERROR: rootless Podman required" >&2; exit 1; }
+if [ "$RELEASE_TAG" -eq 1 ]; then
+    [ -n "$OUTPUT_DIR" ] && [ -n "${OPENEHR_CONTAINER_SIGNING_KEY:-}" ] &&
+        [ "$RESTORE" -eq 0 ] && [ "$SKIP_OFFLINE" -eq 0 ] ||
+        { echo "ERROR: release requires signed full build and output directory" >&2; exit 1; }
+fi
+trap cleanup EXIT
+CHECKS="$ROOT/scripts/container_checks.py"
+SIGNER_ID="${OPENEHR_CONTAINER_SIGNER_ID:-openehr-container-verify@local}"
+ARCHIVE="$OUT_DIR/openehr-axa.oci.tar"
+MANIFEST="$OUT_DIR/release-manifest.sha256"
+SIG="${MANIFEST}.sig"
+if [ "$RESTORE" -eq 1 ]; then
+    ALLOWED_SIGNERS="${OPENEHR_CONTAINER_ALLOWED_SIGNERS:?restore requires independently trusted allowed signers}"
+else
 ARCH="$(uname -m)"
 GIT_SHA="$(GIT_CONFIG_GLOBAL=/dev/null git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
 BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -101,9 +128,11 @@ IMAGE_DIGEST="$("$CONTAINER" image inspect --format '{{.Digest}}' "$TAG")"
 IMAGE_ID="$("$CONTAINER" image inspect --format '{{.Id}}' "$TAG")"
 echo "    built ${TAG} (id=${IMAGE_ID}, digest=${IMAGE_DIGEST})"
 
-ARCHIVE="$OUT_DIR/openehr-axa.oci.tar"
 rm -f "$ARCHIVE"
 "$CONTAINER" save --format oci-archive -o "$ARCHIVE" "$TAG"
+ARCHIVE_IDENTITY="$(python3 "$CHECKS" archive "$ARCHIVE")"
+read -r SAVED_ID IMAGE_DIGEST <<<"$ARCHIVE_IDENTITY"
+[ "$SAVED_ID" = "${IMAGE_ID#sha256:}" ] || { echo "ERROR: archive is not built image" >&2; exit 1; }
 ARCHIVE_SHA256="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$ARCHIVE")"
 
 echo "    auditing FROM scratch filesystem and static ELF binary inside OCI archive"
@@ -240,17 +269,8 @@ EOF
         mkdir -p .cargo
         cargo vendor --locked vendor >.cargo/config.toml
     )
-    # Copy the vendor directory into the builder stage before compiling offline.
-    python3 - "$OFFLINE_CTX/Containerfile" <<'PY'
-import pathlib, sys
-p = pathlib.Path(sys.argv[1])
-text = p.read_text(encoding="utf-8")
-old = "COPY openehr-axa ./openehr-axa"
-new = "COPY openehr-axa ./openehr-axa\nCOPY openehr-axa/.cargo ./openehr-axa/.cargo\nCOPY openehr-axa/vendor ./openehr-axa/vendor"
-if old not in text:
-    sys.exit("failed to patch offline Containerfile copy")
-p.write_text(text.replace(old, new, 1), encoding="utf-8")
-PY
+    # COPY openehr-axa includes vendor/ and .cargo/config.toml. Copying
+    # them a second time would put the same files in two image layers.
     "$CONTAINER" build \
         --format oci \
         --network=none \
@@ -337,61 +357,20 @@ if command -v trivy >/dev/null 2>&1; then
     mkdir -p "$OCI_LAYOUT_DIR"
     tar -xf "$ARCHIVE" -C "$OCI_LAYOUT_DIR"
     trivy image --quiet --input "$OCI_LAYOUT_DIR" --db-repository ghcr.io/aquasecurity/trivy-db:2 --scanners vuln --format json -o "$TRIVY_IMG_JSON"
-    trivy sbom --quiet --db-repository ghcr.io/aquasecurity/trivy-db:2 --format json -o "$TRIVY_SBOM_JSON" "$SBOM"
-    python3 - "$TRIVY_SBOM_JSON" "$TRIVY_IMG_JSON" "$ROOT/spec/containerization-with-podman/inventory.md" "$SBOM_COMPONENTS" <<'PY'
-import datetime, json, sys
-
-sbom_scan = json.load(open(sys.argv[1], encoding="utf-8"))
-img_scan = json.load(open(sys.argv[2], encoding="utf-8"))
-inventory = open(sys.argv[3], encoding="utf-8").read()
-expected_components = int(sys.argv[4])
-
-# Coverage check: never accept zero findings from an empty scan!
-sbom_pkgs = sum(len(r.get("Packages", [])) for r in sbom_scan.get("Results", []))
-if sbom_pkgs < expected_components // 2:
-    sys.exit(f"ERROR: Trivy SBOM coverage too low ({sbom_pkgs} packages scanned out of {expected_components})")
-
-# Parse active exceptions.
-exceptions: set[str] = set()
-today = datetime.date.today()
-if "## Vulnerability exception register" in inventory:
-    section = inventory.split("## Vulnerability exception register", 1)[1].split("\n## ", 1)[0]
-    for line in section.splitlines():
-        if not line.strip().startswith("|"):
-            continue
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) >= 6 and cells[0] not in ("Advisory / CVE", "---") and not all(set(c) <= {"-", " "} for c in cells):
-            if cells[0].lower() in ("none", "*(none)*"):
-                continue
-            if datetime.date.fromisoformat(cells[5]) > today:
-                exceptions.add(cells[0])
-
-blocking = []
-informational = []
-for label, report in (("image", img_scan), ("sbom", sbom_scan)):
-    for result in report.get("Results", []):
-        for vuln in result.get("Vulnerabilities", []) or []:
-            sev = vuln.get("Severity", "")
-            vid = vuln.get("VulnerabilityID", "")
-            pkg = vuln.get("PkgName", "")
-            fixed = vuln.get("FixedVersion", "")
-            if sev in ("HIGH", "CRITICAL"):
-                if fixed and vid not in exceptions:
-                    blocking.append((label, vid, sev, pkg, fixed))
-                else:
-                    informational.append((label, vid, sev, pkg, fixed or "unfixed"))
-
-for item in informational:
-    print(f"    note ({item[0]}): {item[1]} {item[2]} {item[3]} ({item[4]})")
-if blocking:
-    for item in blocking:
-        print(f"ERROR ({item[0]}): fixable {item[2]} {item[1]} in {item[3]} (fix: {item[4]})", file=sys.stderr)
-    sys.exit(1)
-print(f"    Trivy coverage OK ({sbom_pkgs} SBOM packages scanned); 0 fixable HIGH/CRITICAL vulnerabilities")
-PY
+    trivy sbom --quiet --list-all-pkgs --db-repository ghcr.io/aquasecurity/trivy-db:2 --format json -o "$TRIVY_SBOM_JSON" "$SBOM"
+    curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 2 \
+        https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json -o "$TMP_DIR/kev.json"
+    case "$ARCH" in
+        arm64|aarch64) arch=aarch64 ;;
+        x86_64) arch=x86_64 ;;
+        *) echo "ERROR: unsupported architecture $ARCH" >&2; exit 1 ;;
+    esac
+    cargo tree --locked --manifest-path "$ROOT/openehr-axa/Cargo.toml" --prefix none --no-dedupe \
+        --target "$arch-unknown-linux-musl" --edges normal,build --format '{p}' |
+        awk '{print $1, $2}' | sort -u > "$TMP_DIR/packages"
+    python3 "$CHECKS" scan "$SBOM" "$TRIVY_SBOM_JSON" "$TRIVY_IMG_JSON" "$TMP_DIR/kev.json" \
+        "$ROOT/spec/containerization-with-podman/inventory.md" "$TMP_DIR/packages"
     TRIVY_STATUS="passed"
-elif [ "${OPENEHR_ALLOW_NO_TRIVY:-0}" = "1" ]; then
-    echo "    WARN: trivy absent and OPENEHR_ALLOW_NO_TRIVY=1 set; skipping trivy scan" >&2
 else
     echo "ERROR: trivy is required for container vulnerability scanning" >&2
     exit 1
@@ -444,12 +423,9 @@ PROV_SHA256="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.arg
 #         archive without registry, and run hardened runtime smoke test
 # ---------------------------------------------------------------------------
 echo "==> [4/4] Signing release manifest, verifying archive, loading offline, and smoke testing"
-MANIFEST="$OUT_DIR/release-manifest.sha256"
-SIG="${MANIFEST}.sig"
 printf '%s  openehr-axa.oci.tar\n%s  openehr-axa.cdx.json\n%s  openehr-axa.provenance.json\n' \
     "$ARCHIVE_SHA256" "$SBOM_SHA256" "$PROV_SHA256" >"$MANIFEST"
 
-SIGNER_ID="${OPENEHR_CONTAINER_SIGNER_ID:-openehr-container-verify@local}"
 if [ -n "${OPENEHR_CONTAINER_SIGNING_KEY:-}" ]; then
     SIGN_KEY="$OPENEHR_CONTAINER_SIGNING_KEY"
     ALLOWED_SIGNERS="${OPENEHR_CONTAINER_ALLOWED_SIGNERS:?set OPENEHR_CONTAINER_ALLOWED_SIGNERS alongside OPENEHR_CONTAINER_SIGNING_KEY}"
@@ -466,21 +442,24 @@ fi
 
 rm -f "$SIG"
 ssh-keygen -Y sign -f "$SIGN_KEY" -n openehr.container.v1 "$MANIFEST" >/dev/null
-ssh-keygen -Y verify -f "$ALLOWED_SIGNERS" -I "$SIGNER_ID" -n openehr.container.v1 -s "$SIG" <"$MANIFEST" >/dev/null
-(cd "$OUT_DIR" && sha256sum -c "$(basename "$MANIFEST")" >/dev/null 2>&1 || python3 -c '
-import hashlib, sys
-for line in open(sys.argv[1]):
-    want, name = line.strip().split("  ", 1)
-    got = hashlib.sha256(open(name, "rb").read()).hexdigest()
-    assert got == want, f"{name}: {got} != {want}"
-' "$(basename "$MANIFEST")")
-echo "    signature, signer identity, archive, SBOM, and provenance verified"
+# A bare untag leaves a dangling build manifest. Podman can then reuse
+# that manifest on load even if the archive compressed its layers differently.
+# Remove our temporary reference without pruning parent layers or forcing
+# removal of an image used elsewhere. Restore never builds or signs.
+"$CONTAINER" rmi --no-prune "$TAG" >/dev/null
+fi
 
-# Delete local build tag and reload strictly from portable OCI archive.
-"$CONTAINER" rmi -f "$TAG" >/dev/null
-LOADED_REF="$("$CONTAINER" load -i "$ARCHIVE" | awk '/Loaded image:/{print $3; exit}')"
-[ -n "$LOADED_REF" ] || { echo "ERROR: podman load returned no image reference" >&2; exit 1; }
-echo "    loaded ${LOADED_REF} from OCI archive without registry access"
+ssh-keygen -Y verify -f "$ALLOWED_SIGNERS" -I "$SIGNER_ID" -n openehr.container.v1 -s "$SIG" <"$MANIFEST" >/dev/null
+IDENTITY="$(python3 "$CHECKS" verify "$OUT_DIR")"
+read -r IMAGE_ID IMAGE_DIGEST <<<"$IDENTITY"
+"$CONTAINER" load -i "$ARCHIVE" >/dev/null
+verify_reference() {
+    local actual
+    actual="$("$CONTAINER" image inspect --format '{{.Id}} {{.Digest}}' "$1")"
+    [ "${actual#sha256:}" = "$IDENTITY" ] || { echo "ERROR: $1 has identity $actual, expected signed image $IDENTITY" >&2; exit 1; }
+}
+verify_reference "$IMAGE_ID"
+echo "    verified signed archive and loaded image $IMAGE_DIGEST without registry access"
 
 # Mint a throwaway PASETO keypair and test token using the crate's own example.
 TOKEN_OUT="$(cargo run -q --manifest-path "$ROOT/openehr-axa/Cargo.toml" --example generate_test_token)"
@@ -511,7 +490,8 @@ start_service() {
         -e OPENEHR_SQLITE_PATH=/home/openehr/data/openehr.sqlite3 \
         -e OPENEHR_ACCESS_LOG=/home/openehr/data/access.jsonl \
         -e "OPENEHR_PASETO_PUBLIC_KEYS=${PASETO_PUB}" \
-        "$LOADED_REF" >/dev/null
+        --pull=never "$IMAGE_ID" >/dev/null
+    "$CONTAINER" inspect "$CNAME" | python3 "$CHECKS" runtime "$HOST_PORT"
 }
 
 wait_ready() {
@@ -528,10 +508,6 @@ wait_ready() {
 start_service
 wait_ready
 
-# Assert runtime restrictions directly from container inspection.
-INSPECT="$("$CONTAINER" inspect --format '{{.Config.User}}|{{.HostConfig.ReadonlyRootfs}}|{{.HostConfig.PidsLimit}}' "$CNAME")"
-[ "$INSPECT" = "65532:65532|true|64" ] || { echo "ERROR: unexpected runtime posture: ${INSPECT}" >&2; exit 1; }
-
 check_code() {
     want="$1"
     shift
@@ -547,17 +523,40 @@ check_code 401 "${BASE_URL}/openehr/v1/ehr/6BA7B810-9DAD-11D1-80B4-00C04FD430C8"
 EHR_ID="550E8400-E29B-41D4-A716-446655440000"
 check_code 201 -X PUT -H "Authorization: Bearer ${BEARER}" "${BASE_URL}/openehr/v1/ehr/${EHR_ID}"
 check_code 200 -H "Authorization: Bearer ${BEARER}" "${BASE_URL}/openehr/v1/ehr/${EHR_ID}"
+# The AQL parameter is part of the request, not a shell variable.
+# shellcheck disable=SC2016
 check_code 200 -X POST -H "Authorization: Bearer ${BEARER}" -H "Content-Type: application/json" \
     --data '{"q":"SELECT c/name/value FROM EHR e[ehr_id/value=$ehrUid] CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] LIMIT 10","query_parameters":{"ehrUid":"550E8400-E29B-41D4-A716-446655440000"}}' \
     "${BASE_URL}/openehr/v1/query/aql"
 
-# Graceful SIGTERM shutdown and restart verifying persistent volume durability.
-"$CONTAINER" stop -t 10 "$CNAME" >/dev/null
+stop_cleanly() {
+    "$CONTAINER" stop -t 10 "$CNAME" >/dev/null
+    local state
+    state="$("$CONTAINER" inspect --format '{{.State.ExitCode}} {{.State.OOMKilled}} {{.State.Running}}' "$CNAME")"
+    [ "$state" = "0 false false" ] || { echo "ERROR: unclean stop: $state" >&2; exit 1; }
+}
+stop_cleanly
 "$CONTAINER" rm "$CNAME" >/dev/null
 start_service
 wait_ready
 check_code 200 -H "Authorization: Bearer ${BEARER}" "${BASE_URL}/openehr/v1/ehr/${EHR_ID}"
-"$CONTAINER" stop -t 10 "$CNAME" >/dev/null
+stop_cleanly
+
+if [ "$RESTORE" -eq 1 ]; then
+    echo "Restore and smoke test passed for $IMAGE_DIGEST"
+    exit 0
+fi
+if [ "$RELEASE_TAG" -eq 1 ]; then
+    version="$(python3 -c 'import sys,tomllib; print(tomllib.load(open(sys.argv[1],"rb"))["package"]["version"])' "$ROOT/openehr-axa/Cargo.toml")"
+    release="localhost/openehr-axa:$version"
+    if "$CONTAINER" image exists "$release"; then
+        verify_reference "$release"
+    else
+        "$CONTAINER" tag "$IMAGE_ID" "$release"
+        verify_reference "$release"
+    fi
+    echo "Verified release tag $release ($IMAGE_DIGEST)"
+fi
 
 echo ""
 echo "=== Test independence summary (W0.43) ==="

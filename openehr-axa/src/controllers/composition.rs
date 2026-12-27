@@ -3,7 +3,7 @@
 use axa::{AppContext, routes::Routes};
 use axum::{
     Json,
-    extract::{Path, Query, State},
+    extract::{Path, Query, State, rejection::QueryRejection},
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse as _, Response},
     routing::{delete, get, post, put},
@@ -321,7 +321,7 @@ async fn history(
     State(ctx): State<AppContext>,
     principal: Principal,
     Path((ehr_id, uid)): Path<(String, String)>,
-    Query(paging): Query<Paging>,
+    paging: Result<Query<Paging>, QueryRejection>,
 ) -> Reply<Page<VersionView>> {
     let handle = store(&ctx)?;
     // The page is resolved, and every row on it decoded, before the read is
@@ -334,7 +334,7 @@ async fn history(
         // `db:PR12.18`: the token's grants, before the store is asked anything.
         authorize(&principal, &ehr_id, Action::Read)?;
         let container = parse_id(&uid)?;
-        let (count, offset) = paging.resolve()?;
+        let (count, offset) = page_parameters(paging)?;
         let owner = parse_id(&ehr_id)?;
         let page = lock(&handle)?
             .versions_page_in(&owner, &container, "COMPOSITION", offset, count)
@@ -362,19 +362,26 @@ async fn search(
     State(ctx): State<AppContext>,
     principal: Principal,
     Path(ehr_id): Path<String>,
-    Query(paging): Query<Paging>,
-    Query(filter): Query<Search>,
+    paging: Result<Query<Paging>, QueryRejection>,
+    filter: Result<Query<Search>, QueryRejection>,
 ) -> Reply<Page<serde_json::Value>> {
     let handle = store(&ctx)?;
+    let target = filter.as_ref().map_or("", |q| q.archetype_id.as_str());
     let reply = (|| -> Reply<Page<serde_json::Value>> {
         // `db:PR12.18`: the token's grants, before the store is asked anything.
         authorize(&principal, &ehr_id, Action::Read)?;
         let id = parse_id(&ehr_id)?;
         // Before the record, as for `history` (`db:D-29`), and before the store,
         // which cuts the page itself (`db:P6.25`).
-        let (count, offset) = paging.resolve()?;
+        let (count, offset) = page_parameters(paging)?;
+        if filter.is_err() {
+            return Err(Refusal::from((
+                StatusCode::BAD_REQUEST,
+                "expected one archetype_id".to_owned(),
+            )));
+        }
         let page = lock(&handle)?
-            .find_compositions_by_archetype_page(&id, &filter.archetype_id, offset, count)
+            .find_compositions_by_archetype_page(&id, target, offset, count)
             .map_err(store_error)?;
         let items = page
             .rows
@@ -396,14 +403,21 @@ async fn search(
     // The archetype filter is the target: it is design-time metadata, not
     // content, so recording it says which *kind* of record was sought without
     // quoting any of them (`db:M3.38`).
-    recorded(
-        &ctx,
-        &principal,
-        "search",
-        &ehr_id,
-        &filter.archetype_id,
-        reply,
-    )
+    recorded(&ctx, &principal, "search", &ehr_id, target, reply)
+}
+
+/// Keep extraction failures inside the audited reply (db:PR12.23).
+/// The extractor's own diagnostic can contain untrusted query text.
+fn page_parameters(
+    paging: Result<Query<Paging>, QueryRejection>,
+) -> Result<(usize, usize), Refusal> {
+    let Query(page) = paging.map_err(|_| {
+        Refusal::from((
+            StatusCode::BAD_REQUEST,
+            "invalid _count or _offset".to_owned(),
+        ))
+    })?;
+    page.resolve().map_err(Refusal::from)
 }
 
 /// The search filter.

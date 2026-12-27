@@ -625,6 +625,11 @@ impl LocatableAttrs {
         self.uid.as_ref()
     }
 
+    /// The archetype root metadata used by path navigation.
+    pub(crate) fn archetype_details(&self) -> Option<&Archetyped> {
+        self.archetype_details.as_deref()
+    }
+
     /// The links, for path navigation (`lib:A-141`); the public reading is
     /// [`Locatable::links`].
     pub(crate) fn links(&self) -> &[Link] {
@@ -672,7 +677,7 @@ pub trait Locatable {
 
     /// The archetype details, present only at archetype roots.
     fn archetype_details(&self) -> Option<&Archetyped> {
-        self.locatable().archetype_details.as_deref()
+        self.locatable().archetype_details()
     }
 
     /// Provenance for converted data, if any.

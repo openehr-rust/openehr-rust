@@ -135,7 +135,7 @@ and say in the crate docs that this is why it differs from its neighbour.
 **Both parts, or the guard does not cover you.** In `openehr-sqlite`:
 
 - `Cargo.toml` — add to `[dev-dependencies]`.
-- `tests/dialects.rs` — add to `all()` **and** bump `ENGINE_CRATES`.
+- `tests/dialects.rs` — add to `all()` and supply the DDL example.
 
 The count exists because `all()` is hand-maintained, and a hand-maintained list
 is what let a copied dialect go uncompared.
@@ -190,7 +190,7 @@ live run backs it.
 - [ ] Every `ColTy` decided from the engine's documentation.
 - [ ] `Instant` and `InstantUtc` map to different types.
 - [ ] Append-only enforced on both append-only tables.
-- [ ] Added to `dialects.rs` `all()` **and** `ENGINE_CRATES`, and to dev-deps.
+- [ ] Added to `dialects.rs` `all()` with a DDL example, and to dev-deps.
 - [ ] Golden tests, including what distinguishes this engine.
 - [ ] `verify-schema.sh` branch, run, and passing — or the level says **Dialect**.
 - [ ] README states the level in the first screenful.

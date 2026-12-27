@@ -64,7 +64,7 @@ resolving.
 
 ## Open findings
 
-**59 findings: 30 High, 21 Medium, 8 Low. 55 fixed, 1 closed by decision, 3 open.** The
+**60 findings: 31 High, 21 Medium, 8 Low. 56 fixed, 1 closed by decision, 3 open.** The
 documentation check counts these from the headings below.
 
 ### D-14 — The shared conformance suite never exercises a keyed chain — **Low, open**
@@ -155,6 +155,19 @@ dialect annex to the form and names the three topic documents as the exceptions
 this finding covers.
 
 ## Closed
+
+### D-60 — The service accepted disposable SQLite URIs — **High, fixed** (2026-12-27)
+
+The [26 December audit](../../docs/audits/2026-12-26.md) found that
+`file::memory:` and `file:audit?mode=memory` passed preflight and lost
+committed records on restart. `D-41` only covered literal `:memory:` and
+blank paths.
+
+**Fixed in source** under `PR12.24` and `FC7`. Preflight, startup and the
+explicit writable opener require filesystem paths. The two-process probe
+refused both URIs and the encoded memory name on each run. A normal file
+retained the first row when the second process added another. This prevents
+future ephemeral writes. It cannot recover records already lost.
 
 ### D-56 — A failed SQLite commit left the store inside the transaction — **High, fixed** (2026-12-22)
 

@@ -1,7 +1,7 @@
 //! [`check_paths`]: every file under a set of paths, each with a verdict
 //! (`FC6a`).
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -290,46 +290,40 @@ fn has_adl_extension(path: &Path) -> bool {
         .is_some_and(|e| EXTENSIONS.contains(&e))
 }
 
-/// Lists a directory, once. `visited` holds canonical paths, so a symbolic
-/// link back up the tree is walked no second time rather than forever;
-/// `Ok(None)` is such a revisit.
-fn list(dir: &Path, visited: &mut BTreeSet<PathBuf>) -> io::Result<Option<Vec<PathBuf>>> {
-    // One chain, so a failure at any step is the one error the caller
-    // reports. An entry that cannot be read makes the whole directory
-    // unreadable: its files would otherwise be missing from the totals
-    // unannounced (`FC3`).
-    fs::canonicalize(dir).and_then(|key| {
-        if !visited.insert(key) {
-            return Ok(None);
-        }
-        let mut paths: Vec<PathBuf> = fs::read_dir(dir)
-            .and_then(|entries| entries.map(|entry| entry.map(|e| e.path())).collect())?;
-        paths.sort();
-        Ok(Some(paths))
-    })
-}
-
-/// Walks `dir`, recording every `.adls` and `.adl` file under it, and any
-/// directory or entry it could not read as unreadable (`FC3`): a directory
-/// that could not be listed is files that were not checked, and saying so is
-/// the only honest total.
-///
-/// Returns whether anything was found: a report recorded, or a directory
-/// already walked through another path (whose files are reported there). A
-/// directory named on the command line for which this is `false` held
-/// nothing to check, and is reported as such rather than vanishing.
-fn walk(dir: &Path, visited: &mut BTreeSet<PathBuf>, out: &mut Vec<(PathBuf, Found)>) -> bool {
-    let paths = match list(dir, visited) {
-        Ok(Some(paths)) => paths,
-        Ok(None) => return true,
+/// Keep the result of each completed walk. A back edge to a walk still
+/// in progress contributes no file (FC3). An alias to a completed directory
+/// reuses its verdict without reporting the same files twice.
+fn walk(
+    dir: &Path,
+    visited: &mut BTreeMap<PathBuf, bool>,
+    out: &mut Vec<(PathBuf, Found)>,
+) -> bool {
+    match visit_dir(dir, visited, out) {
+        Ok(found) => found,
         Err(error) => {
             out.push((
                 dir.to_path_buf(),
                 Found::Unreadable(format!("cannot list directory: {error}")),
             ));
-            return true;
+            true
         }
-    };
+    }
+}
+
+fn visit_dir(
+    dir: &Path,
+    visited: &mut BTreeMap<PathBuf, bool>,
+    out: &mut Vec<(PathBuf, Found)>,
+) -> io::Result<bool> {
+    let key = fs::canonicalize(dir)?;
+    if let Some(&found) = visited.get(&key) {
+        return Ok(found);
+    }
+    let mut paths = fs::read_dir(dir)?
+        .map(|entry| entry.map(|e| e.path()))
+        .collect::<io::Result<Vec<_>>>()?;
+    paths.sort();
+    visited.insert(key.clone(), false);
     let mut any = false;
     for path in paths {
         // `fs::metadata` follows symbolic links, so a linked file is checked
@@ -348,7 +342,8 @@ fn walk(dir: &Path, visited: &mut BTreeSet<PathBuf>, out: &mut Vec<(PathBuf, Fou
         };
         any |= here;
     }
-    any
+    visited.insert(key, any);
+    Ok(any)
 }
 
 /// Checks every file named, and every `.adls` and `.adl` file under every
@@ -382,7 +377,7 @@ pub fn build_paths<P: AsRef<Path>>(paths: &[P]) -> Summary {
 
 fn every_file<P: AsRef<Path>>(paths: &[P], verdict: fn(&[u8]) -> Verdict) -> Summary {
     let mut found = Vec::new();
-    let mut visited = BTreeSet::new();
+    let mut visited = BTreeMap::new();
     for path in paths {
         let path = path.as_ref();
         match fs::metadata(path) {

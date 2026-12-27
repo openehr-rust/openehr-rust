@@ -40,8 +40,8 @@ pub const CLASSES: [&str; 13] = [
 /// [`ReadError::UnknownType`]'s class name, and that is cut to 64 characters:
 /// the documents are clinical records, and an error message is the place
 /// protected health information leaks from first (the same commitment
-/// `openehr::error` makes). A `serde_json` message that quotes the input has
-/// every quoted span replaced by `…`.
+/// `openehr::error` makes). Only the category and position survive a parser
+/// failure, even in the debug representation.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ReadError {
     /// The bytes are not UTF-8, which JSON requires (RFC 8259 §8.1).
@@ -53,7 +53,7 @@ pub enum ReadError {
     /// The text does not parse as JSON.
     #[error("not JSON: {reason} (line {line}, column {column})")]
     NotJson {
-        /// What the parser objected to, quoted spans removed.
+        /// A fixed description of the failure category.
         reason: String,
         /// 1-based line of the failure.
         line: usize,
@@ -87,7 +87,7 @@ pub enum ReadError {
     UnknownType {
         /// JSON pointer of the object carrying it.
         pointer: String,
-        /// The class named, cut to 64 characters.
+        /// The class name, cut to 64 characters, or a placeholder for non-class text.
         name: String,
         /// The classes that would have been read there.
         expected: &'static str,
@@ -98,7 +98,7 @@ pub enum ReadError {
     Unreadable {
         /// The class it was read as.
         class: &'static str,
-        /// `openehr`'s reason, quoted spans removed.
+        /// A fixed description of the failure category.
         reason: String,
         /// 1-based line of the failure.
         line: usize,
@@ -126,31 +126,17 @@ fn where_(pointer: &str) -> &str {
 #[error("the document could not be written: {0}")]
 pub struct WriteError(#[from] serde_json::Error);
 
-/// What `serde_json` said, with every quoted or backticked span — which is where
-/// it echoes the input — replaced by `…`, and the position, which callers
-/// get separately, removed. The same collapsing `openehr/tests/json_corpus.rs`
-/// applies to categorise a corpus run.
-pub(crate) fn redact(error: &serde_json::Error) -> String {
-    redact_text(&error.to_string())
-}
-
-/// [`redact`] on the text. The marker goes in where a quotation *opens*, so a
-/// quotation that never closes is still marked rather than silently cut off.
-fn redact_text(text: &str) -> String {
-    let head = text.split(" at line ").next().unwrap_or(text);
-    let mut out = String::new();
-    let mut quoted = false;
-    for c in head.chars() {
-        if c == '`' || c == '"' {
-            quoted = !quoted;
-            if quoted {
-                out.push('…');
-            }
-        } else if !quoted {
-            out.push(c);
-        }
+/// Parser messages can interpolate unquoted input or delimiters inside a
+/// value. Accept only the category, so the message cannot escape (`FC5`).
+fn reason(category: serde_json::error::Category) -> String {
+    use serde_json::error::Category;
+    match category {
+        Category::Io => "I/O error",
+        Category::Syntax => "malformed JSON",
+        Category::Data => "JSON does not fit the model",
+        Category::Eof => "truncated JSON",
     }
-    out
+    .to_owned()
 }
 
 /// The data of a version that carries none.
@@ -420,9 +406,19 @@ fn type_at<'a>(object: &'a Map<String, Value>, pointer: &str) -> Result<&'a str,
 }
 
 fn unknown(pointer: &str, name: &str, expected: &'static str) -> ReadError {
+    // Only design-time vocabulary may appear in a dispatch error (lib:X11.7a).
+    let name = if name.as_bytes().first().is_some_and(u8::is_ascii_uppercase)
+        && name
+            .bytes()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_')
+    {
+        name.chars().take(64).collect()
+    } else {
+        "<invalid class name>".to_owned()
+    };
     ReadError::UnknownType {
         pointer: pointer.to_owned(),
-        name: name.chars().take(64).collect(),
+        name,
         expected,
     }
 }
@@ -433,7 +429,7 @@ fn unknown(pointer: &str, name: &str, expected: &'static str) -> ReadError {
 fn typed<T: DeserializeOwned>(text: &str, class: &'static str) -> Result<T, ReadError> {
     serde_json::from_str(text).map_err(|e| ReadError::Unreadable {
         class,
-        reason: redact(&e),
+        reason: reason(e.classify()),
         line: e.line(),
         column: e.column(),
     })
@@ -443,7 +439,7 @@ fn typed<T: DeserializeOwned>(text: &str, class: &'static str) -> Result<T, Read
 /// check (`FC5a`).
 pub(crate) fn read_with_input(text: &str) -> Result<(Value, Document), ReadError> {
     let input: Value = serde_json::from_str(text).map_err(|e| ReadError::NotJson {
-        reason: redact(&e),
+        reason: reason(e.classify()),
         line: e.line(),
         column: e.column(),
     })?;
@@ -579,14 +575,12 @@ mod tests {
     }
 
     #[test]
-    fn redaction_removes_every_quoted_span_and_the_position() {
-        let error = serde_json::from_str::<u8>(r#""secret""#).unwrap_err();
-        assert_eq!(redact(&error), "invalid type: string …, expected u8");
-        let error = serde_json::from_str::<Value>("{").unwrap_err();
-        assert_eq!(redact(&error), "EOF while parsing an object");
-        // A quotation that never closes is marked where it opens.
-        assert_eq!(redact_text("got `secret"), "got …");
-        assert_eq!(redact_text("a `b` c \"d\" e"), "a … c … e");
+    fn failure_reasons_are_fixed_by_category() {
+        use serde_json::error::Category;
+        assert_eq!(reason(Category::Io), "I/O error");
+        assert_eq!(reason(Category::Syntax), "malformed JSON");
+        assert_eq!(reason(Category::Data), "JSON does not fit the model");
+        assert_eq!(reason(Category::Eof), "truncated JSON");
     }
 
     #[test]

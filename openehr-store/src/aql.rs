@@ -765,39 +765,46 @@ fn literal_to_cell(literal: &Literal) -> Cell {
     }
 }
 
-/// Resolves `path` as [`resolve_scalar`] does, and keeps the date or time it
-/// ended at. openEHR writes `…/start_time/value`, whose own node is only the
-/// text, so the class is read from the node one step up.
-///
-/// # Errors
-///
-/// As [`resolve_scalar`].
-fn resolve(
-    composition: &Composition,
+/// Count the remaining matches for the diagnostic without collecting them.
+fn one_match<T>(
+    mut matches: impl Iterator<Item = T>,
     path: &IdentifiedPath,
     version_uid: &str,
-) -> Result<Operated> {
-    let cell = resolve_scalar(composition, path, version_uid)?;
-    let temporal = path.path.as_deref().and_then(|text| {
-        let owner = text.strip_suffix("/value").unwrap_or(text);
-        let nodes = composition.items_at_path(owner).ok()?;
-        nodes.iter().find_map(Temporal::of)
-    });
-    Ok(Operated { cell, temporal })
+) -> Result<Option<T>> {
+    let first = matches.next();
+    let extra = matches.count();
+    if extra == 0 {
+        return Ok(first);
+    }
+    Err(unsupported(format!(
+        "path `{}` matched {} nodes on version {version_uid} — \
+         this executor refuses to guess which one was meant",
+        named(path),
+        extra + 1
+    )))
 }
 
-/// Resolves `path` against `composition`, per `db:P6.22`'s three outcomes:
-/// no match is [`Cell::Null`], one scalar match is that scalar, and
-/// anything else — more than one match, or a match that is not a
-/// [`Scalar`] — refuses the whole query, naming `path` and `version_uid`.
+/// Project only the scalar. Filtering and sorting also need the temporal owner.
 fn resolve_scalar(
     composition: &Composition,
     path: &IdentifiedPath,
     version_uid: &str,
 ) -> Result<Cell> {
+    resolve(composition, path, version_uid).map(|value| value.cell)
+}
+
+/// Resolve a path once (db:P6.22, db:P6.27). For a final /value, traverse
+/// its parents once and keep each leaf paired with the parent that produced
+/// it. An unrelated parent without that attribute must not supply its type.
+fn resolve(
+    composition: &Composition,
+    path: &IdentifiedPath,
+    version_uid: &str,
+) -> Result<Operated> {
     let text = path.path.as_deref().unwrap_or("");
+    let parent = text.strip_suffix("/value").filter(|p| !p.ends_with('/'));
     let matches = composition
-        .items_at_path(text)
+        .items_at_path(parent.unwrap_or(text))
         // The path error is dropped, not forwarded: it quotes the text it
         // could not read, predicates and all.
         .map_err(|_| {
@@ -806,38 +813,55 @@ fn resolve_scalar(
                 named(path)
             ))
         })?;
-    match matches.len() {
-        0 => Ok(Cell::Null),
-        1 => match matches[0] {
-            openehr::path::Node::Scalar(s) => scalar_to_cell(s, version_uid),
-            // A path ending at a `CODE_PHRASE` (`…/defining_code`) reads as its
-            // code string, as it did when paths yielded the code itself
-            // (before `lib:A-136`). openEHR's own spelling,
-            // `…/defining_code/code_string`, reaches the same scalar.
-            openehr::path::Node::CodePhrase(code) => {
-                scalar_to_cell(openehr::path::Scalar::Str(code.code_string()), version_uid)
-            }
-            // Likewise a typed date-time (`…/time`) reads as its text, as it
-            // did before `lib:A-137`; `…/time/value` reaches the same scalar.
-            openehr::path::Node::DateTime(time) => {
-                scalar_to_cell(openehr::path::Scalar::Str(time.as_str()), version_uid)
-            }
-            // And a typed duration (`…/width`, `lib:A-140`).
-            openehr::path::Node::Duration(width) => {
-                scalar_to_cell(openehr::path::Scalar::Str(width.as_str()), version_uid)
-            }
-            _ => Err(unsupported(format!(
-                "path `{}` on version {version_uid} names a whole structure, \
+    let pair = if parent.is_some() {
+        one_match(
+            matches.into_iter().flat_map(|owner| {
+                owner
+                    .children("value")
+                    .into_iter()
+                    .map(move |leaf| (leaf, owner))
+            }),
+            path,
+            version_uid,
+        )?
+    } else {
+        one_match(
+            matches.into_iter().map(|node| (node, node)),
+            path,
+            version_uid,
+        )?
+    };
+    let Some((leaf, owner)) = pair else {
+        return Ok(Cell::Null.into());
+    };
+    let cell = match leaf {
+        Node::Scalar(s) => scalar_to_cell(s, version_uid),
+        // A path ending at a `CODE_PHRASE` (`…/defining_code`) reads as its
+        // code string, as it did when paths yielded the code itself
+        // (before `lib:A-136`). openEHR's own spelling,
+        // `…/defining_code/code_string`, reaches the same scalar.
+        openehr::path::Node::CodePhrase(code) => {
+            scalar_to_cell(openehr::path::Scalar::Str(code.code_string()), version_uid)
+        }
+        // Likewise a typed date-time (`…/time`) reads as its text, as it
+        // did before `lib:A-137`; `…/time/value` reaches the same scalar.
+        openehr::path::Node::DateTime(time) => {
+            scalar_to_cell(openehr::path::Scalar::Str(time.as_str()), version_uid)
+        }
+        // And a typed duration (`…/width`, `lib:A-140`).
+        openehr::path::Node::Duration(width) => {
+            scalar_to_cell(openehr::path::Scalar::Str(width.as_str()), version_uid)
+        }
+        _ => Err(unsupported(format!(
+            "path `{}` on version {version_uid} names a whole structure, \
                  not a scalar — this executor compares and projects scalar leaves only",
-                named(path)
-            ))),
-        },
-        n => Err(unsupported(format!(
-            "path `{}` matched {n} nodes on version {version_uid} — \
-             this executor refuses to guess which one was meant",
             named(path)
         ))),
-    }
+    }?;
+    Ok(Operated {
+        cell,
+        temporal: Temporal::of(&owner),
+    })
 }
 
 /// Compares two operand values for `WHERE`.
@@ -2110,10 +2134,31 @@ mod tests {
                 path: Some(path.to_owned()),
             };
             assert_eq!(
-                resolve_scalar(&started, &at, "uid").expect(path),
+                super::resolve(&started, &at, "uid").expect(path).cell,
                 Cell::Str(want.to_owned()),
                 "{path}"
             );
+        }
+        for path in [
+            "context/start_time",
+            "context/start_time/value",
+            "context/end_time/value",
+        ] {
+            let operand = super::resolve(
+                &started,
+                &IdentifiedPath {
+                    root: "c".to_owned(),
+                    predicate: None,
+                    path: Some(path.to_owned()),
+                },
+                "uid",
+            )
+            .unwrap();
+            if path.contains("end_time") {
+                assert_eq!(operand, Cell::Null.into());
+            } else {
+                assert_eq!(operand, at("2026-07-31T09:00:00Z"));
+            }
         }
         // A path that stops at a structure other than a code phrase, a
         // date-time or a duration is refused by name, not answered with

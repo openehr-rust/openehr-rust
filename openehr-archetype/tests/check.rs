@@ -160,6 +160,17 @@ fn a_path_named_twice_is_reported_once() {
 
 #[cfg(unix)]
 #[test]
+fn a_cycle_alone_is_empty_and_one_file_is_counted_once() {
+    let s = Scratch::new("cycle");
+    std::os::unix::fs::symlink(".", s.path().join("back")).unwrap();
+    assert_eq!(check_paths(&[s.path()]).totals().unreadable, 1);
+    s.file("one.adls", ADL2_OK);
+    let totals = check_paths(&[s.path()]).totals();
+    assert_eq!((totals.files, totals.parsed), (1, 1));
+}
+
+#[cfg(unix)]
+#[test]
 fn symbolic_links_are_followed_once_and_a_broken_one_is_reported() {
     use std::os::unix::fs::symlink;
     let s = Scratch::new("links");

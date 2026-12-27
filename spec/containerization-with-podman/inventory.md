@@ -22,7 +22,9 @@ maintainer listed in [`MAINTAINERS.md`](../../MAINTAINERS.md).
 | Tool download | Rust MSRV compiler & musl stdlib (`Containerfile`) | `https://static.rust-lang.org/dist/rust-1.99.0-{x86_64,aarch64}-unknown-linux-gnu.tar.xz` and `rust-std-1.99.0-{x86_64,aarch64}-unknown-linux-musl.tar.xz` (SHA-256 verified in `Containerfile` and `containers/images.sh`) | Rust 1.99.0 | No | Serve the SHA-256-verified tarballs from an internal HTTP mirror or local cache |
 | Crate registry | Rust dependencies (`Cargo.lock`) | `https://static.crates.io` (crates.io index & tarballs) | Locked per `*/Cargo.lock` | No | Run `cargo vendor` once and build offline with `--offline` and a local `.cargo/config.toml` |
 | Package mirror | Fedora 43 RPMs (`toolchain`, `postgresql-18`, `mysql-8.4`) | Fedora Project GPG-signed mirrors (`mirrors.fedoraproject.org`) | Fedora 43 | No | Point DNF `baseurl` at an internal RPM mirror |
+| Known exploitation | CISA KEV catalog | https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json | Current at scan time | No | Mirror the official feed with authenticated updates |
 | Vulnerability DB | Trivy vulnerability database | `ghcr.io/aquasecurity/trivy-db:2` | Trivy DB v2 | No | Mirror `trivy-db:2` into `zot` and pass `--db-repository` |
+| Known exploitation | CISA KEV catalog | https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json | Current at scan time | No | Mirror the official feed with authenticated updates |
 | Vulnerability DB | RustSec advisory database | `https://github.com/rustsec/advisory-db` | Git HEAD at scan time | No | Mirror the git repository internally and pass `--db` to `cargo audit` |
 | Scanner binary | Trivy (CI installation) | `https://github.com/aquasecurity/trivy/releases` (tarball + SHA-256 checksum) | Pinned in `.github/workflows/ci.yml` | No | Install from OS packages or internal artifact mirror |
 | Signing | Release digest & provenance signing | OpenSSH `ssh-keygen -Y sign` / `ssh-keygen -Y verify` with Ed25519 keys (no Sigstore, Fulcio, Rekor, or Google OIDC) | Host OpenSSH | Maintainer key for release; ephemeral key for CI smoke test | Replace with any independently controlled OpenSSH Ed25519 or post-quantum `mldsa44-ed25519` keypair and separate `allowed_signers` file |
@@ -79,23 +81,28 @@ fields or expired entries.
 
 ## Publishing, signing, and restoring releases
 
-1. Build, scan, generate SBOM & provenance, sign, verify, and smoke-test:
+1. Provide an independently controlled Ed25519 signing key through
+   `OPENEHR_CONTAINER_SIGNING_KEY`, set `OPENEHR_CONTAINER_SIGNER_ID` and
+   supply the trusted public key file in `OPENEHR_CONTAINER_ALLOWED_SIGNERS`.
+   Run `bin/verify-containers --release-tag --output-dir ./dist/container-release`.
+   The verifier checks the loaded manifest digest and image ID against the
+   signed provenance. It refuses to overwrite a different image at the version tag.
+2. Transfer the bundle to a second host. Supply the signer identity and
+   allowed signers there through a separate trusted channel. Run
+   `bin/verify-containers --restore ./dist/container-release` with rootless
+   Podman and cached inputs for the test token example. This verifies the
+   signature, checks all three artifacts, loads locally and repeats the
+   smoke tests with pulls disabled. The CI restore job takes an ephemeral
+   test key separately as a job output. Release trust comes from
+   the maintainer's separately provisioned public key.
+3. On the build host, after successful verification, push the exact image
+   ID from the verified provenance to the chosen registry. Replace VERSION
+   with the release version and confirm that the destination manifest digest
+   matches the signed image digest before deployment.
    ```sh
-   bin/verify-containers --output-dir ./dist/container-release
+   id=$(python3 -c 'import json; print(json.load(open("dist/container-release/openehr-axa.provenance.json"))["predicate"]["runDetails"]["imageId"])')
+   podman push --format oci --digestfile pushed.digest "$id" zot.example.org/openehr/openehr-axa:VERSION
    ```
-   Set `OPENEHR_CONTAINER_SIGNING_KEY` to the maintainer's Ed25519 key (and
-   `OPENEHR_CONTAINER_SIGNER_ID` / `OPENEHR_CONTAINER_ALLOWED_SIGNERS`) for
-   release signing.
-2. Push the signed OCI image to a replaceable registry (for example, a
-   self-hosted `zot` instance):
-   ```sh
-   podman push --format oci localhost/openehr-axa:<version> \
-     zot.example.org/openehr/openehr-axa:<version>
-   ```
-3. Retain `openehr-axa.oci.tar`, `openehr-axa.cdx.json`,
-   `openehr-axa.provenance.json`, `release-manifest.sha256`, and
-   `release-manifest.sha256.sig` for airgapped verification and restore via
-   `ssh-keygen -Y verify` and `podman load -i openehr-axa.oci.tar`.
 4. Automate digest update checks with `bin/update-container-digests --check`
    (or `--write`). `.github/workflows/ci.yml` runs on a weekly schedule
    (`0 6 * * 1`) to rescan images and dependencies even without code changes.
@@ -111,5 +118,5 @@ Verified live 2026-12-26 with `bin/verify-containers` on rootless Podman
 | --- | --- | --- | --- |
 | 1 | Build and verify with Podman blocking Docker and Google domains (`--add-host`) | Passed (2026-12-26) | Built static `aarch64-unknown-linux-musl` ELF (`0 PT_INTERP`, `0 NEEDED`) into `FROM scratch` with CA bundle, `TZif`, `65532:65532`, and 0 shells/tools |
 | 2 | Repeat build with `--network=none --pull=never` from cached/vendored inputs | Passed (2026-12-26) | Full `cargo build --locked --offline --release` from `cargo vendor` cache completed cleanly with external networking disabled |
-| 3 | Verify OCI archive, SBOM, provenance, and `ssh-keygen -Y` signature against separate `allowed_signers`, load without registry, and run hardened smoke test | Passed (2026-12-26) | `bin/check-supply-chain openehr-axa` (`cargo deny` + `cargo audit`, 253 deps) and `trivy image` + `trivy sbom` (233 SBOM packages scanned, 0 fixable HIGH/CRITICAL) passed; Ed25519 signature verified against separate `allowed_signers`; loaded from OCI archive without registry; runtime checked `65532:65532`, `read_only`, `cap_drop=ALL`, `no-new-privileges`, `tmpfs`, resource limits, `--secret`, `/_health/live`, `/_health/ready`, `/openehr/v1/metadata`, `401`, `201 PUT`, `200 GET`, `200 AQL`, graceful `SIGTERM`, and restart durability |
+| 3 | Independently trusted restore on a second host | Pending | The 2026-12-26 run signed and reloaded locally with a generated key. It did not demonstrate a transfer, independently provisioned trust, or a clean exit. The new restore job requires a fresh runner. |
 | 4 | Remaining provider dependencies | Documented above | GitHub Actions runners/helpers (replaceable via repo scripts), Fedora RPM mirrors, crates.io (vendorable), Trivy DB (`ghcr.io`, mirrorable), MariaDB upstream Ubuntu base, Oracle Free (`ghcr.io/gvenzl`), proprietary MSSQL (`mcr.microsoft.com`) |
