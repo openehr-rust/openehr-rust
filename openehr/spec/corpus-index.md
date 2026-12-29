@@ -119,6 +119,7 @@ A reverse index from a requirement or finding id to where [`corpus.md`](corpus.m
 | `A-172` | `corpus.md` | Run 12 — 2026-12-24, whole archetypes (`K15.35`, `K15.36`) | `A-172` for 99 (106 `.adls` files begin with the mark; 7 were refused for another reason first). ... |
 | `A-172` | `corpus.md` | Run 13 — 2026-12-24, descriptions (`K15.37`) | - Crate: 0.17.0 plus `K15.35`–`K15.37` and `A-170`–`A-172`. |
 | `A-187` | `corpus.md` | Run 20 — 2026-12-29, optional alternatives (`K15.43`) | `CLUSTER.move-joint` and `CLUSTER.move-spine` \| Still refused. Each redirects a `use_node` to a d... |
+| `A-189` | `corpus.md` | Run 22 — 2026-12-29, redefined reference targets | referenced object with a separate local count (`A-189`). |
 | `W-40` | `corpus.md` | Run 18 — 2026-12-29, per-file regression check | runners' verdicts. After the input handling fix (`W-40`), a fresh checkout |
 | `W-40` | `json_corpus.md` | Run 4 — 2026-12-29, SDK regression check | the input handling fix (`W-40`). Fourteen parsed cleanly, 15 parsed with |
 | `D3.7a` | `json_corpus.md` | Run 1 — 2026-09-05 | `Value_is_rubric` \| 1 \| `my_spanish_template_v0_COMPOSITION_EXAMPLE.json`, declared `language: es... |
@@ -143,6 +144,7 @@ A reverse index from a requirement or finding id to where [`corpus.md`](corpus.m
 | `K15.40` | `corpus.md` | Run 15 — 2026-12-24, ordering markers (`K15.40`) | - Crate: 0.18.0 plus `K15.39` and `K15.40`. |
 | `K15.40` | `corpus.md` | Run 15 — 2026-12-24, ordering markers (`K15.40`) | which cannot be seen without the parent (`K15.40`). |
 | `K15.43` | `corpus.md` | Run 16 — 2026-12-24, merging with the parent (`K15.43`) | - Crate: 0.18.0 plus `K15.39`–`K15.43`. |
+| `K15.43` | `corpus.md` | Run 22 — 2026-12-29, redefined reference targets | The local tests for `K15.43` cover unique replacements and exclusion of a |
 | `K15.44` | `corpus.md` | Run 17 — 2026-12-24, slot assertions and regular expressions (`K15.45`, `K15.46`) | - Crate: 0.19.0 plus `K15.44`–`K15.46`. |
 | `K15.46` | `corpus.md` | Run 17 — 2026-12-24, slot assertions and regular expressions (`K15.45`, `K15.46`) | - Crate: 0.19.0 plus `K15.44`–`K15.46`. |
 | `K15.47` | `corpus.md` | Run 19 — 2026-12-29, annotations (`K15.47`) | The focused crate reports on metadata separately under `K15.47`. |

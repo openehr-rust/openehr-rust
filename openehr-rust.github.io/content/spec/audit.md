@@ -15,7 +15,7 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**187 findings, 187 in the table below: 24 High, 96 Medium, 67 Low. 179 fixed or
+**188 findings, 188 in the table below: 25 High, 96 Medium, 67 Low. 180 fixed or
 classified, 8 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
@@ -282,6 +282,7 @@ in the documentation, which is the class this register most exists to catch.
 | A-186 | Medium | The new `ResourceAnnotations` reader in `d216096` rejected JSON with extra members, including `_type`, contrary to `J9.9`. | **fixed** 2026-12-29: ignore unmodelled JSON fields. Duplicate modelled keys still fail and the ODIN reader still refuses unknown groups (`K15.47`). Unreleased |
 | A-187 | Medium | A redefinition of a `use_node` with a different target was refused as a change of meta-type (`VSONT`). Both objects are proxies. The same misdiagnosis applied to a restated proxy with changes below it. | **fixed** 2026-12-29: report these changes as unsupported at the proxy's path (`K15.43`, corpus run 20). Narrowing has yet to be established |
 | A-188 | Medium | Flattening a `use_node` could infer the target's count from the reference's container. A child could replace a reference to an `ELEMENT` under cardinality `0..1` with two elements, or even a `CLUSTER` where the reference named `ITEM`. The final lookup also accepted references to other references. | **fixed** 2026-12-29: resolve one complex target and its owner, check both classes, and preserve deferred bounds (`K15.32`, `K15.41`, `K15.43`). Affects 0.20.1 |
+| A-189 | High | Excluding a target erased the constraints of a `use_node` that still permitted a member by its own count. On `1f9a116`, a Boolean passed where the parent allowed only text. Earlier validation reported the reference as unchecked. | **fixed** 2026-12-29: copy the original constraints to the live reference before returning the flat form, or refuse where they cannot be preserved (`K15.13`, `K15.43`). The false pass was unreleased |
 
 
 ---
@@ -2464,7 +2465,9 @@ blocks `K15.10`. Template expansion and operational templates
 2026-12-24: an archetype is merged with its parents, and what cannot be merged is
 refused (`K15.43`, `K15.44`). Since 2026-12-29 optional alternatives can
 share one upper bound after the parent node is removed (corpus run 20).
-Other shared counts and redirected proxies still limit `K15.11`.
+A reference now follows a unique replacement even along a nested path.
+Other shared counts, ambiguous replacements, and copying an excluded
+target containing further references still limit `K15.11` (`A-189`).
 Validation now checks local references against the current flat definition
 (`A-188`), including a definition retrieved for a slot filler.
 This crate can tell you whether a

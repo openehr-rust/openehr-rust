@@ -1604,6 +1604,9 @@ an external system is listed separately below.
       predecessor "went stale as capability was added underneath it" and
       that is `W0.4` read backwards. — **S**, recurring
 
+      **2026-12-29 pass** after corpus run 22. Updated `A-40` and
+      the `K15.43` tests for replaced and excluded reference targets.
+
       **2026-12-29 pass** after corpus run 21. Updated `A-40`, the
       validation tests in the matrix, and the old multiplicity assumption
       in `K15.32` to agree with `K15.39`.
@@ -1718,10 +1721,15 @@ an external system is listed separately below.
       2026-12-24: `include` and `exclude` are evaluated, and so are the regular
       expressions of a `C_STRING`.
 - [ ] **The rest of flattening** (`K15.11`), including shared counts outside
-      the optional case and redirected `use_node` references (`K15.43`). — **M**
+      the optional case, ambiguous replacements, and references inside
+      excluded targets (`K15.43`). — **M**
+      - [x] 2026-12-29, follow a unique replacement at each step of a
+        `use_node` path. Preserve constraints at a locally counted reference
+        when the target is excluded (`A-189`). ADL 2 §9.5.6 leaves explicit
+        retargeting outside the language.
       - [x] 2026-12-29, resolve local `use_node` targets during validation
         and check the target's class and inherited count during flattening
-        (`A-188`). Redirecting a reference still requires proof of narrowing.
+        (`A-188`).
       - [x] 2026-12-29, multiple optional replacements of one optional
         container member share its upper bound through later merges and
         JSON round trips. Corpus run 20 merged 212 of 267, including all
@@ -1932,6 +1940,9 @@ an external system is listed separately below.
         reader and optional alternatives. Of 55 `openehr` mutants, 46 were
         caught and nine did not compile. Of 24 `openehr-archetype` mutants,
         17 were caught and seven did not compile. None survived or timed out.
+      - [x] 2026-12-29, the deferred `openehr` change from `496fd8e`
+        through `1f9a116`. Of 49 mutants, 33 were caught and 16 did not
+        compile. None survived or timed out.
 - [ ] **Reply on issue #3** (the FerroEHR author), open since 2026-09-01; the
       last comment is the owner's. — **S**, owner
 

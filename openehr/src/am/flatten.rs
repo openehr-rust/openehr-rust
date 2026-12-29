@@ -25,7 +25,8 @@
 //! - A set of nodes that replaces one node, where the count the parent asks
 //!   can no longer be stated.
 //! - A `use_node` whose target the child has replaced by several nodes, or
-//!   which the child redirects to a different target.
+//!   which the child redirects to a different target. A locally counted
+//!   reference to an excluded object with nested references is also refused.
 
 use crate::am::archetype::{Archetype, terminology_constraints};
 use crate::am::archetype_hrid::names;
@@ -40,6 +41,7 @@ use crate::am::slot;
 use crate::error::ParseError;
 use core::fmt;
 use core::mem::discriminant;
+use std::collections::BTreeMap;
 
 /// Why a specialised archetype was not merged with its parent.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -200,9 +202,7 @@ pub fn flatten(child: &Archetype, parent: &Archetype) -> Result<Archetype, Flatt
     definition.node_id.clone_from(&root.node_id);
     root.rm_type_name.clone_into(&mut definition.rm_type_name);
 
-    for proxy in proxies(definition.attributes()) {
-        proxy_target(&definition, proxy)?;
-    }
+    update_references(parent_root, &mut definition)?;
     let named = terminology_constraints(definition.attributes(), definition.attribute_tuples());
     let terminology = child
         .terminology()
@@ -276,8 +276,16 @@ pub(super) fn proxy_target<'a>(
     root: &'a CComplexObject,
     proxy: &CComplexObjectProxy,
 ) -> Result<(&'a CAttribute, &'a CComplexObject), FlattenError> {
+    resolve_target(root, proxy, None)
+}
+
+fn resolve_target<'a>(
+    root: &'a CComplexObject,
+    proxy: &CComplexObjectProxy,
+    rewritten: Option<&mut String>,
+) -> Result<(&'a CAttribute, &'a CComplexObject), FlattenError> {
     let path = proxy.target_path();
-    let Some((owner, target)) = find(root, path) else {
+    let Some((owner, target)) = find(root, path, rewritten) else {
         return unsupported(
             "a use_node target missing or ambiguous in the flat tree",
             path,
@@ -296,7 +304,13 @@ pub(super) fn proxy_target<'a>(
 }
 
 /// Each step must identify one node. Omitted codes work only for a sole child.
-fn find<'a>(root: &'a CComplexObject, path: &str) -> Option<(&'a CAttribute, &'a CObject)> {
+/// Only flattening can request a rewritten path. Validation always requires
+/// an exact match in the flat form.
+fn find<'a>(
+    root: &'a CComplexObject,
+    path: &str,
+    mut rewritten: Option<&mut String>,
+) -> Option<(&'a CAttribute, &'a CObject)> {
     let path = path.strip_prefix('/')?;
     if path.split('/').any(str::is_empty) {
         return None;
@@ -310,9 +324,32 @@ fn find<'a>(root: &'a CComplexObject, path: &str) -> Option<(&'a CAttribute, &'a
             .children()
             .iter()
             .filter(|node| id.is_none() || code(node) == id);
-        let node = matches.next()?;
+        let node = if let Some(node) = matches.next() {
+            node
+        } else {
+            rewritten.as_ref()?;
+            let id = id?;
+            let mut replacements = owner
+                .children()
+                .iter()
+                .filter(|node| code(node).and_then(NodeIdSyntax::redefined) == Some(id));
+            let only = replacements.next()?;
+            if replacements.next().is_some() {
+                return None;
+            }
+            only
+        };
         if owners.next().is_some() || matches.next().is_some() {
             return None;
+        }
+        if let Some(out) = &mut rewritten {
+            out.push('/');
+            out.push_str(name);
+            if id.is_some() {
+                out.push('[');
+                out.push_str(code(node)?);
+                out.push(']');
+            }
         }
         attributes = node.attributes();
         found = Some((owner, node));
@@ -330,6 +367,82 @@ fn proxies(attributes: &[CAttribute]) -> Vec<&CComplexObjectProxy> {
         out.extend(proxies(node.attributes()));
     }
     out
+}
+
+/// ADL 2 §9.5.6. Resolve every path against the same finished tree before
+/// changing any reference. Several references can share a target but only
+/// those with a local count survive an exclusion.
+fn update_references(
+    parent: &CComplexObject,
+    flat: &mut CComplexObject,
+) -> Result<(), FlattenError> {
+    let mut renamed = BTreeMap::new();
+    let mut excluded = BTreeMap::new();
+    for proxy in proxies(flat.attributes()) {
+        let path = proxy.target_path();
+        let mut new_path = String::new();
+        // A newly introduced path must already identify its target.
+        let rewrite = find(parent, path, None).is_some().then_some(&mut new_path);
+        let (_, target) = resolve_target(flat, proxy, rewrite)?;
+        if !new_path.is_empty() && new_path != path {
+            renamed.insert(path.to_owned(), new_path);
+        }
+        if target
+            .occurrences()
+            .is_some_and(MultiplicityInterval::is_prohibited)
+            && allows_local_occurrences(proxy)
+        {
+            // The excluded stub no longer holds the content constraints.
+            // An inline copy must not introduce new unresolved references.
+            let (_, original) = proxy_target(parent, proxy)?;
+            if original
+                .occurrences()
+                .is_some_and(MultiplicityInterval::is_prohibited)
+            {
+                return unsupported("a use_node target already excluded in the parent", path);
+            }
+            if !proxies(original.attributes()).is_empty() {
+                return unsupported("an excluded use_node target containing references", path);
+            }
+            excluded.insert(path.to_owned(), original);
+        }
+    }
+    if !renamed.is_empty() || !excluded.is_empty() {
+        apply_references(&mut flat.attributes, &renamed, &excluded);
+    }
+    Ok(())
+}
+
+fn allows_local_occurrences(proxy: &CComplexObjectProxy) -> bool {
+    proxy
+        .occurrences()
+        .is_some_and(|count| !count.is_prohibited())
+}
+
+fn apply_references(
+    attributes: &mut [CAttribute],
+    renamed: &BTreeMap<String, String>,
+    excluded: &BTreeMap<String, &CComplexObject>,
+) {
+    for node in attributes.iter_mut().flat_map(|a| &mut a.children) {
+        match node {
+            CObject::Complex(object) => apply_references(&mut object.attributes, renamed, excluded),
+            CObject::Proxy(proxy) => {
+                if let Some(&source) = excluded.get(proxy.target_path())
+                    && allows_local_occurrences(proxy)
+                {
+                    let mut copy = source.clone();
+                    copy.node_id.clone_from(&proxy.node_id);
+                    copy.occurrences.clone_from(&proxy.occurrences);
+                    copy.sibling_order = None;
+                    *node = CObject::Complex(copy);
+                } else if let Some(path) = renamed.get(proxy.target_path()) {
+                    proxy.target_path.clone_from(path);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// The counts both allow, or `None` where there is none.

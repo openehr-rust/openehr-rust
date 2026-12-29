@@ -815,6 +815,16 @@ specialisations still redirect references to different objects. The
 merger still refuses those edits. This corpus measures merging only.
 The record checks in `archetype_matching` exercise resolved references.
 
+## Run 22 — 2026-12-29, redefined reference targets
+
+Compared the full merge reports from `1f9a116` and the working tree on
+the same inputs as run 21. All 267 rows were identical, including the
+reasons and paths of refusals. The two `CLUSTER.move` fixtures explicitly
+redirect a proxy to a different sibling, outside ADL 2 §9.5.6. Neither
+is a reference following the redefinition of its existing target.
+The local tests for `K15.43` cover unique replacements and exclusion of a
+referenced object with a separate local count (`A-189`).
+
 ## Trademarks
 
 openEHR® is the registered trademark of the openEHR Foundation and is used

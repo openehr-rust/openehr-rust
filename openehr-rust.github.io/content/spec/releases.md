@@ -44,6 +44,10 @@ For `K15.32` and `K15.41`, checked `use_target_occurrences`, `VUNT`,
 and `VUNP` on 2026-12-29 against
 [AOM2 2.3.0 §4.5.9](https://specifications.openehr.org/releases/AM/Release-2.3.0/AOM2.html#_c_complex_object_proxy_class).
 
+For `K15.43`, checked target redefinition, exclusion, and the limit on
+retargeting on 2026-12-29 against
+[ADL 2.3.0 §9.5.6](https://specifications.openehr.org/releases/AM/Release-2.3.0/ADL2.html#_internal_reference_proxy_object_redefinition).
+
 For `K15.43`, the rules on redefinitions and proxy types (`VSONCO`,
 `VSONT`, `VSUNT`) were checked on 2026-12-29 against
 [AOM2 2.3.0](https://specifications.openehr.org/releases/AM/Release-2.3.0/AOM2.html#_c_object_class).

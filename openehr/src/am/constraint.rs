@@ -1731,7 +1731,7 @@ pub struct CComplexObjectProxy {
     rm_type_name: String,
     pub(super) node_id: Option<String>,
     pub(super) occurrences: Option<MultiplicityInterval>,
-    target_path: String,
+    pub(super) target_path: String,
     /// `C_OBJECT.sibling_order`. See [`CObject::sibling_order`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) sibling_order: Option<SiblingOrder>,

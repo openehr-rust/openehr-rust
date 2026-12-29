@@ -465,6 +465,19 @@ before the code does.
     a reference with an inline object, check conformance to the target's
     class as well as the reference's class (`VSUNT`). Preserve any count
     inferred from the target's stated cardinality (`K15.32`).
+  - An inherited reference follows the target's specialisation
+    ([ADL 2 §9.5.6](https://specifications.openehr.org/releases/AM/Release-2.3.0/ADL2.html#_internal_reference_proxy_object_redefinition)).
+    At each coded step, keep the original code if present. If it has
+    disappeared, the merger MUST follow a unique redefinition in that
+    attribute and write the resulting path to the flat form. The path in
+    the parent MUST remain unchanged. An ambiguous step is unsupported.
+    This applies only to paths that identified a target in the parent.
+  - Excluding a target also excludes a reference that uses its count.
+    Where the reference states its own positive upper bound or permits
+    unbounded repetition, the merger MUST preserve the original object's
+    content constraints at the reference, including its class and tuples.
+    Write the object inline with the reference's code and local count.
+    Refuse a case that cannot be preserved (`K15.13`). Added 2026-12-29.
   - The result MUST hold every rule an unspecialised archetype does, over all of
     its codes, and its terminology MUST define them in each language that both
     archetypes have.
@@ -478,14 +491,19 @@ before the code does.
   order is not known, such as two different regular expressions; nodes that
   replace one the parent counts, where neither the individual limits nor
   the optional alternatives rule can express the shared count; a
-  `use_node` to a node the child replaces; a redefinition of a `use_node` that
-  redirects it to another target (`VSUNT` permits the same meta-type, so this
-  MUST NOT be reported as a `VSONT` failure); a `use_node` restated with
-  changes below the reference; a node with no code; and a parent with
+  `use_node` with several possible replacement targets; a locally counted
+  reference whose excluded target contains further references or was
+  already excluded in the parent; a `use_node` restated with changes below
+  the reference; a node with no code; and a parent with
   Reference Model overlays. A path in the child that adds an attribute the parent does not state is
   accepted, though one of openEHR's own examples calls that a fault
   ([ambiguities](ambiguities.md)). No repository is read: the caller finds the
   parent, or uses `K15.44`. Added 2026-12-24.
+
+  ADL 2 §9.5.6 excludes explicit retargeting to a different object from
+  the language. The merger continues to refuse this edit as unsupported.
+  `VSUNT` permits a proxy to redefine a proxy, so this MUST NOT be
+  reported as a change of meta-type (`VSONT`).
 - **K15.44** **An archetype MUST be merged with its whole lineage or not at all.**
   `am::flatten_with_repository` takes each parent from the repository, up to one
   that is flat, and merges them from the top down (`K15.12`).

@@ -81,7 +81,8 @@ That leaves **13 of 47** open. The header, `language`, `definition` and
 Flattening is partial. With shared limits on optional alternatives,
 212 of 267 specialised archetypes in the pinned corpus merge (run 20).
 Validation follows local `use_node` references in those flat definitions.
-Redirected references remain unsupported during flattening.
+An inherited reference follows a unique replacement during flattening.
+The merger refuses ambiguous replacements and explicit redirects.
 Five runs of the external corpus (`openehr/spec/corpus.md`,
 `openEHR/adl-archetypes` at `093c77ea`) on 2026-09-03 and 2026-09-04
 took the `definition` reader

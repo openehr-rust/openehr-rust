@@ -776,8 +776,108 @@ fn a_reference_to_a_node_is_kept_or_written_out() {
         ),
         "unsupported /items[id2]/items"
     );
-    // The target is no longer there to be referred to.
-    assert_eq!(refused(parent, "CLUSTER[id2.1]"), "unsupported /items[id2]");
+    // The only replacement inherits the reference.
+    items(
+        parent,
+        "CLUSTER[id2.1]",
+        &format!(
+            "{} use_node CLUSTER[id4] /items[id2.1]",
+            target.replace("id2", "id2.1")
+        ),
+    );
+    assert_eq!(
+        refused(parent, "CLUSTER[id2.1] CLUSTER[id2.2]"),
+        "unsupported /items[id2]"
+    );
+}
+
+#[test]
+fn a_proxy_follows_a_unique_redefinition_at_each_step() {
+    let parent = "CLUSTER[id2] occurrences matches {0..1} matches {
+        items matches { ELEMENT[id3] occurrences matches {0..1} } }
+        use_node ELEMENT[id4] /items[id2]/items[id3]";
+    items(
+        parent,
+        "CLUSTER[id2.1] matches { items matches { ELEMENT[id3.1] } }",
+        &parent.replace("id2", "id2.1").replace("id3", "id3.1"),
+    );
+    // Keep a step with no code as written when it remains unambiguous.
+    let short = parent.replace("/items[id3]", "/items");
+    items(&short, "CLUSTER[id2.1]", &short.replace("id2", "id2.1"));
+    // Update the nested reference without changing the neighbouring slot.
+    let nested = "ELEMENT[id2] occurrences matches {0..1}
+        CLUSTER[id3] matches { items matches { use_node ELEMENT[id4] /items[id2]
+            allow_archetype CLUSTER[id5] } }";
+    items(nested, "ELEMENT[id2.1]", &nested.replace("id2", "id2.1"));
+    // An entirely new path is already exact in the child's tree.
+    let new = "ELEMENT[id0.1] use_node ELEMENT[id0.2] /items[id0.1]";
+    items("ELEMENT[id2]", new, &format!("ELEMENT[id2] {new}"));
+    // A new sibling does not take a reference from a node that stays.
+    let original = "ELEMENT[id2] use_node ELEMENT[id4] /items[id2]";
+    items(
+        original,
+        "ELEMENT[id2.1]",
+        &format!("ELEMENT[id2.1] {original}"),
+    );
+    assert_eq!(
+        refused(
+            "ELEMENT[id2]",
+            "ELEMENT[id0.1] use_node ELEMENT[id0.2] /items[id0]"
+        ),
+        "unsupported /items[id0]"
+    );
+}
+
+#[test]
+fn a_proxy_retains_its_constraints_when_its_target_is_excluded() {
+    let parent = build(
+        PARENT,
+        "CLUSTER[id1] matches { items matches {
+        ELEMENT[id2] occurrences matches {0..1} matches { value matches { DV_TEXT[id3] } }
+        use_node ITEM[id4] occurrences matches {1} /items[id2]
+        use_node ELEMENT[id5] /items[id2] } }",
+        "",
+    );
+    let change = child(
+        "CLUSTER[id1.1] matches { /items matches {
+        ELEMENT[id2] occurrences matches {0} } }",
+        "",
+    );
+    let flat = flatten(&change, &parent).unwrap();
+    let restored: Archetype = serde_json::from_str(&serde_json::to_string(&flat).unwrap()).unwrap();
+    let of = |ids: &[&str], value| broken(&restored, &cluster(ids, value));
+    assert_eq!(
+        restored.definition().attributes()[0].children()[1].rm_type_name(),
+        "ELEMENT"
+    );
+    assert_eq!(
+        of(&["id4"], r#"{"_type":"DV_BOOLEAN","value":true}"#),
+        ["/items[id4]/value[id3] Rm_type_name_matches"]
+    );
+    assert!(of(&["id4"], TEXT).is_empty());
+    assert_eq!(of(&[], TEXT), ["/items[id4] Occurrences"]);
+    assert_eq!(of(&["id4", "id5"], TEXT), ["/items[id5] Occurrences"]);
+    assert_eq!(of(&["id4", "id2"], TEXT), ["/items[id2] Occurrences"]);
+    assert_eq!(parent.node_ids(), ["id1", "id2", "id3", "id4", "id5"]);
+    assert_eq!(restored.node_ids(), ["id1.1", "id2", "id4", "id3", "id5"]);
+
+    // A reference with an explicit zero must stay excluded as well.
+    let zero = "use_node ELEMENT[id4] occurrences matches {0} /items[id2]";
+    items(
+        &format!("ELEMENT[id2] {zero}"),
+        "ELEMENT[id2] occurrences matches {0}",
+        &format!("ELEMENT[id2] occurrences matches {{0}} {zero}"),
+    );
+}
+
+#[test]
+fn a_proxy_cannot_copy_an_unavailable_target() {
+    let excluded = "CLUSTER[id2] occurrences matches {0}";
+    let local = "use_node CLUSTER[id0.1] occurrences matches {0..1} /items[id2]";
+    assert_eq!(refused(excluded, local), "unsupported /items[id2]");
+    let nested = "CLUSTER[id2] matches { items matches { use_node ELEMENT[id3] /items[id5] } }
+        use_node CLUSTER[id4] occurrences matches {1} /items[id2] ELEMENT[id5]";
+    assert_eq!(refused(nested, excluded), "unsupported /items[id2]");
 }
 
 #[test]
