@@ -74,7 +74,7 @@ Checked on 2026-12-07 (`aws-lc-sys` 0.47.0), CMake and NASM were not:
 
 | Target | Where | Without |
 | --- | --- | --- |
-| `aarch64-unknown-linux-gnu`, `-musl` | `rust:1.98-slim`, `rust:1.98-alpine` | CMake, NASM, `make`, `g++` (Alpine: Perl too) |
+| `aarch64-unknown-linux-gnu`, `-musl` | `rust:1.99-slim`, `rust:1.99-alpine` | CMake, NASM, `make`, `g++` (Alpine: Perl too) |
 | `aarch64-apple-darwin` | a Mac with Apple clang | CMake, NASM |
 | `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` | GitHub runners | CMake and NASM off the `PATH` |
 
