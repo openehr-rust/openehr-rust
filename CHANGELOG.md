@@ -16,8 +16,10 @@ together.
   to other references (`lib:A-188`).
 - Inherited `use_node` paths now follow a unique replacement. If the
   target is excluded, a reference with its own count keeps the target's
-  content constraints. The initial implementation could lose them and
-  accept a Boolean where text was required (`lib:A-189`).
+  content constraints and resolves nested references inside it (expanding
+  nested locally counted references to excluded targets, while refusing
+  cycles and missing targets). The initial implementation could lose them
+  and accept a Boolean where text was required (`lib:A-189`).
 
 - `openehr::am::flatten` preserves the shared limit when several optional
   alternatives replace one optional container member (`lib:K15.43`).

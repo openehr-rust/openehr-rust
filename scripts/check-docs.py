@@ -1536,12 +1536,18 @@ def check_changelog_is_current() -> int:
     """
     import subprocess
 
-    def git(*args: str) -> str:
-        return subprocess.run(
+    def git(*args: str) -> tuple[int, str, str]:
+        result = subprocess.run(
             ["git", *args], cwd=ROOT, capture_output=True, text=True, check=False
-        ).stdout.strip()
+        )
+        return result.returncode, result.stdout.strip(), result.stderr.strip()
 
-    release = git("log", "--format=%H", "-1", "--grep=^Record that .* is published")
+    code, release, err = git(
+        "log", "--format=%H", "-1", "--grep=^Record that .* is published"
+    )
+    if code != 0:
+        print(f"::error::git log failed ({code}): {err}")
+        return 1
     if not release:
         print(
             "::warning::no `Record that X is published` commit found, so this "
@@ -1604,10 +1610,11 @@ def check_released_findings_say_so() -> int:
 
     registers = ("openehr/spec/audit.md", "spec/audit.md", "spec/databases/audit.md")
 
-    def git(*args: str) -> str:
-        return subprocess.run(
+    def git(*args: str) -> tuple[int, str, str]:
+        result = subprocess.run(
             ["git", *args], cwd=ROOT, capture_output=True, text=True, check=False
-        ).stdout
+        )
+        return result.returncode, result.stdout, result.stderr.strip()
 
     def unreleased(text: str) -> dict[str, int]:
         """The findings whose row or section says "not released", by line."""
@@ -1621,15 +1628,23 @@ def check_released_findings_say_so() -> int:
                 found.setdefault(row.group(1) if row else section, number)
         return found
 
-    release = git(
+    code, release_out, err = git(
         "log", "--format=%H", "-1", "--grep=^Record that .* is published"
-    ).strip()
+    )
+    if code != 0:
+        print(f"::error::git log failed ({code}): {err}")
+        return 1
+    release = release_out.strip()
     if not release:
         print("::warning::no release commit found; no register's release status is checked")
         return 0
     bad = 0
     for register in registers:
-        then = unreleased(git("show", f"{release}:{register}"))
+        show_code, show_out, show_err = git("show", f"{release}:{register}")
+        if show_code != 0:
+            print(f"::error::git show {release}:{register} failed ({show_code}): {show_err}")
+            return 1
+        then = unreleased(show_out)
         for finding, line in unreleased((ROOT / register).read_text()).items():
             if finding in then:
                 print(

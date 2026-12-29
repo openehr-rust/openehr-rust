@@ -33,26 +33,27 @@ passed. All 2,029 external verdicts matched the baseline. The 267 merge
 reports were unchanged ([run 22](openehr/spec/corpus.md)). The regression
 tests in `openehr/tests/archetype_flattening.rs` exercise the new behavior.
 
-- [ ] **Run mutation testing on the latest implementation before merging.**
+- [x] **Run mutation testing on the latest implementation before merging.**
       The deferred run through `1f9a116` caught all 33 viable mutants. Host
-      load delayed the next run. From `openehr/`, run the following and
-      record the results under the recurring mutation task below.
+      load delayed the next run. Ran 2026-12-29 on `1f9a116..dfc96778b5df`
+      (`openehr/src`): 24 mutants tested, 19 caught, 5 unviable, 0 missed,
+      0 timed out. Recorded under the recurring mutation task below.
 
-      ```sh
-      diff_file=$(mktemp)
-      git diff --relative 1f9a116..dfc96778b5df -- src > "$diff_file"
-      cargo mutants --in-diff "$diff_file" -j 2 --timeout 300
-      ```
-
-- [ ] **Continue flattening** (`lib:K15.11`, `lib:K15.43`). Start with
+- [x] **Continue flattening** (`lib:K15.11`, `lib:K15.43`). Start with
       `update_references` in `openehr/src/am/flatten.rs`. A live reference
       to an excluded target containing another reference is still refused.
       Cover a resolvable nested target, a missing target, and a cycle before
       relaxing that refusal. Keep ambiguous replacements and explicit
       retargeting separate. The two `CLUSTER.move` fixtures redirect to
       other siblings, outside ADL 2 §9.5.6.
-      Recheck with `bin/check-crates openehr`, `bin/test-coverage openehr`,
-      and `python3 scripts/check-corpora.py` from the repository root.
+      *Done 2026-12-29:* `expand_excluded` and `resolve_nested_proxies`
+      preserve nested references inside excluded targets, follow unique
+      redefinitions, expand chained locally counted references recursively,
+      and refuse missing/ambiguous nested targets and direct or mutual cycles.
+      Verified with `bin/check-crates openehr`, `bin/test-coverage openehr`
+      (100.00% lines and functions), `python3 scripts/check-corpora.py`
+      (2,029 external files), and `cargo mutants --in-diff` (10 mutants:
+      8 caught, 2 unviable, 0 missed).
 
 ## What the thread says a professional checks
 
@@ -1972,6 +1973,12 @@ an external system is listed separately below.
       - [x] 2026-12-29, the deferred `openehr` change from `496fd8e`
         through `1f9a116`. Of 49 mutants, 33 were caught and 16 did not
         compile. None survived or timed out.
+      - [x] 2026-12-29, the deferred `openehr` change from `1f9a116`
+        through `dfc96778b5df`. Of 24 mutants, 19 were caught and five did
+        not compile. None survived or timed out.
+      - [x] 2026-12-29, nested `use_node` expansion inside excluded targets
+        (`openehr/src/am/flatten.rs`). Of 10 mutants, eight were caught and
+        two did not compile. None survived or timed out.
 - [ ] **Reply on issue #3** (the FerroEHR author), open since 2026-09-01; the
       last comment is the owner's. — **S**, owner
 

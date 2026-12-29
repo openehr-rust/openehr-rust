@@ -24,8 +24,8 @@ for manifest in */Cargo.toml; do
   root="${manifest%/Cargo.toml}"
   [[ "${root}" == *-fuzz ]] || roots+=("${root}")
 done
-if [[ "${#roots[@]}" -ne 10 ]]; then
-  echo "expected ten non-fuzz workspaces, found ${#roots[@]}" >&2
+if [[ "${#roots[@]}" -ne 14 ]]; then
+  echo "expected fourteen non-fuzz workspaces, found ${#roots[@]}" >&2
   exit 2
 fi
 
@@ -57,7 +57,7 @@ for minor in "${msrv}" "${n1}"; do
   echo "==> Rust ${toolchain}"
   for root in "${roots[@]}"; do
     echo "--> ${root}"
-    (cd "${root}" && cargo +"${toolchain}" check --locked --all-targets && cargo +"${toolchain}" test --locked) || failed=1
+    (cd "${root}" && rustup run "${toolchain}" cargo check --locked --all-targets && rustup run "${toolchain}" cargo test --locked) || failed=1
   done
 done
 exit "${failed}"

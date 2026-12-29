@@ -10,7 +10,9 @@ import unittest
 from unittest.mock import patch
 
 
-check = runpy.run_path(str(Path(__file__).with_name("check-docs.py")))["check_changelog_is_current"]
+docs = runpy.run_path(str(Path(__file__).with_name("check-docs.py")))
+check = docs["check_changelog_is_current"]
+check_released = docs["check_released_findings_say_so"]
 
 
 class ChangelogCheck(unittest.TestCase):
@@ -51,6 +53,15 @@ class ChangelogCheck(unittest.TestCase):
             verify(1)
             log.write_text("## Unreleased\n")
             verify(0)
+
+    def test_git_failure_is_an_error(self):
+        failed = subprocess.CompletedProcess(
+            ["git", "log"], 128, stdout="", stderr="fatal: cannot read config"
+        )
+        for fn in (check, check_released):
+            with patch("subprocess.run", return_value=failed), redirect_stdout(StringIO()) as out:
+                self.assertEqual(fn(), 1, out.getvalue())
+                self.assertIn("::error::", out.getvalue())
 
 
 if __name__ == "__main__":

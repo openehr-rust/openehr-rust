@@ -26,7 +26,8 @@
 //!   can no longer be stated.
 //! - A `use_node` whose target the child has replaced by several nodes, or
 //!   which the child redirects to a different target. A locally counted
-//!   reference to an excluded object with nested references is also refused.
+//!   reference to an excluded object that was already excluded in the parent or
+//!   forms a reference cycle is also refused.
 
 use crate::am::archetype::{Archetype, terminology_constraints};
 use crate::am::archetype_hrid::names;
@@ -393,22 +394,72 @@ fn update_references(
             && allows_local_occurrences(proxy)
         {
             // The excluded stub no longer holds the content constraints.
-            // An inline copy must not introduce new unresolved references.
-            let (_, original) = proxy_target(parent, proxy)?;
-            if original
-                .occurrences()
-                .is_some_and(MultiplicityInterval::is_prohibited)
-            {
-                return unsupported("a use_node target already excluded in the parent", path);
-            }
-            if !proxies(original.attributes()).is_empty() {
-                return unsupported("an excluded use_node target containing references", path);
-            }
-            excluded.insert(path.to_owned(), original);
+            // Expand the original object from the parent and resolve any
+            // nested references inside it against the flat tree.
+            let mut active = Vec::new();
+            let expanded = expand_excluded(parent, flat, proxy, &mut active)?;
+            excluded.insert(path.to_owned(), expanded);
         }
     }
     if !renamed.is_empty() || !excluded.is_empty() {
         apply_references(&mut flat.attributes, &renamed, &excluded);
+    }
+    Ok(())
+}
+
+fn expand_excluded(
+    parent: &CComplexObject,
+    flat: &CComplexObject,
+    proxy: &CComplexObjectProxy,
+    active: &mut Vec<*const CComplexObject>,
+) -> Result<CComplexObject, FlattenError> {
+    let path = proxy.target_path();
+    let (_, original) = proxy_target(parent, proxy)?;
+    if original
+        .occurrences()
+        .is_some_and(MultiplicityInterval::is_prohibited)
+    {
+        return unsupported("a use_node target already excluded in the parent", path);
+    }
+    let key = core::ptr::from_ref(original);
+    if active.contains(&key) {
+        return unsupported("a cyclic use_node target", path);
+    }
+    active.push(key);
+    let mut copy = original.clone();
+    resolve_nested_proxies(parent, flat, &mut copy.attributes, active)?;
+    active.pop();
+    Ok(copy)
+}
+
+fn resolve_nested_proxies(
+    parent: &CComplexObject,
+    flat: &CComplexObject,
+    attributes: &mut [CAttribute],
+    active: &mut Vec<*const CComplexObject>,
+) -> Result<(), FlattenError> {
+    for node in attributes.iter_mut().flat_map(|a| &mut a.children) {
+        match node {
+            CObject::Complex(object) => {
+                resolve_nested_proxies(parent, flat, &mut object.attributes, active)?;
+            }
+            CObject::Proxy(nested) => {
+                let path = nested.target_path();
+                let mut new_path = String::new();
+                let (_, target) = resolve_target(flat, nested, Some(&mut new_path))?;
+                if target
+                    .occurrences()
+                    .is_some_and(MultiplicityInterval::is_prohibited)
+                    && allows_local_occurrences(nested)
+                {
+                    let expanded = expand_excluded(parent, flat, nested, active)?;
+                    *node = CObject::Complex(inline_copy(&expanded, nested));
+                } else if new_path != path {
+                    nested.target_path = new_path;
+                }
+            }
+            _ => {}
+        }
     }
     Ok(())
 }
@@ -419,23 +470,27 @@ fn allows_local_occurrences(proxy: &CComplexObjectProxy) -> bool {
         .is_some_and(|count| !count.is_prohibited())
 }
 
+fn inline_copy(source: &CComplexObject, proxy: &CComplexObjectProxy) -> CComplexObject {
+    let mut copy = source.clone();
+    copy.node_id.clone_from(&proxy.node_id);
+    copy.occurrences.clone_from(&proxy.occurrences);
+    copy.sibling_order = None;
+    copy
+}
+
 fn apply_references(
     attributes: &mut [CAttribute],
     renamed: &BTreeMap<String, String>,
-    excluded: &BTreeMap<String, &CComplexObject>,
+    excluded: &BTreeMap<String, CComplexObject>,
 ) {
     for node in attributes.iter_mut().flat_map(|a| &mut a.children) {
         match node {
             CObject::Complex(object) => apply_references(&mut object.attributes, renamed, excluded),
             CObject::Proxy(proxy) => {
-                if let Some(&source) = excluded.get(proxy.target_path())
+                if let Some(source) = excluded.get(proxy.target_path())
                     && allows_local_occurrences(proxy)
                 {
-                    let mut copy = source.clone();
-                    copy.node_id.clone_from(&proxy.node_id);
-                    copy.occurrences.clone_from(&proxy.occurrences);
-                    copy.sibling_order = None;
-                    *node = CObject::Complex(copy);
+                    *node = CObject::Complex(inline_copy(source, proxy));
                 } else if let Some(path) = renamed.get(proxy.target_path()) {
                     proxy.target_path.clone_from(path);
                 }

@@ -681,26 +681,32 @@ mod tests {
             Stage::Dialect,
             Stage::LanguageSection,
             Stage::Language,
+            Stage::Description,
+            Stage::Annotations,
+            Stage::RepeatedSection,
             Stage::TerminologySection,
             Stage::Terminology,
             Stage::Archetype,
         ];
-        let names: Vec<String> = stages.iter().map(ToString::to_string).collect();
-        assert_eq!(
-            names,
-            [
-                "encoding",
-                "header",
-                "definition-section",
-                "definition",
-                "dialect",
-                "language-section",
-                "language",
-                "terminology-section",
-                "terminology",
-                "archetype"
-            ]
-        );
+        // Exhaustive match so adding a Stage variant fails to compile until tested.
+        for stage in stages {
+            let expected = match stage {
+                Stage::Encoding => "encoding",
+                Stage::Header => "header",
+                Stage::DefinitionSection => "definition-section",
+                Stage::Definition => "definition",
+                Stage::Dialect => "dialect",
+                Stage::LanguageSection => "language-section",
+                Stage::Language => "language",
+                Stage::Description => "description",
+                Stage::Annotations => "annotations",
+                Stage::RepeatedSection => "repeated-section",
+                Stage::TerminologySection => "terminology-section",
+                Stage::Terminology => "terminology",
+                Stage::Archetype => "archetype",
+            };
+            assert_eq!(stage.to_string(), expected);
+        }
     }
 
     #[test]

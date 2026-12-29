@@ -871,13 +871,112 @@ fn a_proxy_retains_its_constraints_when_its_target_is_excluded() {
 }
 
 #[test]
+fn a_proxy_to_an_excluded_target_resolves_nested_references() {
+    // A nested reference to a live target survives exclusion and follows a
+    // unique redefinition, including inside a nested complex object.
+    let parent = "CLUSTER[id2] matches { items matches {
+        CLUSTER[id3] matches { items matches {
+            use_node ELEMENT[id4] /items[id5]
+            allow_archetype CLUSTER[id6] } } } }
+        use_node CLUSTER[id7] occurrences matches {1} /items[id2]
+        ELEMENT[id5] occurrences matches {0..1} matches { value matches { DV_TEXT[id8] } }";
+    let expected = "CLUSTER[id2] occurrences matches {0}
+        CLUSTER[id7] occurrences matches {1} matches { items matches {
+            CLUSTER[id3] matches { items matches {
+                use_node ELEMENT[id4] /items[id5.1]
+                allow_archetype CLUSTER[id6] } } } }
+        ELEMENT[id5.1] occurrences matches {0..1} matches { value matches { DV_TEXT[id8] } }";
+    items(
+        parent,
+        "CLUSTER[id2] occurrences matches {0} ELEMENT[id5.1]",
+        expected,
+    );
+
+    // A nested locally counted reference to another excluded target expands
+    // recursively, while a deferred one stays pointed at the excluded stub.
+    let chained = "CLUSTER[id2] matches { items matches {
+        use_node ELEMENT[id3] occurrences matches {1} /items[id5]
+        use_node ELEMENT[id6] /items[id5] } }
+        use_node CLUSTER[id4] occurrences matches {1} /items[id2]
+        ELEMENT[id5] occurrences matches {0..1} matches { value matches { DV_TEXT[id7] } }";
+    let expected_chained = "CLUSTER[id2] occurrences matches {0}
+        CLUSTER[id4] occurrences matches {1} matches { items matches {
+            ELEMENT[id3] occurrences matches {1} matches { value matches { DV_TEXT[id7] } }
+            use_node ELEMENT[id6] /items[id5] } }
+        ELEMENT[id5] occurrences matches {0}";
+    items(
+        chained,
+        "CLUSTER[id2] occurrences matches {0} ELEMENT[id5] occurrences matches {0}",
+        expected_chained,
+    );
+
+    // A diamond (two live references inside an excluded target pointing to the
+    // same excluded object) is not a cycle and expands both cleanly.
+    let diamond = "CLUSTER[id2] matches { items matches {
+        use_node ELEMENT[id3] occurrences matches {1} /items[id5]
+        use_node ELEMENT[id4] occurrences matches {0..1} /items[id5] } }
+        use_node CLUSTER[id6] occurrences matches {1} /items[id2]
+        ELEMENT[id5] matches { value matches { DV_TEXT[id7] } }";
+    let expected_diamond = "CLUSTER[id2] occurrences matches {0}
+        CLUSTER[id6] occurrences matches {1} matches { items matches {
+            ELEMENT[id3] occurrences matches {1} matches { value matches { DV_TEXT[id7] } }
+            ELEMENT[id4] occurrences matches {0..1} matches { value matches { DV_TEXT[id7] } } } }
+        ELEMENT[id5] occurrences matches {0}";
+    items(
+        diamond,
+        "CLUSTER[id2] occurrences matches {0} ELEMENT[id5] occurrences matches {0}",
+        expected_diamond,
+    );
+}
+
+#[test]
 fn a_proxy_cannot_copy_an_unavailable_target() {
     let excluded = "CLUSTER[id2] occurrences matches {0}";
     let local = "use_node CLUSTER[id0.1] occurrences matches {0..1} /items[id2]";
     assert_eq!(refused(excluded, local), "unsupported /items[id2]");
-    let nested = "CLUSTER[id2] matches { items matches { use_node ELEMENT[id3] /items[id5] } }
-        use_node CLUSTER[id4] occurrences matches {1} /items[id2] ELEMENT[id5]";
-    assert_eq!(refused(nested, excluded), "unsupported /items[id2]");
+
+    // A nested reference whose target disappears when its owner is excluded.
+    let missing_nested = "CLUSTER[id2] matches { items matches {
+        ELEMENT[id3]
+        use_node ELEMENT[id4] /items[id2]/items[id3] } }
+        use_node CLUSTER[id5] occurrences matches {1} /items[id2]";
+    assert_eq!(
+        refused(missing_nested, excluded),
+        "unsupported /items[id2]/items[id3]"
+    );
+
+    // A nested reference whose target has ambiguous replacements.
+    let ambiguous_nested = "CLUSTER[id2] matches { items matches {
+        use_node ELEMENT[id3] /items[id5] } }
+        use_node CLUSTER[id4] occurrences matches {1} /items[id2]
+        ELEMENT[id5] occurrences matches {0..1}";
+    assert_eq!(
+        refused(
+            ambiguous_nested,
+            "CLUSTER[id2] occurrences matches {0} ELEMENT[id5.1] ELEMENT[id5.2]"
+        ),
+        "unsupported /items[id5]"
+    );
+
+    // Direct self-cycle inside an excluded target.
+    let self_cycle = "CLUSTER[id2] matches { items matches {
+        use_node CLUSTER[id3] occurrences matches {0..1} /items[id2] } }
+        use_node CLUSTER[id4] occurrences matches {1} /items[id2]";
+    assert_eq!(refused(self_cycle, excluded), "unsupported /items[id2]");
+
+    // Mutual cycle between two excluded targets.
+    let mutual_cycle = "CLUSTER[id2] matches { items matches {
+        use_node CLUSTER[id3] occurrences matches {0..1} /items[id4] } }
+        CLUSTER[id4] matches { items matches {
+        use_node CLUSTER[id5] occurrences matches {0..1} /items[id2] } }
+        use_node CLUSTER[id6] occurrences matches {1} /items[id2]";
+    assert_eq!(
+        refused(
+            mutual_cycle,
+            "CLUSTER[id2] occurrences matches {0} CLUSTER[id4] occurrences matches {0}"
+        ),
+        "unsupported /items[id2]"
+    );
 }
 
 #[test]

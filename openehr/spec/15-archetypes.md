@@ -475,9 +475,12 @@ before the code does.
   - Excluding a target also excludes a reference that uses its count.
     Where the reference states its own positive upper bound or permits
     unbounded repetition, the merger MUST preserve the original object's
-    content constraints at the reference, including its class and tuples.
-    Write the object inline with the reference's code and local count.
-    Refuse a case that cannot be preserved (`K15.13`). Added 2026-12-29.
+    content constraints at the reference, including its class and tuples,
+    and resolve any nested references inside it against the flat tree
+    (expanding nested locally counted references to excluded targets as
+    well). Write the object inline with the reference's code and local
+    count. Refuse a cyclic reference, an unresolvable nested target, or
+    any other case that cannot be preserved (`K15.13`). Added 2026-12-29.
   - The result MUST hold every rule an unspecialised archetype does, over all of
     its codes, and its terminology MUST define them in each language that both
     archetypes have.
@@ -492,8 +495,8 @@ before the code does.
   replace one the parent counts, where neither the individual limits nor
   the optional alternatives rule can express the shared count; a
   `use_node` with several possible replacement targets; a locally counted
-  reference whose excluded target contains further references or was
-  already excluded in the parent; a `use_node` restated with changes below
+  reference whose excluded target was already excluded in the parent or
+  forms a reference cycle; a `use_node` restated with changes below
   the reference; a node with no code; and a parent with
   Reference Model overlays. A path in the child that adds an attribute the parent does not state is
   accepted, though one of openEHR's own examples calls that a fault
