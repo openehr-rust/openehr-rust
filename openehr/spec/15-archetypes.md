@@ -104,13 +104,19 @@ before the code does.
   `C_ATTRIBUTE` — it MUST come from `effective_occurrences()`: lower bound
   `0`; upper bound the owning `C_ATTRIBUTE.cardinality`'s upper bound if
   one is set, else the Reference Model multiplicity of the owning attribute.
-  The crate has no table of Reference Model multiplicities; it MUST apply
-  the same rule its `C_ATTRIBUTE` constructors already commit to — an
-  attribute built without a cardinality is single-valued, multiplicity `1`
-  — and say so, rather than consult one it does not have. Added 2026-09-03
+  When no cardinality is stated, `K15.39` determines the multiplicity. A
+  single-valued attribute has upper bound `1`, and a container has no
+  upper bound. Added 2026-09-03
   (`A-71`), after the first external corpus run found the parser's refusal
   of an omitted `occurrences` to be two thirds of every refusal it made
   (`corpus.md`). Validation does not use that `1` against data: `K15.38`.
+
+  For a `use_node`, a local count MUST override the target's. Without one,
+  validation and flattening MUST take the target's effective count from
+  **its own** attribute, even when the reference belongs to a different
+  container. Resolving the count MUST leave the source tree unchanged
+  ([AOM2 §4.5.9](https://specifications.openehr.org/releases/AM/Release-2.3.0/AOM2.html#_c_complex_object_proxy_class),
+  `use_target_occurrences`). Clarified 2026-12-29.
 - **K15.38** **What an attribute constraint leaves unstated MUST be left to the
   Reference Model.** AOM2 sets `existence` "only if it overrides the underlying
   reference model or parent archetype" (`org.openehr.am.aom2.c_attribute.adoc`).
@@ -176,6 +182,15 @@ before the code does.
     else, where a repository has its parents, to one that names the nearest of them
     (amended 2026-12-24); or else to an open slot for its class. It MUST be checked
     against its own archetype, which asks for all that its parents do.
+  - A `use_node` in a flat archetype MUST apply the target object's class,
+    attributes, and tuples at the reference's own path. Resolve its absolute
+    path in the current archetype, including when that archetype is a slot
+    filler. Each step MUST identify one child. A step without a code is
+    sufficient only where the attribute has exactly one child.
+    The target MUST be a complex object of the reference's class or a
+    subclass (`VUNT`, `VUNP`). A proxy cannot target another proxy.
+    Where the target cannot be resolved, report the affected content and
+    any deferred count as unchecked (`K15.20`). Added 2026-12-29.
   - A data value carries neither. It MUST be checked against the alternatives for
     the class nearest its own: one for `DV_CODED_TEXT` holds a coded text, though
     another allows any `DV_TEXT` (`A-181`). Where several are for that class each
@@ -444,6 +459,12 @@ before the code does.
     limit, independently of unrelated siblings. It reports `Occurrences`
     at the replaced path, or an unchecked result when the count is uncertain.
     Added 2026-12-29.
+  - A merged reference MUST resolve to one compatible complex object in
+    the result (`K15.41`). Refuse a reference to another reference
+    (`VUNP`) or a target of an incompatible class (`VUNT`). When replacing
+    a reference with an inline object, check conformance to the target's
+    class as well as the reference's class (`VSUNT`). Preserve any count
+    inferred from the target's stated cardinality (`K15.32`).
   - The result MUST hold every rule an unspecialised archetype does, over all of
     its codes, and its terminology MUST define them in each language that both
     archetypes have.

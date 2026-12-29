@@ -1604,6 +1604,10 @@ an external system is listed separately below.
       predecessor "went stale as capability was added underneath it" and
       that is `W0.4` read backwards. — **S**, recurring
 
+      **2026-12-29 pass** after corpus run 21. Updated `A-40`, the
+      validation tests in the matrix, and the old multiplicity assumption
+      in `K15.32` to agree with `K15.39`.
+
       **2026-12-29 pass** after corpus run 20. Recorded the new shared
       limit in `A-40` and the `K15.43` tests in the matrix.
 
@@ -1715,6 +1719,9 @@ an external system is listed separately below.
       expressions of a `C_STRING`.
 - [ ] **The rest of flattening** (`K15.11`), including shared counts outside
       the optional case and redirected `use_node` references (`K15.43`). — **M**
+      - [x] 2026-12-29, resolve local `use_node` targets during validation
+        and check the target's class and inherited count during flattening
+        (`A-188`). Redirecting a reference still requires proof of narrowing.
       - [x] 2026-12-29, multiple optional replacements of one optional
         container member share its upper bound through later merges and
         JSON round trips. Corpus run 20 merged 212 of 267, including all

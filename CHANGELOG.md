@@ -7,6 +7,14 @@ together.
 
 ## Unreleased
 
+- Validation now follows `use_node` references to complex objects in a flat
+  archetype, including references inside a slot filler. Previously it
+  reported every reference as unchecked. Errors point to the reference
+  in the record. Unresolved targets still leave checks open.
+- Flattening previously allowed some replacements to widen the target's
+  class or occurrence limit. It now checks both and refuses references
+  to other references (`lib:A-188`).
+
 - `openehr::am::flatten` preserves the shared limit when several optional
   alternatives replace one optional container member (`lib:K15.43`).
   Flat JSON stores the replaced codes in `exclusive_redefinitions` and

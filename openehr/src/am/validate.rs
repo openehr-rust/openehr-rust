@@ -29,6 +29,11 @@
 //! alternative that allows its class is tried, and one it satisfies is enough
 //! (`K15.41`). A constraint on a class allows the classes that inherit from it.
 //!
+//! A `use_node` refers to a complex object inside this same flat archetype.
+//! Its class, attributes, and tuples apply at the reference's own path.
+//! Its count applies unless the reference states one locally. Unresolved
+//! references leave the affected checks unchecked (`K15.20`, `K15.32`).
+//!
 //! # `ARCHETYPE_SLOT` and `C_ARCHETYPE_ROOT`: resolved only with a repository
 //!
 //! [`validate_against_archetype`] never resolves either — there is nowhere
@@ -102,9 +107,10 @@
 use crate::am::archetype::Archetype;
 use crate::am::archetype_hrid::{ArchetypeHrid, names};
 use crate::am::constraint::{
-    ArchetypeSlot, CAttribute, CAttributeTuple, CComplexObject, CObject, CPrimitive,
-    CPrimitiveObject, CPrimitiveTuple, ConstraintStatus, NodeIdSyntax,
+    ArchetypeSlot, CAttribute, CAttributeTuple, CComplexObject, CComplexObjectProxy, CObject,
+    CPrimitive, CPrimitiveObject, CPrimitiveTuple, ConstraintStatus, NodeIdSyntax,
 };
+use crate::am::flatten::proxy_target;
 use crate::am::lineage::{LineageError, flatten_with_repository, retrieve, slots_for_a_parent};
 use crate::am::multiplicity::MultiplicityInterval;
 use crate::am::pattern;
@@ -269,13 +275,8 @@ impl RepositoryOptions {
 
 /// Accumulates violations and unchecked nodes while walking the two trees.
 ///
-/// `archetype_id` and `terminology` are **not** stored here — they are
-/// per-node-tree, and change when the walk crosses into a `C_ARCHETYPE_ROOT`
-/// filler resolved from a repository, which is an [`Archetype`] this
-/// `Ctx`'s own lifetime cannot be tied to (it is retrieved, and owned,
-/// partway through the walk). Passed as explicit arguments to every `walk_*`
-/// function instead, so each recursion carries whichever archetype it is
-/// actually inside.
+/// Pass the current archetype separately. A filler retrieved during the
+/// walk has its own definition and terminology, and a shorter lifetime.
 struct Ctx<'a> {
     repository: Option<&'a dyn ArchetypeRepository>,
     options: RepositoryOptions,
@@ -512,31 +513,30 @@ fn walk_definition(archetype: &Archetype, node: Node<'_>, path: &str, ctx: &mut 
         archetype.specialisation_depth().max(1)
     };
     let outer = core::mem::replace(&mut ctx.unmerged_depth, unmerged_depth);
-    walk_complex(
-        archetype.archetype_id(),
-        archetype.terminology(),
-        archetype.definition(),
-        node,
-        path,
-        ctx,
-    );
+    walk_complex(archetype, archetype.definition(), node, path, ctx);
     ctx.unmerged_depth = outer;
 }
 
 /// Checks every attribute constraint against the data reachable through it.
 fn walk_complex(
-    archetype_id: &ArchetypeHrid,
-    terminology: &ArchetypeTerminology,
+    archetype: &Archetype,
     constraint: &CComplexObject,
     node: Node<'_>,
     path: &str,
     ctx: &mut Ctx<'_>,
 ) {
     for attribute in constraint.attributes() {
-        walk_attribute(archetype_id, terminology, attribute, node, path, ctx);
+        walk_attribute(archetype, attribute, node, path, ctx);
     }
     for tuple in constraint.attribute_tuples() {
-        walk_attribute_tuple(archetype_id, terminology, tuple, node, path, ctx);
+        walk_attribute_tuple(
+            archetype.archetype_id(),
+            archetype.terminology(),
+            tuple,
+            node,
+            path,
+            ctx,
+        );
     }
 }
 
@@ -676,20 +676,18 @@ fn walk_attribute_tuple(
 
 /// One `C_ATTRIBUTE`: existence, cardinality, and each alternative beneath it.
 fn walk_attribute(
-    archetype_id: &ArchetypeHrid,
-    terminology: &ArchetypeTerminology,
+    archetype: &Archetype,
     attribute: &CAttribute,
     node: Node<'_>,
     path: &str,
     ctx: &mut Ctx<'_>,
 ) {
+    let archetype_id = archetype.archetype_id();
     let attr_path = format!("{path}/{}", attribute.rm_attribute_name());
     if let Some(parent) = attribute.differential_path() {
         // Differential form (`A-70`): the attribute belongs to the object
-        // `parent` names, not to `node`. Resolving that is flattening
-        // (`K15.11`), which does not exist here; reading `rm_attribute_name`
-        // under `node` would check the wrong object and could report a
-        // pass for it.
+        // `parent` names. Only flattening can resolve this path (`K15.43`).
+        // Reading it under `node` would check the wrong object.
         ctx.unchecked_detail(
             &attr_path,
             "C_ATTRIBUTE differential_path is not resolved (flattening, K15.11)",
@@ -741,15 +739,7 @@ fn walk_attribute(
     let alternatives = attribute.children();
     let assignments: Vec<_> = children
         .into_iter()
-        .map(|child| {
-            walk_child(
-                (archetype_id, terminology),
-                alternatives,
-                child,
-                &attr_path,
-                ctx,
-            )
-        })
+        .map(|child| walk_child(archetype, alternatives, child, &attr_path, ctx))
         .collect();
 
     // VSONCO counts record members, even when a member fits several
@@ -782,30 +772,42 @@ fn walk_attribute(
             Some(id) => format!("{attr_path}[{id}]"),
             None => attr_path.clone(),
         };
-        // `effective_occurrences`, not `occurrences`: an unstated value is
-        // AOM2's `Void`, inferred from this attribute (`K15.32`), and most
-        // real archetype nodes leave it unstated (`A-71`). Where the
-        // cardinality is unstated too, the inferred upper bound is the
-        // Reference Model's, which the data already keeps (`A-175`). An
-        // attribute not built by the parser may not say it is a container
-        // (`K15.39`), and `effective_occurrences` would then answer `1`.
-        let inferred_from_the_model =
-            alternative.occurrences().is_none() && attribute.cardinality().is_none();
-        match alternative.effective_occurrences(attribute) {
-            Some(_) if inferred_from_the_model => {}
-            Some(occurrences) => {
-                check_occurrences(ctx, archetype_id, &node_path, count, &occurrences);
+        // K15.32: a proxy inherits from the target's owner. With neither
+        // a stated count nor a cardinality the RM alone applies (K15.38).
+        let (owner, stated) = match alternative {
+            CObject::Proxy(proxy) if proxy.use_target_occurrences() => {
+                let Some((owner, target)) = resolve(archetype, proxy) else {
+                    ctx.unchecked(
+                        &node_path,
+                        "cannot resolve the referenced object's count (use_target_occurrences)",
+                    );
+                    continue;
+                };
+                (owner, target.occurrences())
             }
-            // Only a `C_COMPLEX_OBJECT_PROXY` reaches this: `use_target_occurrences()`
-            // defers to a target node this crate does not resolve, so the
-            // actual permitted count is unknown here, not merely unstated.
-            None => ctx.unchecked(
+            _ => (attribute, alternative.occurrences()),
+        };
+        if stated.is_some() || owner.cardinality().is_some() {
+            check_occurrences(
+                ctx,
+                archetype_id,
                 &node_path,
-                "occurrences is deferred to another node (use_target_occurrences), which \
-                 this crate does not resolve",
-            ),
+                count,
+                &owner.effective_occurrences(stated),
+            );
         }
     }
+}
+
+/// A differential definition may omit the target or constraints on it.
+fn resolve<'a>(
+    archetype: &'a Archetype,
+    proxy: &CComplexObjectProxy,
+) -> Option<(&'a CAttribute, &'a CComplexObject)> {
+    archetype
+        .is_flat()
+        .then(|| proxy_target(archetype.definition(), proxy).ok())
+        .flatten()
 }
 
 fn check_occurrences(
@@ -928,7 +930,7 @@ fn candidates(alternatives: &[CObject], node: Node<'_>) -> Candidates {
                     alternatives,
                     &those(&|alternative| {
                         matches!(alternative, CObject::Primitive(_))
-                            || allows_class(alternative, node)
+                            || allows_class(alternative.rm_type_name(), node)
                     }),
                 )
             },
@@ -954,8 +956,10 @@ fn candidates(alternatives: &[CObject], node: Node<'_>) -> Candidates {
         };
     }
     Candidates {
-        matched: those(&|a| matches!(a, CObject::Slot(_)) && allows_class(a, node)),
-        perhaps: those(&|a| matches!(a, CObject::ArchetypeRoot(_)) && allows_class(a, node)),
+        matched: those(&|a| matches!(a, CObject::Slot(_)) && allows_class(a.rm_type_name(), node)),
+        perhaps: those(&|a| {
+            matches!(a, CObject::ArchetypeRoot(_)) && allows_class(a.rm_type_name(), node)
+        }),
         unknown: None,
     }
 }
@@ -1010,10 +1014,9 @@ fn settle(
     }
 }
 
-/// Whether `node` is of the class `constraint` names, or of one that inherits
+/// Whether `node` is of the named class, or of one that inherits
 /// from it (`K15.41`). Generic parameters are not read (`A-150`).
-fn allows_class(constraint: &CObject, node: Node<'_>) -> bool {
-    let named = constraint.rm_type_name();
+fn allows_class(named: &str, node: Node<'_>) -> bool {
     let class = named.split_once('<').map_or(named, |(class, _)| class);
     rm_class_conforms_to(node.type_name(), class)
 }
@@ -1023,7 +1026,7 @@ fn allows_class(constraint: &CObject, node: Node<'_>) -> bool {
 /// Where several could be meant, each is tried. One that the member satisfies
 /// is what it is. Only when it breaks them all is that a violation.
 fn walk_child(
-    (archetype_id, terminology): (&ArchetypeHrid, &ArchetypeTerminology),
+    archetype: &Archetype,
     alternatives: &[CObject],
     child: Node<'_>,
     attr_path: &str,
@@ -1032,6 +1035,7 @@ fn walk_child(
     const INHERITED: &str = "no alternative here accepts this node, and the parent archetype, \
                              which is not merged in, may have one that does (K15.11)";
 
+    let archetype_id = archetype.archetype_id();
     let found = settle(
         candidates(alternatives, child),
         alternatives,
@@ -1073,19 +1077,12 @@ fn walk_child(
         && !matches!(alternatives[matched[0]], CObject::Primitive(_));
     if matched.len() == 1 && !inheritable {
         let only = &alternatives[matched[0]];
-        walk_object(archetype_id, terminology, only, child, attr_path, ctx);
+        walk_object(archetype, only, child, attr_path, ctx);
         assignment.satisfied = matched;
         return assignment;
     }
 
-    let trial = try_each(
-        (archetype_id, terminology),
-        alternatives,
-        &matched,
-        child,
-        attr_path,
-        ctx,
-    );
+    let trial = try_each(archetype, alternatives, &matched, child, attr_path, ctx);
     if !trial.satisfied.is_empty() {
         assignment.satisfied = trial.satisfied;
     } else if !trial.undecided.is_empty() {
@@ -1116,7 +1113,7 @@ struct Trial {
 /// Checks `child` against each of the alternatives `matched` lists, and leaves
 /// nothing of it in the report.
 fn try_each(
-    (archetype_id, terminology): (&ArchetypeHrid, &ArchetypeTerminology),
+    archetype: &Archetype,
     alternatives: &[CObject],
     matched: &[usize],
     child: Node<'_>,
@@ -1131,7 +1128,7 @@ fn try_each(
             ctx.unverified_provenance.len(),
         );
         let tried = &alternatives[at];
-        walk_object(archetype_id, terminology, tried, child, attr_path, ctx);
+        walk_object(archetype, tried, child, attr_path, ctx);
         let violated = ctx.violations.len() > before.0;
         let unchecked = ctx.unchecked.len() > before.1;
         ctx.violations.truncate(before.0);
@@ -1148,13 +1145,13 @@ fn try_each(
 
 /// One matched `C_OBJECT`: RM class, then its own kind of constraint.
 fn walk_object(
-    archetype_id: &ArchetypeHrid,
-    terminology: &ArchetypeTerminology,
+    archetype: &Archetype,
     constraint: &CObject,
     node: Node<'_>,
     path: &str,
     ctx: &mut Ctx<'_>,
 ) {
+    let archetype_id = archetype.archetype_id();
     let path = match constraint.node_id() {
         Some(id) => format!("{path}[{id}]"),
         None => path.to_owned(),
@@ -1171,45 +1168,57 @@ fn walk_object(
         // against the constraint kind instead, which is the check that can
         // fail honestly. So this arm comes before the class check below.
         CObject::Primitive(p) => {
-            walk_primitive(archetype_id, terminology, p.constraint(), node, &path, ctx);
+            walk_primitive(
+                archetype_id,
+                archetype.terminology(),
+                p.constraint(),
+                node,
+                &path,
+                ctx,
+            );
         }
         // Reported by `class_matches`; a node of another class has nothing
         // further to check.
-        _ if !class_matches(archetype_id, constraint, node, &path, ctx) => {}
-        CObject::Complex(c) => walk_complex(archetype_id, terminology, c, node, &path, ctx),
+        _ if !class_matches(archetype_id, constraint.rm_type_name(), node, &path, ctx) => {}
+        CObject::Complex(c) => walk_complex(archetype, c, node, &path, ctx),
         CObject::Slot(slot) => walk_slot(slot, node, archetype_id, &path, ctx),
         CObject::ArchetypeRoot(filled) => walk_archetype_root(filled, node, &path, ctx),
-        CObject::Proxy(proxy) => ctx.unchecked_detail(
-            &path,
-            "C_COMPLEX_OBJECT_PROXY: this crate does not resolve target_path against the \
-             archetype's own constraint tree",
-            proxy.target_path(),
-        ),
+        CObject::Proxy(proxy) => {
+            let Some((_, target)) = resolve(archetype, proxy) else {
+                ctx.unchecked_detail(
+                    &path,
+                    "C_COMPLEX_OBJECT_PROXY: cannot resolve the target in the flat archetype",
+                    proxy.target_path(),
+                );
+                return;
+            };
+            // VUNT allows the reference to name a superclass. The target
+            // still constrains the member, at the reference's own path.
+            if class_matches(archetype_id, target.rm_type_name(), node, &path, ctx) {
+                walk_complex(archetype, target, node, &path, ctx);
+            }
+        }
     }
 }
 
-/// Whether `node` is of the RM class `constraint` names, reporting it if not.
+/// Whether `node` is of the named RM class, reporting it if not.
 fn class_matches(
     archetype_id: &ArchetypeHrid,
-    constraint: &CObject,
+    class: &str,
     node: Node<'_>,
     path: &str,
     ctx: &mut Ctx<'_>,
 ) -> bool {
-    // `A-150`: a generic constraint type (`DV_INTERVAL<DV_COUNT>`) names its
-    // class and then its parameters, and a node answers with its class
-    // alone. The class must match; the parameters are carried, not checked,
-    // and the report says so rather than passing them silently (`K15.18`).
-    let parameters = constraint.rm_type_name().contains('<');
-    if !allows_class(constraint, node) {
+    // A-150: the class is checked but its generic parameters are not.
+    if !allows_class(class, node) {
         ctx.violation(archetype_id, path, "Rm_type_name_matches");
         return false;
     }
-    if parameters {
+    if class.contains('<') {
         ctx.unchecked_detail(
             path,
             "generic type parameters are carried but not checked against the data",
-            constraint.rm_type_name(),
+            class,
         );
     }
     true
@@ -2124,16 +2133,9 @@ mod tests {
         );
     }
 
-    /// `C_COMPLEX_OBJECT_PROXY`: resolving `target_path` against the
-    /// archetype's own constraint tree is not implemented (see
-    /// `CComplexObjectProxy`'s own module documentation), so a node it
-    /// governs is reported unchecked, never as passing — the same
-    /// `K15.20` discipline
-    /// `a_restricted_open_slots_filler_is_unchecked_not_silently_passed`
-    /// proves for the one real case `ARCHETYPE_SLOT` still cannot check
-    /// (`walk_slot`'s own module documentation covers the two it now can).
+    /// A reference to a missing node remains unchecked (`K15.20`).
     #[test]
-    fn a_proxy_is_reported_unchecked_never_as_passing() {
+    fn a_missing_proxy_target_is_reported_unchecked_never_as_passing() {
         let proxy = CObject::Proxy(
             CComplexObjectProxy::new(
                 "ELEMENT",
@@ -2158,7 +2160,7 @@ mod tests {
         );
     }
 
-    /// A proxy with no stated occurrences (`use_target_occurrences()`) is
+    /// A missing target with deferred occurrences (`use_target_occurrences()`) is
     /// unchecked twice over for one matched instance node: once from
     /// `walk_object`'s own Proxy handling (above), and once from the
     /// separate loop that checks how many times each alternative matched

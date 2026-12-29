@@ -15,7 +15,7 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**186 findings, 186 in the table below: 24 High, 95 Medium, 67 Low. 178 fixed or
+**187 findings, 187 in the table below: 24 High, 96 Medium, 67 Low. 179 fixed or
 classified, 8 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
@@ -281,6 +281,7 @@ in the documentation, which is the class this register most exists to catch.
 | A-185 | Medium | A `C_STRING` expression such as `/red/` allowed its own spelling as a literal, both in a record and as an assumed value. The shortcut in `5044464` tested equality before distinguishing expressions from literals. | **fixed** 2026-12-29: only literals take the shortcut (`K15.45`). Affects 0.20.1 |
 | A-186 | Medium | The new `ResourceAnnotations` reader in `d216096` rejected JSON with extra members, including `_type`, contrary to `J9.9`. | **fixed** 2026-12-29: ignore unmodelled JSON fields. Duplicate modelled keys still fail and the ODIN reader still refuses unknown groups (`K15.47`). Unreleased |
 | A-187 | Medium | A redefinition of a `use_node` with a different target was refused as a change of meta-type (`VSONT`). Both objects are proxies. The same misdiagnosis applied to a restated proxy with changes below it. | **fixed** 2026-12-29: report these changes as unsupported at the proxy's path (`K15.43`, corpus run 20). Narrowing has yet to be established |
+| A-188 | Medium | Flattening a `use_node` could infer the target's count from the reference's container. A child could replace a reference to an `ELEMENT` under cardinality `0..1` with two elements, or even a `CLUSTER` where the reference named `ITEM`. The final lookup also accepted references to other references. | **fixed** 2026-12-29: resolve one complex target and its owner, check both classes, and preserve deferred bounds (`K15.32`, `K15.41`, `K15.43`). Affects 0.20.1 |
 
 
 ---
@@ -2464,6 +2465,8 @@ blocks `K15.10`. Template expansion and operational templates
 refused (`K15.43`, `K15.44`). Since 2026-12-29 optional alternatives can
 share one upper bound after the parent node is removed (corpus run 20).
 Other shared counts and redirected proxies still limit `K15.11`.
+Validation now checks local references against the current flat definition
+(`A-188`), including a definition retrieved for a slot filler.
 This crate can tell you whether a
 `COMPOSITION` conforms to an archetype it already holds in memory or can
 retrieve through a repository it is given, and still cannot tell you whether
@@ -3208,6 +3211,10 @@ a new defect. The one real gap in the same identifier is already on record:
 one this parent-identifier check adds.
 
 ## A-53 — `C_COMPLEX_OBJECT_PROXY` did not exist under any name
+
+**Update 2026-12-29.** The account below describes the original reader.
+Validation now resolves references in flat archetypes and reports unresolved
+targets as unchecked (`K15.41`, `A-188`).
 
 **Severity: Medium. Status: fixed, residual documented.**
 

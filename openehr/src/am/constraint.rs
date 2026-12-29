@@ -273,9 +273,8 @@ impl CAttribute {
     /// effective occurrences are inferred *from this attribute*
     /// ([`CObject::effective_occurrences`], `K15.32`) — `0..1` under a
     /// single-valued one — so it conforms by construction; for a proxy the
-    /// effective upper bound depends on a target this crate does not
-    /// resolve, so `VACSO` cannot be decided from the artefact alone, and
-    /// is not enforced rather than guessed at.
+    /// upper bound needs a target outside this constructor's scope.
+    /// The validator can resolve it in a flat archetype.
     ///
     /// # Examples
     ///
@@ -370,8 +369,8 @@ impl CAttribute {
     /// and is excluded from the `VACMCU` check: its inferred upper bound
     /// *is* this cardinality's upper bound ([`CObject::effective_occurrences`],
     /// `K15.32`), so it conforms by construction — or, for a
-    /// [`CComplexObjectProxy`], depends on a target this crate does not
-    /// resolve, the same reason [`Self::single`] gives.
+    /// [`CComplexObjectProxy`], depends on a target outside this
+    /// constructor's scope, as for [`Self::single`].
     ///
     /// # Examples
     ///
@@ -449,6 +448,22 @@ impl CAttribute {
         }
         attribute.cardinality = Some(cardinality);
         Ok(attribute)
+    }
+
+    /// AOM2's rule for a node or resolved target owned by this attribute.
+    pub(super) fn effective_occurrences(
+        &self,
+        stated: Option<&MultiplicityInterval>,
+    ) -> MultiplicityInterval {
+        if let Some(count) = stated {
+            return count.clone();
+        }
+        let upper = match self.cardinality() {
+            Some(cardinality) => cardinality.interval().upper(),
+            None if self.is_multiple() => None,
+            None => Some(1),
+        };
+        MultiplicityInterval::from_zero_to(upper)
     }
 
     /// Codes replaced by mutually exclusive alternatives during flattening.
@@ -605,8 +620,8 @@ impl CObject {
     /// default to fill in. Ask [`Self::effective_occurrences`] for the value
     /// that applies; on a [`CComplexObjectProxy`], `None` instead means
     /// `use_target_occurrences()`
-    /// (`org.openehr.am.aom2.c_complex_object_proxy.adoc`), a target this
-    /// crate does not resolve. *Corrected 2026-12-12 (`lib:A-114`): this
+    /// (`org.openehr.am.aom2.c_complex_object_proxy.adoc`), a target in the
+    /// enclosing archetype. *Corrected 2026-12-12 (`lib:A-114`): this
     /// text still said only a proxy could answer `None`, which was true
     /// before `A-71` made `occurrences` optional on every constructor.*
     #[must_use]
@@ -658,17 +673,12 @@ impl CObject {
     /// (`org.openehr.am.aom2.c_object.adoc`). `owner` is the attribute this
     /// node sits under (`K15.32`).
     ///
-    /// The Reference Model multiplicity is the one part this crate has no
-    /// table for. It uses the same rule [`CAttribute::single`] and
-    /// [`CAttribute::container`] already commit to: an attribute built
-    /// without a cardinality is single-valued, so its RM multiplicity is
-    /// `1`. Where that assumption is wrong the attribute was already built
-    /// wrong, before this function was asked.
+    /// With no cardinality the upper bound is unbounded for a container
+    /// and one for a single-valued attribute ([`CAttribute::is_multiple`]).
     ///
-    /// `None` only for a [`CComplexObjectProxy`] with no stated
-    /// occurrences: AOM2's `use_target_occurrences()` defers to a target
-    /// node this crate does not resolve, so the effective value is unknown
-    /// there, not inferred.
+    /// Returns `None` only for a [`CComplexObjectProxy`] with no local count.
+    /// Its target needs the enclosing flat archetype, which the validator
+    /// has and this method does not.
     ///
     /// # Examples
     ///
@@ -694,18 +704,10 @@ impl CObject {
     /// ```
     #[must_use]
     pub fn effective_occurrences(&self, owner: &CAttribute) -> Option<MultiplicityInterval> {
-        if let Some(stated) = self.occurrences() {
-            return Some(stated.clone());
-        }
-        if matches!(self, Self::Proxy(_)) {
+        if matches!(self, Self::Proxy(proxy) if proxy.use_target_occurrences()) {
             return None;
         }
-        let upper = match owner.cardinality() {
-            Some(cardinality) => cardinality.interval().upper(),
-            None if owner.is_multiple() => None,
-            None => Some(1),
-        };
-        Some(MultiplicityInterval::from_zero_to(upper))
+        Some(owner.effective_occurrences(self.occurrences()))
     }
 
     /// Whether `occurrences` is `{0}`: the node may not be there.
@@ -1722,9 +1724,8 @@ impl CArchetypeRoot {
 /// alongside `target_path` itself. [`CObject::occurrences`]'s own dispatcher
 /// widened to `Option<&MultiplicityInterval>` to carry this honestly rather
 /// than requiring every proxy to state a value AOM2 says it need not.
-/// **Resolving `target_path` to find the target's real occurrences is not
-/// implemented** — see [`crate::am::validate_against_archetype`]'s treatment
-/// of [`CObject::Proxy`].
+/// [`crate::am::validate_against_archetype`] resolves the target in a flat
+/// archetype and checks its constraints at the reference path (`K15.41`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CComplexObjectProxy {
     rm_type_name: String,
@@ -1744,11 +1745,8 @@ impl CComplexObjectProxy {
     /// something different on a proxy: not an inference from the owning
     /// attribute but `use_target_occurrences()` — "the target occurrences
     /// should be used" (`org.openehr.am.aom2.c_complex_object_proxy.adoc`)
-    /// instead of stating any locally. Resolving `target_path` to find that
-    /// value is not implemented, so [`CObject::effective_occurrences`]
-    /// answers `None` for exactly this case; see
-    /// [`crate::am::validate_against_archetype`]'s treatment of
-    /// [`CObject::Proxy`].
+    /// instead of stating any locally. [`CObject::effective_occurrences`]
+    /// leaves that case to the validator, which has the whole definition.
     ///
     /// # Errors
     ///
@@ -1831,8 +1829,7 @@ impl CComplexObjectProxy {
 
     /// Whether the target node's own occurrences should be used instead of
     /// this node's (AOM2's `use_target_occurrences()`: "`Result = (occurrences
-    /// = Void)`"). Resolving the target to find that value is not
-    /// implemented here.
+    /// = Void)`"). The validator resolves it in the flat definition.
     #[must_use]
     pub const fn use_target_occurrences(&self) -> bool {
         self.occurrences.is_none()
@@ -1840,10 +1837,8 @@ impl CComplexObjectProxy {
 
     /// The other node this one refers to, in archetype path notation
     /// (`org.openehr.am.aom2.c_complex_object_proxy.adoc`'s `target_path`).
-    /// Carried as written; resolving it against the archetype's own
-    /// constraint tree is not implemented (see
-    /// [`crate::am::validate_against_archetype`]'s treatment of
-    /// [`CObject::Proxy`]).
+    /// Carried as written. The validator resolves this absolute path
+    /// within the archetype containing the reference.
     #[must_use]
     pub fn target_path(&self) -> &str {
         &self.target_path
@@ -1970,7 +1965,7 @@ mod tests {
     /// stated value is returned as stated; an unstated one is `0..1` under
     /// a single-valued attribute, `0..upper` under a container, `0..*`
     /// under an open one; and a proxy that states nothing answers `None`,
-    /// because its value lives at a target this crate does not resolve.
+    /// because its value lives at a target outside the attribute.
     #[test]
     fn effective_occurrences_follows_aom2s_rule_and_defers_only_for_a_proxy() {
         let unstated = || {

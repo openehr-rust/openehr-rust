@@ -281,6 +281,75 @@ fn an_archetype_in_a_filled_slot_is_matched_by_the_archetype_it_names() {
     );
 }
 
+#[test]
+fn a_proxy_checks_the_target_at_the_reference_path() {
+    let rule = "use_node ITEM[id4] /items[id2]
+        ELEMENT[id2] occurrences matches {0..1} matches {
+            value matches { DV_TEXT[id3] } }";
+    assert_eq!(items(rule, &[element("id4", TEXT)]), NOTHING);
+    assert_eq!(
+        items(rule, &[element("id4", BOOLEAN)]),
+        ["! /items[id4]/value[id3] Rm_type_name_matches"]
+    );
+    assert_eq!(
+        items(rule, &[element("id4", TEXT), element("id4", TEXT)]),
+        ["! /items[id4] Occurrences"]
+    );
+    let overridden = rule.replace("ITEM[id4]", "ITEM[id4] occurrences matches {2}");
+    assert_eq!(items(&overridden, &[]), ["! /items[id4] Occurrences"]);
+    assert_eq!(
+        items(&overridden, &[element("id4", TEXT), element("id4", TEXT)]),
+        NOTHING
+    );
+    let wrong = filler(DEVICE).replacen(DEVICE, "id4", 1);
+    assert_eq!(
+        items(rule, &[wrong]),
+        ["! /items[id4] Rm_type_name_matches"]
+    );
+}
+
+#[test]
+fn a_proxy_uses_the_targets_container_and_the_fillers_own_tree() {
+    let nested = "CLUSTER[id2] matches { items cardinality matches {0..1; unordered}
+        matches { ELEMENT[id3] } } use_node ELEMENT[id4] /items[id2]/items";
+    let one = element("id4", TEXT);
+    assert_eq!(items(nested, std::slice::from_ref(&one)), NOTHING);
+    assert_eq!(
+        items(nested, &[one.clone(), one]),
+        ["! /items[id4] Occurrences"]
+    );
+    let required = "ELEMENT[id2] occurrences matches {1} use_node ELEMENT[id4] /items[id2]";
+    assert_eq!(
+        items(required, &[element("id2", TEXT)]),
+        ["! /items[id4] Occurrences"]
+    );
+
+    let rule = format!("use_archetype CLUSTER[id5, {DEVICE}]");
+    let device = "CLUSTER[id1] matches { items matches {
+        use_node ELEMENT[id2] /items[id3]
+        ELEMENT[id3] matches { value matches { DV_BOOLEAN[id4] } } } }";
+    assert_eq!(
+        resolved(&rule, device, &[filler(DEVICE)]),
+        ["! /items[id5]/items[id2]/value[id4] Rm_type_name_matches"]
+    );
+}
+
+#[test]
+fn an_unresolved_proxy_cannot_pass_a_record() {
+    for rule in [
+        "use_node ELEMENT[id4] /items[id4]",
+        "use_node ELEMENT[id4] /items[id2] CLUSTER[id2]",
+        "use_node ELEMENT[id4] /items CLUSTER[id2]",
+        "use_node ELEMENT[id4] /items[id2] use_node ELEMENT[id2] occurrences matches {0..1} /items[id4]",
+    ] {
+        assert_eq!(
+            items(rule, &[element("id4", TEXT)]),
+            ["? /items[id4]", "? /items[id4]"],
+            "{rule}"
+        );
+    }
+}
+
 /// A record has no place for a namespace, so the slot's is not compared. Here the
 /// filler is matched, and then not resolved for want of a repository.
 #[test]

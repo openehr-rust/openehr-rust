@@ -144,7 +144,7 @@
 //! definition's own root, which AOM2 fixes at exactly one and which has no
 //! owning attribute, is stated as [`crate::am::ROOT_OCCURRENCES`] when
 //! omitted; and a `use_node`'s `None` means `use_target_occurrences()`, a
-//! deferral to a target this crate does not resolve, not an inference.
+//! deferral to the target in the flat definition (`K15.32`).
 //! The corpus run that motivated this (`openehr/spec/corpus.md`) found the
 //! old refusal to be two thirds of every refusal over 1,972 real files.
 //!

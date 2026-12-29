@@ -40,6 +40,10 @@ The file-level provenance gap in the table remains. The sampled AM files
 changed after the tag and their revisions at the time of implementation
 are unknown.
 
+For `K15.32` and `K15.41`, checked `use_target_occurrences`, `VUNT`,
+and `VUNP` on 2026-12-29 against
+[AOM2 2.3.0 §4.5.9](https://specifications.openehr.org/releases/AM/Release-2.3.0/AOM2.html#_c_complex_object_proxy_class).
+
 For `K15.43`, the rules on redefinitions and proxy types (`VSONCO`,
 `VSONT`, `VSUNT`) were checked on 2026-12-29 against
 [AOM2 2.3.0](https://specifications.openehr.org/releases/AM/Release-2.3.0/AOM2.html#_c_object_class).

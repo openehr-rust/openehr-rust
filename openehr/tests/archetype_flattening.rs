@@ -759,7 +759,7 @@ fn a_reference_to_a_node_is_kept_or_written_out() {
             "allow_archetype CLUSTER[id2] use_node CLUSTER[id4] /items[id2]",
             &format!("CLUSTER[id4] {add}")
         ),
-        "unsupported /items[id4]"
+        "unsupported /items[id2]"
     );
     // A reference may leave out a code where there is one node, and only there.
     let nested = "CLUSTER[id2] matches { items matches { ELEMENT[id3] } }";
@@ -778,6 +778,87 @@ fn a_reference_to_a_node_is_kept_or_written_out() {
     );
     // The target is no longer there to be referred to.
     assert_eq!(refused(parent, "CLUSTER[id2.1]"), "unsupported /items[id2]");
+}
+
+#[test]
+fn a_proxy_needs_one_compatible_complex_target() {
+    let add = "ELEMENT[id0.1]";
+    for (target, expected) in [
+        ("CLUSTER[id2]", "VUNT"),
+        ("UNKNOWN_CLASS[id2]", "unsupported"),
+        ("use_node ELEMENT[id2] /items[id3]", "VUNP"),
+    ] {
+        let source = format!("use_node ELEMENT[id4] /items[id2] {target} ELEMENT[id3]");
+        assert_eq!(refused(&source, add), format!("{expected} /items[id2]"));
+    }
+    // An ambiguous or malformed path in a tree read from JSON must not
+    // quietly select the first matching node.
+    let parent = build(
+        PARENT,
+        "CLUSTER[id1] matches { items matches {
+        ELEMENT[id2] use_node ELEMENT[id4] /items[id2] } }",
+        "",
+    );
+    let child = child(
+        "CLUSTER[id1.1] matches { /items matches { ELEMENT[id0.1] } }",
+        "",
+    );
+    let check = |json: serde_json::Value, path: &str| {
+        let parent: Archetype = serde_json::from_value(json).unwrap();
+        assert_eq!(
+            flatten(&child, &parent).map_err(error).unwrap_err(),
+            format!("unsupported {path}")
+        );
+    };
+    let tree = serde_json::to_value(&parent).unwrap();
+    for path in ["items[id2]", "//items[id2]", "/items[id2]/"] {
+        let mut json = tree.clone();
+        json["definition"]["attributes"][0]["children"][1]["target_path"] = path.into();
+        check(json, path);
+    }
+    for duplicate_attribute in [true, false] {
+        let mut json = tree.clone();
+        let attributes = &mut json["definition"]["attributes"];
+        let values = if duplicate_attribute {
+            attributes
+        } else {
+            &mut attributes[0]["children"]
+        };
+        let values = values.as_array_mut().unwrap();
+        values.push(values[0].clone());
+        check(json, "/items[id2]");
+    }
+}
+
+#[test]
+fn a_proxy_cannot_widen_the_target_or_its_inferred_count() {
+    // With no limit on the target, writing it out invents none.
+    items(
+        "ELEMENT[id2] use_node ELEMENT[id4] /items[id2]",
+        "ELEMENT[id4]",
+        "ELEMENT[id2] ELEMENT[id4]",
+    );
+    // A stated count on the target wins over its owner's cardinality.
+    let explicit = "CLUSTER[id2] matches { items cardinality matches {0..3; unordered}
+        matches { ELEMENT[id3] occurrences matches {1} } }";
+    items(
+        &format!("{explicit} use_node ELEMENT[id4] /items[id2]/items[id3]"),
+        "ELEMENT[id4]",
+        &format!("{explicit} ELEMENT[id4] occurrences matches {{1}}"),
+    );
+    let nested = "CLUSTER[id2] matches { items cardinality matches {0..1; unordered}
+        matches { ELEMENT[id3] } } use_node ITEM[id4] /items[id2]/items[id3]";
+    assert_eq!(
+        refused(nested, "ELEMENT[id4] occurrences matches {0..2}"),
+        "VSONCO /items[id4]"
+    );
+    assert_eq!(refused(nested, "CLUSTER[id4]"), "VSONCT /items[id4]");
+    items(
+        nested,
+        "ELEMENT[id4]",
+        "CLUSTER[id2] matches { items cardinality matches {0..1; unordered}
+            matches { ELEMENT[id3] } } ELEMENT[id4] occurrences matches {0..1}",
+    );
 }
 
 #[test]

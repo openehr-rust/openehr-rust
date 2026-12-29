@@ -805,6 +805,16 @@ and three have a parent that fails to merge. The remaining three use
 unsupported features. Two redirect a reference and one changes a slot's
 assertions.
 
+## Run 21 — 2026-12-29, local references (`K15.32`, `K15.41`, `A-188`)
+
+Replayed the specialised archetypes from run 20 before and after adding
+the shared target lookup, using `496fd8e` as the starting point. The
+`OPENEHR_ADL_CORPUS_FLAT_REPORT` files were byte-identical for all 267
+paths, including the reasons for the 55 refusals. The two `CLUSTER.move`
+specialisations still redirect references to different objects. The
+merger still refuses those edits. This corpus measures merging only.
+The record checks in `archetype_matching` exercise resolved references.
+
 ## Trademarks
 
 openEHR® is the registered trademark of the openEHR Foundation and is used

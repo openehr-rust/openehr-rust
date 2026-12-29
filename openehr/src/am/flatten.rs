@@ -30,8 +30,8 @@
 use crate::am::archetype::{Archetype, terminology_constraints};
 use crate::am::archetype_hrid::names;
 use crate::am::constraint::{
-    ArchetypeSlot, CAttribute, CAttributeTuple, CComplexObject, CObject, CPrimitiveObject,
-    NodeIdSyntax, SiblingOrder,
+    ArchetypeSlot, CAttribute, CAttributeTuple, CComplexObject, CComplexObjectProxy, CObject,
+    CPrimitiveObject, NodeIdSyntax, SiblingOrder,
 };
 use crate::am::multiplicity::MultiplicityInterval;
 use crate::am::narrowing::{self, Fit};
@@ -200,10 +200,8 @@ pub fn flatten(child: &Archetype, parent: &Archetype) -> Result<Archetype, Flatt
     definition.node_id.clone_from(&root.node_id);
     root.rm_type_name.clone_into(&mut definition.rm_type_name);
 
-    let targets = targets(definition.attributes());
-    let gone = |path: &&String| find(&definition, path).is_none();
-    if let Some(gone) = targets.iter().find(gone) {
-        return unsupported("a use_node target the archetype replaces", gone);
+    for proxy in proxies(definition.attributes()) {
+        proxy_target(&definition, proxy)?;
     }
     let named = terminology_constraints(definition.attributes(), definition.attribute_tuples());
     let terminology = child
@@ -272,34 +270,64 @@ fn code(node: &CObject) -> Option<&str> {
     }
 }
 
-/// The object `path` leads to. A step without a code means the only node there.
-fn find<'a>(root: &'a CComplexObject, path: &str) -> Option<&'a CObject> {
+/// A reference must resolve to one complex object of the declared class
+/// or a subclass (VUNP, VUNT). Keep its owner for deferred occurrences.
+pub(super) fn proxy_target<'a>(
+    root: &'a CComplexObject,
+    proxy: &CComplexObjectProxy,
+) -> Result<(&'a CAttribute, &'a CComplexObject), FlattenError> {
+    let path = proxy.target_path();
+    let Some((owner, target)) = find(root, path) else {
+        return unsupported(
+            "a use_node target missing or ambiguous in the flat tree",
+            path,
+        );
+    };
+    let target = match target {
+        CObject::Complex(object) => object,
+        CObject::Proxy(_) => return invalid("VUNP", path),
+        _ => return unsupported("a use_node whose target is not a complex object", path),
+    };
+    match conforms(target.rm_type_name(), proxy.rm_type_name()) {
+        Some(true) => Ok((owner, target)),
+        Some(false) => invalid("VUNT", path),
+        None => unsupported("a use_node class of an unknown model", path),
+    }
+}
+
+/// Each step must identify one node. Omitted codes work only for a sole child.
+fn find<'a>(root: &'a CComplexObject, path: &str) -> Option<(&'a CAttribute, &'a CObject)> {
+    let path = path.strip_prefix('/')?;
+    if path.split('/').any(str::is_empty) {
+        return None;
+    }
     let mut attributes = root.attributes();
     let mut found = None;
     for (name, id) in steps(path)? {
-        let children = attributes
+        let mut owners = attributes.iter().filter(|a| a.rm_attribute_name() == name);
+        let owner = owners.next()?;
+        let mut matches = owner
+            .children()
             .iter()
-            .find(|attribute| attribute.rm_attribute_name() == name)?
-            .children();
-        let node = match (id, children) {
-            (Some(id), _) => children.iter().find(|node| code(node) == Some(id))?,
-            (None, [only]) => only,
-            (None, _) => return None,
-        };
+            .filter(|node| id.is_none() || code(node) == id);
+        let node = matches.next()?;
+        if owners.next().is_some() || matches.next().is_some() {
+            return None;
+        }
         attributes = node.attributes();
-        found = Some(node);
+        found = Some((owner, node));
     }
     found
 }
 
-/// Every path a `use_node` names.
-fn targets(attributes: &[CAttribute]) -> Vec<String> {
+/// Every `use_node` in a merged tree.
+fn proxies(attributes: &[CAttribute]) -> Vec<&CComplexObjectProxy> {
     let mut out = Vec::new();
     for node in attributes.iter().flat_map(CAttribute::children) {
         if let CObject::Proxy(proxy) = node {
-            out.push(proxy.target_path().to_owned());
+            out.push(proxy);
         }
-        out.extend(targets(node.attributes()));
+        out.extend(proxies(node.attributes()));
     }
     out
 }
@@ -726,7 +754,7 @@ impl<'a> Merge<'a> {
             return Ok(());
         }
         let id = code(node).unwrap_or_default();
-        let allowed = self.count(node, owner);
+        let allowed = self.count(node, owner)?;
         // The parent's own redefinitions of this node, which its count includes.
         let shares = parent.children().iter().any(|other| {
             code(other).and_then(NodeIdSyntax::redefined) == Some(id) && !other.is_excluded()
@@ -835,22 +863,18 @@ impl<'a> Merge<'a> {
 
     /// How many times a node of the parent may occur. A `use_node` that does not
     /// say takes its target's.
-    fn count(&self, node: &CObject, owner: &CAttribute) -> MultiplicityInterval {
-        let target = match node {
-            CObject::Proxy(proxy) if proxy.occurrences().is_none() => {
-                find(self.parent.definition(), proxy.target_path())
-            }
-            _ => None,
-        };
-        let stated = target.unwrap_or(node).occurrences().cloned();
-        stated.unwrap_or_else(|| {
-            let upper = match owner.cardinality() {
-                Some(cardinality) => cardinality.interval().upper(),
-                None if owner.is_multiple() => None,
-                None => Some(1),
-            };
-            MultiplicityInterval::from_zero_to(upper)
-        })
+    fn count(
+        &self,
+        node: &CObject,
+        owner: &CAttribute,
+    ) -> Result<MultiplicityInterval, FlattenError> {
+        if let CObject::Proxy(proxy) = node
+            && proxy.use_target_occurrences()
+        {
+            let (source, target) = proxy_target(self.parent.definition(), proxy)?;
+            return Ok(source.effective_occurrences(target.occurrences()));
+        }
+        Ok(owner.effective_occurrences(node.occurrences()))
     }
 
     /// Lays one change over one node of the parent: the class, the code, the
@@ -941,17 +965,20 @@ impl<'a> Merge<'a> {
                 CObject::Proxy(stated.clone())
             }
             (CObject::Proxy(proxy), None | Some(CObject::Complex(_))) => {
-                let target = find(self.parent.definition(), proxy.target_path());
-                let Some(CObject::Complex(target)) = target else {
-                    return unsupported("a use_node whose target is not an object", path);
-                };
+                let (owner, target) = proxy_target(self.parent.definition(), proxy)?;
                 let stated = match change.stated {
                     Some(CObject::Complex(stated)) => Some(stated),
                     _ => None,
                 };
                 let mut merged = self.object(target, stated, change.deeper, path)?;
                 if let Some(stated) = stated {
+                    class_conforms(stated.rm_type_name(), target.rm_type_name(), path)?;
                     stated.rm_type_name.clone_into(&mut merged.rm_type_name);
+                }
+                // Once written out, the object has a different owner. Do
+                // not lose an upper bound supplied by the target's container.
+                if merged.occurrences.is_none() && owner.cardinality().is_some() {
+                    merged.occurrences = Some(owner.effective_occurrences(None));
                 }
                 CObject::Complex(merged)
             }
