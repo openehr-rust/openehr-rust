@@ -123,8 +123,8 @@ it (`A-62`–`A-67`), leaving **16**. `K15.32` — an unstated `occurrences`
 stays unstated and is inferred only by AOM2's own rule — was added later
 that day and satisfied in the same commit (`A-71`), so it never joined the
 block. `K15.33` likewise arrived satisfied with `A-85`, and `K15.34` with
-`A-98`: 35 ids in §15, 16 of them still **spec**. On 2026-12-24 `K15.12` and
-`K15.13` followed, with `K15.43`, leaving **14**. `K15.44`–`K15.46` arrived satisfied.
+`A-98`: 34 ids in §15, 15 of them still **spec**, plus `S1.21`. On 2026-12-24 `K15.12` and
+`K15.13` followed, with `K15.43`, leaving **14** including `S1.21`. `K15.44`–`K15.46` arrived satisfied.
 They remain a large block of unsatisfied requirements this crate has carried
 since 2026-08-26, and they are counted here rather than described elsewhere so
 that the size of the gap is a number a reader can see.
@@ -181,7 +181,7 @@ Process requirements; they govern this specification rather than the code.
 | S1.13 | • | `canonical_json` round trip covers `DV_PARSABLE` and time specifications |
 | S1.14 | doc | `security` module header |
 | S1.15 | doc | `J9.15`; bounded by `canonical_json::reading_a_composition_stays_within_a_small_stack` |
-| S1.21 | spec | §15 in full — nineteen of the thirty-five ids it brought into scope are **•** and sixteen **spec** (`K15.32` to `K15.34` were each added already satisfied); **A-40** |
+| S1.21 | spec | §15 in full depends on all of its requirements. See the §15 assessment and **A-40** |
 | S1.16–S1.17 | • | `terminology::tests::the_codes_that_disagree_between_terminology_repositories_are_the_current_ones` |
 | S1.18 | — | declared departure: ISO 3166 and ISO 639 are not carried, so `COMPOSITION.Territory_valid` and `Language_valid` are not checked. Its closing requirement — that a caller can do the check instead — **is** verified: `guarantees::a_caller_can_read_every_code_the_crate_declines_to_check` (`A-19`) |
 | S1.19 | — | declared exclusion: no demographic repository, so the four `PARTY` graph invariants cannot be checked from a value in hand |
@@ -505,8 +505,8 @@ Process requirements; they govern this specification rather than the code.
 | Q12.13 | • | `aql::tests::parameters_are_collected_from_every_clause_and_deduplicated` |
 | Q12.14 | • | `guarantees::aql_catches_a_path_rooted_at_an_unbound_alias`, `aql::tests::check_validates_aliases_in_function_arguments_and_set_members`, `aql::tests::a_select_alias_used_as_a_path_root_is_named_as_one` (`A-163`, amended 2026-12-19) |
 | Q12.15 | • | `aql::tests::a_parsed_query_reparses_from_its_own_rendering`; `guarantees::aql_rendering_round_trips_through_the_parser`, which compares the **tree** and not only the text; cosmetic spacing difference noted in **A-05** |
-| Q12.15a | • | `guarantees::aql_rendering_round_trips_through_the_parser` over the `CONTAINS`/`OR` shapes that broke it (**A-37**) |
-| Q12.15c | • | `aql::tests::deeply_nested_or_chained_queries_fail_cleanly_instead_of_overflowing_the_stack`, `aql::tests::a_query_at_the_depth_limit_still_reparses_from_its_rendering`, `aql::tests::the_deepest_accepted_query_fits_on_a_small_stack` (1 MiB under `--release`, run by hand 2026-12-03) (**A-88**) |
+| Q12.15a | • | `guarantees::aql_rendering_round_trips_through_the_parser` over the `CONTAINS`/`OR` shapes that broke it (**A-37**), `aql::tests::a_rendering_parenthesises_only_where_the_grammar_needs_it` |
+| Q12.15c | • | `aql::tests::deeply_nested_or_chained_queries_fail_cleanly_instead_of_overflowing_the_stack`, `aql::tests::a_query_at_the_depth_limit_still_reparses_from_its_rendering`, `aql::tests::the_deepest_accepted_query_fits_on_a_small_stack` (2 MiB in debug, 1 MiB under `--release`, both run locally 2026-12-29), `aql::tests::pending_operators_share_the_depth_limit_with_their_operands` (**A-88**) |
 | Q12.15b | • | `guarantees::an_aql_string_literal_is_not_mangled_by_the_lexer` (**A-37**) |
 
 ## §13 Conformance testing — `T13`
@@ -529,8 +529,9 @@ Process requirements; they govern this specification rather than the code.
 
 ## §15 Archetypes and templates — `K15`
 
-The section was added on 2026-08-26 when `S1.4` was withdrawn. **Nineteen
-ids were satisfied and sixteen were not** at `K15.34`; the rows below are current:
+The section was added on 2026-08-26 when `S1.4` was withdrawn. On
+2026-12-29 the rows below leave 13 of the 46 archetype requirements
+marked **spec**. The additional **spec** row in §1 is `S1.21`.
 `openehr::am` is the AOM2 object model,
 `openehr::am::validate` (2026-08-30) checks a Reference Model instance against
 an `Archetype` already held in memory, `openehr::am::repository` plus
@@ -557,7 +558,7 @@ off **spec** when the code implements it *and* a named test exercises it
 | --- | --- | --- |
 | K15.1 | • | `am::archetype::tests::a_definition_constraining_the_wrong_rm_class_is_refused`, `…a_node_needs_a_term_under_a_container_and_nowhere_else`, `…a_code_specialised_deeper_than_its_archetype_is_refused`, `…a_terminology_constraint_naming_an_undefined_ac_code_is_refused`; `am::constraint::tests::two_constraints_on_one_attribute_are_refused` |
 | K15.2 | • | `archetype_model::the_targeted_archetype_model_release_is_named`; `am::AM_RELEASE` is 2.3.0 and an artefact's own declared versions round-trip unenforced |
-| K15.3 | • | `archetype_model::an_archetype_round_trips_through_json_unchanged`, `…a_constraint_this_crate_cannot_model_survives_rather_than_disappearing`. **Scope:** the only serialisation this crate accepts today is its own JSON. ADL and the AM ITS forms are `K15.5`, `K15.8`, and `K15.16`, all below |
+| K15.3 | • | `archetype_model::an_archetype_round_trips_through_json_unchanged`, `…a_constraint_this_crate_cannot_model_survives_rather_than_disappearing`. **Scope:** this round trip covers the crate's own JSON. The ADL section readers are assessed separately below |
 | K15.4 | • | `archetype_model::an_archetype_is_constructible_without_a_parser` |
 | K15.5 | spec | ADL 2 in full. `am::adl2::parse_header` (the header) and `am::cadl::parse_definition` (`definition`'s own `c_complex_object` — every node kind, `A-62`–`A-67`, `A-72`–`A-77`, `A-148`–`A-150`, `K15.40`) read two sections, `K15.35` two more and `K15.37` the `description`; the first four build an `Archetype`. No reader for `rules`, `annotations` or `component_terminologies`, and no function that reads a file whole — **A-40** |
 | K15.6–K15.7 | • | `am::cadl::tests::a_slot_assertion_using_a_quoted_string_instead_of_a_regex_is_refused`, `…an_unterminated_contained_regexp_is_refused_naming_it`, `…an_unwrapped_intervals_kind_is_decided_by_its_first_bounds_token` (its three refusals; three temporal ones became parses with `A-149`), `…malformed_primitives_and_slots_are_refused` (malformed generic types and ADL 1.4's ODIN block, `A-150`), `…trailing_content_after_the_root_is_refused`, `…a_name_that_is_not_an_identifier_is_refused_by_name`, `…a_tuple_over_something_that_is_not_an_attribute_name_is_refused` (`A-168`), `…a_number_and_a_duration_no_value_can_hold_are_refused` (the declared departure, `A-169`), `…a_relop_interval_is_read_as_one_open_ended_bound` (its two refusals); `am::adl2::tests::a_trailing_concept_section_is_refused_not_silently_accepted`; `am::adl14::tests::missing_concept_section_is_refused_not_defaulted`. **Scope:** proven for the parsers that exist — `am::cadl` and the two header readers — each refusing an unimplemented construct by name at its offset and returning no partial tree; binding on any parser `K15.5` later adds |

@@ -26,11 +26,11 @@ generated DDL of all six dialects compared byte for byte; the three engines that
 can be provisioned locally actually provisioned and the DDL run against them;
 crates.io queried for what is already published.
 
-Thirty-six findings: four High (**W-01**, **W-02**, **W-04**, **W-36**), eighteen Medium
+Forty-two findings: four High (**W-01**, **W-02**, **W-04**, **W-36**), twenty-one Medium
 (**W-03**, **W-05**, **W-06**, **W-09**, **W-11**, **W-12**, **W-13**,
-**W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**, **W-32**, **W-33**, **W-34**), fourteen Low (**W-07**, **W-08**, **W-10**,
+**W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**, **W-32**, **W-33**, **W-34**, **W-37**, **W-40**, **W-41**), seventeen Low (**W-07**, **W-08**, **W-10**,
 **W-15**, **W-17**, **W-19**, **W-21**, **W-22**, **W-26**, **W-27**,
-**W-28**, **W-30**, **W-31**, **W-35**). **Thirty-five are fixed**; **W-03** is fixed going forward only, because the
+**W-28**, **W-30**, **W-31**, **W-35**, **W-38**, **W-39**, **W-42**). **Forty-one are fixed**; **W-03** is fixed going forward only, because the
 published `openehr` 0.1.0 is immutable and keeps its wrong `repository` field.
 
 **W-09 through W-18 were added on 2026-08-20 and -21**, outside the original audit date
@@ -153,11 +153,11 @@ exists. It runs, on every push and pull request:
 
 | Job | Covers |
 | --- | --- |
-| `test` | `clippy --all-targets`, `test`, and `doc` for each of the ten buildable crates separately, because each is its own workspace and a single `--workspace` invocation would silently cover one of them. For `openehr-axa` also its container test, which builds the image and drives it through `compose.yaml` (`db:PR12.18`) |
+| `test` | `clippy --all-targets`, `test`, and `doc` separately in each buildable workspace. The `openehr` step checks external corpus verdicts by file (`W0.45`). For `openehr-axa` also its container test, which builds the image and drives it through `compose.yaml` (`db:PR12.18`) |
 | `msrv` | that the MSRV is N−2, declared identically everywhere, and **builds** — see [`rust-msrv-n-minus-2/index.md`](rust-msrv-n-minus-2/index.md) and **W-09** (fixed when the floor was N−3; the offset since raised to N−2, `RV1`) |
 | `minimal-versions` | that each published crate builds and passes its tests with every direct dependency at the lowest version its manifest admits (`RV9`, **W-32**) |
 | `examples` | the five runnable tutorials the README points at, plus `openehr-sqlite`'s persistence tutorial |
-| `bench` | every criterion benchmark runs once (`--test`); nothing is gated on wall-clock (`W0.35`, `W0.36`) |
+| `bench` | every criterion benchmark runs once (`--test`) without a timing threshold (`W0.35`, `W0.36`). The library also runs its optimised unit tests, including the AQL stack budget (`lib:Q12.15c`) |
 | `schema` | `verify-schema.sh` against real PostgreSQL 18, MySQL 8.4, MariaDB 11.4, SQL Server 2022, and Oracle Database Free 26ai containers — all five now pass |
 | `restore` | Verifies the signed OCI bundle on a fresh runner with the public key from the build job and repeats the hardened smoke tests |
 | `assets` | that the committed `assets/` files are what the code renders — a stale generated artifact is a lie that reviews are read against |
@@ -517,6 +517,11 @@ they say where it comes from.
 behaviour depended on it. It is here because the *shape* is `W-02`'s and
 `W-05`'s, and this repository's register is mostly a record of that shape
 recurring in cheaper and cheaper forms.
+
+**Follow-up, 2026-12-28** (`W0.44`). The Windows install test would accept
+`openehr-server 0.20.10` when expecting `0.20.1` because it searched for the
+version as a substring. It now compares the entire output. The release
+tag check also treats periods in the manifest version literally.
 
 ---
 
@@ -1081,6 +1086,10 @@ into the same `PRUNED` set `target`/`.git` now live in, rather than treated
 as a separate finding, since fixing one without the other would have left
 this exact cross-check failing.
 
+**Follow-up, 2026-12-28.** The Rust source checks for denied capabilities
+and untracked ignored tests had reintroduced this cost. Both now use
+`rust_sources`, which prunes `target` during traversal.
+
 ---
 
 ## W-22 — The level checker missed tables with a role column — **Low, fixed**
@@ -1494,6 +1503,11 @@ of names finds only what somebody thought of, which is **W-13** again.
 `ctutils`, which the new rule found: every direct dependency of a cryptographic
 package must be classified as one or as plain.
 
+**Provider inventory follow-up, 2026-12-28** (`W0.42`). The inventory still
+excepted both service crates from the `ring` check despite the move to
+`axa` 0.31.1. The locked graph selects `aws-lc-rs`. Removed both exceptions
+and extended the check to all Cargo targets.
+
 ## W-34 — The compliance and privacy documents denied protections that exist — **Medium, fixed**
 
 Found 2026-12-23. `spec/databases/13-compliance-mapping.md` is what an assessor
@@ -1544,6 +1558,79 @@ characters (`lib:X11.7a`). See `openehr-json/tests/binary.rs` and
 The same audit's storage finding is `db:D-60`. For findings 03–17, the
 [audit](../docs/audits/2026-12-26.md) records the original observations.
 Fixes and outstanding verification are tracked in the [task list](../tasks.md#audit-intake-2026-12-26-and-follow-up-code-review).
+
+## W-37 — An empty image scan passed the container check — **Medium, fixed**
+
+At `6c43466` the runtime carried the service lockfile, but the scanner coverage
+check compared only the separate CycloneDX report. The positive fixture in
+`scripts/test_container_checks.py` passed an empty image report. The image
+inventory and install guide also omitted the file. On 2026-12-28 the verifier
+began comparing the archived lockfile with the source and checking the image
+report independently (`W0.43`). The regression test refuses an empty report,
+the wrong file, and a wrong version even for a package outside the build.
+
+The same review found that a failed smoke request printed every argument,
+including the disposable bearer header. A simulated HTTP 403 reproduced
+the echo. The error now reports just the expected and actual status codes.
+The same simulation confirmed the header and request body stayed out of
+the diagnostic.
+
+## W-38 — The editor omitted workspaces from the crate check — **Low, fixed**
+
+The VS Code picker offered ten workspaces. All four focused crates were
+missing. On 2026-12-28 `scripts/check-docs.py` rejected that list against the
+top-level non-fuzz manifests (`W0.39`). The picker now includes them.
+
+## W-39 — Rustdoc misstated refusals and store evidence — **Low, fixed**
+
+On 2026-12-28 the example sweep found `Events_exists` and `Uid_valid` in
+constructor docs where the errors say `Events_valid` and `Uid_mandatory`.
+The new examples assert the returned names. `VersionRow::project` listed
+only JSON errors despite refusing a deletion with content and a mismatched
+contribution (`db:H5.2`, `db:H5.22`). Its error list now covers both.
+The SQLite crate docs also claimed its tests verified shared logic on every
+engine, and the store guide described SQL Server's resolved failure as
+current. Both now distinguish the evidence for each engine (`W0.3`).
+
+## W-40 — An incomplete corpus could pass as a complete run — **Medium, fixed**
+
+On 2026-12-29 both external runners skipped directory errors. A missing ADL
+input could be counted as a missing definition, and an unreadable composition
+could appear to be a parse error. The tests required a non-empty run, so the
+remaining files could still pass.
+
+The shared walker now fails on listing and read errors. Two Rust tests exercise
+those failures. `scripts/check-corpora.py` independently enumerates the pinned
+Git trees, checks each stage's input set and compares the results by file
+(`W0.45`). The local run matched the pre-change verdicts for all 2,029 files.
+`scripts/test_corpora.py` also checks a loss concealed by a gain on another file.
+
+## W-41 — A standalone Rust installation could override coverage's nightly toolchain — **Medium, fixed**
+
+On 2026-12-29, `RUSTUP_TOOLCHAIN=nightly rustc --version` reported
+Homebrew Rust 1.100.1. The same happened to Cargo. The coverage run used
+that installation's tool path and failed to find `llvm-profdata` when
+merging profiles. Stable Rust does not enable the nightly
+`coverage(off)` attributes that keep inline tests out of the production
+denominator (`W0.41`).
+
+`bin/test-coverage` now asks rustup for nightly's Cargo and puts that
+toolchain's directory first on `PATH` for the run. On 2026-12-29
+`bin/test-coverage openehr` selected Rust 1.102.0-nightly and measured
+14,923 of 14,923 executable lines and 2,230 of 2,230 functions, with no
+exclusions. `scripts/test_coverage_runner.py` puts a failing standalone
+Cargo first and verifies that the selected toolchain wins.
+This explains a difference between installations. The December 3 failures
+had no saved logs to establish their cause.
+
+## W-42 — The local changelog check ignored uncommitted source — **Low, fixed**
+
+On 2026-12-29 the check reported no library changes since publication with
+six edited source files. The Git comparison stopped at `HEAD`. It now reads
+through the working tree, including non-ignored new Rust source (`W0.39`).
+`scripts/test_changelog.py` verifies the result in a temporary repository
+for unstaged edits, staged edits, a nested new file and an ignored file.
+The check found all six changes locally.
 
 ## Publish-age waivers
 

@@ -7,8 +7,17 @@ together.
 
 ## Unreleased
 
+- PostgreSQL's live restore drill now compares a logical dump with recovery
+  from a base backup and archived WAL (`db:O10.19`). The test harness
+  allocates its own loopback ports (`db:D-61`).
+
+- The AQL parser now keeps pending `FROM` operators and grouped conditions
+  off the thread stack. The nesting limits remain at 128. The combined
+  limits previously needed about 3 MiB in debug builds (`lib:A-88`).
+
 - The `openehr-axa` container image ships its `Cargo.lock`, so that a scanner
-  sees its crates without the separate SBOM (`W0.43`).
+  can list all locked crates, including those for other targets, without
+  the separate SBOM (`W0.43`).
 
 ## 0.20.1 — 2026-12-27
 

@@ -118,6 +118,8 @@ A reverse index from a requirement or finding id to where [`corpus.md`](corpus.m
 | `A-172` | `corpus.md` | Run 12 — 2026-12-24, whole archetypes (`K15.35`, `K15.36`) | - Crate: 0.17.0 plus `K15.35`, `K15.36` and `A-170`–`A-172`. |
 | `A-172` | `corpus.md` | Run 12 — 2026-12-24, whole archetypes (`K15.35`, `K15.36`) | `A-172` for 99 (106 `.adls` files begin with the mark; 7 were refused for another reason first). ... |
 | `A-172` | `corpus.md` | Run 13 — 2026-12-24, descriptions (`K15.37`) | - Crate: 0.17.0 plus `K15.35`–`K15.37` and `A-170`–`A-172`. |
+| `W-40` | `corpus.md` | Run 18 — 2026-12-29, per-file regression check | runners' verdicts. After the input handling fix (`W-40`), a fresh checkout |
+| `W-40` | `json_corpus.md` | Run 4 — 2026-12-29, SDK regression check | the input handling fix (`W-40`). Fourteen parsed cleanly, 15 parsed with |
 | `D3.7a` | `json_corpus.md` | Run 1 — 2026-09-05 | `Value_is_rubric` \| 1 \| `my_spanish_template_v0_COMPOSITION_EXAMPLE.json`, declared `language: es... |
 | `D3.13a` | `json_corpus.md` | Run 1 — 2026-09-05 | 3 \| `all_types_no_multimedia.json` and two siblings: `DV_DATE.value` is `"20190114"`, ISO 8601's ... |
 | `D3.13a` | `json_corpus.md` | Run 1 — 2026-09-05 | - **`A-02`** (classified, open): `D3.13a`'s own supporting claim was false; |
@@ -155,3 +157,4 @@ A reverse index from a requirement or finding id to where [`corpus.md`](corpus.m
 | `R4.12` | `json_corpus.md` | Run 2 — 2026-12-17, regression check after three months | `Periodic_validity` \| 2 \| `interval_partial_date.json` and `my_spanish_template_v0_COMPOSITION_EX... |
 | `W0.3` | `corpus.md` | Run 1 — 2026-09-03 | number (`W0.19`, specification first; `W0.3`, nothing claimed unverified). |
 | `W0.19` | `corpus.md` | Run 1 — 2026-09-03 | number (`W0.19`, specification first; `W0.3`, nothing claimed unverified). |
+| `W0.45` | `corpus.md` | Licence | verdicts ([`W0.45`](../../spec/index.md#external-regression-tests)). |

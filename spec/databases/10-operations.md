@@ -127,6 +127,15 @@ Requirement prefix: `O10`.
   the history is not rewritten in place, so a backup is a prefix rather than a
   snapshot of mutable state.
 
+  *(amended 2026-12-29)* The PostgreSQL recovery drill MUST exercise both
+  a logical dump and a physical base backup with archived WAL. Place a named
+  restore point after a commit absent from the base backup. Include a later
+  commit in the archive. After removing the source database, recover to the
+  named point in a separate cluster. Both restores MUST reproduce the same
+  prefix, including its historical content and its count and head witnessed
+  outside the database. Verify read-only (`O10.20`) and record elapsed times
+  without a timing threshold (`W0.35`).
+
 - **O10.20** A tool that **inspects** a database — a checkpoint for a witness,
   a verification of a restored backup — MUST open it read-only, MUST NOT create
   it, and MUST NOT install or migrate a schema in it. A path that names no

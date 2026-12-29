@@ -1,20 +1,11 @@
 //! The shared conformance suite, run against a real `PostgreSQL` server.
 //!
-//! `#[ignore]`d, because — unlike `SqliteStore`, embedded and needing
-//! nothing else — this needs a real server to connect to. Provisioning one
-//! is `openehr-postgresql/scripts/verify-store.sh`, which stands up
-//! `postgres:18-alpine` in a container with its port published to the host
-//! (unlike `openehr-store/scripts/verify-schema.sh`'s own container, reached
-//! only via `podman exec` from inside the container's own namespace — a real
-//! client, not a shell, needs a real address), sets `OPENEHR_POSTGRESQL_URL`,
-//! and tears the container down after:
-//!
-//! ```sh
-//! sh openehr-postgresql/scripts/verify-store.sh
-//! # or, against a server already running:
-//! OPENEHR_POSTGRESQL_URL="host=127.0.0.1 port=5432 user=postgres password=... dbname=openehr" \
-//!   cargo test -- --ignored
-//! ```
+//! Run `sh openehr-postgresql/scripts/verify-store.sh` from the repository
+//! root. It builds the Fedora-based PostgreSQL 18 image, provisions disposable
+//! servers on loopback, sets the connection and CA variables and runs the
+//! ignored tests serially. These tests drop and recreate tables. The previous
+//! standalone invocation supplied only a URL and left out the CA and the
+//! isolated servers the full suite needs.
 
 use openehr::base::HierObjectId;
 use openehr::rm::common::{AuditDetails, Contribution, PartyIdentified, PartyProxy, Version};

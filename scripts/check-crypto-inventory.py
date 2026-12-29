@@ -3,8 +3,7 @@
 
 1. Every cryptographic package in any `Cargo.lock` is named in the first column
    of the dependency table in `spec/post-quantum-cryptography/inventory.md`.
-2. `ring`, which has no post-quantum key exchange, is built by no crate except
-   those excepted below.
+2. No workspace selects `ring` in the default dependency graph for any target.
 
 3. Every direct dependency of a cryptographic package is either one itself or
    listed in `PLAIN`, so that a new one is looked at once.
@@ -22,9 +21,6 @@ import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 INVENTORY = ROOT / "spec/post-quantum-cryptography/inventory.md"
-# `openehr-server` runs `openehr-axa` unchanged (`FC7`), so it builds the
-# same tree; the exception is the same one, not a second decision.
-RING_EXCEPTED = {"openehr-axa", "openehr-server"}
 KNOWN = re.compile(
     r"^(ring|aws-lc.*|rustls.*|openssl.*|native-tls|schannel|security-framework.*"
     r"|untrusted|x509.*|der|spki|pkcs.*|pasetors|jsonwebtoken|ed25519.*|curve25519.*"
@@ -55,8 +51,9 @@ def main() -> int:
     locks = sorted(ROOT.glob("*/Cargo.lock"))
     manifests = sorted(ROOT.glob("*/Cargo.toml"))
     failures = []
-    if len(locks) < len(manifests):
-        failures.append(f"{len(manifests)} crates but only {len(locks)} lock files")
+    missing = {manifest.with_name("Cargo.lock") for manifest in manifests} - set(locks)
+    for lock in sorted(missing):
+        failures.append(f"missing {lock.relative_to(ROOT)}")
 
     found = {}
     for lock in locks:
@@ -84,10 +81,10 @@ def main() -> int:
 
     for lock in locks:
         crate = lock.parent.name
-        if "ring" not in found or crate not in found["ring"] or crate in RING_EXCEPTED:
+        if crate not in found.get("ring", set()):
             continue
         tree = subprocess.run(
-            ["cargo", "tree", "--locked", "-e", "normal,build,dev", "-i", "ring"],
+            ["cargo", "tree", "--locked", "--target", "all", "-e", "normal,build,dev", "-i", "ring"],
             cwd=lock.parent,
             capture_output=True,
             text=True,

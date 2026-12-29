@@ -39,6 +39,7 @@ actually happened here, twice.
 
 from __future__ import annotations
 
+import json
 import os
 import pathlib
 import re
@@ -57,7 +58,7 @@ WORDS = {
     26: "twenty-six", 27: "twenty-seven", 28: "twenty-eight", 29: "twenty-nine",
     30: "thirty", 31: "thirty-one", 32: "thirty-two", 33: "thirty-three",
     34: "thirty-four", 35: "thirty-five", 36: "thirty-six", 37: "thirty-seven",
-    38: "thirty-eight", 39: "thirty-nine", 40: "forty",
+    38: "thirty-eight", 39: "thirty-nine", 40: "forty", 41: "forty-one", 42: "forty-two",
 }
 # A number word or a numeral, so a document may spell it either way. Longest
 # first, so that `twenty-one` is not matched as `one` -- and every pattern is
@@ -228,6 +229,15 @@ PATTERNS: list[tuple[str, str, str]] = [
     ("schema_tables", rf"({NUMBER})-table schema", "the installed table count"),
     ("axa_http_tests", rf"`tests/http.rs` holds ({NUMBER}) tests", "the openehr-axa HTTP test count"),
 ]
+
+
+def rust_sources(directory: pathlib.Path) -> list[pathlib.Path]:
+    """Skip Cargo output before descending into it, as for Markdown (W-21)."""
+    paths = []
+    for base, directories, files in os.walk(directory):
+        directories[:] = [d for d in directories if d != "target"]
+        paths.extend(pathlib.Path(base, name) for name in files if name.endswith(".rs"))
+    return sorted(paths)
 
 
 def documents(include_historical: bool = False) -> list[tuple[str, str]]:
@@ -465,7 +475,14 @@ def check_review_guards(counts: dict[str, int]) -> int:
     workflow = (ROOT / ".github/workflows/ci.yml").read_text()
     if "fromJSON(needs.claims.outputs.buildable)" not in workflow.split("\n  mutants:\n")[-1]:
         errors.append("mutation matrix must consume the derived buildable workspaces")
-    for name in buildable_crates():
+    # tasks.json uses whole-line comments. The picker drives bin/check-crates.
+    tasks = (ROOT / ".vscode/tasks.json").read_text()
+    inputs = json.loads(re.sub(r"(?m)^[ \t]*//.*$", "", tasks))["inputs"]
+    choices = [item["options"] for item in inputs if item["id"] == "crate"]
+    crates = buildable_crates()
+    if len(choices) != 1 or sorted(choices[0]) != sorted(crates):
+        errors.append(f".vscode/tasks.json crate choices must list each of {sorted(crates)} once")
+    for name in crates:
         for src in (ROOT / name / "src").rglob("*.rs"):
             for match in re.finditer(r"(?m)^\s*#\[cfg\(test\)\]((?:\s*#\[[^\n]+\])*)\s*(?:pub(?:\(crate\))?\s+)?mod\s+\w+\s*\{", src.read_text()):
                 if "cfg_attr(coverage_nightly, coverage(off))" not in match[1]:
@@ -1074,10 +1091,9 @@ def check_denied_requirements() -> int:
         # The task list quotes the sentences it asks someone to fix.
         if rel != "tasks.md" and not rel.endswith("conformance-matrix.md")
     ]
-    for source in sorted(ROOT.glob("openehr*/**/*.rs")):
-        rel = source.relative_to(ROOT).as_posix()
-        if "/target/" not in rel:
-            sources.append((rel, source.read_text()))
+    for directory in sorted(ROOT.glob("openehr*/")):
+        for source in rust_sources(directory):
+            sources.append((source.relative_to(ROOT).as_posix(), source.read_text()))
 
     bad = 0
     for rel, text in sources:
@@ -1302,9 +1318,7 @@ def check_ignored_tests_are_tracked() -> int:
     files = 0
     tests = 0
     for crate in ["openehr-store", *sorted(owned_levels())]:
-        for path in sorted((ROOT / crate).rglob("*.rs")):
-            if "target" in path.relative_to(ROOT / crate).parts:
-                continue
+        for path in rust_sources(ROOT / crate):
             text = path.read_text()
             # Attribute lines only: comments here say "`#[ignore]`d" too.
             ignores = re.findall(r"^\s*#\[ignore\b([^\]]*)\]", text, re.M)
@@ -1535,11 +1549,20 @@ def check_changelog_is_current() -> int:
         )
         return 0
 
-    changed = [
-        f
-        for f in git("diff", "--name-only", f"{release}..HEAD").splitlines()
+    # Compare the release to the working tree, including new files Git
+    # does not yet track. A move out of src/ also removes library code.
+    tracked = subprocess.check_output(
+        ["git", "diff", "--name-only", "--no-renames", "-z", release, "--"],
+        cwd=ROOT, text=True,
+    )
+    new = subprocess.check_output(
+        ["git", "ls-files", "--others", "--exclude-standard", "-z", "--", "*/src/*.rs"],
+        cwd=ROOT, text=True,
+    )
+    changed = sorted({
+        f for f in (tracked + new).split("\0")
         if f.endswith(".rs") and "/src/" in f and not f.startswith("openehr-axa/")
-    ]
+    })
     if not changed:
         print("no library source changed since the last release")
         return 0
@@ -1622,7 +1645,6 @@ def check_released_findings_say_so() -> int:
 
 def main() -> int:
     if "--buildable" in sys.argv:
-        import json
         print(json.dumps(sorted(buildable_crates())))
         return 0
     fix = "--fix" in sys.argv

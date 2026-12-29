@@ -56,7 +56,8 @@
       "options": [
         "openehr", "openehr-store", "openehr-sqlite", "openehr-postgresql",
         "openehr-mysql", "openehr-mariadb", "openehr-mssql", "openehr-oracle",
-        "openehr-axa", "openehr-assets"
+        "openehr-axa", "openehr-assets",
+        "openehr-aql", "openehr-archetype", "openehr-json", "openehr-server"
       ]
     }
   ]

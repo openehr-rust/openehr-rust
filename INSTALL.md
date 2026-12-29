@@ -192,9 +192,15 @@ The image is a multi-stage OCI build (`Containerfile`, repo root) on a
 digest-pinned Fedora 43 builder with SHA-256-verified Rust MSRV tarballs and a
 `FROM scratch` runtime stage carrying only the statically linked `musl` binary
 (with bundled SQLite), CA certificates, time zone data, user/group records
-(`65532:65532`), and `/home/openehr/data`. `.devcontainer/` builds from the
-same `Containerfile` toolchain stage without Docker Hub or Docker-in-Docker
-(`spec/containerization-with-podman/index.md`, `W0.43`).
+(`65532:65532`), the service's `Cargo.lock` for scanners, and
+`/home/openehr/data`. The [scanner coverage notes](spec/containerization-with-podman/inventory.md#scanner-coverage)
+explain which crates the lockfile includes.
+
+Run the Compose commands on the host. In VS Code, **Reopen in Container**
+uses the `devcontainer` stage of the same `Containerfile`. It runs the
+standalone MSRV compiler, Cargo, Clippy, and rustfmt without rustup or a
+nested container engine (`W0.43`). The host's `rust-toolchain.toml` pin
+applies to rustup installations.
 
 ## Documentation
 

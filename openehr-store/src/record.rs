@@ -143,8 +143,10 @@ impl VersionRow {
     ///
     /// # Errors
     ///
-    /// Returns [`crate::StoreError::Json`] if the content cannot be
-    /// canonicalised.
+    /// Returns [`crate::StoreError::Parse`] for a deletion with content
+    /// (`db:H5.2`), [`crate::StoreError::NotInContribution`] if the version
+    /// names the wrong contribution or reference type (`db:H5.22`), or
+    /// [`crate::StoreError::Json`] if a value cannot be canonicalised.
     ///
     /// # Panics
     ///
@@ -162,7 +164,10 @@ impl VersionRow {
     /// assert_eq!(row.contribution_uid, CONTRIBUTION);
     /// // The version names its own contribution; a row recording another would
     /// // discard that without a word (`db:H5.22`).
-    /// assert!(VersionRow::project(&first, "33333333-4444-5555-6666-777777777777", None, None).is_err());
+    /// assert!(matches!(
+    ///     VersionRow::project(&first, "33333333-4444-5555-6666-777777777777", None, None),
+    ///     Err(openehr_store::StoreError::NotInContribution { .. })
+    /// ));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn project<T: Serialize>(

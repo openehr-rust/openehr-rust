@@ -115,7 +115,8 @@ posture. Open items for each are in `tasks.md`.
    added after its lockfile drift broke the "Dependabot Updates" workflow —
    with routine version-update PRs capped off. Commits and tags are
    SSH-signed and verified on both GitHub and GitLab, closed 2026-08-28.
-   Still open: no SBOM, no release attestation.
+   The [publishing guide](agents/publishing.md) records release SBOMs.
+   The 0.20.1 binary archive attestations are recorded in `tasks.md`.
 
 4. **Privacy and patient data.** PHI rules are specified
    (`openehr/spec/11-security.md`, the compliance mappings, `redact.rs`) and
@@ -128,8 +129,8 @@ posture. Open items for each are in `tasks.md`.
    plan with the right governing rule (never say safe/compliant/certified/
    clinically). A root `index.md` routes evaluators to the project
    documents as of 2026-08-26, and `openehr-rust.github.io` has been live
-   since 2026-08-28. No repository topics on GitHub remains the one open
-   readiness gap the checklist tracks; the outreach sequence itself
+   since 2026-08-28. GitHub topics were verified on 2026-09-03
+   (`tasks.md`). The outreach sequence itself
    (`help/outreach/index.md` §11) has not been executed.
 
 6. **Audit and harmonization.** Three registers, counts machine-checked, and
@@ -247,11 +248,11 @@ posture. Open items for each are in `tasks.md`.
   Nothing remains open on this axis.
 - The uncommitted document batch has zero external effect until it lands and
   can rot against the moving tree.
-- A-40's 15 unimplemented requirements (28 on 2026-08-26) are correctly
-  labeled `spec` in the matrix today; the risk is a future page summarizing
-  them as capability — readers that build an `Archetype` from 1,008 of 1,379
-  published files are still not archetype support (`K15.31`). The matrix,
-  not prose, is the status document.
+- The [library matrix](openehr/spec/conformance-matrix.md) marks the remaining
+  `lib:A-40` requirements as `spec`, including partial implementations.
+  Corpus run 15 built an `Archetype` from 1,008 of 1,379 published files.
+  A summary that implies complete archetype support would overstate that
+  result (`lib:K15.31`).
 - The mutation job mutates `event.before..HEAD` on a push, so a survivor in
   an earlier push is never re-checked by CI; run 33775455452 found 14 in
   code CI had already passed once, and the whole-function local run found

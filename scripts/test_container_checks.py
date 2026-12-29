@@ -17,12 +17,29 @@ class ContainerPolicy(unittest.TestCase):
         self.package = {"Name": "example", "Version": "1"}
         self.result = {"Packages": [self.package, {"Name": "service", "Version": "1"}], "Vulnerabilities": []}
         self.kev = {"count": 1, "vulnerabilities": [{"cveID": "CVE-2026-1234"}]}
-        self.image = {"Results": []}
+        self.image = {"Results": [{"Target": "usr/share/doc/openehr-axa/Cargo.lock",
+                                   "Packages": [dict(self.package), {"Name": "service", "Version": "1"},
+                                                {"Name": "other-target", "Version": "2"}]}]}
         self.inventory = ""
 
     def scan(self):
+        build = {("example", "1"), ("service", "1")}
         check_scan(self.bom, {"Results": [self.result]}, self.image, self.kev,
-                   self.inventory, {("example", "1"), ("service", "1")})
+                   self.inventory, build, build | {("other-target", "2")})
+
+    def test_image_scan_covers_the_lockfile_independently(self):
+        self.scan()
+        report = self.image["Results"][0]
+        report["Packages"][-1]["Version"] = "1"
+        with self.assertRaisesRegex(ValueError, "unscanned image packages.*other-target"):
+            self.scan()
+        report["Packages"][-1]["Version"] = "2"
+        report["Target"] = "other/Cargo.lock"
+        with self.assertRaisesRegex(ValueError, "unscanned image packages"):
+            self.scan()
+        self.image["Results"].clear()
+        with self.assertRaisesRegex(ValueError, "unscanned image packages"):
+            self.scan()
 
     def test_coverage_uses_identity(self):
         self.scan()

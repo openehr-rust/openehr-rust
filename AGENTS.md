@@ -178,11 +178,11 @@ anything useful about it — CI's own x86_64 runners are what verify it now.
 
 | Job | Covers |
 | --- | --- |
-| `test` | clippy, tests, and docs for each of the fourteen buildable crates separately — one `--workspace` invocation would silently miss one, since each crate is its own workspace. `openehr-assets` was absent from this list and its nine tests had never run (`spec/audit.md` **W-12**). For `openehr-axa` also its container test, which builds the image and drives it through `compose.yaml` (`db:PR12.18`) |
+| `test` | clippy, tests, and docs for each of the fourteen buildable crates separately — one `--workspace` invocation would silently miss one, since each crate is its own workspace. `openehr-assets` was absent from this list and its nine tests had never run (`spec/audit.md` **W-12**). For `openehr`, `python3 scripts/check-corpora.py` also runs the ignored ADL and JSON tests against temporary pinned checkouts (`W0.45`). For `openehr-axa` also its container test, which builds the image and drives it through `compose.yaml` (`db:PR12.18`) |
 | `msrv` | derives N−2 from the stable toolchain it just installed, checks every manifest and document declares exactly that, then **builds and tests on it**. See [`spec/rust-msrv-n-minus-2/index.md`](spec/rust-msrv-n-minus-2/index.md); this job is expected to go red within six weeks of every Rust release, and that is the point |
 | `minimal-versions` | for each of the eight published crates and the four focused ones, `cargo update -Z direct-minimal-versions` on nightly, then `cargo test`: every direct dependency at the lowest version its manifest admits (`RV9`). Its first run found four false bounds, one of which changed how a number is stored (`spec/audit.md` **W-32**) |
 | `examples` | the six runnable tutorials in `openehr`, plus the persistence tutorial in `openehr-sqlite` |
-| `bench` | `cargo bench -- --test`: every criterion benchmark runs once. Nothing is gated on wall-clock (`W0.35`) — a threshold on a shared runner fails for unrelated reasons and gets silenced |
+| `bench` | `cargo bench --benches -- --test` runs each Criterion benchmark once. No wall-clock threshold (`W0.35`). The `openehr` workspace also runs `cargo test --locked --release --lib` to exercise the 1 MiB AQL stack limit (`lib:Q12.15c`) |
 | `schema` | `verify-schema.sh` against real PostgreSQL, MySQL, MariaDB, SQL Server, and Oracle containers — all five pass |
 | `restore` | Checks the archive signature with a key supplied separately from the bundle, then loads and exercises the saved image on another runner |
 | `assets` | `openehr-assets` regenerates the committed DDL/schema files and fails the build if a committed one is stale |

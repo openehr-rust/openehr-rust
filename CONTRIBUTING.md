@@ -55,6 +55,13 @@ They are the repository's own, and CI enforces most of them:
 
 ## Working in the repository
 
+In VS Code, use **File → Open Folder** on the repository root for the
+shared tasks and the SQLite tutorial launch. **Tasks → Run Test Task**
+offers a check for one crate and a check for all buildable crates.
+The tutorial uses CodeLLDB with full debug information for that build.
+For rust-analyzer on a single workspace, open the crate directory
+containing its `Cargo.toml`. The repository root has no Cargo manifest.
+
 ```sh
 git clone https://github.com/openehr-rust/openehr-rust.git
 cd openehr-rust/openehr && cargo test
@@ -64,7 +71,8 @@ cd openehr-rust/openehr && cargo test
 # locally and fails in CI without it.
 RUSTFLAGS="-D warnings" cargo clippy --all-targets
 
-# Before opening a pull request, from the repository root:
+# Return to the repository root before opening a pull request.
+cd ..
 bin/check-crates   # exits nonzero, naming the crates, if any fails
 python3 scripts/check-docs.py          # counts, versions, levels, shared blocks
 (cd openehr-assets && cargo run -- check)   # the committed DDL and coverage assets

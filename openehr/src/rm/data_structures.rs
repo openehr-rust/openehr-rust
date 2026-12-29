@@ -1132,8 +1132,26 @@ impl History {
     /// # Errors
     ///
     /// Returns [`ParseError`] if both `events` and `summary` are absent
-    /// (`Events_exists`). A history with neither records that observations were
-    /// made and supplies none of them.
+    /// (`Events_valid`, `lib:R4.11`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::LocatableAttrs;
+    /// use openehr::rm::data_structures::{History, ItemList, ItemStructure};
+    /// use openehr::rm::data_types::DvDateTime;
+    ///
+    /// let series = LocatableAttrs::named("Series", "at0001")?;
+    /// let origin = DvDateTime::new("2026-07-31T09:00:00Z")?;
+    /// let error = History::new(series.clone(), origin.clone(), vec![], None).unwrap_err();
+    /// assert_eq!(error.reason, "Events_valid");
+    ///
+    /// // A summary alone is enough when individual readings are unavailable.
+    /// let summary = ItemStructure::List(ItemList::new(LocatableAttrs::named("Summary", "at0002")?, vec![]));
+    /// let history = History::new(series, origin, vec![], Some(summary))?;
+    /// assert!(history.events().is_empty() && history.summary().is_some());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         locatable: LocatableAttrs,
         origin: DvDateTime,

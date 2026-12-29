@@ -29,12 +29,15 @@ else
   done
 fi
 
-# `RUSTUP_TOOLCHAIN` outranks the checked-in rust-toolchain.toml; `rustup
-# default` does not. RUSTFLAGS is empty on purpose: this measures, it does
-# not lint, and nightly has lints the stable job does not.
+# RUSTUP_TOOLCHAIN overrides rust-toolchain.toml only for rustup proxies.
+# Put nightly's binaries first so a standalone cargo or rustc earlier on
+# PATH cannot measure inline test modules as production code (W-41).
 export RUSTUP_TOOLCHAIN=nightly
+nightly_cargo="$(rustup which --toolchain nightly cargo)" || exit 1
+export PATH="${nightly_cargo%/*}:$PATH"
+# This measures coverage. Leave warnings to the stable lint job.
 export RUSTFLAGS=""
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "${tmp}"' EXIT
 
 failed=()
@@ -53,9 +56,16 @@ for w in "${workspaces[@]}"; do
     run=(sh "${ROOT}/openehr-postgresql/scripts/verify-store.sh" "${run[@]}"
          -- --include-ignored --test-threads=1)
   fi
-  if ! ( cd "${w}" && "${run[@]}" ) \
-     || ! python3 scripts/check-coverage.py --workspace "${w}" --lcov "${tmp}/${w}.lcov"; then
-    echo "FAIL ${w}" >&2
+  # Keep failures outside the LCOV scratch directory (W0.41b). pipefail
+  # preserves both a failed measurement and a failed gate through tee.
+  log="$(mktemp "${TMPDIR:-/tmp}/openehr-coverage.XXXXXXXX")" || exit 1
+  if {
+    ( cd "${w}" && "${run[@]}" ) &&
+      python3 scripts/check-coverage.py --workspace "${w}" --lcov "${tmp}/${w}.lcov"
+  } 2>&1 | tee "${log}"; then
+    rm -f "${log}" || exit 1
+  else
+    echo "FAIL ${w} (log: ${log})" >&2
     failed+=("${w}")
   fi
 done

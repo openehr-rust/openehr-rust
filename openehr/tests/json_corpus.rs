@@ -3,18 +3,10 @@
 //! deserialized, and — if it did — whether [`Validate::validate`] found it
 //! clean or listed what it found wrong.
 //!
-//! **This is a discovery run, not a gate.** It asserts nothing about the
-//! corpus except that every file produced a verdict; the point is the table
-//! it prints, which [`openehr/spec/corpus.md`](../spec/corpus.md) records
-//! with the corpus commit and the date, the same discipline
-//! [`adl_corpus`](../tests/adl_corpus.rs) already applies to the archetype
-//! half of `tasks.md`'s "run an external corpus" item. It is `#[ignore]`d
-//! because it needs a corpus on disk this repository does not vendor: the
-//! source is Apache-2.0 (unlike `openEHR/adl-archetypes`, which carries no
-//! licence at all), so vendoring it here would be permitted, but reading it
-//! where it is rather than committing someone else's fixtures is this
-//! session's own conservative default, consistent with `adl_corpus.rs`
-//! rather than required by the licence.
+//! Run directly to discover results for a local checkout. The repository's
+//! `scripts/check-corpora.py` runs the ignored suites on pinned external
+//! inputs and checks the per-file reports against the baseline (`W0.45`).
+//! Fixtures stay outside this tree. See `openehr/spec/json_corpus.md`.
 //!
 //! ```sh
 //! git clone --depth 1 https://github.com/ehrbase/openEHR_SDK /some/where
@@ -24,12 +16,8 @@
 //! OPENEHR_JSON_CORPUS_REPORT=/tmp/json_corpus.tsv ...
 //! ```
 //!
-//! Only `COMPOSITION` documents are read here — the directory's own name —
-//! not `EHR_STATUS`, `CONTRIBUTION`, or any other canonical form this crate
-//! also round-trips (`tests/canonical_json.rs` covers those against
-//! fixtures built in-process). A file whose top-level `_type` names a
-//! different class is not this run's concern and is reported as its own
-//! verdict rather than forced through the wrong reader.
+//! Each JSON file is offered to the composition reader. Other shapes in
+//! the directory receive that reader's verdict too.
 
 use openehr::rm::ehr::Composition;
 use openehr::validation::Validate;
@@ -37,20 +25,6 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-
-fn walk(dir: &Path, ext: &str, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            walk(&path, ext, out);
-        } else if path.extension().is_some_and(|e| e == ext) {
-            out.push(path);
-        }
-    }
-}
 
 /// Collapses a `serde_json` parse error into a category: the line, column,
 /// and any quoted token vary per file, the construct it names does not —
@@ -76,9 +50,7 @@ fn parse_error_category(reason: &str) -> String {
 }
 
 fn run(corpus: &Path, report: Option<&mut fs::File>) -> (usize, usize, usize) {
-    let mut files = Vec::new();
-    walk(corpus, "json", &mut files);
-    files.sort();
+    let files = super::corpus::files(corpus, "json");
     let mut parsed_clean = 0;
     let mut parsed_with_violations = 0;
     let mut parse_errors: BTreeMap<String, usize> = BTreeMap::new();
@@ -90,7 +62,8 @@ fn run(corpus: &Path, report: Option<&mut fs::File>) -> (usize, usize, usize) {
             .unwrap_or(path)
             .display()
             .to_string();
-        let source = fs::read_to_string(path).unwrap_or_default();
+        let source = fs::read_to_string(path)
+            .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
         let verdict = match serde_json::from_str::<Composition>(&source) {
             Err(e) => {
                 let cat = parse_error_category(&e.to_string());

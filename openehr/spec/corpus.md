@@ -1,6 +1,6 @@
 # External corpus runs — `am::cadl::parse_definition`
 
-**Not normative, and not a gate.** This is the archetype half of
+**Non-normative run history.** This is the archetype half of
 `tasks.md`'s "run an external corpus" item; [`json_corpus.md`](json_corpus.md)
 is the other half, canonical JSON compositions against
 `serde_json → Composition → Validate`; [`corpus-index.md`](corpus-index.md)
@@ -40,17 +40,18 @@ OPENEHR_ADL_CORPUS_BUILD_REPORT=/some/where/built.tsv \
 
 The TSV has one row per file: extension, path, `utf8`/`not-utf8`, verdict,
 and for a refusal the category, byte offset, and raw reason. The second report,
-since run 12, has one row per `.adls` file: path, `built` or `refused`, and why.
+since run 12, has one row per `.adls` file. Run 18 adds the form (`flat` or
+`specialised`) to each successful build. Set `OPENEHR_ADL_CORPUS_FLAT_REPORT`
+to record the merge verdict for every specialised archetype that builds.
 
 ## Licence
 
 `openEHR/adl-archetypes` carries no licence file as of the commit below.
 Its archetypes are therefore read from a checkout the runner is pointed
 at, never vendored, never committed as fixtures, and never quoted here
-beyond a file name and the single line that reproduces a finding. That is
-also why the regression job `tasks.md` asks for — "fails when a
-previously-parsing file stops parsing" — does not exist yet: it needs a
-corpus this tree may carry.
+beyond a file name and the single line that reproduces a finding. The CI check
+uses a temporary checkout outside this tree and retains only paths and
+verdicts ([`W0.45`](../../spec/index.md#external-regression-tests)).
 
 ## Run 1 — 2026-09-03
 
@@ -524,10 +525,9 @@ supply (`tasks.md`'s "close the corpus's open candidates" item).
 | `.adls` | 1,379 | 969 (run 7: 969) | 409 | 1 | 2 |
 | `.adl` | 593 | 33 (run 7: 33) | 560 | 0 | 2 |
 
-Totals and refusal categories match run 7, so no file that parsed has stopped
-parsing. This is the regression check `tasks.md` asks a job to do. It was run
-by hand, because the job needs a corpus this tree may not carry (§Licence).
-No new candidates.
+Totals and refusal categories match run 7. This manual check originally
+inferred that every previously parsing file still parsed. Equal totals alone
+cannot establish that. Run 18 starts the per-file comparison. No new candidates.
 
 ## Run 9 — 2026-12-17, the duration pattern with a range (`A-148`)
 
@@ -737,6 +737,28 @@ only in which archetype of a lineage is named as missing.
 All 1,205 regular expressions in the `definition` sections of the ADL 2 files use only
 forms ADL 2 §4.5 lists, counted by a script outside this repository. The number of
 files that build an `Archetype` is unchanged.
+
+## Run 18 — 2026-12-29, per-file regression check
+
+Ran locally on the working tree based on `6c43466`, against
+`openEHR/adl-archetypes` at `093c77ea003742b9540e3dd377d615e2b26f2996`.
+The [baseline](../../scripts/corpus-verdicts.tsv) records the original
+runners' verdicts. After the input handling fix (`W-40`), a fresh checkout
+matched every path and verdict.
+
+| Extension | Files | Parsed | Refused | No `definition` | Not UTF-8 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `.adls` | 1,379 | 1,136 | 242 | 1 | 2 |
+| `.adl` | 593 | 33 | 560 | 0 | 2 |
+
+Of the ADL 2 files, 1,008 built and 371 were refused. Of 267 specialised
+archetypes that built, 209 merged and 58 were refused. The comparison
+covers outcomes, leaving refusal reasons and undefined codes for review.
+
+Run `python3 scripts/check-corpora.py` from the repository root to repeat
+both suites. Investigate every change, including acceptance of a negative
+example. Record the reason here or in the JSON report before using
+`--write` and reviewing the resulting diff.
 
 ## Trademarks
 

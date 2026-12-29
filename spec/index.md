@@ -381,6 +381,10 @@ is genuinely worse. The rules below keep the copies and make them mechanical.
   the tree by [`scripts/check-docs.py`](../scripts/check-docs.py), which the
   `claims` job runs.
 
+  *(amended 2026-12-29)* The changelog check counts source changes since
+  the last release against the working tree, including new, non-ignored
+  source files. A local check MUST see the changes before a commit.
+
   A count is the cheapest possible claim to check and the easiest to leave
   behind: **W-10** (the published version stated in five files, updated in one)
   and **W-11** (`db:W16.1` saying fourteen crates while five documents said
@@ -454,6 +458,36 @@ is genuinely worse. The rules below keep the copies and make them mechanical.
   Coverage is a floor, not a correctness claim. `db:T11.10` still requires a
   regression test to be shown capable of failing, and mutation testing still
   asks whether an executed assertion distinguishes right from wrong.
+
+- **W0.41b** *(added 2026-12-29)* If measurement or the coverage check
+  fails, `bin/test-coverage` MUST retain that workspace's standard output
+  and standard error in a private temporary log and print its path. It
+  MUST continue checking the remaining workspaces and return failure.
+  Successful workspaces leave no log. Two failures on 2026-12-03 could
+  not be diagnosed after their output was lost.
+
+## External regression tests
+
+- **W0.45** *(added 2026-12-29)* The `openehr` CI test MUST run the external
+  corpus suites at the revisions pinned in
+  [`scripts/check-corpora.py`](../scripts/check-corpora.py). Read the fixtures
+  outside this repository. Keep only relative paths and verdicts in
+  [the baseline](../scripts/corpus-verdicts.tsv).
+
+  Check every tracked `.adl` and `.adls` definition in
+  `openEHR/adl-archetypes`, each `.adls` build, and the merge result for
+  each specialised archetype that builds. Check deserialisation and the
+  presence of validation violations for every `.json` in the canonical
+  composition directory of `ehrbase/openEHR_SDK`. The runners' scopes
+  are recorded in [the ADL report](../openehr/spec/corpus.md) and
+  [the JSON report](../openehr/spec/json_corpus.md).
+
+  A missing input, read error, incomplete or duplicate result, or changed
+  verdict MUST fail the check. A gain on one file can hide a loss on
+  another in a total. Review changes by path, including new acceptances
+  of deliberately invalid fixtures, and record the reason in the relevant
+  report before updating the baseline. These results confer no conformance
+  level.
 
 ## Benchmarks
 

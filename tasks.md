@@ -27,10 +27,9 @@ earlier version of this file (the professionalization checklist, nearly all
 
 ## What the thread says a professional checks
 
-Each row names the post it comes from and what this repository has today. The
-tasks below are ordered by these gaps.
+Each row records the gap at intake. The dated tasks below track subsequent work.
 
-| Checked by the community | Thread | Here, today |
+| Checked by the community | Thread | At intake |
 | --- | --- | --- |
 | **Conformance that is not self-graded**: a machine-readable catalogue, every case citing the spec section, negative twins for every refusal, cross-run against EHRbase, a bring-your-own-server runner, a public ambiguities register | #15 (Haarbrandt, SEC), #16 | A conformance *ladder* and two matrices, self-checked counts, three audit registers — strong on honesty, but no external corpus has ever been run through this code, no test cites a spec section by id, and `db:D-11` says 144 of 221 database requirements have never been assessed at all |
 | **Which spec generation, pinned where**: RM/BASE/LANG releases coupled as openEHR publishes them; a `stable` profile refusing surfaces the released specs do not define | #7 (Iancu, SEC), #8 | Release targets exist per requirement (`S1.16`, `K15.2`) and terminology provenance is recorded to the file and date, but there is no one table of every specification release this tree is transcribed from |
@@ -183,6 +182,10 @@ an external system is listed separately below.
       per [WG6](spec/winget/index.md), then verify
       `winget install --id openehr-rust.openehr` after Microsoft merges it
       and update `INSTALL.md` and `spec/winget/index.md`.
+- [x] **Verify the runtime lockfile in PR #252.** The 2026-12-28 local
+      ARM64 run of `bin/verify-containers` compared the archived file and
+      checked coverage separately for both reports. See `W-37` and the
+      [test report](spec/containerization-with-podman/inventory.md#test-independence-report).
 - [ ] **Operational deployment.** Supply the maintainer-controlled image
       signer and separate trust file, destination registry and deployment
       target before publishing the service image. Follow the
@@ -704,8 +707,8 @@ an external system is listed separately below.
       orderings the database itself computes over the stored column.
 
       Verified locally, reproducibly: `openehr-postgresql/scripts/
-      verify-store.sh` provisions a disposable `postgres:18-alpine`
-      container with its port published to the host (`verify-schema.sh`'s
+      verify-store.sh` originally provisioned a disposable `postgres:18-alpine`
+      container (now the Fedora-based image, `db:D-61`) with its port published to the host (`verify-schema.sh`'s
       own container only ever needs `podman exec`, since nothing there is
       a real client) and runs the three shared suites plus every
       `SqliteStore`-only test this crate had an equivalent for —
@@ -1032,12 +1035,14 @@ an external system is listed separately below.
         `check-docs.py`'s "12 CI jobs have a row" count is unaffected — a
         step, not a job. `check-trademarks.py` unaffected — the generated
         file does not use the openEHR mark in prose.
-      - [ ] The regression job, either half. Blocked on a corpus this tree
-        may carry: `adl-archetypes` has no licence file (`corpus.md`
-        §Licence); `openEHR_SDK` is Apache-2.0 and could be vendored, but
-        is read where it is instead, for consistency with the other half
-        (`json_corpus.md` §Licence) rather than because the licence
-        requires it.
+      - [x] 2026-12-29. The `openehr` CI test now invokes
+        `python3 scripts/check-corpora.py` against two temporary pinned
+        checkouts (`W0.45`). ADL run 18 and SDK run 4 matched the baseline
+        locally for all 2,029 files. Missing results, duplicates and a
+        swap hiding a regression fail the checker tests (`W-40`).
+      - [ ] Confirm the first hosted run and record its link. The ADL
+        checkout covers the reference and regression corpus. Coverage
+        of the full CKM catalogue remains unverified.
 - [x] **Close the corpus's open candidates, largest first** (`corpus.md`
       §Candidates; each needs its test and grammar reading before an `A-`
       number, `W0.19`). *Done 2026-09-03, run 3 (916 of 1,379 parsed):*
@@ -1602,6 +1607,11 @@ an external system is listed separately below.
       predecessor "went stale as capability was added underneath it" and
       that is `W0.4` read backwards. — **S**, recurring
 
+      **2026-12-29 pass** after the external regression check. Corrected
+      `A-40` on ordering markers, partial flattening and slot assertions.
+      The matrix now separates the 13 open §15 requirements from `S1.21`
+      and dates the recount. No requirement moved status.
+
       **2026-12-17 pass**, after `A-148`–`A-150` (three `am::cadl` fixes
       in one night). `openehr/spec/conformance-matrix.md` was stale in two
       places: `K15.5`'s citation list stopped at `A-77`, and the `K15.6`–`K15.7`
@@ -1830,10 +1840,21 @@ an external system is listed separately below.
       `bin/test-coverage` failed once for `openehr-store` and once for
       `openehr` on a loaded machine; neither recurred in 12 reruns and no log
       was kept of the cause. Keep the full output when it happens again. — **S**
-- [ ] **Decide on the AQL stack cost in unoptimised builds** (`lib:A-88`). The
-      deepest accepted query needs about 3 MiB, above a spawned thread's 2 MiB
-      default; optimised builds need under 512 KiB. Either accept it for good or
-      shrink the parser's frames or limit. — **S**
+      - [x] 2026-12-29. `bin/test-coverage` now prints the private log path
+        for each failed workspace (`W0.41b`). `scripts/test_coverage_runner.py`
+        simulates a measurement failure, sends incomplete coverage to the
+        real checker, then passes a third workspace. Both logs survive and
+        the command exits nonzero. The original cause remains unknown.
+      - [x] 2026-12-29. A separate local failure retained its log.
+        Homebrew Rust preceded rustup and lacked `llvm-profdata` at
+        Cargo's expected path. The script now selects nightly's binaries
+        directly (`W-41`).
+- [x] **Reduce AQL stack use in unoptimised builds** (`lib:A-88`).
+      2026-12-29. Moved pending `FROM` operators and grouped conditions
+      off the thread stack. Kept the limits at 128. All 54 AQL unit tests
+      passed locally in debug and release, including parse, render and
+      reparse at 2 MiB and 1 MiB respectively (`lib:Q12.15c`). The
+      `bench` job now also runs the optimised library tests.
 - [x] **Review the documentation in full.** The 2026-12-03 pass corrected
       versions, counts, and release statements; it did not reread `README.md`,
       `index.md`, `CONTRIBUTING.md`, the tutorials, or the skills for accuracy.
@@ -1883,6 +1904,12 @@ an external system is listed separately below.
 - [ ] **Run the mutation check before a long-lived branch merges.** CI runs it
       only for pull requests and pushes to `main`, so weeks of branch commits
       reached it at once with 21 misses and timeouts. — **S**
+      - [x] 2026-12-29, local `review-container-and-backlog` against
+        `03a0414`, including the working tree. Of 30 `openehr` diff mutants,
+        19 were caught and 11 did not compile. None survived or timed out.
+        The `openehr-store` and `openehr-sqlite` source diffs changed
+        documentation only and produced no mutants. Repeat for subsequent
+        source changes before merging.
 - [ ] **Reply on issue #3** (the FerroEHR author), open since 2026-09-01; the
       last comment is the owner's. — **S**, owner
 
@@ -1952,29 +1979,19 @@ reproduce go to the audit register (`W0.4`) before any fix lands.
       root-opened folder (the `${input:crate}` in a problem matcher's
       `fileLocation` is the part least sure to resolve), and navigating
       `Store`.
-- [ ] **Dev container and quickstart disagree.** Container is Rust 1.98 with
-      Docker-in-Docker; checkout wants 1.100.0 and the scripts default to
-      Podman. Document the Docker command inside the container; add one root
-      `.dockerignore` (only `.containerignore` exists). Verify on a fresh
-      Reopen in Container: toolchain, compose version, tutorial, metadata
-      route on :5150, `target/` sentinel excluded from the build context. — **M**
-      *Partly done 2026-11-25:* root `.dockerignore` added (same two patterns
-      as `.containerignore`, cross-referenced) and the Docker command noted in
-      `INSTALL.md`, marked unrun. The container image is `rust:1.98` while
-      `rust-toolchain.toml` pins a later release (1.100.1 now). *Verified
-      2026-12-21* with Podman on arm64, the repository mounted at
-      `/workspaces/openehr-rust`: the image's rustup is 1.29.1, and the first
-      `rustup` command there auto-installed 1.100.1 (with a warning naming
-      `RUSTUP_AUTO_INSTALL=0`); `postCreateCommand`'s `rustup component add
-      clippy rustfmt` then found both present, and `cargo --version` said
-      1.100.1, "overridden by …/rust-toolchain.toml". So `devcontainer.json`
-      needs no change while that image's rustup auto-installs. Open: the
-      Reopen in Container run itself and the metadata curl on :5150 have not
-      been done. The
-      `target/` sentinel *was* tested, with Docker, 2026-11-25: a file in
-      `openehr/target/` did not reach a `COPY openehr` in a throwaway
-      Dockerfile (count 0). Not tested: Podman reading `.containerignore`
-      first, as before.
+      *2026-12-28:* documented both ways to open the repository in
+      `CONTRIBUTING.md`. The crate picker includes the focused crates.
+      `scripts/check-docs.py` rejected the old picker (`W-38`).
+- [ ] **Check the current dev container from VS Code.** The Fedora
+      `devcontainer` stage replaced the former Docker-in-Docker setup.
+      Verified 2026-12-28 with rootless Podman on ARM64, using the cached
+      toolchain and the repository toolchain file mounted read-only.
+      The offline build and post-create commands passed as UID:GID
+      `1000:1000` with Rust and Cargo 1.99.0, Clippy, and rustfmt.
+      Still to run from **Reopen in Container** are the SQLite tutorial
+      and a request to the metadata route. An offline Podman scratch build
+      using the repository's `.containerignore` copied `openehr/control`
+      and excluded `openehr/target/sentinel`. See `INSTALL.md` for host Compose.
 - [x] **Coverage is not comparable local vs CI.** `make test-coverage` runs
       Tarpaulin for `openehr` only; CI uses nightly LLVM coverage and the
       `coverage-floor.tsv` ratchet. One command producing LCOV and calling
@@ -2149,21 +2166,17 @@ before acting). Items worth keeping, each to be checked against the tree first:
 - [x] Fuzz the ADL/cADL parser (`openehr::am`) and the AQL executor
       (`openehr-store`); no target drives either. Needs a working nightly. — **M**
       *Done 2026-12-07:* found `lib:A-98` (stack overflow) and `lib:A-99`
-      (panic), both fixed, not released.
-- [ ] **Release the cADL parser fixes** (`lib:A-98`, `lib:A-99`): published
-      versions still crash. Whether to publish an advisory first is the owner's
-      call (`SECURITY.md`). — owner
-      *2026-12-07:* fixes merged (PR #10); 0.13.1 prepared. Not yet published,
-      and the advisory is not filed.
-      *Published 2026-12-07.* Left, owner: file the advisory; tag `v0.13.1`
-      (signed) and attach the SBOMs to its GitHub release.
-      *2026-12-08:* GitHub advisory `GHSA-5chv-p6p5-mmvv` published. RustSec
-      declined an entry for notability (rustsec/advisory-db pull 3728). Signed
-      tag pushed. Left: the SBOMs.
+      (panic), both fixed and released in 0.13.1.
+- [x] **Release the cADL parser fixes** (`lib:A-98`, `lib:A-99`).
+      Published in 0.13.1 on 2026-12-07 (`agents/publishing.md`).
+      GitHub advisory `GHSA-5chv-p6p5-mmvv` was published on 2026-12-08.
+      RustSec declined an entry for notability (rustsec/advisory-db pull 3728).
+      The release SBOMs were attached on 2026-12-24. Replacing unverified
+      tags remains a separate owner decision.
 - [x] **Release 0.15.0.** Published 2026-12-10 from `1411e3e`. Signed tag
-      `v0.15.0` pushed 2026-12-10. Left, owner: the SBOMs.
+      `v0.15.0` pushed 2026-12-10. SBOMs attached 2026-12-24.
 - [x] **Release 0.14.0.** Published 2026-12-08 from `16943fc`. Tag `v0.14.0`
-      pushed. Left, owner: attach SBOMs.
+      pushed. SBOMs attached 2026-12-24.
 - [x] ADRs for the standing decisions (document-centric schema, N−2 MSRV,
       byte-preserving JSON). — **M**
       *Done 2026-12-11, differently:* each is already decided, with its reasons,
@@ -2257,25 +2270,35 @@ authorization, cost, interoperability.
       invalid-page, and recorder-down; test unset and malformed settings in
       subprocesses. For `D-30`, `axa::Settings::refuse` (Axa 0.23.1) is the
       shape a refusal should take. — **M**
-- [ ] **5 · Backup inspection is read-only** (`db:D-27`, High,
-      **reproduced 2026-11-26**). *Inspection half done 2026-11-26 (not
-      committed):* `db:O10.20` specified; `SqliteStore::open_read_only` and
-      `openehr-axa`'s `open_store_read_only` neither create nor install; a
-      missing path fails and stays absent, an absent container is refused,
-      bytes are unchanged (tests named in `db:D-27`, now fixed). *Restore
-      drill done 2026-11-26 for SQLite (`openehr-sqlite/tests/restore_drill.rs`):
-      a `VACUUM INTO` backup taken under a live store restores read-only, its
-      chain re-verifies, its checkpoint equals the witness, and a later commit
-      is absent. Measured: about 1 ms each way, on a tiny fixture. PostgreSQL
-      done 2026-11-27 (`openehr-postgresql/tests/restore_drill.rs`, run by
-      `verify-store.sh`): `pg_dump -Fc` under a connected store, restore into a
-      new database opened read-only, same checks; negative control run. Left:
-      WAL point-in-time recovery and a realistically sized store.* The drill
-      as specified: restore a populated backup, read
-      a historical version, recompute content and chain, compare count and
-      head with a witness kept outside the database; record recovery time
-      and last recoverable commit; document SQLite's online-backup API for
-      a live writer. — **M**
+- [x] **5 · Backup inspection is read-only** (`db:D-27`, High).
+      Reproduced and fixed 2026-11-26. `SqliteStore::open_read_only` and
+      `openehr-axa`'s `open_store_read_only` refuse missing databases and
+      missing containers without installing a schema or changing the bytes
+      (`db:O10.20`). The SQLite live `VACUUM INTO` drill passed that day.
+      The SQLite README also describes the online backup API. PostgreSQL
+      logical restore passed 2026-11-27, including a late-dump negative control.
+      - [x] 2026-12-29. PostgreSQL point-in-time recovery from WAL
+        (`db:O10.19`). `openehr-postgresql/tests/restore_drill.rs` takes a
+        base backup at version 1 and a logical dump and named restore point
+        at version 3. Both restores excluded version 4 and returned version
+        2 at 09:12. Moving the marker past version 4 in a temporary copy
+        failed the count check (six versions instead of five including the
+        two additional compositions).
+      - [x] Larger synthetic drill, same day. With
+        `OPENEHR_RESTORE_COMPOSITIONS=1000`, half the extra compositions
+        preceded the base backup and half came after it. Verified all
+        1,003 versions across 1,001 chains against external checkpoints.
+        Last recoverable commit on the amended chain was
+        `87284370-2D4B-4E3D-A3F3-F303D2F4F34B::ehr1.example.org::3`.
+        Local elapsed times were 0.357 s for the dump, 4.419 s for logical
+        restore and checks, 1.515 s for the base backup and 7.158 s for
+        archiving the last segment, WAL recovery and checks. These figures
+        cover one synthetic EHR on a single host.
+        The full PostgreSQL live suite passed (74 tests). Nightly coverage
+        measured all 960 executable lines and 132 functions in the crate.
+- [ ] **Check recovery at deployment scale.** The synthetic drill cannot
+      establish recovery times for a representative deployment. Repeat
+      with the deployment's data volume and off-host transfer.
 - [x] **6 · Prove the deployment's authorization boundary** (`db:PR12.18`).
       *Decided 2026-11-26: inside the service. Done (not committed):
       `PR12.18` amended; `openehr_axa::authz` enforces the token's
@@ -2386,7 +2409,9 @@ Do the two **S** corrections first, then the `ingress` job.
   *Both passed in CI 2026-12-05.*
 - [x] **Watch the first CI run of the three new checks,** then close `W-25`.
   *Done 2026-12-05. The Linux coverage figures matched the floor.*
-- [ ] **Raise `openehr-postgresql` coverage** from that floor (`W0.41a`). — **M**
+- [x] **Raise `openehr-postgresql` coverage** from that floor (`W0.41a`).
+      *Closed 2026-12-23.* The last floor was removed. See `coverage-floor.tsv`
+      and `W-23` for the production line and function results.
       *2026-12-16:* 80 → 71 → 52 → 41 uncovered lines; `tests/lost_connection.rs`
       terminates the store's own backend and requires `Engine` from every method.
       → 34: `tests/faults.rs` injects server refusals with triggers (an insert,
@@ -2425,11 +2450,9 @@ Do the two **S** corrections first, then the `ingress` job.
 - [x] **Decide on branches in the hash chain** (`AG-04`): *ordering settled by
       `H5.8` with `db:D-38`.* `ix_version_preceding`
       is not unique. Settle it with `db:D-38`, not separately.
-- [ ] **Align `.devcontainer` with `rust-toolchain.toml`** (`AG-12`): image
-      `1.98`, pin `1.100.1`. Whether the container then fetches a second
-      toolchain on start was not tried. *Looked at 2026-12-04: not a free edit.
-      CI's `msrv` job requires the image to be the MSRV, so the choice is between
-      that check and one toolchain in the container.* — **S**, owner
+- [x] **Check the development toolchain** (`AG-12`). The standalone
+      MSRV installation in `Containerfile` runs offline, without fetching
+      the host rustup toolchain. See the 2026-12-28 dev container check above.
 - [ ] **Owner decisions** (the audit's P3): whether `openehr-axa` serves from
       PostgreSQL; template support (`lib:A-40`, already under P1); and who holds
       the key for a keyed audit chain (`db:D-14`). — owner
@@ -2517,19 +2540,13 @@ already at 18, so no upgrade was made.
 - [x] **Release it.** *Released in 0.13.0, 2026-12-05.*
 - [ ] **Record the negotiated group** (`db:D-36`). Needs a TLS connector that
       exposes the session, or an upstream change. — **M**
-- [ ] **Move `axa` off `ring`, then drop the exception here** (owner is
-      changing `axa`, started 2026-12-06). `axa` 0.24.2 requires `rustls` with
-      `ring` and installs it as the process provider (`axa/src/tls.rs`); it is
-      the only path to `ring` in this tree (`cargo tree -i ring` in
-      `openehr-axa`; other lock files list it as optional, unbuilt). When the
-      new `axa` is released: bump `openehr-axa`; confirm `cargo tree -i ring`
-      is empty in every crate; delete the `ring` row's exception in
-      `spec/post-quantum-cryptography/inventory.md` and `RING_EXCEPTED` in
-      `scripts/check-crypto-inventory.py`; note that `openehr-axa` then needs a
-      C compiler (`Containerfile`, CI). The 2-day publish age applies to the new
-      `axa` unless the owner waives it, and record any waiver in
-      `spec/audit.md`. Nothing in this repository has been changed for it yet.
-      — **S**
+- [x] **Drop the service exceptions for `ring`.** Verified 2026-12-28.
+      Both service workspaces already lock `axa` 0.31.1. The dependency
+      tree leads through `rustls` to `aws-lc-rs`, which needs the C compiler
+      installed in `Containerfile`. `scripts/check-crypto-inventory.py`
+      checked every lockfile, including target-specific dependencies via
+      `cargo tree --target all`. A temporary Windows-only `ring` dependency
+      failed the check in each previously excepted workspace (`W0.42`).
 - [ ] **Deployer measurements:** the reverse proxy in front of
       `openehr-axa`, the hop behind it, and each production PostgreSQL
       server's `ssl_groups`. — owner
@@ -2543,7 +2560,7 @@ already at 18, so no upgrade was made.
 
 ### Next, as of 2026-12-12
 
-What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
+Follow-up on PRs #46–#84 and subsequent releases.
 
 - [x] **Release 0.20.1 on crates.io.** Published 2026-12-27 from `8d6efd5`
       (CI run 52096065399, all 80 jobs passed). Verified the signed tag,
@@ -2602,19 +2619,18 @@ What the 2026-12-11/12 loop (PRs #46–#84) left. Nothing below is started.
 - [ ] **File the ambiguities upstream** — owner. Seven entries in
       `openehr/spec/ambiguities.md`, each "Filed upstream: not yet" (two added
       2026-12-12: ISO 8601 compact form, a party with no `_type`).
-- [ ] **Finish the rustdoc example sweep.** PRs #47–#84 gave compiled examples
-      to the constructors whose refusals were described only in prose, and
-      writing them found one stale claim (`lib:A-114`). Left, by the same
-      measure (a `# Errors` section with no example on the function itself),
-      by file: none left in `openehr/src`. In `openehr-store/src`: `store.rs`
-      (`require_owned`, `ehr_is_modifiable`, `version_uid_at_time`, which need
-      a `Store` to show) and `record.rs` (`VersionRow::project` and
-      `ContributionRow::project`; the first sits above a pinned
-      `coverage-exclusions.tsv` line). Re-run the scan rather than trusting this
-      list. Some already have a type-level
-      example, so check before adding. Inserting lines above a row of
-      `coverage-exclusions.tsv` fails CI coverage: shift the row and re-hash.
-      — **S** each
+- [x] **Finish the rustdoc example sweep.** Rechecked 2026-12-28
+      (`W-39`). `VersionRow::project`, `ContributionRow::project`, and
+      `version_uid_at_time` already had examples. The SQLite crate example
+      “Checking ownership and modifiability” runs `require_owned` and
+      `ehr_is_modifiable` against an in-memory database. Both functions
+      point to it so `openehr-store` keeps its dependency direction.
+      Added constructor examples for `History`, `PartyAttrs`, and `Contact`.
+      Existing type or module examples exercise `ItemTag`, the time
+      specifications, `SiblingOrder`, and redaction. The scan also found
+      test harness functions in `conformance.rs`, exercised by the engine
+      suites. Doctests passed in `openehr`, `openehr-store`, and
+      `openehr-sqlite`.
 - [x] **SBOMs and GitHub release pages** for 0.13.1, 0.14.0, 0.15.0 and 0.16.0.
       *Done 2026-12-24.* Every published package of the four was compared with its
       tagged tree first, and matched. 0.17.0's SBOMs covered macOS only and were

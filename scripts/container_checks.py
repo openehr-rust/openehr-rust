@@ -33,7 +33,7 @@ def exceptions(inventory):
     return active
 
 
-def check_scan(bom, sbom, image, catalog, inventory, build):
+def check_scan(bom, sbom, image, catalog, inventory, build, locked):
     # cargo-cyclonedx puts the root package in metadata. Trivy reports it
     # alongside dependencies. The lockfile fallback includes it in both.
     root = bom["metadata"]["component"]
@@ -43,6 +43,10 @@ def check_scan(bom, sbom, image, catalog, inventory, build):
                for p in result.get("Packages") or []}
     require(build and build <= expected, f"build packages missing from SBOM: {sorted(build - expected)}")
     require(expected <= scanned, f"unscanned SBOM components: {sorted(expected - scanned)}")
+    in_image = {(p["Name"], p["Version"]) for result in image.get("Results") or []
+                if result.get("Target", "").lstrip("/") == "usr/share/doc/openehr-axa/Cargo.lock"
+                for p in result.get("Packages") or []}
+    require(locked and locked <= in_image, f"unscanned image packages: {sorted(locked - in_image)}")
     known = {entry["cveID"] for entry in catalog["vulnerabilities"]}
     require(known and len(known) == catalog["count"] and
             all(re.fullmatch(r"CVE-\d{4}-\d{4,}", c) for c in known), "invalid CISA KEV catalog")
@@ -64,7 +68,8 @@ def check_scan(bom, sbom, image, catalog, inventory, build):
                     else:
                         print(f"review {vid} in {pkg} ({vuln['Severity']})")
     require(not blocked, ", ".join(blocked))
-    print(f"Verified {len(expected)} component identities against Trivy and checked {len(known)} KEVs")
+    print(f"Verified {len(locked)} locked packages in the image scan and "
+          f"{len(expected)} SBOM components, checked {len(known)} KEVs")
 
 
 def check_runtime(info, port):
@@ -124,9 +129,11 @@ if __name__ == "__main__":
     if mode == "runtime":
         check_runtime(json.load(sys.stdin)[0], args[0])
     elif mode == "scan":
-        bom, sbom, image, kev, inventory, packages = args
+        import tomllib
+        bom, sbom, image, kev, inventory, packages, lock = args
+        locked = {(p["name"], p["version"]) for p in tomllib.loads(Path(lock).read_text())["package"]}
         build = {tuple(line.split(" v", 1)) for line in Path(packages).read_text().splitlines()}
-        check_scan(read(bom), read(sbom), read(image), read(kev), Path(inventory).read_text(), build)
+        check_scan(read(bom), read(sbom), read(image), read(kev), Path(inventory).read_text(), build, locked)
     elif mode == "archive":
         print(*archive_identity(args[0]))
     elif mode == "verify":

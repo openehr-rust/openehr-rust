@@ -38,6 +38,13 @@ sh openehr-store/scripts/verify-schema.sh postgresql
 sh openehr-postgresql/scripts/verify-store.sh
 ```
 
+The store harness also exercises physical recovery. It enables SCRAM-authenticated
+replication for `postgres` on the test server's Unix socket so that
+`pg_basebackup` can run there. It archives WAL under `/var/lib/postgresql/archive`
+and starts the recovered cluster in a private directory under `/tmp` on
+container port 5433. These settings apply only to the disposable store
+test. The image's default configuration stays unchanged.
+
 ## Debian `mmdebstrap` alternative
 
 If Fedora mirrors are unavailable, an equivalent minimal PostgreSQL 18 filesystem can be bootstrapped with `mmdebstrap` using an explicit package list against a verified Debian mirror (`deb.debian.org`) and the PGDG APT repository (`apt.postgresql.org`), importing the resulting rootfs into Podman with `podman import`.

@@ -67,8 +67,10 @@ and both certificate-chain and configured-server-name verification,
 with the client behind a `RefCell` because every one of its methods takes
 `&mut self` where `rusqlite::Connection` allows a shared borrow — the shared
 trait's read methods take `&self` regardless of engine, so the interior
-mutability has to live somewhere. Verified locally against a real, disposable
-`postgres:18-alpine` container (`scripts/verify-store.sh`): the three shared
+mutability has to live somewhere. The original local run used a disposable
+`postgres:18-alpine` container. Today `scripts/verify-store.sh` builds the
+[Fedora-based image](../../containers/postgresql-18/README.md) (`D-61`).
+The original run covered the three shared
 conformance suites, plus every `SqliteStore`-only test this crate had
 (concurrency, tamper-chain, checkpoint, schema-version refusal) ported rather
 than assumed to hold unchanged. Mutation-tested (`cargo mutants --in-place`, a
@@ -175,7 +177,7 @@ recorded in the levels table above. The per-requirement marks here cover SQLite.
 | `O10.16` no recorded version but data present is refused, not treated as fresh | • | `openehr-sqlite/tests/conformance.rs`: deleting `openehr_schema_version` from a database holding data yields `SchemaVersionMismatch { found: 0, .. }`, real test |
 | `O10.17` the schema version is bumped for a schema-incompatible change, never the crate version | ? | the mechanism (`O10.15`) is real and tested; remembering to bump it whenever a change actually needs it is a discipline, not machine-enforced |
 | `O10.20` an inspection tool opens read-only, creates and installs nothing, refuses a missing database, an unrecorded or foreign schema version, and an absent container | • | `openehr-sqlite/tests/read_only.rs` (missing path stays absent; empty file left empty; other version refused; populated bytes unchanged, writes refused); `openehr-axa/tests/tasks.rs` through the binary (`D-27`) |
-| `O10.19` a point-in-time restore cannot lose a version without losing the rows after it | • | SQLite: `restore_drill.rs`. A backup taken between commits 3 and 4 restores exactly versions 1–3. Its chain re-verifies from the stored content, and its checkpoint is byte-identical to a witness taken at backup time. The post-backup commit is absent, and an as-of read returns the version current then. PostgreSQL 18: `openehr-postgresql/tests/restore_drill.rs` (in `verify-store.sh`) dumps with `pg_dump -Fc` while the store is connected, commits once more, drops the source, restores into a new database opened `default_transaction_read_only`, and checks the same: exactly versions 1–3, chain intact, checkpoint equal to the witness, as-of read, schema version, writes refused. Negative control (dump after the fourth commit) fails it. Live 2026-11-27 |
+| `O10.19` a point-in-time restore cannot lose a version without losing the rows after it | • | SQLite's `restore_drill.rs` restores versions 1–3, excluding 4, and checks the chain, checkpoint and as-of read. PostgreSQL 18's `tests/restore_drill.rs` compares a logical dump at version 3 with WAL replay from a version 1 base backup to a named point at version 3. Both reproduce the historical read and the external checkpoints after the source database is dropped. Schema version and read-only refusal are checked on each. Live 2026-12-29 with 1,000 additional synthetic compositions. Negative controls failed as expected with the dump taken after version 4 (2026-11-27) and the WAL marker moved after version 4 (2026-12-29). |
 | `M3.43` canonical JSON in a byte-preserving column | • | the store round-trips it; the per-engine claim is below |
 | `M3.34` anonymous committer stored as `NULL` | • | |
 | `PR12.3a` anonymous `PARTY_SELF` committer stored `NULL` | • | the same `M3.34` evidence |
@@ -331,7 +333,7 @@ states evidence and takes no level. Nothing here is published.
 | `O10.2` no stored content in a log line | • | `openehr-store`/`openehr-sqlite` emit no log line at all — no `tracing`, `log`, `println!`, or `eprintln!` anywhere in either crate, confirmed exhaustively |
 | `O10.4` `install()` is idempotent | • | the same `G2.13` evidence (declared per statement kind); `verify-schema.sh` runs every dialect's DDL twice and requires the second run clean |
 | `O10.4a` a recompute path for the one derived value, `…_utc` | — | the requirement's own text: *(amended — not applicable)* — no migration machinery exists to need one, and the projection already recomputes `…_utc` from `…_text` |
-| `O10.6` no bespoke backup format | ~ | SQLite: `openehr-sqlite/tests/restore_drill.rs` backs up with the engine's own `VACUUM INTO` while the store is open, restores it read-only, and verifies it (2026-11-26). PostgreSQL: `pg_dump -Fc` and `pg_restore`, the engine's own tools, in `tests/restore_drill.rs` (2026-11-27). No bespoke format exists, but nothing guards against one being added |
+| `O10.6` no bespoke backup format | ~ | SQLite: `openehr-sqlite/tests/restore_drill.rs` backs up with the engine's own `VACUUM INTO` while the store is open, restores it read-only, and verifies it (2026-11-26). PostgreSQL: `pg_dump -Fc` and `pg_restore` (2026-11-27), plus `pg_basebackup` and archived WAL in `tests/restore_drill.rs` (2026-12-29). No bespoke format exists, but nothing guards against one being added |
 | `O10.7` the database connection is encrypted unless in-process | • | PostgreSQL's public connector forces verified TLS; a live plaintext-only PostgreSQL 18 server is refused (`D-15`). SQLite runs in process. |
 | `O10.10` a release ships supply-chain evidence | • | the `supply-chain` CI job (`cargo deny check`, `cargo audit`, all twenty-two crates) plus `Cargo.lock` committed in every one |
 | `O10.11` a published version matches the source that claims it | • | `agents/publishing.md`'s documented process tags the release as part of publishing, from the exact commit, not after it |

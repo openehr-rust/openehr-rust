@@ -118,6 +118,21 @@ impl Contact {
     /// Returns [`ParseError`] if the address list is empty
     /// (`Addresses_valid`). A contact with no address is a label for a way of
     /// reaching someone that does not say how.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::LocatableAttrs;
+    /// use openehr::rm::data_structures::{ItemList, ItemStructure};
+    /// use openehr::rm::demographic::{Address, Contact};
+    ///
+    /// let work = LocatableAttrs::named("Work", "at0001")?;
+    /// assert_eq!(Contact::new(work.clone(), vec![]).unwrap_err().reason, "Addresses_valid");
+    /// let lines = ItemList::new(LocatableAttrs::named("Lines", "at0003")?, vec![]);
+    /// let address = Address::new(LocatableAttrs::named("Postal", "at0002")?, ItemStructure::List(lines));
+    /// assert_eq!(Contact::new(work, vec![address])?.addresses().len(), 1);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(locatable: LocatableAttrs, addresses: Vec<Address>) -> Result<Self, ParseError> {
         if addresses.is_empty() {
             return Err(ParseError::invariant("CONTACT", "Addresses_valid"));
@@ -346,10 +361,32 @@ impl PartyAttrs {
     /// # Errors
     ///
     /// Returns [`ParseError`] if the identity list is empty
-    /// (`Identities_valid`), or if the locatable has no `uid` (`Uid_valid`).
+    /// (`Identities_valid`), or if the locatable has no `uid` (`Uid_mandatory`).
     /// The `uid` requirement is openEHR's and it is load-bearing: every EHR
     /// reference into the demographic model is by uid, so a party without one
     /// is unreachable from any clinical record.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use openehr::rm::common::LocatableAttrs;
+    /// use openehr::rm::data_structures::{ItemList, ItemStructure};
+    /// use openehr::rm::demographic::{PartyAttrs, PartyIdentity};
+    ///
+    /// let person = LocatableAttrs::named("Person", "at0000")?;
+    /// let details = ItemList::new(LocatableAttrs::named("Name parts", "at0002")?, vec![]);
+    /// let identity = PartyIdentity::new(
+    ///     LocatableAttrs::named("Preferred name", "at0001")?, ItemStructure::List(details),
+    /// );
+    /// let error = PartyAttrs::new(person.clone(), vec![identity.clone()]).unwrap_err();
+    /// assert_eq!(error.reason, "Uid_mandatory");
+    ///
+    /// let person = person.with_uid("87284370-2d4b-4e3d-a3f3-f303d2f4f34b".parse()?);
+    /// assert_eq!(PartyAttrs::new(person.clone(), vec![]).unwrap_err().reason, "Identities_valid");
+    /// let party = PartyAttrs::new(person, vec![identity])?;
+    /// assert_eq!(party.identities()[0].purpose(), "Preferred name");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         locatable: LocatableAttrs,
         identities: Vec<PartyIdentity>,

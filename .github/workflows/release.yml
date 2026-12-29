@@ -53,7 +53,7 @@ jobs:
           commit=$(git rev-parse "$TAG^{commit}")
           git merge-base --is-ancestor "$commit" HEAD
           version=${TAG#v}
-          git show "$commit:openehr/Cargo.toml" | grep -qx "version = \"$version\""
+          git show "$commit:openehr/Cargo.toml" | grep -Fqx "version = \"$version\""
           echo "commit=$commit" >>"$GITHUB_OUTPUT"
           echo "version=$version" >>"$GITHUB_OUTPUT"
 

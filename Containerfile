@@ -6,7 +6,7 @@
 #   `static.rust-lang.org`, verified by exact SHA-256 before extraction.
 # - Runtime stage: `FROM scratch` carrying only the statically linked `musl`
 #   executable, CA trust bundle, time zone data, explicit non-root user/group
-#   records (`65532:65532`), and `/home/openehr/data`. No compiler, package
+#   records (`65532:65532`), Cargo.lock, and `/home/openehr/data`. No compiler, package
 #   manager, shell, or debugging tool is present in the final image.
 
 # version: Fedora 43
@@ -147,7 +147,7 @@ COPY --from=builder /rootfs/etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-
 COPY --from=builder /rootfs/usr/share/zoneinfo /usr/share/zoneinfo
 COPY --from=builder --chown=65532:65532 /rootfs/home/openehr /home/openehr
 COPY --from=builder /out/openehr-axa /usr/local/bin/openehr-axa
-# The crates inside the program, for vulnerability scanners.
+# Scanner input includes all locked crates, even those for other targets.
 COPY --from=builder /build/openehr-axa/Cargo.lock /usr/share/doc/openehr-axa/Cargo.lock
 
 USER 65532:65532

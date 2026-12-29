@@ -31,21 +31,16 @@
 set -eu
 
 CONTAINER="${CONTAINER:-podman}"
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 # Single source of truth for pinned non-Docker, non-Google test images (W0.43).
 # shellcheck source=../../containers/images.sh
 . "$ROOT/containers/images.sh"
-NAME="openehr-verify-store-postgresql"
-PLAIN_NAME="openehr-verify-store-postgresql-plain"
 PASS="openehr_Passw0rd"
-# A high, unusual port: distinct from PostgreSQL's own default (5432) so this
-# never collides with a real server already running on the host, and
-# published only to loopback so nothing outside this machine ever sees it.
-PORT=54329
-PLAIN_PORT=54330
-CLASSICAL_PORT=54331
-CLASSICAL_NAME="openehr-verify-store-postgresql-classical"
 TLS_DIR=$(mktemp -d)
+# Two runs must never share a name, even during cleanup after a failed start.
+NAME="openehr-verify-store-postgresql-${TLS_DIR##*/}"
+PLAIN_NAME="${NAME}-plain"
+CLASSICAL_NAME="${NAME}-classical"
 
 cleanup() {
     $CONTAINER rm -f "$NAME" "$PLAIN_NAME" "$CLASSICAL_NAME" >/dev/null 2>&1 || true
@@ -99,7 +94,8 @@ openssl req -x509 -newkey rsa:2048 -sha256 -nodes -days 2 \
     -keyout "$TLS_DIR/wrong-ca.key" -out "$TLS_DIR/wrong-ca.crt" >/dev/null 2>&1
 
 $CONTAINER run -d --rm --name "$NAME" -e POSTGRES_PASSWORD="$PASS" \
-    -e POSTGRES_DB=openehr -p "127.0.0.1:${PORT}:5432" "$IMAGE" >/dev/null
+    -e POSTGRES_DB=openehr -p "127.0.0.1::5432" \
+    -p "127.0.0.1::5433" "$IMAGE" >/dev/null
 
 pg() { $CONTAINER exec -e PGPASSWORD="$PASS" "$NAME" psql -h 127.0.0.1 -U postgres -d openehr "$@"; }
 await pg -c 'SELECT 1'
@@ -116,13 +112,21 @@ pg -c "ALTER SYSTEM SET ssl_key_file = '/var/lib/postgresql/server.key'"
 # every connection the suite makes is evidence that the client negotiates it.
 # PostgreSQL 18's own default (`X25519:prime256v1`) does not offer it at all.
 pg -c "ALTER SYSTEM SET ssl_groups = 'X25519MLKEM768'"
+# The recovery drill starts a second cluster on 5433 from a base backup
+# and the primary's completed WAL segments. Both live only in this container.
+$CONTAINER exec "$NAME" mkdir -m 700 /var/lib/postgresql/archive
+# pg_basebackup uses the replication protocol. Allow it only on the
+# disposable primary's Unix socket, with the same SCRAM requirement.
+$CONTAINER exec "$NAME" sh -c 'echo "local replication postgres scram-sha-256" >> "$PGDATA/pg_hba.conf"'
+pg -c "ALTER SYSTEM SET archive_mode = 'on'"
+pg -c "ALTER SYSTEM SET archive_command = 'test ! -f /var/lib/postgresql/archive/%f && cp %p /var/lib/postgresql/archive/%f'"
 $CONTAINER restart "$NAME" >/dev/null
 await pg -c 'SELECT 1'
 
 # A second TLS server left on PostgreSQL's default groups: an older peer must
 # still be reachable (`db:O10.22`).
 $CONTAINER run -d --rm --name "$CLASSICAL_NAME" -e POSTGRES_PASSWORD="$PASS" \
-    -e POSTGRES_DB=openehr -p "127.0.0.1:${CLASSICAL_PORT}:5432" "$IMAGE" >/dev/null
+    -e POSTGRES_DB=openehr -p "127.0.0.1::5432" "$IMAGE" >/dev/null
 pg_classical() { $CONTAINER exec -e PGPASSWORD="$PASS" "$CLASSICAL_NAME" psql -h 127.0.0.1 -U postgres -d openehr "$@"; }
 await pg_classical -c 'SELECT 1'
 $CONTAINER exec -i "$CLASSICAL_NAME" sh -c 'cat > /var/lib/postgresql/server.crt && chmod 644 /var/lib/postgresql/server.crt' <"$TLS_DIR/server.crt"
@@ -134,17 +138,32 @@ $CONTAINER restart "$CLASSICAL_NAME" >/dev/null
 await pg_classical -c 'SELECT 1'
 
 $CONTAINER run -d --rm --name "$PLAIN_NAME" -e POSTGRES_PASSWORD="$PASS" \
-    -e POSTGRES_DB=openehr -p "127.0.0.1:${PLAIN_PORT}:5432" "$IMAGE" >/dev/null
+    -e POSTGRES_DB=openehr -p "127.0.0.1::5432" "$IMAGE" >/dev/null
 pg_plain() { $CONTAINER exec -e PGPASSWORD="$PASS" "$PLAIN_NAME" psql -h 127.0.0.1 -U postgres -d openehr "$@"; }
 await pg_plain -c 'SELECT 1'
+
+# Ask the runtime to allocate loopback ports and read them after the TLS
+# restarts. Fixed host ports collided with other local test servers.
+published_port() {
+    binding=$($CONTAINER port "$1" "$2/tcp")
+    number=${binding#127.0.0.1:}
+    case "$number" in
+        ''|*[!0-9]*) fail "unexpected loopback binding for $1: $binding" ;;
+    esac
+    printf '%s\n' "$number"
+}
+PORT=$(published_port "$NAME" 5432)
+RECOVERY_PORT=$(published_port "$NAME" 5433)
+PLAIN_PORT=$(published_port "$PLAIN_NAME" 5432)
+CLASSICAL_PORT=$(published_port "$CLASSICAL_NAME" 5432)
 
 export OPENEHR_POSTGRESQL_URL="host=localhost hostaddr=127.0.0.1 port=${PORT} user=postgres password=${PASS} dbname=openehr"
 export OPENEHR_POSTGRESQL_WRONG_HOST_URL="host=wrong.example hostaddr=127.0.0.1 port=${PORT} user=postgres password=${PASS} dbname=openehr"
 export OPENEHR_POSTGRESQL_PLAINTEXT_URL="host=localhost hostaddr=127.0.0.1 port=${PLAIN_PORT} user=postgres password=${PASS} dbname=openehr sslmode=disable"
 export OPENEHR_POSTGRESQL_CA="$TLS_DIR/ca.crt"
 export OPENEHR_POSTGRESQL_CLASSICAL_URL="host=localhost hostaddr=127.0.0.1 port=${CLASSICAL_PORT} user=postgres password=${PASS} dbname=openehr"
-# For `tests/restore_drill.rs`, which runs `pg_dump`/`pg_restore` beside the
-# server, inside its container, as a backup job would.
+# For tests/restore_drill.rs, including the recovered cluster's TLS endpoint.
+export OPENEHR_POSTGRESQL_RECOVERY_URL="host=localhost hostaddr=127.0.0.1 port=${RECOVERY_PORT} user=postgres password=${PASS} dbname=openehr"
 export OPENEHR_POSTGRESQL_CONTAINER="$NAME"
 export OPENEHR_POSTGRESQL_PASSWORD="$PASS"
 export OPENEHR_POSTGRESQL_WRONG_CA="$TLS_DIR/wrong-ca.crt"

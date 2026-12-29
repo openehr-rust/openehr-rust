@@ -78,7 +78,7 @@ jobs:
           openehr-archetype --help | Out-Null
           openehr-json --help | Out-Null
           $reported = openehr-server --version
-          if ($reported -notmatch [regex]::Escape($env:VERSION)) {
+          if (($reported -join "`n") -cne "openehr-server $env:VERSION") {
             throw "openehr-server --version printed: $reported"
           }
 

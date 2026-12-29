@@ -3,13 +3,10 @@
 //! parsed, was refused by name (`K15.6`), or failed for a reason this crate
 //! does not yet state.
 //!
-//! **This is a discovery run, not a gate.** It asserts nothing about the
-//! corpus except that every file produced a verdict; the point is the table
-//! it prints, which `openehr/spec/corpus.md` records with the corpus commit
-//! and the date. It is `#[ignore]`d because it needs a corpus on disk that
-//! this repository does not vendor — `openEHR/adl-archetypes` carries no
-//! licence file, so its archetypes are read where they are and never copied
-//! into this tree.
+//! Run directly to discover results for a local checkout. The repository's
+//! `scripts/check-corpora.py` runs the ignored suites on pinned external
+//! inputs and checks the per-file reports against the baseline (`W0.45`).
+//! Fixtures stay outside this tree. See `openehr/spec/corpus.md`.
 //!
 //! ```sh
 //! OPENEHR_ADL_CORPUS=/path/to/adl-archetypes \
@@ -18,7 +15,7 @@
 //! OPENEHR_ADL_CORPUS_REPORT=/tmp/corpus.tsv ...
 //! ```
 //!
-//! Only the `definition` section is read: `parse_definition` reads
+//! For the definition verdict, only that section is read: `parse_definition` reads
 //! `c_complex_object` and nothing else (`am::cadl`'s own module
 //! documentation), and the header readers are exercised separately. The
 //! section is cut by the top-level keyword lines ADL 2 and ADL 1.4 both use
@@ -112,20 +109,6 @@ fn build(source: &str) -> Result<Archetype, String> {
     })
 }
 
-fn walk(dir: &Path, ext: &str, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            walk(&path, ext, out);
-        } else if path.extension().is_some_and(|e| e == ext) {
-            out.push(path);
-        }
-    }
-}
-
 /// Collapses a refusal into a category: quoted tokens and offsets vary per
 /// file, the construct or rule named does not.
 fn category(reason: &str) -> String {
@@ -153,9 +136,7 @@ fn run(
     ext: &str,
     report: Option<&mut fs::File>,
 ) -> (usize, usize, BTreeMap<String, usize>) {
-    let mut files = Vec::new();
-    walk(corpus, ext, &mut files);
-    files.sort();
+    let files = super::corpus::files(corpus, ext);
     let mut parsed = 0;
     let mut no_definition = 0;
     let mut not_utf8 = 0;
@@ -171,7 +152,7 @@ fn run(
         // is UTF-8 by specification, so that is a corpus fact worth its own
         // count, but it is not a fact about the `definition` section: decode
         // lossily and still give the definition a verdict.
-        let bytes = fs::read(path).unwrap_or_default();
+        let bytes = super::corpus::read(path);
         let source = String::from_utf8_lossy(&bytes);
         let lossy = std::str::from_utf8(&bytes).is_err();
         if lossy {
@@ -249,19 +230,22 @@ fn every_adl2_corpus_file_is_built_or_refused_by_stage() {
     let mut report = std::env::var("OPENEHR_ADL_CORPUS_BUILD_REPORT")
         .ok()
         .map(|p| fs::File::create(p).expect("report file"));
-    let mut files = Vec::new();
-    walk(&corpus, "adls", &mut files);
-    files.sort();
+    let files = super::corpus::files(&corpus, "adls");
     let (mut built, mut with_undefined) = (0, 0);
     let mut refusals: BTreeMap<String, usize> = BTreeMap::new();
     for path in &files {
-        let bytes = fs::read(path).unwrap_or_default();
+        let bytes = super::corpus::read(path);
         let verdict = match build(&String::from_utf8_lossy(&bytes)) {
             Ok(archetype) => {
                 built += 1;
                 let undefined = archetype.undefined_codes().len();
                 with_undefined += usize::from(undefined > 0);
-                format!("built\t{undefined} undefined")
+                let form = if archetype.is_flat() {
+                    "flat"
+                } else {
+                    "specialised"
+                };
+                format!("built\t{undefined} undefined\t{form}")
             }
             Err(why) => {
                 *refusals.entry(category(&why)).or_default() += 1;
@@ -364,7 +348,7 @@ fn flat(
 
 /// The rule a corpus file says it breaks, or `PASS`.
 fn expected(path: &Path) -> String {
-    let bytes = fs::read(path).unwrap_or_default();
+    let bytes = super::corpus::read(path);
     String::from_utf8_lossy(&bytes)
         .lines()
         .find_map(|line| {
@@ -389,13 +373,11 @@ fn every_specialised_corpus_archetype_is_merged_or_refused_by_reason() {
     let mut report = std::env::var("OPENEHR_ADL_CORPUS_FLAT_REPORT")
         .ok()
         .map(|p| fs::File::create(p).expect("report file"));
-    let mut files = Vec::new();
-    walk(&corpus, "adls", &mut files);
-    files.sort();
+    let files = super::corpus::files(&corpus, "adls");
     let built: Vec<(PathBuf, Archetype)> = files
         .iter()
         .filter_map(|path| {
-            let bytes = fs::read(path).ok()?;
+            let bytes = super::corpus::read(path);
             let archetype = build(&String::from_utf8_lossy(&bytes)).ok()?;
             Some((path.clone(), archetype))
         })

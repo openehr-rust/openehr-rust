@@ -18,6 +18,7 @@ mod archetype_slots;
 mod cadl_contract;
 mod canonical_json;
 mod common_paths;
+mod corpus;
 mod fuzz_seeds;
 mod guarantees;
 mod invariants;

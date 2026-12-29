@@ -35,9 +35,10 @@ and no `.github/` directory, had ever existed. The requirement that continuity b
 real is kept; the claim that it was has been withdrawn.
 
 `.github/workflows/ci.yml` now exists and runs `scripts/verify-schema.sh` against
-real PostgreSQL, MySQL, MariaDB, SQL Server, and Oracle containers on every push
-and pull request — the last two joined 2026-09-06; Oracle's job passes, SQL
-Server's does not yet (`M14.6`). It
+real PostgreSQL, MySQL, MariaDB, SQL Server, and Oracle containers on pushes
+to `main` and pull requests. The [matrix](../../spec/databases/conformance-matrix.md)
+records each engine's results, including SQL Server after the trigger fix
+(`db:D-12`). It
 **fails rather than skips** when no container runtime is present, and it invokes
 the same script a contributor runs rather than a parallel implementation in YAML
 — two ways of doing one check drift, and the one that drifts is always the one

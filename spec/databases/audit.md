@@ -64,7 +64,7 @@ resolving.
 
 ## Open findings
 
-**60 findings: 31 High, 21 Medium, 8 Low. 56 fixed, 1 closed by decision, 3 open.** The
+**61 findings: 31 High, 21 Medium, 9 Low. 57 fixed, 1 closed by decision, 3 open.** The
 documentation check counts these from the headings below.
 
 ### D-14 — The shared conformance suite never exercises a keyed chain — **Low, open**
@@ -155,6 +155,19 @@ dialect annex to the form and names the three topic documents as the exceptions
 this finding covers.
 
 ## Closed
+
+### D-61 — Fixed host ports could prevent PostgreSQL verification — **Low, fixed** (2026-12-29)
+
+The recovery drill's negative control failed during provisioning because
+host port 54330 was in use. Fixed container names also let one run's exit
+trap remove another's containers. `verify-store.sh` now uses per-run names,
+requests runtime-assigned loopback ports, and reads the mappings after the
+TLS restarts. Two concurrent local runs obtained separate mappings.
+
+The README and test guide still named the former Alpine image. The guide
+suggested running all ignored tests against an existing server using just a
+URL, omitting the CA and the destructive nature of the fixtures. Both now
+point to the disposable Fedora-based harness.
 
 ### D-60 — The service accepted disposable SQLite URIs — **High, fixed** (2026-12-27)
 

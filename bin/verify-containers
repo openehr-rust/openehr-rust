@@ -136,7 +136,7 @@ read -r SAVED_ID IMAGE_DIGEST <<<"$ARCHIVE_IDENTITY"
 ARCHIVE_SHA256="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$ARCHIVE")"
 
 echo "    auditing FROM scratch filesystem and static ELF binary inside OCI archive"
-python3 - "$ARCHIVE" <<'PY'
+python3 - "$ARCHIVE" "$ROOT/openehr-axa/Cargo.lock" <<'PY'
 import io
 import json
 import posixpath
@@ -204,6 +204,10 @@ for required in (
 ):
     if not resolve_file(required):
         sys.exit(f"ERROR: required runtime file missing or empty: /{required}")
+
+with open(sys.argv[2], "rb") as lock:
+    if resolve_file("usr/share/doc/openehr-axa/Cargo.lock") != lock.read():
+        sys.exit("ERROR: runtime Cargo.lock missing or different from openehr-axa/Cargo.lock")
 
 passwd = resolve_file("etc/passwd").decode("utf-8")
 group = resolve_file("etc/group").decode("utf-8")
@@ -356,7 +360,7 @@ if command -v trivy >/dev/null 2>&1; then
     OCI_LAYOUT_DIR="$TMP_DIR/oci-layout"
     mkdir -p "$OCI_LAYOUT_DIR"
     tar -xf "$ARCHIVE" -C "$OCI_LAYOUT_DIR"
-    trivy image --quiet --input "$OCI_LAYOUT_DIR" --db-repository ghcr.io/aquasecurity/trivy-db:2 --scanners vuln --format json -o "$TRIVY_IMG_JSON"
+    trivy image --quiet --list-all-pkgs --input "$OCI_LAYOUT_DIR" --db-repository ghcr.io/aquasecurity/trivy-db:2 --scanners vuln --format json -o "$TRIVY_IMG_JSON"
     trivy sbom --quiet --list-all-pkgs --db-repository ghcr.io/aquasecurity/trivy-db:2 --format json -o "$TRIVY_SBOM_JSON" "$SBOM"
     curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 2 \
         https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json -o "$TMP_DIR/kev.json"
@@ -369,7 +373,7 @@ if command -v trivy >/dev/null 2>&1; then
         --target "$arch-unknown-linux-musl" --edges normal,build --format '{p}' |
         awk '{print $1, $2}' | sort -u > "$TMP_DIR/packages"
     python3 "$CHECKS" scan "$SBOM" "$TRIVY_SBOM_JSON" "$TRIVY_IMG_JSON" "$TMP_DIR/kev.json" \
-        "$ROOT/spec/containerization-with-podman/inventory.md" "$TMP_DIR/packages"
+        "$ROOT/spec/containerization-with-podman/inventory.md" "$TMP_DIR/packages" "$ROOT/openehr-axa/Cargo.lock"
     TRIVY_STATUS="passed"
 else
     echo "ERROR: trivy is required for container vulnerability scanning" >&2
@@ -512,7 +516,8 @@ check_code() {
     want="$1"
     shift
     got="$(curl -s -o /dev/null -w '%{http_code}' "$@")"
-    [ "$got" = "$want" ] || { echo "ERROR: expected HTTP ${want}, got ${got} for $*" >&2; exit 1; }
+    # The arguments include the bearer header and may include a request body.
+    [ "$got" = "$want" ] || { echo "ERROR: expected HTTP ${want}, got ${got}" >&2; exit 1; }
 }
 
 check_code 200 "${BASE_URL}/_health/live"

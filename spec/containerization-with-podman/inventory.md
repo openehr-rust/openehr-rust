@@ -13,7 +13,7 @@ maintainer listed in [`MAINTAINERS.md`](../../MAINTAINERS.md).
 | Category | Component / stage | Source / reference | Human-readable version | Auth required | Replacement instructions |
 | --- | --- | --- | --- | --- | --- |
 | Build base | `Containerfile` (`toolchain`, `devcontainer`, `builder`) | `registry.fedoraproject.org/fedora:43@sha256:540a478fc25d266a6c63f13050b6dfd6232e9937c8af9025e7eb3c4e6e7d8a51` | Fedora 43 | No | Mirror to a self-hosted OCI registry (e.g., `zot`) or bootstrap a minimal filesystem from verified Fedora or Debian (`mmdebstrap`) packages |
-| Deployment runtime | `Containerfile` (`runtime`) | `scratch` (empty OCI base; static `musl` binary, CA bundle, `zoneinfo`, `/etc/passwd`, `/etc/group`, `/home/openehr/data`) | OCI `scratch` | No | None required (built locally) |
+| Deployment runtime | `Containerfile` (`runtime`) | `scratch` (empty OCI base; static `musl` binary, service `Cargo.lock`, CA bundle, `zoneinfo`, `/etc/passwd`, `/etc/group`, `/home/openehr/data`) | OCI `scratch` | No | None required (built locally) |
 | Test service (shared base) | `containers/postgresql-18/Containerfile` | `registry.fedoraproject.org/fedora:43@sha256:540a478fc25d266a6c63f13050b6dfd6232e9937c8af9025e7eb3c4e6e7d8a51` | Fedora 43 (PostgreSQL 18 signed RPMs, OpenSSL 3.5) | No | Rebuild from verified Fedora RPM mirror, or Debian `mmdebstrap` with `deb.debian.org` and `apt.postgresql.org` |
 | Test service (shared base) | `containers/mysql-8.4/Containerfile` | `registry.fedoraproject.org/fedora:43@sha256:540a478fc25d266a6c63f13050b6dfd6232e9937c8af9025e7eb3c4e6e7d8a51` | Fedora 43 (MySQL 8.4 signed RPMs) | No | Rebuild from verified Fedora RPM mirror, or Debian `mmdebstrap` with `deb.debian.org` and the MySQL APT repository |
 | Test service | MariaDB (`verify-schema.sh mariadb`) | `quay.io/mariadb-foundation/mariadb-devel:11.4@sha256:db7cc5851e577a32f24559f992139624b53de9eacb2ce0ed16ccf3aef1127537` | MariaDB 11.4.14 (MariaDB Foundation) | No | Flagged below; rebuild from Fedora 43 `mariadb-server` RPMs or Debian `mmdebstrap` |
@@ -22,7 +22,6 @@ maintainer listed in [`MAINTAINERS.md`](../../MAINTAINERS.md).
 | Tool download | Rust MSRV compiler & musl stdlib (`Containerfile`) | `https://static.rust-lang.org/dist/rust-1.99.0-{x86_64,aarch64}-unknown-linux-gnu.tar.xz` and `rust-std-1.99.0-{x86_64,aarch64}-unknown-linux-musl.tar.xz` (SHA-256 verified in `Containerfile` and `containers/images.sh`) | Rust 1.99.0 | No | Serve the SHA-256-verified tarballs from an internal HTTP mirror or local cache |
 | Crate registry | Rust dependencies (`Cargo.lock`) | `https://static.crates.io` (crates.io index & tarballs) | Locked per `*/Cargo.lock` | No | Run `cargo vendor` once and build offline with `--offline` and a local `.cargo/config.toml` |
 | Package mirror | Fedora 43 RPMs (`toolchain`, `postgresql-18`, `mysql-8.4`) | Fedora Project GPG-signed mirrors (`mirrors.fedoraproject.org`) | Fedora 43 | No | Point DNF `baseurl` at an internal RPM mirror |
-| Known exploitation | CISA KEV catalog | https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json | Current at scan time | No | Mirror the official feed with authenticated updates |
 | Vulnerability DB | Trivy vulnerability database | `ghcr.io/aquasecurity/trivy-db:2` | Trivy DB v2 | No | Mirror `trivy-db:2` into `zot` and pass `--db-repository` |
 | Known exploitation | CISA KEV catalog | https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json | Current at scan time | No | Mirror the official feed with authenticated updates |
 | Vulnerability DB | RustSec advisory database | `https://github.com/rustsec/advisory-db` | Git HEAD at scan time | No | Mirror the git repository internally and pass `--db` to `cargo audit` |
@@ -70,6 +69,17 @@ maintainer listed in [`MAINTAINERS.md`](../../MAINTAINERS.md).
 | Secrets | None required by `openehr-axa` (`OPENEHR_PASETO_PUBLIC_KEYS` is a public verification key, `db:PR12.15`) | Deployers supplying external proxy/TLS keys should use Podman `--secret` mounts, never build args, layers, or committed `.env` files |
 | Outbound network / DNS / TLS | `openehr-axa` opens no outbound connections | CA bundle (`/etc/ssl/certs/ca-certificates.crt`) and `SSL_CERT_FILE` are included in `scratch` for future TLS clients and verified present |
 
+## Scanner coverage
+
+Under `W0.43`, the runtime image carries the build's `openehr-axa/Cargo.lock`
+at `/usr/share/doc/openehr-axa/Cargo.lock`. The verifier compares the bytes
+in the archive with the source file and checks that the image scanner lists
+every locked package by name and version. The lockfile includes packages
+for other targets and development. A match alone does not establish that
+the executable uses a package. The separate CycloneDX check compares
+the target's normal and build dependencies with the SBOM and checks that
+the SBOM scanner covered every component, including the service.
+
 ## Vulnerability exception register
 
 Every row requires a non-empty reason, owner, mitigation, and ISO-8601 expiry
@@ -109,14 +119,18 @@ fields or expired entries.
 
 ## Test independence report
 
-Verified live 2026-12-26 with `bin/verify-containers` on rootless Podman
-(`rootless=true`, `arch=arm64`, base digest
-`sha256:479387a5ed2a41f77aadbd54f0d3c33b45e4bf516aa3fa46b688d9b3e5556213`,
-232 CycloneDX 1.5 SBOM components).
+On 2026-12-28, `bin/verify-containers` ran on ARM64 with rootless Podman.
+The archived service lockfile matched the checkout. Trivy covered 253
+locked packages in the image and 233 identities in the CycloneDX report
+(232 components plus the application). Cargo deny and audit passed.
+The same host verified the disposable test signature and loaded manifest
+`sha256:f57f6f14a88e0e8c85a1ff726086090b5019e4b5d95b5ad0503f7c979f53efa3`
+offline. The smoke test exercised the HTTP routes and read the test record
+after a clean stop and restart. Step 3 below records the earlier CI bundle.
 
 | Step | Check | Status | Notes |
 | --- | --- | --- | --- |
-| 1 | Build and verify with Podman blocking Docker and Google domains (`--add-host`) | Passed (2026-12-26) | Built static `aarch64-unknown-linux-musl` ELF (`0 PT_INTERP`, `0 NEEDED`) into `FROM scratch` with CA bundle, `TZif`, `65532:65532`, and 0 shells/tools |
-| 2 | Repeat build with `--network=none --pull=never` from cached/vendored inputs | Passed (2026-12-26) | Full `cargo build --locked --offline --release` from `cargo vendor` cache completed cleanly with external networking disabled |
+| 1 | Build and verify with Podman blocking Docker and Google domains (`--add-host`) | Passed (2026-12-28) | Built static `aarch64-unknown-linux-musl` ELF (`0 PT_INTERP`, `0 NEEDED`) into `FROM scratch` with CA bundle, `TZif`, `65532:65532`, and 0 shells/tools |
+| 2 | Repeat build with `--network=none --pull=never` from cached/vendored inputs | Passed (2026-12-28) | Full `cargo build --locked --offline --release` from `cargo vendor` cache completed cleanly with external networking disabled |
 | 3 | Signed restore on a second host | Passed in CI (2026-12-27) | [Run 52096065399](https://github.com/openehr-rust/openehr-rust/actions/runs/52096065399) transferred the bundle to a fresh x86-64 runner. The test key arrived separately. The runner verified the signature and image identity, passed the smoke test and shut down cleanly. An operational deployment still needs maintainer trust. |
 | 4 | Remaining provider dependencies | Documented above | GitHub Actions runners/helpers (replaceable via repo scripts), Fedora RPM mirrors, crates.io (vendorable), Trivy DB (`ghcr.io`, mirrorable), MariaDB upstream Ubuntu base, Oracle Free (`ghcr.io/gvenzl`), proprietary MSSQL (`mcr.microsoft.com`) |

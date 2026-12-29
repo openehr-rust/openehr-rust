@@ -32,6 +32,9 @@ use openehr::rm::ehr::{Composition, Ehr, EhrStatus};
 /// (`db:H5.18`). A different `EHR`, a different `rm_type` and no such
 /// container are deliberately one outcome.
 ///
+/// See “Checking ownership and modifiability” in the `openehr-sqlite`
+/// crate documentation for a runnable example.
+///
 /// # Errors
 ///
 /// `NotFound` as above, or any engine failure from the owner lookup.
@@ -254,6 +257,9 @@ pub fn require_ehr_status_container(ehr: &Ehr, container_uid: &str) -> Result<()
 ///
 /// One function for every engine. `openehr-sqlite` and `openehr-postgresql`
 /// each carried an identical private copy that read the reference unscoped.
+///
+/// See “Checking ownership and modifiability” in the `openehr-sqlite`
+/// crate documentation for a runnable example.
 ///
 /// # Errors
 ///

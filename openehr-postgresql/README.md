@@ -37,7 +37,7 @@ conformance suite — `conformance::run`, `run_ehr_status`,
 `run_is_modifiable_gate` — against a real PostgreSQL 18 server, plus every
 `openehr-sqlite`-only test this crate had an equivalent for: concurrency,
 the tamper-evident chain, the checkpoint, schema-version refusal. Re-checked
-in CI on every push (the `schema` job's own `postgresql` matrix leg), green
+in CI on pushes to `main` and pull requests (the `schema` job's `postgresql` leg), green
 run
 [34710118312](https://github.com/openehr-rust/openehr-rust/actions/runs/34710118312),
 2026-09-12.
@@ -46,12 +46,11 @@ run
 sh scripts/verify-store.sh
 ```
 
-Provisions disposable `postgres:18-alpine` containers (hybrid-only TLS,
-default-group TLS, and plaintext-only) with ports published to the host, runs the full suite against
-them, and tears them down —
-reproducible from a fresh checkout, the same discipline
-`../openehr-store/scripts/verify-schema.sh` already holds this crate's DDL
-to.
+The script builds the shared [PostgreSQL 18 image](../containers/postgresql-18/README.md)
+from Fedora 43 packages. Earlier instructions still named the retired
+Alpine image. It provisions disposable servers for hybrid-only TLS,
+default-group TLS and plaintext, publishes runtime-assigned loopback ports
+and removes the containers on exit.
 
 See
 [`spec/databases/conformance-matrix.md`](../spec/databases/conformance-matrix.md),
@@ -145,6 +144,31 @@ is *not* another engine's SQL. The `Store` tests are `#[ignore]`d — they need
 `OPENEHR_POSTGRESQL_CA` naming its PEM CA, which `verify-store.sh` provisions,
 uses, and tears down. The script also proves that a wrong server name, an
 untrusted issuer, and a plaintext-only server are refused.
+
+### Restore drill
+
+From this crate, run the drill on its own with timings.
+
+```sh
+sh scripts/verify-store.sh cargo test --locked --test main restore_drill:: -- --ignored --test-threads=1 --nocapture
+```
+
+The test compares a logical dump with PostgreSQL's
+[point-in-time recovery](https://www.postgresql.org/docs/18/continuous-archiving.html)
+(`db:O10.6`, `db:O10.19`). It takes a physical backup after the first
+version, marks the recovery point after the third, then commits a fourth
+and drops the source database. A separate cluster replays the archived
+write-ahead log (WAL) to the marker. Both restores must reproduce the
+first three versions, the as-of read and every chain checkpoint recorded
+outside the database. PostgreSQL must refuse a write in each read-only
+verification session.
+
+Set `OPENEHR_RESTORE_COMPOSITIONS=1000` before the command for a larger
+synthetic run. Half the additional compositions are committed before
+the base backup and the rest after it. The default is two. Both clusters
+and the WAL archive share one disposable container. This exercises the
+restore procedure without measuring off-host transfer or a production
+recovery objective.
 
 ## What is not here
 

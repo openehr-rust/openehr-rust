@@ -1,29 +1,20 @@
-//! A restore drill for PostgreSQL (`db:O10.6`, `db:O10.19`, `tasks.md` triage
-//! item 5), the same drill `openehr-sqlite/tests/restore_drill.rs` runs: back
-//! up a live store, keep a witness outside it, go on writing, restore the
-//! backup in isolation, and check it against the witness.
+//! PostgreSQL restore drill (`db:O10.6`, `db:O10.19`, `db:O10.20`).
+//! Keep a checkpoint per composition outside the database and compare it
+//! with the restored history through a read-only connection.
 //!
-//! The backup is the engine's own logical dump, `pg_dump -Fc`, taken while the
-//! store stays connected (`pg_dump` reads one consistent snapshot;
-//! <https://www.postgresql.org/docs/18/app-pgdump.html>). `O10.6`: the
-//! engine's own mechanism, no bespoke format. The restore is `pg_restore`
-//! into a database that did not exist before, after the source database is
-//! dropped, and it is opened with `default_transaction_read_only`, so the
-//! checks cannot have written to it.
+//! Compare a logical dump at version 3 with recovery from a physical
+//! base backup at version 1 and archived WAL up to a named restore point.
+//! Drop the source after version 4. Both restored databases must contain
+//! exactly versions 1–3. The last two must have come from WAL in the second
+//! cluster, and version 4 must be absent even though it was archived.
 //!
-//! What it establishes: the restored history is exactly the three versions
-//! the witness saw (a **prefix**, `O10.19`); its chain re-verifies from the
-//! stored content; its checkpoint is byte-identical to the witness; an as-of
-//! read returns the version current then; the recorded schema version is
-//! this build's. Not covered: point-in-time recovery from WAL, a large
-//! database, a restore across schema versions (refused by `O10.15`). Elapsed
-//! times are printed, never asserted (`W0.35`).
-//!
-//! `#[ignore]`d: it needs the server `scripts/verify-store.sh` provisions, and
-//! that server's container, through which `pg_dump` and `pg_restore` run.
+//! See <https://www.postgresql.org/docs/18/continuous-archiving.html>.
+//! Timings cover this fixture only (`W0.35`).
 
 use openehr::base::HierObjectId;
+use openehr::rm::common::OriginalVersion;
 use openehr::rm::data_types::DvDateTime;
+use openehr::terminology::version_lifecycle_state;
 use openehr_postgresql::PostgresqlStore;
 use openehr_store::{Store as _, conformance, integrity};
 use std::process::Command;
@@ -32,6 +23,9 @@ use std::time::Instant;
 const CONTRIBUTION: &str = "22222222-3333-4444-5555-666666666666";
 const SOURCE: &str = "openehr_drill_source";
 const RESTORED: &str = "openehr_drill_restored";
+const PRIMARY: &str = "OPENEHR_POSTGRESQL_URL";
+const RECOVERY: &str = "OPENEHR_POSTGRESQL_RECOVERY_URL";
+const READ_ONLY: &str = "options='-c default_transaction_read_only=on'";
 const DUMP: &str = "/tmp/openehr-drill.dump";
 
 fn env(name: &str) -> String {
@@ -40,21 +34,22 @@ fn env(name: &str) -> String {
 
 /// The connection string for `database`, from the one `verify-store.sh` sets,
 /// with `extra` appended.
-fn params(database: &str, extra: &str) -> String {
-    let base = env("OPENEHR_POSTGRESQL_URL");
+fn params(endpoint: &str, database: &str, extra: &str) -> String {
+    let base = env(endpoint);
     let replaced = base.replace("dbname=openehr", &format!("dbname={database}"));
     assert_ne!(replaced, base, "the URL names dbname=openehr");
     format!("{replaced} {extra}")
 }
 
-fn connect(database: &str, extra: &str) -> PostgresqlStore {
+fn connect(endpoint: &str, database: &str, extra: &str) -> PostgresqlStore {
     let ca = std::fs::read(env("OPENEHR_POSTGRESQL_CA")).expect("read test CA");
-    PostgresqlStore::connect_with_ca(&params(database, extra), &ca).expect("verified TLS connect")
+    PostgresqlStore::connect_with_ca(&params(endpoint, database, extra), &ca)
+        .expect("verified TLS connect")
 }
 
 /// Runs a PostgreSQL client tool inside the server's container, as an
 /// operator's backup job would run it beside the server.
-fn tool(args: &[&str]) {
+fn tool(args: &[&str]) -> String {
     let container = env("OPENEHR_POSTGRESQL_CONTAINER");
     let runtime = std::env::var("CONTAINER").unwrap_or_else(|_| "podman".to_owned());
     let out = Command::new(runtime)
@@ -73,6 +68,10 @@ fn tool(args: &[&str]) {
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
+    String::from_utf8(out.stdout)
+        .expect("client output")
+        .trim()
+        .to_owned()
 }
 
 fn psql(sql: &str) {
@@ -91,19 +90,75 @@ fn psql(sql: &str) {
     ]);
 }
 
-// Long on purpose, like the SQLite drill: one drill, in the order an operator
-// runs it, and splitting it would split the witness from what it witnesses.
-#[allow(clippy::too_many_lines)]
+/// Keep WAL out of the backup. Only the archive can supply it on recovery.
+fn base_backup() -> String {
+    let base = tool(&["mktemp", "-d", "/tmp/openehr-restore.XXXXXXXX"]);
+    tool(&[
+        "pg_basebackup",
+        "-h",
+        "/run/postgresql",
+        "-U",
+        "postgres",
+        "--checkpoint=fast",
+        "--wal-method=none",
+        "-D",
+        &base,
+    ]);
+    base
+}
+
+/// A separate one-version composition and contribution for each additional
+/// witness. Use the normal commit path so indexes and chain rows are present.
+fn populate(
+    store: &mut PostgresqlStore,
+    ehr: &HierObjectId,
+    range: std::ops::Range<u32>,
+) -> Vec<(HierObjectId, String)> {
+    range
+        .map(|n| {
+            let container = HierObjectId::from_uid_str(&format!("11111111-3333-4444-8555-{n:012}"))
+                .expect("container id");
+            let change = format!("22222222-3333-4444-8555-{n:012}");
+            let uid = format!("{container}::{}::1", conformance::SYSTEM);
+            let contribution =
+                conformance::sample_contribution_declaring(&change, std::slice::from_ref(&uid));
+            store
+                .create_contribution(ehr, &contribution)
+                .expect("contribution");
+            let sample =
+                conformance::in_contribution(&conformance::sample_version(1, None, 5), &change);
+            let version = OriginalVersion::new(
+                uid.parse().expect("version id"),
+                None,
+                version_lifecycle_state::COMPLETE,
+                Some(conformance::sample_composition(&format!(
+                    "Encounter record {n}"
+                ))),
+                sample.commit_audit().clone(),
+                sample.contribution().clone(),
+            )
+            .expect("original version");
+            store
+                .commit_composition(ehr, &version.into(), &change)
+                .expect("additional commit");
+            let witness = store
+                .chain_checkpoint(&container)
+                .expect("additional checkpoint");
+            (container, witness)
+        })
+        .collect()
+}
+
 #[test]
 #[ignore = "needs the server and container scripts/verify-store.sh provisions"]
-fn a_dump_restores_in_isolation_as_a_verifiable_prefix_of_the_history() {
+fn dump_and_wal_recover_the_same_witnessed_prefix() {
     let container = HierObjectId::from_uid_str(conformance::RECORD).expect("literal");
     psql(&format!("DROP DATABASE IF EXISTS {SOURCE} WITH (FORCE)"));
     psql(&format!("DROP DATABASE IF EXISTS {RESTORED} WITH (FORCE)"));
     psql(&format!("CREATE DATABASE {SOURCE}"));
 
     // A live store with three versions of one composition.
-    let mut live = connect(SOURCE, "");
+    let mut live = connect(PRIMARY, SOURCE, "");
     live.install().expect("install");
     let ehr = conformance::sample_ehr();
     let ehr_id = ehr.ehr_id().clone();
@@ -113,20 +168,32 @@ fn a_dump_restores_in_isolation_as_a_verifiable_prefix_of_the_history() {
         &conformance::sample_contribution(CONTRIBUTION, &[1, 2, 3, 4]),
     )
     .expect("contribution");
-    for (n, preceding) in [(1, None), (2, Some(1)), (3, Some(2))] {
+    let commit = |live: &mut PostgresqlStore, n, preceding| {
         live.commit_composition(
             &ehr_id,
-            &openehr_store::conformance::in_contribution(
+            &conformance::in_contribution(
                 &conformance::sample_version(n, preceding, n * 5),
                 CONTRIBUTION,
             ),
             CONTRIBUTION,
         )
         .expect("commit");
-    }
+    };
+    let extra: u32 = std::env::var("OPENEHR_RESTORE_COMPOSITIONS")
+        .map_or(2, |n| n.parse().expect("number of additional compositions"));
+    let mut witnesses = populate(&mut live, &ehr_id, 0..extra / 2);
+    commit(&mut live, 1, None);
+    let started = Instant::now();
+    let base = base_backup();
+    let base_elapsed = started.elapsed();
+    witnesses.extend(populate(&mut live, &ehr_id, extra / 2..extra));
+    commit(&mut live, 2, Some(1));
+    commit(&mut live, 3, Some(2));
 
     // The witness, kept outside the database (`db:M3.16c`).
     let witness = live.chain_checkpoint(&container).expect("checkpoint");
+
+    psql("SELECT pg_create_restore_point('openehr_drill')");
 
     // The dump, taken while the store stays connected, then a commit after it.
     let started = Instant::now();
@@ -143,15 +210,7 @@ fn a_dump_restores_in_isolation_as_a_verifiable_prefix_of_the_history() {
         DUMP,
     ]);
     let backup_elapsed = started.elapsed();
-    live.commit_composition(
-        &ehr_id,
-        &openehr_store::conformance::in_contribution(
-            &conformance::sample_version(4, Some(3), 20),
-            CONTRIBUTION,
-        ),
-        CONTRIBUTION,
-    )
-    .expect("a commit after the backup");
+    commit(&mut live, 4, Some(3));
     assert_eq!(live.all_versions(&container).expect("history").len(), 4);
     drop(live);
     psql(&format!("DROP DATABASE {SOURCE} WITH (FORCE)"));
@@ -170,13 +229,68 @@ fn a_dump_restores_in_isolation_as_a_verifiable_prefix_of_the_history() {
         RESTORED,
         DUMP,
     ]);
-    let mut restored = connect(RESTORED, "options='-c default_transaction_read_only=on'");
-    let rows = restored.all_versions(&container).expect("history");
+    verify(
+        connect(PRIMARY, RESTORED, READ_ONLY),
+        &container,
+        &witness,
+        &witnesses,
+    );
+    let restore_elapsed = started.elapsed();
+    psql(&format!("DROP DATABASE {RESTORED} WITH (FORCE)"));
+
+    let started = Instant::now();
+    tool(&[
+        "sh",
+        "-c",
+        include_str!("restore_wal.sh"),
+        "restore-wal",
+        &base,
+    ]);
+    verify(
+        connect(RECOVERY, SOURCE, READ_ONLY),
+        &container,
+        &witness,
+        &witnesses,
+    );
+    let recovery_elapsed = started.elapsed();
+    tool(&["pg_ctl", "-D", &base, "-m", "fast", "-w", "stop"]);
+    tool(&["rm", "-r", "--", &base]);
+    eprintln!(
+        "restore drill (PostgreSQL, {extra} additional compositions): pg_dump {backup_elapsed:?}, restore and verify \
+         {restore_elapsed:?}, base backup {base_elapsed:?}, WAL recovery and verify \
+         {recovery_elapsed:?}, last recoverable commit {}",
+        witness.rsplit(' ').next().unwrap_or_default()
+    );
+}
+
+fn verify(
+    mut restored: PostgresqlStore,
+    container: &HierObjectId,
+    witness: &str,
+    additional: &[(HierObjectId, String)],
+) {
+    for (id, expected) in additional {
+        let rows = restored.all_versions(id).expect("additional history");
+        assert_eq!(rows.len(), 1, "{id}");
+        let verdict = integrity::verify_versions(&rows, &[]);
+        assert!(verdict.is_intact(), "{id}: {verdict:?}");
+        assert_eq!(
+            &restored.chain_checkpoint(id).expect("checkpoint"),
+            expected
+        );
+    }
+    let total: i64 = restored
+        .client()
+        .query_one("SELECT count(*) FROM openehr_version", &[])
+        .expect("total version count")
+        .get(0);
+    assert_eq!(total, i64::try_from(additional.len()).unwrap() + 3);
+    let rows = restored.all_versions(container).expect("history");
     let verdict = integrity::verify_versions(&rows, &[]);
-    let checkpoint = restored.chain_checkpoint(&container).expect("checkpoint");
+    let checkpoint = restored.chain_checkpoint(container).expect("checkpoint");
     let at_twelve = restored
         .version_at_time(
-            &container,
+            container,
             &DvDateTime::new("2026-08-01T09:12:00Z").expect("literal"),
         )
         .expect("historical read");
@@ -192,9 +306,6 @@ fn a_dump_restores_in_isolation_as_a_verifiable_prefix_of_the_history() {
     let write = restored
         .client()
         .batch_execute("CREATE TABLE drill_probe (x int)");
-    let restore_elapsed = started.elapsed();
-    drop(restored);
-    psql(&format!("DROP DATABASE {RESTORED} WITH (FORCE)"));
 
     assert_eq!(rows.len(), 3, "the post-backup commit must be absent");
     assert!(verdict.is_intact(), "{verdict:?}");
@@ -216,7 +327,7 @@ fn a_dump_restores_in_isolation_as_a_verifiable_prefix_of_the_history() {
         at_twelve
             .data_json
             .as_deref()
-            .is_some_and(|j| j.contains("Encounter")),
+            .is_some_and(|j| j.contains("Encounter 2")),
         "the historical version carries its content"
     );
     assert_eq!(
@@ -224,11 +335,9 @@ fn a_dump_restores_in_isolation_as_a_verifiable_prefix_of_the_history() {
         openehr_store::schema::SCHEMA_VERSION,
         "the restored database records this build's schema version"
     );
-    assert!(write.is_err(), "the restored session must be read-only");
-
-    eprintln!(
-        "restore drill (PostgreSQL): pg_dump {backup_elapsed:?}, restore and verify \
-         {restore_elapsed:?}, last recoverable commit {}",
-        witness.rsplit(' ').next().unwrap_or_default()
+    let error = write.expect_err("the restored session must be read-only");
+    assert_eq!(
+        error.code(),
+        Some(&postgres::error::SqlState::READ_ONLY_SQL_TRANSACTION)
     );
 }

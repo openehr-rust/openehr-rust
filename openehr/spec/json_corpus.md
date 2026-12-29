@@ -1,6 +1,6 @@
 # External corpus runs — `serde_json → Composition → Validate`
 
-**Not normative, and not a gate.** The JSON half of `tasks.md`'s "run an
+**Non-normative run history.** The JSON half of `tasks.md`'s "run an
 external corpus" item — [`corpus.md`](corpus.md) is the archetype half,
 `am::cadl::parse_definition` against real ADL text; this file is real
 canonical JSON compositions against `serde_json::from_str::<Composition>`
@@ -198,6 +198,21 @@ purpose or are templates a test fills in. Every category was examined:
 | basic-format date | 2 | `all_types_systematic_tests.json` and its `feeder_audit` sibling: `DV_DATE` `"20190114"` | **`A-02`, by decision**, and **`A-161`, fixed**: refused as "year is not four digits" until this run, now under its own name. |
 
 No file showed a defect in the crate other than `A-161`.
+
+## Run 4 — 2026-12-29, SDK regression check
+
+On the working tree based on `6c43466`, repeated run 2 with
+`ehrbase/openEHR_SDK` at `8644695f395d10b52ab75a651e10f380f6573822`.
+All 57 tracked `.json` files under
+`test-data/src/main/resources/composition/canonical_json` matched the
+[per-file baseline](../../scripts/corpus-verdicts.tsv) before and after
+the input handling fix (`W-40`). Fourteen parsed cleanly, 15 parsed with
+violations and 28 failed to parse.
+
+The [regression check](../../spec/index.md#external-regression-tests)
+compares these three outcomes. It does not compare individual violations
+or include run 3's separate integration corpus. See [ADL run 18](corpus.md#run-18--2026-12-29-per-file-regression-check)
+for the command and update procedure.
 
 ## Trademarks
 

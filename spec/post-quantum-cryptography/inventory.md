@@ -1,7 +1,8 @@
 # Cryptography inventory
 
 This project's rows for [the guidance](index.md), read from the tree on
-2026-12-04. **No cryptographer or security officer has reviewed it.** It is not
+2026-12-04 and checked for provider selection on 2026-12-28.
+**No cryptographer or security officer has reviewed it.** It is not
 a claim that anything here is "quantum-safe" (`W0.42`).
 
 ## Uses
@@ -28,7 +29,7 @@ first column.
 | `rustls`, `rustls-webpki`, `rustls-pki-types` | TLS and certificate verification |
 | `aws-lc-rs`, `aws-lc-sys` | the TLS crypto provider (native code; needs a C compiler) |
 | `rustls-native-certs`, `openssl-probe`, `schannel`, `security-framework`, `security-framework-sys` | reading the platform trust store |
-| `ring` | **excepted, `openehr-axa` and `openehr-server` only**: `axa` depends on `rustls` with `ring` unconditionally. `openehr-axa` opens no TLS connection and no listener. `openehr-server` runs `openehr-axa` unchanged (`FC7`) and so builds the same tree; its own `check` opens nothing. Elsewhere it appears in lock files as an optional dependency that is not built |
+| `ring` | Optional dependency in lockfiles. No workspace is excepted. With `axa` 0.31.1 both the service and `openehr-server` use `rustls` with `aws-lc-rs`. The inventory check uses `cargo tree --locked --target all` with default features and normal, build, and development edges. |
 | `untrusted` | parsing, under `rustls-webpki` |
 | `x509-cert`, `der`, `spki` | channel binding in `tokio-postgres-rustls` |
 | `pasetors`, `ed25519-compact`, `orion`, `ct-codecs` | token verification |

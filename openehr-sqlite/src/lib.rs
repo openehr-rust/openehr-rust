@@ -9,20 +9,9 @@
 //!
 //! # Conformance level: **Verified**
 //!
-//! Store level, re-checked in CI on every commit. `SQLite` is bundled and
-//! compiled in, so the engine cannot be absent and the job cannot silently
-//! skip — which is what the level requires (`C0.8`).
-//!
-//! Unlike the other five engine crates, this one contains a working
-//! [`SqliteStore`] and runs [`openehr_store::conformance::run`] against a real
-//! database in its own test suite. `SQLite` is the only one of the six that can
-//! be verified without provisioning a server, so it is the one where the shared
-//! logic is actually exercised — every commit rule, every read, every index.
-//!
-//! That matters beyond `SQLite`: the store logic lives in `openehr-store` and is
-//! shared, so verifying it here verifies it for all six. What remains
-//! unverified for the others is their driver glue and their DDL against a real
-//! parser, which is exactly what `spec/conformance.md` says.
+//! The shared store suite runs against bundled `SQLite` in CI. PostgreSQL
+//! runs the same suite against live servers. Each engine earns its own
+//! level from its own tests (`db:C0.8`).
 //!
 //! This crate also hosts the cross-dialect comparison in `tests/dialects.rs`,
 //! because that comparison needs to see every dialect and `openehr-store`
@@ -41,6 +30,41 @@
 //!     store.get_ehr(ehr.ehr_id()).unwrap().ehr_id().to_string(),
 //!     ehr.ehr_id().to_string()
 //! );
+//! ```
+//!
+//! # Checking ownership and modifiability
+//!
+//! The same EHR can still own its status after it stops accepting content.
+//! The store checks the current status again inside a content commit.
+//!
+//! ```
+//! use openehr_sqlite::SqliteStore;
+//! use openehr_store::{Store, StoreError, ehr_is_modifiable, ehr_status_container, require_owned};
+//! use openehr_store::conformance::{
+//!     CONTRIBUTION, sample_contribution_of, sample_ehr, sample_ehr_status_version, second_ehr,
+//! };
+//!
+//! let mut store = SqliteStore::in_memory()?;
+//! store.install()?;
+//! let ehr = sample_ehr();
+//! let other = second_ehr();
+//! store.create_ehr(&ehr)?;
+//! store.create_ehr(&other)?;
+//! assert!(ehr_is_modifiable(&store, &ehr)?);
+//!
+//! let change = sample_contribution_of(CONTRIBUTION, &[], &[1]);
+//! store.create_contribution(ehr.ehr_id(), &change)?;
+//! let inactive = sample_ehr_status_version(1, None, 0, false);
+//! store.commit_ehr_status(ehr.ehr_id(), &inactive, CONTRIBUTION)?;
+//! assert!(!ehr_is_modifiable(&store, &ehr)?);
+//!
+//! let status = ehr_status_container(&ehr).unwrap();
+//! let check = |owner| require_owned(
+//!     &store, owner, &status, "EHR_STATUS", "ehr_status", &status.to_string(),
+//! );
+//! check(ehr.ehr_id())?;
+//! assert!(matches!(check(other.ehr_id()), Err(StoreError::NotFound { .. })));
+//! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
 #![forbid(unsafe_code)]

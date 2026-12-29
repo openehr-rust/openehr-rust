@@ -678,7 +678,7 @@ impl fmt::Display for Expr {
             Self::Exists(p) => write!(f, "EXISTS {p}"),
             // Parentheses only where the parser needs them (`A-05`): `OR`
             // binds loosest, then `AND`, then `NOT` and the comparisons, and
-            // `expr`/`expr_and` associate to the left. So a left operand is
+            // the binary operators associate to the left. So a left operand is
             // wrapped only when it binds looser than its operator, and a right
             // operand when it binds no tighter: `a OR (b OR c)` keeps its
             // parentheses, because without them it reparses as `(a OR b) OR c`,
@@ -1319,12 +1319,31 @@ impl core::str::FromStr for AqlQuery {
 /// it had accepted (`A-88`).
 const MAX_DEPTH: usize = 128;
 
+/// Work left to do at one parenthesis level of a condition. Each pending
+/// left operand carries its tree height, even across a group boundary.
+#[derive(Default)]
+struct ConditionLevel {
+    disjunction: Option<(Box<Expr>, usize)>,
+    conjunction: Option<(Box<Expr>, usize)>,
+    negations: usize,
+}
+
+enum FromOperator {
+    Contains { negated: bool },
+    And,
+    Or,
+}
+
+enum FromFrame {
+    Group,
+    Left(FromOperator, Box<From>, usize),
+}
+
 struct Parser {
     tokens: Vec<Lexed>,
     pos: usize,
     end: usize,
     depth: usize,
-    parens: usize,
     /// Whether the condition being read is a predicate's, where a bare node
     /// id abbreviates a condition (`nodePredicate`, `Q12.9c`). In `WHERE`
     /// it does not: there `at0001` is a path.
@@ -1338,7 +1357,6 @@ impl Parser {
             pos: 0,
             end,
             depth: 0,
-            parens: 0,
             in_predicate: false,
         }
     }
@@ -1357,28 +1375,21 @@ impl Parser {
         Ok(height)
     }
 
-    /// Parses the inside of a grouping parenthesis.
-    fn grouped<T>(
-        &mut self,
-        f: impl FnOnce(&mut Self) -> Result<T, AqlError>,
-    ) -> Result<T, AqlError> {
-        if self.parens >= MAX_DEPTH {
+    /// Pending FROM operators, NOTs, arguments and path predicates share
+    /// the same depth budget. Grouping parentheses have separate limits.
+    fn enter(&mut self) -> Result<(), AqlError> {
+        if self.depth >= MAX_DEPTH {
             return Err(self.too_deep());
         }
-        self.parens += 1;
-        let result = f(self);
-        self.parens -= 1;
-        result
+        self.depth += 1;
+        Ok(())
     }
 
     fn nested<T>(
         &mut self,
         f: impl FnOnce(&mut Self) -> Result<T, AqlError>,
     ) -> Result<T, AqlError> {
-        if self.depth >= MAX_DEPTH {
-            return Err(self.too_deep());
-        }
-        self.depth += 1;
+        self.enter()?;
         let result = f(self);
         self.depth -= 1;
         result
@@ -1463,10 +1474,10 @@ impl Parser {
         }
 
         self.expect_keyword("FROM")?;
-        let (from, _) = self.containment()?;
+        let from = self.containment()?;
 
         let where_clause = if self.eat_keyword("WHERE") {
-            Some(self.expr()?.0)
+            Some(self.expr()?)
         } else {
             None
         };
@@ -1721,50 +1732,73 @@ impl Parser {
         })
     }
 
-    fn containment(&mut self) -> Result<(From, usize), AqlError> {
-        let (mut left, mut height) = self.containment_primary()?;
+    /// All FROM operators associate to the right. Save each left operand
+    /// until the rest of its group has been read, then combine in reverse
+    /// order. This keeps the thread stack available for a class predicate
+    /// even at the combined nesting limits (`Q12.15c`).
+    fn containment(&mut self) -> Result<From, AqlError> {
+        let mut pending = Vec::new();
+        let mut groups = 0;
         loop {
-            if self.peek_keyword("CONTAINS") || self.peek_keyword("NOT") {
-                let negated = self.eat_keyword("NOT");
-                if negated && !self.peek_keyword("CONTAINS") {
-                    return Err(AqlError::new(
-                        self.offset(),
-                        "expected `CONTAINS` after `NOT`",
-                    ));
+            while self.eat_symbol("(") {
+                if groups >= MAX_DEPTH {
+                    return Err(self.too_deep());
                 }
-                self.expect_keyword("CONTAINS")?;
-                let (right, right_height) = self.nested(Self::containment)?;
-                height = self.above(height, right_height)?;
-                left = From::Contains {
-                    left: Box::new(left),
-                    negated,
-                    right: Box::new(right),
-                };
-                continue;
+                groups += 1;
+                pending.push(FromFrame::Group);
             }
-            if self.eat_keyword("AND") {
-                let (right, right_height) = self.nested(Self::containment)?;
-                height = self.above(height, right_height)?;
-                left = From::And(Box::new(left), Box::new(right));
-                continue;
+            let mut tree = self.class()?;
+            let mut height = 1;
+            loop {
+                if let Some(op) = self.containment_operator()? {
+                    self.enter()?;
+                    pending.push(FromFrame::Left(op, Box::new(tree), height));
+                    break;
+                }
+                match pending.pop() {
+                    None => return Ok(tree),
+                    Some(FromFrame::Group) => {
+                        self.expect_symbol(")")?;
+                        groups -= 1;
+                    }
+                    Some(FromFrame::Left(op, left, h)) => {
+                        self.depth -= 1;
+                        height = self.above(h, height)?;
+                        let right = Box::new(tree);
+                        tree = match op {
+                            FromOperator::Contains { negated } => From::Contains {
+                                left,
+                                negated,
+                                right,
+                            },
+                            FromOperator::And => From::And(left, right),
+                            FromOperator::Or => From::Or(left, right),
+                        };
+                    }
+                }
             }
-            if self.eat_keyword("OR") {
-                let (right, right_height) = self.nested(Self::containment)?;
-                height = self.above(height, right_height)?;
-                left = From::Or(Box::new(left), Box::new(right));
-                continue;
-            }
-            break;
         }
-        Ok((left, height))
     }
 
-    fn containment_primary(&mut self) -> Result<(From, usize), AqlError> {
-        if self.eat_symbol("(") {
-            let inner = self.grouped(Self::containment)?;
-            self.expect_symbol(")")?;
-            return Ok(inner);
+    fn containment_operator(&mut self) -> Result<Option<FromOperator>, AqlError> {
+        let negated = self.eat_keyword("NOT");
+        if self.eat_keyword("CONTAINS") {
+            Ok(Some(FromOperator::Contains { negated }))
+        } else if negated {
+            Err(AqlError::new(
+                self.offset(),
+                "expected `CONTAINS` after `NOT`",
+            ))
+        } else if self.eat_keyword("AND") {
+            Ok(Some(FromOperator::And))
+        } else if self.eat_keyword("OR") {
+            Ok(Some(FromOperator::Or))
+        } else {
+            Ok(None)
         }
+    }
+
+    fn class(&mut self) -> Result<From, AqlError> {
         let offset = self.offset();
         let Some(Token::Word(rm_type)) = self.next_token() else {
             return Err(AqlError::new(offset, "expected an RM class name"));
@@ -1797,12 +1831,11 @@ impl Parser {
         } else {
             None
         };
-        let class = From::Class(ClassExpr {
+        Ok(From::Class(ClassExpr {
             rm_type,
             alias,
             predicate,
-        });
-        Ok((class, 1))
+        }))
     }
 
     /// `versionPredicate: LATEST_VERSION | ALL_VERSIONS | standardPredicate`
@@ -1868,14 +1901,10 @@ impl Parser {
                 "a parameter as the whole predicate (`[$archetype]`) is not supported (Q12.9a)",
             ));
         }
-        // A predicate's condition is rendered inside `[…]` on its own, so its
-        // parentheses are counted on their own too.
-        let outer = std::mem::take(&mut self.parens);
         let was_in_predicate = std::mem::replace(&mut self.in_predicate, true);
         let condition = self.expr();
-        self.parens = outer;
         self.in_predicate = was_in_predicate;
-        Ok(Predicate::Standard(Box::new(condition?.0)))
+        Ok(Predicate::Standard(Box::new(condition?)))
     }
 
     /// The node-id shorthand of AQL's `nodePredicate` (`Q12.9c`):
@@ -1945,39 +1974,71 @@ impl Parser {
         (self.in_predicate && is_node_id(w) && ends_operand).then(|| w.clone())
     }
 
-    fn expr(&mut self) -> Result<(Expr, usize), AqlError> {
-        let (mut left, mut height) = self.expr_and()?;
-        while self.eat_keyword("OR") {
-            let (right, right_height) = self.expr_and()?;
-            height = self.above(height, right_height)?;
-            left = Expr::Or(Box::new(left), Box::new(right));
+    /// Each predicate and WHERE clause has its own parenthesis budget.
+    /// Keep suspended groups in a vector: recursive descent used to keep
+    /// three parser frames per opening parenthesis on the thread stack
+    /// while the enclosing FROM clause was still being read (`A-88`).
+    fn expr(&mut self) -> Result<Expr, AqlError> {
+        let mut outer = Vec::new();
+        let mut level = ConditionLevel::default();
+        loop {
+            while self.eat_keyword("NOT") {
+                self.enter()?;
+                level.negations += 1;
+            }
+            if self.eat_symbol("(") {
+                if outer.len() >= MAX_DEPTH {
+                    return Err(self.too_deep());
+                }
+                outer.push(std::mem::take(&mut level));
+                continue;
+            }
+            let mut term = self.comparison()?;
+            while let Some(done) = self.finish_term(&mut level, term)? {
+                let Some(parent) = outer.pop() else {
+                    return Ok(done.0);
+                };
+                self.expect_symbol(")")?;
+                level = parent;
+                term = done;
+            }
         }
-        Ok((left, height))
     }
 
-    fn expr_and(&mut self) -> Result<(Expr, usize), AqlError> {
-        let (mut left, mut height) = self.expr_unary()?;
-        while self.eat_keyword("AND") {
-            let (right, right_height) = self.expr_unary()?;
-            height = self.above(height, right_height)?;
-            left = Expr::And(Box::new(left), Box::new(right));
+    /// Apply NOT, then AND, then OR. A following operator saves the left
+    /// operand and asks for another term. Otherwise this level is complete.
+    fn finish_term(
+        &mut self,
+        level: &mut ConditionLevel,
+        (mut term, mut height): (Expr, usize),
+    ) -> Result<Option<(Expr, usize)>, AqlError> {
+        for _ in 0..std::mem::take(&mut level.negations) {
+            self.depth -= 1;
+            height = self.above(height, 0)?;
+            term = Expr::Not(Box::new(term));
         }
-        Ok((left, height))
+        if let Some((left, h)) = level.conjunction.take() {
+            height = self.above(h, height)?;
+            term = Expr::And(left, Box::new(term));
+        }
+        if self.eat_keyword("AND") {
+            level.conjunction = Some((Box::new(term), height));
+            return Ok(None);
+        }
+        if let Some((left, h)) = level.disjunction.take() {
+            height = self.above(h, height)?;
+            term = Expr::Or(left, Box::new(term));
+        }
+        if self.eat_keyword("OR") {
+            level.disjunction = Some((Box::new(term), height));
+            return Ok(None);
+        }
+        Ok(Some((term, height)))
     }
 
-    fn expr_unary(&mut self) -> Result<(Expr, usize), AqlError> {
-        if self.eat_keyword("NOT") {
-            let (inner, height) = self.nested(Self::expr_unary)?;
-            let height = self.above(height, 0)?;
-            return Ok((Expr::Not(Box::new(inner)), height));
-        }
+    fn comparison(&mut self) -> Result<(Expr, usize), AqlError> {
         if self.eat_keyword("EXISTS") {
             return Ok((Expr::Exists(self.identified_path()?), 1));
-        }
-        if self.eat_symbol("(") {
-            let inner = self.grouped(Self::expr)?;
-            self.expect_symbol(")")?;
-            return Ok(inner);
         }
         if let Some(code) = self.node_shorthand() {
             self.pos += 1;
@@ -3597,22 +3658,34 @@ mod tests {
         }
     }
 
-    /// Every counter at its limit at once, which is the deepest the descent can
-    /// go. An optimised build must do it in 1 MiB (measured under 512 KiB);
-    /// an unoptimised one needs about 3 MiB, more than the 2 MiB a spawned
-    /// thread gets by default (`A-88`).
+    /// Exercise the combined budgets on the stack sizes in `Q12.15c` (`A-88`).
     #[test]
     fn the_deepest_accepted_query_fits_on_a_small_stack() {
         let open = "(".repeat(MAX_DEPTH);
         let close = ")".repeat(MAX_DEPTH);
         let chain = " CONTAINS C c".repeat(MAX_DEPTH - 2);
-        let text =
-            format!("SELECT c FROM {open}E e{chain} CONTAINS C c[{open}c/a = 1{close}]{close}");
+        let queries = [
+            format!("SELECT c FROM {open}E e{chain} CONTAINS C c[{open}c/a = 1{close}]{close}"),
+            // Each predicate has an independent parenthesis budget. The
+            // predicates themselves share the depth limit with function calls.
+            format!(
+                "SELECT c FROM {open}C c[{}c/a = 1{}]{close}",
+                format!("{open}c[").repeat(MAX_DEPTH),
+                format!("]/a = 1{close}").repeat(MAX_DEPTH),
+            ),
+            format!(
+                "SELECT c FROM C c WHERE {open}{}c/a = 1{close}",
+                "NOT ".repeat(MAX_DEPTH - 1)
+            ),
+            format!("SELECT {}c/a{close} FROM C c", "F(".repeat(MAX_DEPTH)),
+        ];
         std::thread::Builder::new()
-            .stack_size(if cfg!(debug_assertions) { 8 } else { 1 } * 1024 * 1024)
+            .stack_size(if cfg!(debug_assertions) { 2 } else { 1 } * 1024 * 1024)
             .spawn(move || {
-                let q: AqlQuery = text.parse().expect("at the limit, not past it");
-                assert_eq!(q.to_string().parse::<AqlQuery>().expect("renders"), q);
+                for text in queries {
+                    let q: AqlQuery = text.parse().expect("at the limit, not past it");
+                    assert_eq!(q.to_string().parse::<AqlQuery>().expect("renders"), q);
+                }
             })
             .expect("spawns")
             .join()
@@ -3623,23 +3696,42 @@ mod tests {
     /// each counter has to come back down.
     #[test]
     fn siblings_do_not_accumulate_toward_the_nesting_limits() {
-        // A balanced tree of 256 parenthesised comparisons is 9 high.
-        let mut condition = String::from("(c/a = 1)");
+        // Balanced trees with 256 leaves use more than 128 groups in total.
+        let mut condition = String::from("(NOT c/a = 1)");
+        let mut classes = String::from("(C c)");
         for _ in 0..8 {
             condition = format!("({condition} AND {condition})");
+            classes = format!("({classes} OR {classes})");
         }
         let calls = vec!["F(c/uid)"; MAX_DEPTH * 2].join(", ");
         for text in [
             format!("SELECT c/uid FROM COMPOSITION c WHERE {condition}"),
             format!("SELECT {calls} FROM COMPOSITION c"),
+            format!("SELECT c FROM {classes}"),
         ] {
             let _: AqlQuery = text.parse().expect("wide, not deep");
         }
     }
 
     #[test]
+    fn pending_operators_share_the_depth_limit_with_their_operands() {
+        for (prefix, suffix) in [("C c WHERE NOT ", ""), ("E e CONTAINS C c[", "]")] {
+            let query = |n| {
+                format!(
+                    "SELECT c FROM {prefix}{}c/a{} = 1{suffix}",
+                    "F(".repeat(n),
+                    ")".repeat(n),
+                )
+            };
+            query(MAX_DEPTH - 1).parse::<AqlQuery>().expect("at limit");
+            let error = query(MAX_DEPTH).parse::<AqlQuery>().expect_err("one over");
+            assert!(error.to_string().contains("maximum nesting depth"));
+        }
+    }
+
+    #[test]
     fn deeply_nested_or_chained_queries_fail_cleanly_instead_of_overflowing_the_stack() {
-        let deep = MAX_DEPTH + 10;
+        let deep = MAX_DEPTH + 1;
         let cases = [
             format!(
                 "SELECT c/uid FROM COMPOSITION c WHERE {}c/a = 1{}",
