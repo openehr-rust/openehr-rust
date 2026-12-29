@@ -25,6 +25,35 @@ earlier version of this file (the professionalization checklist, nearly all
 `git show 4761700:tasks.md` (its last revision, 2026-08-30) and, restated, in
 `plan.md`, `SECURITY.md`, `MAINTAINERS.md`, and `NEWS.md`.
 
+## Handoff — 2026-12-29, `review-container-and-backlog`
+
+Resume from signed commit `dfc96778b5df` (`lib:A-189`). The branch is local.
+The library tests, Clippy, rustdoc, coverage, documentation, and site checks
+passed. All 2,029 external verdicts matched the baseline. The 267 merge
+reports were unchanged ([run 22](openehr/spec/corpus.md)). The regression
+tests in `openehr/tests/archetype_flattening.rs` exercise the new behavior.
+
+- [ ] **Run mutation testing on the latest implementation before merging.**
+      The deferred run through `1f9a116` caught all 33 viable mutants. Host
+      load delayed the next run. From `openehr/`, run the following and
+      record the results under the recurring mutation task below.
+
+      ```sh
+      diff_file=$(mktemp)
+      git diff --relative 1f9a116..dfc96778b5df -- src > "$diff_file"
+      cargo mutants --in-diff "$diff_file" -j 2 --timeout 300
+      ```
+
+- [ ] **Continue flattening** (`lib:K15.11`, `lib:K15.43`). Start with
+      `update_references` in `openehr/src/am/flatten.rs`. A live reference
+      to an excluded target containing another reference is still refused.
+      Cover a resolvable nested target, a missing target, and a cycle before
+      relaxing that refusal. Keep ambiguous replacements and explicit
+      retargeting separate. The two `CLUSTER.move` fixtures redirect to
+      other siblings, outside ADL 2 §9.5.6.
+      Recheck with `bin/check-crates openehr`, `bin/test-coverage openehr`,
+      and `python3 scripts/check-corpora.py` from the repository root.
+
 ## What the thread says a professional checks
 
 Each row records the gap at intake. The dated tasks below track subsequent work.
