@@ -9,12 +9,11 @@
 //!
 //! # What this crate does
 //!
-//! `openehr::am` has five readers, each for a slice of an ADL file: the
+//! `openehr::am` has separate readers for the parts of an ADL file, including the
 //! ADL 2 header ([`openehr::am::parse_adl2_header`]), the ADL 1.4 header and
 //! concept line ([`openehr::am::parse_adl14_header`]), the `definition`
 //! section's own grammar rule ([`openehr::am::parse_definition`]), and ADL 2's
-//! `language` and `terminology` sections ([`openehr::am::parse_language`],
-//! [`openehr::am::parse_terminology`]). None of
+//! `language`, `terminology`, `description` and `annotations` sections. None of
 //! them takes a whole file, and each refuses anything outside its slice. So a
 //! caller holding a `.adls` or `.adl` file has to find the header, choose the
 //! dialect, cut the `definition` section out, and keep the two kinds of
@@ -61,10 +60,10 @@
 //! in `openehr/spec/corpus.md`: the header and the `definition` section were
 //! read, and nothing more. "Built" means `language` and `terminology` were read
 //! too, and that [`openehr::am::Archetype::new`] found no fault with the whole.
-//! `rules`, `annotations` and `component_terminologies` have no reader in
+//! `rules` and `component_terminologies` have no reader in
 //! `openehr` (`lib:K15.5`), so nothing in them was checked. [`Built::unread`]
-//! lists those the file has. A `description` that was refused does not stop a
-//! build and is in [`Built::description`].
+//! lists those the file has. [`Built::description`] and [`Built::annotations`]
+//! each carry the metadata or the reason its reader refused it.
 //!
 //! **It does not convert ADL 1.4.** An ADL 1.4 header is read by the ADL 1.4
 //! reader, but its `definition` goes to the same [`openehr::am::parse_definition`]

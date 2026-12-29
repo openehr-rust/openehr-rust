@@ -74,10 +74,11 @@ more closed on 2026-09-03 (`K15.6`–`K15.7`, the refusal discipline, once
 `openehr::am::cadl` existed to be held to it), and `K15.32` was added and
 satisfied the same day. `K15.33`, the temporal comma boundary, was added and
 satisfied with `A-85`, then `K15.34`, and on 2026-12-24 `K15.35`–`K15.46` with
-`K15.12` and `K15.13`. That leaves **13 of 46**: no whole-archetype ADL parser (an ADL 2 file's
-header, `language`, `definition` and `terminology` build an `Archetype`;
-`rules` and `annotations` are not read), no ADL 1.4 body, flattening in part, no template expansion, no
-operational template. What
+`K15.12` and `K15.13`. `K15.47` added the `annotations` reader on 2026-12-29.
+That leaves **13 of 47** open. The header, `language`, `definition` and
+`terminology` build an `Archetype`. There is still no whole-file ADL parser,
+`rules` reader, ADL 1.4 body, template expansion or operational template.
+Flattening is partial. What
 changed the picture is evidence nobody here wrote: the external corpus
 (`openehr/spec/corpus.md`, `openEHR/adl-archetypes` at `093c77ea`), run
 five times across 2026-09-03 and 2026-09-04, took the `definition` reader

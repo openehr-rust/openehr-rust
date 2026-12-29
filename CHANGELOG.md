@@ -7,6 +7,11 @@ together.
 
 ## Unreleased
 
+- `openehr::am::parse_annotations` reads ADL 2 documentation by language,
+  path and tag (`lib:K15.47`). The ADL 2 header reader previously described
+  several sections with separate readers as unimplemented. Its error now
+  explains where the header ends.
+
 - PostgreSQL's live restore drill now compares a logical dump with recovery
   from a base backup and archived WAL (`db:O10.19`). The test harness
   allocates its own loopback ports (`db:D-61`).

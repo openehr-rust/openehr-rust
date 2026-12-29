@@ -9,6 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 CARGO = """#!/bin/sh
+[ -z "$RUSTC_WRAPPER$RUSTC_WORKSPACE_WRAPPER" ] || exit 4
 echo "measuring ${PWD##*/}"
 echo "diagnostic ${PWD##*/}" >&2
 case "${PWD##*/}" in
@@ -43,6 +44,7 @@ class CoverageRunner(unittest.TestCase):
             cargo.write_text(CARGO)
             cargo.chmod(0o700)
             env = dict(os.environ, TMPDIR=directory,
+                       RUSTC_WRAPPER="cache", RUSTC_WORKSPACE_WRAPPER="other-cache",
                        PATH=directory + os.pathsep + os.environ["PATH"])
             result = subprocess.run(
                 ["bin/test-coverage", "openehr", "openehr-aql", "openehr-json"],

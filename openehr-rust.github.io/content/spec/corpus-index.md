@@ -118,6 +118,8 @@ A reverse index from a requirement or finding id to where [`corpus.md`](corpus.m
 | `A-172` | `corpus.md` | Run 12 — 2026-12-24, whole archetypes (`K15.35`, `K15.36`) | - Crate: 0.17.0 plus `K15.35`, `K15.36` and `A-170`–`A-172`. |
 | `A-172` | `corpus.md` | Run 12 — 2026-12-24, whole archetypes (`K15.35`, `K15.36`) | `A-172` for 99 (106 `.adls` files begin with the mark; 7 were refused for another reason first). ... |
 | `A-172` | `corpus.md` | Run 13 — 2026-12-24, descriptions (`K15.37`) | - Crate: 0.17.0 plus `K15.35`–`K15.37` and `A-170`–`A-172`. |
+| `W-40` | `corpus.md` | Run 18 — 2026-12-29, per-file regression check | runners' verdicts. After the input handling fix (`W-40`), a fresh checkout |
+| `W-40` | `json_corpus.md` | Run 4 — 2026-12-29, SDK regression check | the input handling fix (`W-40`). Fourteen parsed cleanly, 15 parsed with |
 | `D3.7a` | `json_corpus.md` | Run 1 — 2026-09-05 | `Value_is_rubric` \| 1 \| `my_spanish_template_v0_COMPOSITION_EXAMPLE.json`, declared `language: es... |
 | `D3.13a` | `json_corpus.md` | Run 1 — 2026-09-05 | 3 \| `all_types_no_multimedia.json` and two siblings: `DV_DATE.value` is `"20190114"`, ISO 8601's ... |
 | `D3.13a` | `json_corpus.md` | Run 1 — 2026-09-05 | - **`A-02`** (classified, open): `D3.13a`'s own supporting claim was false; |
@@ -142,6 +144,7 @@ A reverse index from a requirement or finding id to where [`corpus.md`](corpus.m
 | `K15.43` | `corpus.md` | Run 16 — 2026-12-24, merging with the parent (`K15.43`) | - Crate: 0.18.0 plus `K15.39`–`K15.43`. |
 | `K15.44` | `corpus.md` | Run 17 — 2026-12-24, slot assertions and regular expressions (`K15.45`, `K15.46`) | - Crate: 0.19.0 plus `K15.44`–`K15.46`. |
 | `K15.46` | `corpus.md` | Run 17 — 2026-12-24, slot assertions and regular expressions (`K15.45`, `K15.46`) | - Crate: 0.19.0 plus `K15.44`–`K15.46`. |
+| `K15.47` | `corpus.md` | Run 19 — 2026-12-29, annotations (`K15.47`) | The focused crate reports on metadata separately under `K15.47`. |
 | `Q12.9a` | `aql_corpus.md` | (introduction) | (`Q12.9a`), templates with placeholders, or text the extractor picked up |
 | `Q12.9a` | `aql_corpus.md` | Run 1 — 2026-12-20, four sources, after `A-163` | an archetype predicate with a name \| \| 4 \| 2 \| 11 \| refused by decision, `Q12.9a` (`[openEHR-EHR-... |
 | `Q12.9a` | `aql_corpus.md` | Run 1 — 2026-12-20, four sources, after `A-163` | a parameter as the whole predicate \| \| 8 \| \| 2 \| refused by decision, `Q12.9a` (`[$archetype]`); ... |
@@ -155,3 +158,4 @@ A reverse index from a requirement or finding id to where [`corpus.md`](corpus.m
 | `R4.12` | `json_corpus.md` | Run 2 — 2026-12-17, regression check after three months | `Periodic_validity` \| 2 \| `interval_partial_date.json` and `my_spanish_template_v0_COMPOSITION_EX... |
 | `W0.3` | `corpus.md` | Run 1 — 2026-09-03 | number (`W0.19`, specification first; `W0.3`, nothing claimed unverified). |
 | `W0.19` | `corpus.md` | Run 1 — 2026-09-03 | number (`W0.19`, specification first; `W0.3`, nothing claimed unverified). |
+| `W0.45` | `corpus.md` | Licence | verdicts ([`W0.45`](../../spec/index.md#external-regression-tests)). |

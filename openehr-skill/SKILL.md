@@ -109,14 +109,14 @@ for what is actually verified:
   *resolved* too, through a repository you supply
   (`openehr::am::repository`; this crate performs no network or filesystem
   I/O itself). A filled `ARCHETYPE_SLOT` is checked against its `is_closed`
-  rule; where the slot has `include`/`exclude` assertions they are not
-  evaluated, and the filler is reported unchecked rather than passed.
+  rule and its `include` and `exclude` assertions (`lib:K15.46`).
 - **Building an `Archetype` from ADL 2 text** takes four readers, one each for
   the header, `language`, `definition` and `terminology` (`openehr::am`): 1,008 of
   the 1,379 ADL 2 files in `openEHR/adl-archetypes` build one as of 2026-12-24
-  and the rest are refused by name (`openehr/spec/corpus.md`). **Not read:**
-  `rules`, `annotations`, and any ADL 1.4 body. Applying a
-  specialised archetype's inherited constraints is not implemented.
+  and the rest are refused by name (`openehr/spec/corpus.md`). Separate
+  readers handle `description` and `annotations`. There is no `rules` reader
+  or ADL 1.4 body parser. `flatten_with_repository` merges a specialised
+  archetype with its parents where supported (`lib:K15.44`).
 - **AQL** is parsed and statically checked by `openehr`. Running it needs a
   store: `openehr-store` executes a bounded subset and refuses the rest by
   name.

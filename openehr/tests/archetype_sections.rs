@@ -1,9 +1,9 @@
-//! `K15.35` and `K15.37`: ADL 2's `language`, `terminology` and `description`
+//! `K15.35`, `K15.37` and `K15.47`: ADL 2's metadata and terminology
 //! sections, through the public API. Every archetype here is written for the purpose.
 
 use openehr::am::{
-    Archetype, OdinError, ResourceLanguages, parse_adl2_header, parse_definition,
-    parse_description, parse_language, parse_terminology,
+    Archetype, OdinError, ResourceAnnotations, ResourceLanguages, parse_adl2_header,
+    parse_annotations, parse_definition, parse_description, parse_language, parse_terminology,
 };
 
 const LANGUAGE: &str = r#"
@@ -599,5 +599,99 @@ fn a_description_rule_is_reported_at_its_entry() {
     ] {
         let source = format!("{both}details = <[\"en\"] = <{item}>>");
         refused(&parse_description(&source).unwrap_err(), &source, at, why);
+    }
+}
+
+#[test]
+fn annotations_keep_languages_paths_and_tags() {
+    let source = r#"
+        documentation = <
+            ["en"] = <
+                ["/items[id2]"] = <["note"] = <"First\nline"> ["label"] = <"Serial">>
+                ["/subject"] = <["note"] = <"Unconstrained">>
+            >
+            ["fr"] = <["/items[id2]"] = <["label"] = <"S\u00e9rie">>>
+            ["de"] = <["/"] = <>>
+            ["it"] = <>
+        >
+    "#;
+    let annotations = parse_annotations(source).unwrap();
+    let json = serde_json::json!({"documentation": {
+        "en": {"/items[id2]": {"note": "First\nline", "label": "Serial"},
+               "/subject": {"note": "Unconstrained"}},
+        "fr": {"/items[id2]": {"label": "Série"}},
+        "de": {"/": {}},
+        "it": {}
+    }});
+    assert_eq!(serde_json::to_value(&annotations).unwrap(), json);
+    assert_eq!(
+        serde_json::from_value::<ResourceAnnotations>(json).unwrap(),
+        annotations
+    );
+    assert_eq!(
+        parse_annotations("documentation = <>").unwrap(),
+        ResourceAnnotations {
+            documentation: std::collections::BTreeMap::new()
+        }
+    );
+}
+
+#[test]
+fn annotations_refuse_unknown_groups_and_wrong_shapes() {
+    let empty = "-- no group\n";
+    let missing = parse_annotations(empty).unwrap_err();
+    assert_eq!(missing.offset, empty.len());
+    assert!(missing.reason.contains("documentation"));
+    for (source, at, why) in [
+        ("items = <>", "items", "items"),
+        ("documentation = <>; other = <>", "other", "other"),
+        ("documentation = <> !", "!", "attribute name"),
+        (r#"documentation = <"en">"#, r#"<"en">"#, "language"),
+        (r#"documentation = <["en"] = <path = <>>>"#, "<path", "path"),
+        (
+            r#"documentation = <["en"] = <["/"] = <note = <>>>>"#,
+            "<note",
+            "keyed",
+        ),
+        (
+            r#"documentation = <["fr"] = <["/"] = <["é"] = <"a","b">>>>"#,
+            r#"<"a""#,
+            "a string",
+        ),
+    ] {
+        refused(&parse_annotations(source).unwrap_err(), source, at, why);
+    }
+}
+
+#[test]
+fn annotation_keys_are_unique_at_every_level() {
+    for (source, repeated) in [
+        ("documentation = <> documentation = <>", "documentation"),
+        (r#"documentation = <["en"] = <> ["en"] = <>>"#, r#""en""#),
+        (
+            r#"documentation = <["en"] = <["/"] = <> ["/"] = <>>>"#,
+            r#""/""#,
+        ),
+        (
+            r#"documentation = <["en"] = <["/"] = <["é"] = <"a"> ["é"] = <"b">>>>"#,
+            r#""é""#,
+        ),
+    ] {
+        let error = parse_annotations(source).unwrap_err();
+        assert_eq!(error.offset, source.rfind(repeated).unwrap());
+        assert!(error.reason.contains("VOKU"));
+    }
+    for json in [
+        r#"{"documentation":{},"documentation":{}}"#,
+        r#"{"documentation":{"en":{},"en":{}}}"#,
+        r#"{"documentation":{"en":{"/":{},"/":{}}}}"#,
+        r#"{"documentation":{"en":{"/":{"label":"one","label":"two"}}}}"#,
+        r#"{"documentation":{},"items":{}}"#,
+        "{}",
+    ] {
+        assert!(
+            serde_json::from_str::<ResourceAnnotations>(json).is_err(),
+            "{json}"
+        );
     }
 }

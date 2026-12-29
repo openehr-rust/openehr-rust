@@ -419,6 +419,11 @@ is genuinely worse. The rules below keep the copies and make them mechanical.
   every instantiation that correctly took the other branch. Function coverage
   MUST still be complete according to LCOV's `FNF`/`FNH` totals.
 
+  Coverage builds MUST use the same source paths for unit and integration
+  tests. The runner MUST disable Cargo's compiler wrappers during measurement.
+  A cache that remaps just one build to `/src` splits the hits on one source
+  file across two paths (`W-41`).
+
   A compiler-required wildcard arm over an **external `#[non_exhaustive]`
   enum** MAY be excluded only when safe code in the workspace cannot construct
   any value reaching it, the arm fails closed rather than reporting success,

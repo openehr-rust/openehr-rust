@@ -215,7 +215,7 @@ pub fn parse_header(source: &str) -> Result<Adl2Header, Adl2Error> {
             lexer.offset(),
             "the header is the last thing this reader parses; `language`, \
              `description`, `definition`, `rules`, `terminology`, and \
-             `annotations` are not implemented (K15.5, not this function's scope)",
+             `annotations` are outside the header (K15.5)",
         ));
     }
 

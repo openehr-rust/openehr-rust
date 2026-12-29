@@ -8,8 +8,8 @@
 //! **These are not `K15.5`**, which asks for a whole ADL 2 file. With
 //! [`crate::am::parse_adl2_header`] and [`crate::am::parse_definition`] they
 //! supply everything [`crate::am::Archetype::new`] takes. [`crate::am::parse_description`]
-//! reads the metadata, which no `Archetype` field holds. The `rules`,
-//! `annotations` and `component_terminologies` sections still have no reader,
+//! and [`crate::am::parse_annotations`] read the metadata beside it.
+//! The `rules` and `component_terminologies` sections still have no reader,
 //! so a caller that builds an `Archetype` this way has left them unread and
 //! has to say so.
 //!

@@ -1464,6 +1464,13 @@ repository links resolve. **Published 2026-12-16:** that repository is at `bc4b8
 from this tree at `3290034`, and its deploy run (49686274226) built, ran
 `check-links` and deployed.
 
+**Follow-up, 2026-12-29.** Refreshing the site exposed three links to
+`W0.45` that failed the anchor check. The renderer now resolves relative
+links against the original repository path before mapping them to site
+routes. From `openehr/spec/corpus.md`, `index.md` points at the library
+specification on the site. `../../spec/index.md` points at the repository
+specification on GitHub. Previously both resolved to the library page.
+
 ## W-32 — Dependency bounds admitted versions that do not build, or store numbers differently — **Medium, fixed**
 
 **Found 2026-12-14**, by the first run of `cargo update -Z
@@ -1622,6 +1629,17 @@ exclusions. `scripts/test_coverage_runner.py` puts a failing standalone
 Cargo first and verifies that the selected toolchain wins.
 This explains a difference between installations. The December 3 failures
 had no saved logs to establish their cause.
+
+**Follow-up, 2026-12-29.** While checking `lib:K15.47`, the tests passed
+but LCOV listed the annotation reader twice. With `RUSTC_WRAPPER=kache`
+the unit-test binary used the checkout path and the integration-test
+binary used `/src/src/am/annotations.rs`. Only the former matched the
+production tree, losing every hit from the integration tests. The runner
+now clears both Cargo compiler wrappers during measurement. The runner
+test supplies both variables and checks they do not reach Cargo.
+The rerun measured 14,955 of 14,955 lines and 2,236 of 2,236 functions
+in `openehr`, and 637 of 637 lines and 87 of 87 functions in
+`openehr-archetype`, with no exclusions.
 
 ## W-42 — The local changelog check ignored uncommitted source — **Low, fixed**
 

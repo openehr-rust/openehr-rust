@@ -1523,15 +1523,12 @@ an external system is listed separately below.
       tag exactly) but no file. `BASE` and `AM` cite specific files that
       *have* changed on `master` since the last numbered release — confirmed
       by comparing blob shas at the tag versus `master` for one sampled file
-      each, not merely by comparing dates. `QUERY` and `AM`'s own release
-      number (`K15.2`) have no citation of any kind; the `AM` corpus (a
-      *different* thing — real archetype fixtures, not the AOM2 specification
-      itself) is the one part of AM that is genuinely commit-pinned. Both
-      `S1.16` and `K15.2` now cite the file, and `K15.2` is corrected in
-      place: it stays unmet, now for the specific, verified reason above
-      rather than a general one — naming "AOM 2.3.0" would have been exactly
-      the kind of unchecked number this repository's culture forbids, so it
-      was not named. The "re-vendor check" the item's own text asks for is
+      each, not merely by comparing dates. **Correction 2026-12-29.** The
+      September review missed `am::AM_RELEASE`, which has named 2.3.0 since
+      `fe01c63`. The matrix correctly marks `K15.2` satisfied. The version
+      test now checks both JSON fields and equality after reading them back.
+      The provenance gap for the sampled files remains. Both `S1.16` and
+      `K15.2` cite the table. The "re-vendor check" the item's own text asks for is
       in the file: read `ITS-REST` first (its own latest release, `1.1.0`,
       postdates `openehr-axa`'s work on it by weeks), then `QUERY` (no
       citation to go stale — the first read is the first citation), then
@@ -1606,6 +1603,10 @@ an external system is listed separately below.
       each P1 item lands, not at the end — the register said this file's
       predecessor "went stale as capability was added underneath it" and
       that is `W0.4` read backwards. — **S**, recurring
+
+      **2026-12-29 pass** after `K15.47`. Updated the count to 47 and
+      recorded the annotations reader in `A-40`. All 13 open §15
+      requirements remain open, including whole-file parsing.
 
       **2026-12-29 pass** after the external regression check. Corrected
       `A-40` on ordering markers, partial flattening and slot assertions.
@@ -1849,6 +1850,9 @@ an external system is listed separately below.
         Homebrew Rust preceded rustup and lacked `llvm-profdata` at
         Cargo's expected path. The script now selects nightly's binaries
         directly (`W-41`).
+      - [x] 2026-12-29. The annotation reader's integration coverage was
+        attributed to a second source path. Coverage now disables compiler
+        wrappers so the unit and integration hits share a path (`W-41`).
 - [x] **Reduce AQL stack use in unoptimised builds** (`lib:A-88`).
       2026-12-29. Moved pending `FROM` operators and grouped conditions
       off the thread stack. Kept the limits at 128. All 54 AQL unit tests
@@ -2637,8 +2641,11 @@ Follow-up on PRs #46–#84 and subsequent releases.
       replaced (`agents/publishing.md`).
 - [ ] **Whether to re-create the unverified tags** `v0.13.1` and `v0.14.0` (a
       force-push) — owner.
-- [ ] **The rest of an ADL 2 file** (`K15.5`): `rules`, `annotations`, and
-      `template` files (`description` was done 2026-12-24, `K15.37`; ordering markers
+- [x] **ADL 2 annotations** (`lib:K15.47`, `FC6b`). 2026-12-29. The library
+      reads documentary annotations by language, path and tag. The builder
+      keeps each metadata refusal and detects repeated sections.
+- [ ] **The rest of an ADL 2 file** (`K15.5`), including `rules`,
+      `component_terminologies` and `template` files (`description` was done 2026-12-24, `K15.37`; ordering markers
       too, `K15.40`). The largest groups still refused are the ADL 1.5 forms
       (`openehr/spec/corpus.md`, run 15). — **M**
 - [x] **Containers with no written `cardinality`** (`K15.39`). 2026-12-24: the

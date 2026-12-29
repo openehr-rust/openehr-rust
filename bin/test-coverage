@@ -35,6 +35,11 @@ fi
 export RUSTUP_TOOLCHAIN=nightly
 nightly_cargo="$(rustup which --toolchain nightly cargo)" || exit 1
 export PATH="${nightly_cargo%/*}:$PATH"
+# A compiler cache can remap just the library build to /src. LLVM then
+# attributes the unit and integration tests to different files (W-41).
+# Empty values also override wrappers configured in Cargo's config files.
+export RUSTC_WRAPPER=""
+export RUSTC_WORKSPACE_WRAPPER=""
 # This measures coverage. Leave warnings to the stable lint job.
 export RUSTFLAGS=""
 tmp="$(mktemp -d)" || exit 1

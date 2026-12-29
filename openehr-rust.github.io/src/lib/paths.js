@@ -122,12 +122,9 @@ function publishedContentPath(href, fromFile) {
 	}
 	const crate = crateOf(fromFile);
 
-	// Specification pages link to their siblings by bare filename.
-	if (crate === null) return contentPath(href, fromFile);
-
 	const path = repositoryPath(href, fromFile);
 
-	if (crate === 'openehr') {
+	if (crate === null || crate === 'openehr') {
 		// Only the core crate's spec/ is published as /spec/. `repositoryPath`
 		// returns the real repo path (`openehr/spec/...`); translate back to
 		// this site's flattened content path (`spec/...`) before returning it,

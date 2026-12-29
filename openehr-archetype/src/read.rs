@@ -99,6 +99,10 @@ pub enum Stage {
     /// [`openehr::am::parse_description`] refused the `description` section.
     /// Never a file's verdict: see [`crate::Built::description`].
     Description,
+    /// [`openehr::am::parse_annotations`] refused the optional metadata.
+    Annotations,
+    /// More than one section has the same role in a build.
+    RepeatedSection,
     /// No column-zero `terminology` line was found. [`crate::build()`] only.
     TerminologySection,
     /// [`openehr::am::parse_terminology`] refused the `terminology` section.
@@ -122,6 +126,8 @@ impl Stage {
             Self::LanguageSection => "language-section",
             Self::Language => "language",
             Self::Description => "description",
+            Self::Annotations => "annotations",
+            Self::RepeatedSection => "repeated-section",
             Self::TerminologySection => "terminology-section",
             Self::Terminology => "terminology",
             Self::Archetype => "archetype",
@@ -208,6 +214,21 @@ pub enum ReadError {
         /// The parser's error, unchanged.
         error: OdinError,
     },
+    /// [`openehr::am::parse_annotations`] refused the metadata.
+    /// Reported alongside the archetype in [`crate::Built::annotations`].
+    Annotations {
+        /// The byte offset in the file where the section's text starts.
+        section_start: usize,
+        /// The parser's error, unchanged.
+        error: OdinError,
+    },
+    /// Section extraction found a second copy of a section it reads.
+    RepeatedSection {
+        /// The byte offset of the repeated keyword.
+        offset: usize,
+        /// Which section was repeated.
+        reason: String,
+    },
     /// No column-zero `terminology` line.
     NoTerminologySection,
     /// [`openehr::am::parse_terminology`] refused the `terminology` section.
@@ -234,6 +255,8 @@ impl ReadError {
             Self::NoLanguageSection => Stage::LanguageSection,
             Self::Language { .. } => Stage::Language,
             Self::Description { .. } => Stage::Description,
+            Self::Annotations { .. } => Stage::Annotations,
+            Self::RepeatedSection { .. } => Stage::RepeatedSection,
             Self::NoTerminologySection => Stage::TerminologySection,
             Self::Terminology { .. } => Stage::Terminology,
             Self::Archetype(_) => Stage::Archetype,
@@ -248,6 +271,8 @@ impl ReadError {
             | Self::NoLanguageSection
             | Self::Language { .. }
             | Self::Description { .. }
+            | Self::Annotations { .. }
+            | Self::RepeatedSection { .. }
             | Self::NoTerminologySection
             | Self::Terminology { .. }
             | Self::Archetype(_) => Dialect::Adl2,
@@ -268,6 +293,7 @@ impl ReadError {
             self,
             Self::NoDefinitionSection { .. }
                 | Self::NotConverted
+                | Self::RepeatedSection { .. }
                 | Self::NoLanguageSection
                 | Self::NoTerminologySection
         )
@@ -282,6 +308,7 @@ impl ReadError {
     #[must_use]
     pub fn offset(&self) -> Option<usize> {
         match self {
+            Self::RepeatedSection { offset, .. } => Some(*offset),
             Self::Adl2Header(e) => Some(e.offset),
             Self::Adl14Header(e) => Some(e.offset),
             Self::NoDefinitionSection { .. }
@@ -295,6 +322,10 @@ impl ReadError {
                 ..
             } => section_start.checked_add(error.offset),
             Self::Language {
+                section_start,
+                error,
+            }
+            | Self::Annotations {
                 section_start,
                 error,
             }
@@ -315,6 +346,7 @@ impl ReadError {
     #[must_use]
     pub fn reason(&self) -> &str {
         match self {
+            Self::RepeatedSection { reason, .. } => reason,
             Self::Adl2Header(e) => &e.reason,
             Self::Adl14Header(e) => &e.reason,
             Self::NoDefinitionSection { .. } => {
@@ -331,6 +363,7 @@ impl ReadError {
                 "no `terminology` line at column zero, so there are no terms"
             }
             Self::Language { error, .. }
+            | Self::Annotations { error, .. }
             | Self::Description { error, .. }
             | Self::Terminology { error, .. } => &error.reason,
             Self::Archetype(error) => error.reason,
@@ -360,11 +393,13 @@ impl std::error::Error for ReadError {
             Self::Adl2Header(e) => Some(e),
             Self::Adl14Header(e) => Some(e),
             Self::NoDefinitionSection { .. }
+            | Self::RepeatedSection { .. }
             | Self::NotConverted
             | Self::NoLanguageSection
             | Self::NoTerminologySection => None,
             Self::Definition { error, .. } => Some(error),
             Self::Language { error, .. }
+            | Self::Annotations { error, .. }
             | Self::Description { error, .. }
             | Self::Terminology { error, .. } => Some(error),
             Self::Archetype(error) => Some(error),

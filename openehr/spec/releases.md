@@ -31,14 +31,19 @@ whether it does.
 
 **Closes**, as evidence: the table itself, referenced from `S1.16` and `K15.2`.
 
-**Does not close `K15.2`.** The requirement asks the crate to name the AOM
-release it targets, the way `S1.16` names RM 1.1.0. The honest answer, checked
-today, is that it does not target a numbered release at all — every AM
-citation reads `master` at an unrecorded time, and `master` has moved past the
-last tag (`Release-2.3.0`) since. Stating "AOM 2.3.0" here would be exactly the
-kind of claim this repository's own culture forbids: a number nobody checked
-the crate's actual behaviour against. `K15.2` stays open, now for a specific,
-verified reason rather than a general one.
+**Correction to the September review, 2026-12-29.** The review said the
+crate had no numbered AM target. [`am::AM_RELEASE`](../src/am/mod.rs)
+has named 2.3.0 since `fe01c63`. The test
+`archetype_model::the_targeted_archetype_model_release_is_named` checks
+that declaration and the round trip of an artefact's own versions (`K15.2`).
+The file-level provenance gap in the table remains. The sampled AM files
+changed after the tag and their revisions at the time of implementation
+are unknown.
+
+For `K15.47`, the annotations grammar and example were checked on
+2026-12-29 against [ADL 2 §7.14](https://specifications.openehr.org/releases/AM/Release-2.3.0/ADL2.html#_annotations_section).
+The group multiplicity comes from the [BASE development Resource Model](https://specifications.openehr.org/releases/BASE/development/resource.html#_resource_annotations_class)
+read the same day. This source is unpinned.
 
 **Does not close `S1.16`'s own file-level gap.** RM 1.1.0 is the targeted
 *version*, correctly, but no `specifications-RM` file backs any specific piece

@@ -38,6 +38,8 @@ pub enum Verdict {
         /// Why the `description` section was refused, if it has one and it
         /// was ([`crate::Built::description`]).
         description_refused: Option<ReadError>,
+        /// Why the optional `annotations` section was refused, if it was.
+        annotations_refused: Option<ReadError>,
         /// The sections the file has that nothing here read.
         unread: Vec<&'static str>,
     },
@@ -48,8 +50,8 @@ pub enum Verdict {
         /// Where in the file, when the offset can be placed.
         position: Option<Position>,
     },
-    /// No reader was reached: the bytes are not UTF-8, a section is missing, or
-    /// (for the `build_*` functions) the file is ADL 1.4.
+    /// The bytes are not UTF-8, a required section is missing, or the builder
+    /// encountered a repeated section or an ADL 1.4 file.
     Failed {
         /// The stage that had nothing to give a reader.
         stage: Stage,
@@ -139,7 +141,10 @@ fn stopped(source: &str, error: ReadError) -> Verdict {
     } else {
         Verdict::Failed {
             stage: error.stage(),
-            reason: error.reason().to_owned(),
+            reason: match error.offset() {
+                Some(at) => format!("at offset {at}: {}", error.reason()),
+                None => error.reason().to_owned(),
+            },
         }
     }
 }
@@ -173,6 +178,7 @@ pub fn build_source(source: &str) -> Verdict {
                 .map(str::to_owned)
                 .collect(),
             description_refused: built.description.and_then(Result::err),
+            annotations_refused: built.annotations.and_then(Result::err),
             unread: built.unread,
         },
         Err(error) => stopped(source, error),

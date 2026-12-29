@@ -199,12 +199,12 @@ fn the_targeted_archetype_model_release_is_named() {
     let declared =
         blood_pressure().with_versions(Some("2.4.0".to_owned()), Some("1.0.4".to_owned()));
     // Carried, not enforced: an artefact declaring another release is readable.
-    let json = serde_json::to_string(&declared).unwrap();
-    assert!(json.contains("2.4.0") && json.contains("1.0.4"));
-    serde_json::from_str::<Archetype>(&json)
-        .unwrap()
-        .check()
-        .unwrap();
+    let json = serde_json::to_value(&declared).unwrap();
+    assert_eq!(json["adl_version"], "2.4.0");
+    assert_eq!(json["rm_release"], "1.0.4");
+    let restored: Archetype = serde_json::from_value(json).unwrap();
+    assert_eq!(restored, declared);
+    restored.check().unwrap();
 }
 
 /// `K15.1`: the checks run at construction, and again on anything deserialized.

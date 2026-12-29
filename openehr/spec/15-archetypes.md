@@ -20,8 +20,8 @@ and never a pass. A partial constraint engine is still prohibited. What changed
 is that the refusal now lives inside an implementation instead of standing in
 for one.
 
-**33 are implemented, and 13 of the 46 archetype requirements are not**
-(`K15.32`–`K15.46` were each satisfied in the change that added them).
+**34 are implemented, and 13 of the 47 archetype requirements are not**
+(`K15.32`–`K15.47` were each satisfied in the change that added them).
 `K15.1`–`K15.4` — the AOM2 object model — landed as `openehr::am` on
 2026-08-26; `K15.18`–`K15.23` — validating a Reference Model instance against
 an archetype, as a separate verdict from Reference-Model validation, never a
@@ -35,8 +35,8 @@ existed to be held to them (`A-62`–`A-67`). All four with tests named in the
 [conformance matrix](conformance-matrix.md). What remains is still real: no
 parser that reads a *whole* ADL archetype (the header, `language`,
 `definition` and `terminology` of an ADL 2 file are read, and together build an
-`Archetype`; `description` is read beside it, `K15.37`; `rules` and
-`annotations` are not read), no
+`Archetype`. Separate readers handle `description` and `annotations`
+under `K15.37` and `K15.47`. There is no reader for `rules`), no
 ADL 1.4 body, no template expansion, no
 operational template, and flattening in part: an archetype is merged with its
 parents, and what cannot be merged is refused (`K15.43`, `K15.44`).
@@ -77,15 +77,12 @@ before the code does.
   enforcing it. An archetype authored against an older AM is readable, and what
   it declares is preserved so a caller can decide.
 
-  **Checked, not fixed, 2026-09-06.** This remains unmet, and now for a
-  specific reason rather than a general one: every AM citation in `src/am/`
-  reads `openEHR/specifications-AM`'s `master` branch at an unrecorded time,
-  not a numbered release. The latest tagged release is `Release-2.3.0`
-  (2024-03-20), but two sampled files this crate cites have both changed on
-  `master` since that tag — so naming "AOM 2.3.0" here would be a number
-  nobody checked the crate's actual behaviour against, which is the exact
-  shape of claim this repository's own culture forbids. See
-  [`releases.md`](releases.md).
+  **Corrected 2026-12-29.** The September review overlooked
+  `am::AM_RELEASE`, which has named 2.3.0 since `fe01c63`. The matrix test
+  checks the target and preservation of an artefact's own versions.
+  [Release provenance](releases.md) records a separate gap. Some sources
+  were read from an unpinned branch, so declaring the target does not
+  establish conformance to every detail of that release.
 - **K15.3** Every AOM2 type MUST round-trip losslessly through the
   serialisations the crate accepts (§9 governs the JSON form). `S1.13` applies
   unchanged: not interpreting a construct is not a licence to lose it.
@@ -216,9 +213,10 @@ before the code does.
 
   Still not implemented, in this sense. Since 2026-12-24 the four sections an
   `Archetype` is built from each have a reader (`K15.35`), so an ADL 2 file
-  can become one, and `description` has one too (`K15.37`). `rules`,
-  `annotations` and `component_terminologies` have none, and no function here reads a file whole:
-  a caller that joins the sections has to say what it left unread.
+  can become one. Separate readers handle `description` (`K15.37`) and
+  `annotations` (`K15.47`). No reader handles `rules`,
+  `component_terminologies` or a file as a whole.
+  A caller that joins the sections has to say what it left unread.
 
   What the first two readers do, as recorded when each was added:
   `am::adl2::parse_header` reads an ADL 2 archetype's `archetype` and
@@ -338,6 +336,20 @@ before the code does.
   original or a translation), which needs the `language` section; and whether a
   `lifecycle_state` is one of the names the specification calls typical. Added
   2026-12-24.
+- **K15.47** `am::parse_annotations` MUST read one ADL 2 `annotations` section
+  into `RESOURCE_ANNOTATIONS` on the terms of `K15.35`. When the section
+  is present it MUST contain exactly one `documentation` group, with string
+  values keyed successively by language, path and tag. Empty maps survive.
+  Unknown groups (including `items`), repeated keys and values of the wrong
+  shape MUST be refused at their byte offsets.
+
+  [ADL 2 §7.14](https://specifications.openehr.org/releases/AM/Release-2.3.0/ADL2.html#_annotations_section)
+  permits both archetype paths and Reference Model paths. The reader keeps
+  the keys as written after ODIN decoding. It checks neither whether a path
+  resolves nor whether the language is declared. The group and its
+  multiplicity follow [BASE, RESOURCE_ANNOTATIONS](https://specifications.openehr.org/releases/BASE/development/resource.html#_resource_annotations_class).
+  A caller MAY retain an archetype when this metadata is refused and MUST
+  then report the refusal. Added 2026-12-29.
 - **K15.8** The crate MUST parse **ADL 1.4** archetypes and convert them to
   AOM2, because the published corpus is largely still written in it and a
   library that cannot read the corpus cannot validate against it. A converted

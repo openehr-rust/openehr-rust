@@ -1,8 +1,8 @@
 //! [`build()`]: one ADL 2 file's text into an [`Archetype`] (`FC6b`).
 
 use openehr::am::{
-    Archetype, ResourceDescription, ResourceLanguages, parse_description, parse_language,
-    parse_terminology,
+    Archetype, ResourceAnnotations, ResourceDescription, ResourceLanguages, parse_annotations,
+    parse_description, parse_language, parse_terminology,
 };
 
 use crate::read::{
@@ -11,7 +11,13 @@ use crate::read::{
 
 /// The sections [`build()`] reads. Any other the file has is listed in
 /// [`Built::unread`].
-const SECTIONS_READ: &[&str] = &["language", "description", "definition", "terminology"];
+const SECTIONS_READ: &[&str] = &[
+    "language",
+    "description",
+    "definition",
+    "terminology",
+    "annotations",
+];
 
 /// An archetype, and what its file holds that is not in it.
 #[derive(Debug, Clone, PartialEq)]
@@ -27,8 +33,10 @@ pub struct Built {
     /// constraints whole, so it is reported beside the archetype and does not
     /// end the build.
     pub description: Option<Result<ResourceDescription, ReadError>>,
-    /// The sections the file has that nothing here read, such as `rules` or
-    /// `annotations`, in file order. A rule in one of them is not in
+    /// The optional `annotations` section, on the same terms as [`Self::description`].
+    pub annotations: Option<Result<ResourceAnnotations, ReadError>>,
+    /// The sections the file has that nothing here read, such as `rules`,
+    /// in file order. A rule in one of them is not in
     /// the archetype and was not checked, so a caller that uses the archetype
     /// to validate data has to say so (`lib:K15.10`).
     pub unread: Vec<&'static str>,
@@ -38,14 +46,14 @@ pub struct Built {
 ///
 /// [`read`] goes first, then the `language` section, the `terminology` section
 /// and [`Archetype::new`], each by its own `openehr` reader. The first refusal
-/// ends the build and nothing partial is returned (`lib:K15.7`), but for the
-/// `description` section's, which is in [`Built::description`]. No rule is
-/// added here (`FC1`).
+/// of a constraint ends the build (`lib:K15.7`). Metadata refusals are
+/// recorded in [`Built::description`] and [`Built::annotations`].
 ///
 /// # Errors
 ///
 /// [`ReadError`]: any of [`read`]'s, [`ReadError::NotConverted`] for an ADL 1.4
-/// file, [`ReadError::NoLanguageSection`] or
+/// file, [`ReadError::RepeatedSection`] for a section read twice,
+/// [`ReadError::NoLanguageSection`] or
 /// [`ReadError::NoTerminologySection`] for a missing section,
 /// [`ReadError::Language`] or [`ReadError::Terminology`] when one is refused,
 /// and [`ReadError::Archetype`] when the parts are sound and disagree.
@@ -87,6 +95,7 @@ pub fn build(source: &str) -> Result<Built, ReadError> {
         return Err(ReadError::NotConverted);
     }
 
+    let unread = unread(source)?;
     let (section_start, text) =
         section(source, "language", SECTIONS_AFTER_HEADER).ok_or(ReadError::NoLanguageSection)?;
     let languages = parse_language(text).map_err(|error| ReadError::Language {
@@ -110,6 +119,14 @@ pub fn build(source: &str) -> Result<Built, ReadError> {
             error,
         })?;
 
+    let annotations =
+        section(source, "annotations", SECTIONS_AFTER_HEADER).map(|(section_start, text)| {
+            parse_annotations(text).map_err(|error| ReadError::Annotations {
+                section_start,
+                error,
+            })
+        });
+
     let mut archetype = Archetype::new(file.archetype_id, file.definition, terminology)
         .map_err(ReadError::Archetype)?
         .with_versions(file.adl_version, file.rm_release);
@@ -120,18 +137,33 @@ pub fn build(source: &str) -> Result<Built, ReadError> {
         archetype,
         languages,
         description,
-        unread: unread(source),
+        annotations,
+        unread,
     })
 }
 
 /// Every section keyword at column zero that [`build()`] has no reader for.
-fn unread(source: &str) -> Vec<&'static str> {
-    lines(source)
-        .filter_map(|(_, line)| {
-            SECTIONS_AFTER_HEADER
-                .iter()
-                .copied()
-                .find(|name| is_keyword_line(line, &[name]) && !SECTIONS_READ.contains(name))
-        })
-        .collect()
+/// Section extraction returns the first occurrence, so check for ambiguity
+/// before handing any extracted metadata to a reader.
+fn unread(source: &str) -> Result<Vec<&'static str>, ReadError> {
+    let mut unread = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for (offset, line) in lines(source) {
+        let Some(name) = SECTIONS_AFTER_HEADER
+            .iter()
+            .copied()
+            .find(|name| is_keyword_line(line, &[name]))
+        else {
+            continue;
+        };
+        if !SECTIONS_READ.contains(&name) {
+            unread.push(name);
+        } else if !seen.insert(name) {
+            return Err(ReadError::RepeatedSection {
+                offset,
+                reason: format!("the `{name}` section occurs more than once"),
+            });
+        }
+    }
+    Ok(unread)
 }

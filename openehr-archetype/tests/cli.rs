@@ -212,7 +212,9 @@ fn build_reports_what_was_left_undefined_and_unread() {
     s.file("c.adls", ADL2_BUILDS.replace("[\"id2\"]", "[\"id9\"]"));
     s.file("d.adl", ADL14_OK);
     let no_state = ADL2_BUILDS.replace("lifecycle_state", "state");
+    let no_state = format!("{no_state}annotations\n    items = <>\n");
     let at = no_state.find("state =").unwrap();
+    let second = no_state.rfind("items =").unwrap();
     s.file("e.adls", &no_state);
     let root = s.path().display().to_string();
     let (code, out, err) = run_with(&["check", "--build", &root]);
@@ -225,7 +227,7 @@ fn build_reports_what_was_left_undefined_and_unread() {
              built       {root}/b.adls  {id} (ADL 2)\n\
              refused     {root}/c.adls  archetype (ADL 2): invalid ARCHETYPE: VATID (got \"id2\")\n\
              failed      {root}/d.adl  dialect: an ADL 1.4 file is not converted to an ADL 2 archetype (lib:K15.8)\n\
-             built       {root}/e.adls  {id}; undefined here: id3; refused description (ADL 2) at offset {at}: `state` is not an attribute of RESOURCE_DESCRIPTION; not read: rules (ADL 2)\n\
+             built       {root}/e.adls  {id}; undefined here: id3; refused description (ADL 2) at offset {at}: `state` is not an attribute of RESOURCE_DESCRIPTION; refused annotations (ADL 2) at offset {second}: `items` is not an attribute of RESOURCE_ANNOTATIONS; not read: rules (ADL 2)\n\
              \n5 files: 0 parsed, 3 built, 1 refused by name, 1 failed, 0 unreadable\n"
         )
     );

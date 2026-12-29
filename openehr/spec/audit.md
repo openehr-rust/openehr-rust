@@ -134,7 +134,7 @@ in the documentation, which is the class this register most exists to catch.
 | A-15 | High | Append-only was enforced in the schema on two engines of five | **fixed**, verified on PostgreSQL 18 and MySQL 8.4 |
 | A-16 | High | `Time`/`DateTime` panicked on a multi-byte character in the offset | **fixed**, regression pinned |
 | A-17 | Medium | The first property tests passed vacuously | **fixed**, mutation-verified |
-| A-40 | Medium | The Archetype Model remains incomplete under `S1.21`, with 13 of the 46 archetype requirements still marked `spec` | open — object model, in-memory-archetype validation, and repository resolution of a filled slot built 2026-08-26/30; since 2026-12-24 an ADL 2 file's header, `language`, `definition` and `terminology` build an `Archetype` (`K15.35`) and its `description` is read (`K15.37`); an archetype is merged with its parents, refusing what it cannot (`K15.43`, `K15.44`); `rules` and `annotations`, ADL 1.4 bodies and template expansion are not built |
+| A-40 | Medium | The Archetype Model remains incomplete under `S1.21`, with 13 of the 47 archetype requirements still marked `spec` | open — object model, in-memory-archetype validation, and repository resolution of a filled slot built 2026-08-26/30; since 2026-12-24 an ADL 2 file's header, `language`, `definition` and `terminology` build an `Archetype` (`K15.35`) and separate readers handle `description` (`K15.37`) and `annotations` (`K15.47`, 2026-12-29); an archetype is merged with its parents, refusing what it cannot (`K15.43`, `K15.44`); `rules`, ADL 1.4 bodies and template expansion are not built |
 | A-41 | Low | The conformance matrix's own totals went stale a second time — 291 claimed, 300 in one sentence, 311 in the rows | **fixed** — re-derived mechanically to 344 on 2026-08-26 |
 | A-42 | Medium | Three invariants checked at construction and nowhere else: `AUDIT_DETAILS.System_id_valid`/`Change_type_valid` on a `VERSION`'s own `commit_audit`, `ISM_TRANSITION.Transition_valid`, `INTERVAL_EVENT.Math_function_validity` — `A-23`'s exact shape, recurring | **fixed** — a shared `check_audit_details` helper, and one group-membership check each beside the sibling check already there |
 | A-43 | Low | `base::Interval<T>` had only the BASE foundation type's element-membership function (`has`, named `contains` here); `intersects` and interval-vs-interval `contains` did not exist | **fixed** — `contains_interval` and `intersects`, both checked exactly at shared open/closed boundaries rather than approximated |
@@ -2402,7 +2402,8 @@ assumed values (`A-62`, `A-64`); readers for the `language` and
 `terminology` sections built 2026-12-24 (`K15.35`), so that with the header and
 `definition` an ADL 2 file builds an `Archetype`; a `description` reader built
 the same day (`K15.37`). Flattening is partial (`K15.43`, `K15.44`).
-There is still no `rules` or `annotations` reader and no template expansion.
+The `annotations` reader landed on 2026-12-29 (`K15.47`). There is still
+no `rules` reader and no template expansion.
 Scope reviewed 2026-12-29.**
 
 **What happened.** `S1.4` — *the crate MUST NOT implement the Archetype Model* —
@@ -2436,7 +2437,7 @@ provenance (`K15.26`), and never treating a retrieval failure as a pass
 (`K15.27`).
 
 **Recounted 2026-12-29.** The [matrix](conformance-matrix.md) marks
-13 of the 46 archetype requirements `spec`. Including `S1.21` brings the
+13 of the 47 archetype requirements `spec`. Including `S1.21` brings the
 total to 14. The September count of sixteen included `S1.21` and preceded
 the implementation of `K15.12` and `K15.13`. Some open requirements have
 partial implementations.
@@ -2445,8 +2446,9 @@ The earlier account said the definition reader could not read a closed
 `ARCHETYPE_SLOT` or `SIBLING_ORDER`. The first was corrected on 2026-09-07
 after `A-73`. The second became stale with `K15.40` on 2026-12-24.
 `K15.5` remains open. The corpus runner combines the section readers
-to build an `Archetype` but leaves `rules`, `annotations` and
-`component_terminologies` unread.
+to build an `Archetype` from four sections. `openehr-archetype` also
+reads the metadata and reports any refusal. `rules` and
+`component_terminologies` remain unread.
 
 `K15.6`–`K15.7` — that an unimplemented construct is
 refused by name at its offset, never skipped or returned as a partial tree —

@@ -21,10 +21,13 @@ Not published (`FC8`). The requirements are `FC1`–`FC3` and `FC6`–`FC6b` in
 **Parsed**: the header and the `definition` section were read, and nothing else.
 **Built** (`check --build`): `language` and `terminology` were read too, and
 `Archetype::new` found no fault with the whole. Neither means "valid".
-`rules`, `annotations` and `component_terminologies` have no reader in `openehr`
+`rules` and `component_terminologies` have no reader in `openehr`
 yet (`lib:K15.5`), so nothing in them was checked, and each built file's line
-names those it has. `description` is read (`lib:K15.37`) and is metadata: when it
-is refused the archetype is still built, and the line says why it was refused. An ADL 1.4 file is never built, and its
+names those it has. The builder reads `description` and `annotations`
+(`lib:K15.37`, `lib:K15.47`) independently. The line reports each metadata
+refusal alongside the built archetype. Repeating a section the builder reads
+makes extraction ambiguous and stops the build at the second keyword.
+An ADL 1.4 file is never built, and its
 `definition` goes to the same parser as ADL 2's, which refuses by name what the
 two dialects do not share (`lib:K15.8` is not implemented).
 
@@ -35,7 +38,7 @@ two dialects do not share (`lib:K15.8` is not implemented).
 | `parsed` | the header and the `definition` section were read |
 | `built` | an `Archetype` was built (`--build` only) |
 | `refused` | an `openehr` reader refused a section, naming the construct at an offset (`lib:K15.6`), or `Archetype::new` refused the whole, naming the AOM2 rule |
-| `failed` | no reader was reached: the file is not UTF-8, a section it needs is missing, or it is ADL 1.4 and `--build` was given |
+| `failed` | the file is not UTF-8, a required section is missing, a section the builder reads is repeated, or `--build` was given an ADL 1.4 file |
 | `unreadable` | the file or directory could not be read, or a directory named holds no `.adls` or `.adl` file |
 
 ## Library

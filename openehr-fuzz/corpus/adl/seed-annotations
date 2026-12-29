@@ -1,0 +1,6 @@
+documentation = <
+    ["en"] = <
+        ["/items[id2]"] = <["note"] = <"First line\nSecond line">>
+        ["/subject"] = <["label"] = <"Subject">>
+    >
+>

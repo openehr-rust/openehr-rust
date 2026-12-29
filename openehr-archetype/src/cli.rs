@@ -32,7 +32,7 @@ reader), failed, or unreadable.
   --build     go on to build an archetype from each ADL 2 file: read its
               language and terminology too, check them against the
               definition, and say which sections were not read and
-              why a description was refused
+              why any description or annotations were refused
   --json      write the verdicts as JSON instead of text
   --tsv FILE  also write one tab-separated row per file to FILE
   -h, --help  print this text
@@ -190,14 +190,14 @@ struct Row {
 fn built(
     archetype_id: &ArchetypeHrid,
     undefined: &[String],
-    description_refused: Option<&ReadError>,
+    metadata_errors: [Option<&ReadError>; 2],
     unread: &[&str],
 ) -> String {
     let mut detail = archetype_id.to_string();
     if !undefined.is_empty() {
         detail = format!("{detail}; undefined here: {}", undefined.join(" "));
     }
-    if let Some(error) = description_refused {
+    for error in metadata_errors.into_iter().flatten() {
         detail = format!("{detail}; refused {error}");
     }
     if !unread.is_empty() {
@@ -212,6 +212,7 @@ fn row(verdict: &Verdict) -> Row {
             archetype_id,
             undefined_codes,
             description_refused,
+            annotations_refused,
             unread,
         } => Row {
             dialect: Some(Dialect::Adl2.as_str()),
@@ -222,7 +223,7 @@ fn row(verdict: &Verdict) -> Row {
             detail: built(
                 archetype_id,
                 undefined_codes,
-                description_refused.as_ref(),
+                [description_refused.as_ref(), annotations_refused.as_ref()],
                 unread,
             ),
         },

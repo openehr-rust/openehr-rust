@@ -760,6 +760,24 @@ both suites. Investigate every change, including acceptance of a negative
 example. Record the reason here or in the JSON report before using
 `--write` and reviewing the resulting diff.
 
+## Run 19 — 2026-12-29, annotations (`K15.47`)
+
+Ran `openehr-archetype check --build --tsv REPORT CORPUS` on the working
+tree based on `45c4bda`, against `openEHR/adl-archetypes` at
+`093c77ea003742b9540e3dd377d615e2b26f2996`. Each of the 1,379 `.adls`
+paths kept its build verdict from run 18. Of the 16 files with a column-zero
+`annotations` keyword, 15 built.
+
+| Files | Result |
+| ---: | --- |
+| 6 | Read `documentation` |
+| 9 | Reported `items` as an unknown group alongside the built archetype |
+| 1 | Refused at `definition` before the builder could report on `annotations` |
+
+The focused crate reports on metadata separately under `K15.47`.
+The build column in the regression check continues to measure construction
+of the archetype from four sections.
+
 ## Trademarks
 
 openEHR® is the registered trademark of the openEHR Foundation and is used

@@ -1,5 +1,5 @@
-//! A reader for the part of ODIN that ADL 2's `language` and `terminology`
-//! sections are written in (`K15.35`).
+//! A reader for the part of ODIN that ADL 2's metadata and terminology
+//! sections are written in (`K15.35`, `K15.37`, `K15.47`).
 //!
 //! ODIN (Object Data Instance Notation) is the notation ADL uses for
 //! everything outside `definition` and `rules`. This module reads its text into
@@ -10,7 +10,7 @@
 //! The grammar is `openEHR/adl-antlr`'s `odin.g4`, `odin_values.g4` and
 //! `base_lexer.g4`. What is read: attributes, objects keyed by a string,
 //! strings, lists of strings, one qualified term code, and one URI. That is
-//! every form the two sections' own classes can hold. The rest of ODIN
+//! every form the sections' own classes can hold. The rest of ODIN
 //! (numbers, dates, booleans, characters, intervals, typed objects, path
 //! references, lists of term codes) is refused by name at its offset
 //! (`K15.6`): each is legal ODIN that no attribute read here can hold.
@@ -129,7 +129,7 @@ impl Block {
     }
 }
 
-/// How deeply blocks may nest (`K15.34`). The deepest path either section's
+/// How deeply blocks may nest (`K15.34`). The deepest path the sections'
 /// classes allow is four, so this is room to report a wrong shape rather than
 /// a limit an author can meet.
 const MAX_NESTING: usize = 64;

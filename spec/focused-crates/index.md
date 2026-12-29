@@ -113,9 +113,12 @@ is: it is one decision that four crates share, and no existing section owns it.
   ADL 1.4 file is refused whole, not converted (`lib:K15.8`). The result
   **MUST** list every section the file has that was not read, and its
   `check --build` line **MUST** show that list and the codes left undefined
-  (`lib:K15.36`): "built" is not "valid". A `description` that is refused
-  (`lib:K15.37`) does not stop a build, since no constraint is in it; the result
-  and the line **MUST** carry the refusal.
+  (`lib:K15.36`): "built" is not "valid". It reads each optional metadata
+  section, `description` (`lib:K15.37`) and `annotations` (`lib:K15.47`),
+  independently. A refusal of either leaves the constraints intact. The
+  result **MUST** keep each section or its refusal and the line **MUST**
+  show every such refusal. A repeated section that `build` reads **MUST**
+  be refused at the second keyword to avoid silently dropping its contents.
 - **FC6a** Checking a tree of files gives **every** file a verdict: parsed (or
   built, `FC6b`), refused by name, failed, or unreadable. Files are listed in a stable, sorted
   order, so two runs over the same tree can be compared line by line. The

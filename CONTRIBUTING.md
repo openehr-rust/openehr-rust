@@ -27,8 +27,8 @@ in review.
    ([`openehr/spec/15-archetypes.md`](openehr/spec/15-archetypes.md)). The AOM2
    object model, validation of data against an archetype, retrieval through a
    repository, and readers for an ADL 2 file's header, `language`,
-   `description`, `definition` and `terminology` exist.
-   13 of the 46 archetype requirements are still marked `spec`: a whole ADL 2
+   `description`, `definition`, `terminology` and `annotations` exist.
+   13 of the 47 archetype requirements are still marked `spec`: a whole ADL 2
    parser, ADL 1.4 ingestion, the rest of flattening, template expansion and
    operational templates among them. Each is a self-contained piece of work with its
    requirements already stated.

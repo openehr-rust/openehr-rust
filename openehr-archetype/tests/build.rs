@@ -212,3 +212,71 @@ fn bytes_are_decoded_before_they_are_built() {
         }
     ));
 }
+
+#[test]
+fn annotations_are_metadata_and_errors_keep_file_offsets() {
+    assert!(build(ADL2_BUILDS).unwrap().annotations.is_none());
+    let source = format!(
+        "{ADL2_BUILDS}annotations\r\n    documentation = <[\"en\"] = <[\"/subject\"] = <[\"note\"] = <\"Résumé\">>>>\r\ncomponent_terminologies\r\n"
+    );
+    let built = build(&source).unwrap();
+    assert_eq!(built.unread, ["rules", "component_terminologies"]);
+    assert_eq!(
+        built.annotations.unwrap().unwrap().documentation["en"]["/subject"]["note"],
+        "Résumé"
+    );
+
+    let bad = source.replace("Résumé\">", "Résumé\",\"extra\">");
+    let built = build(&bad).unwrap();
+    let error = built.annotations.unwrap().unwrap_err();
+    assert_eq!(error.stage(), Stage::Annotations);
+    assert_eq!(error.dialect(), Dialect::Adl2);
+    assert!(error.is_refusal_by_name() && error.source().is_some());
+    assert_eq!(error.offset(), bad.find("<\"Résumé"));
+    assert!(error.reason().contains("a string"));
+    let Verdict::Built {
+        annotations_refused,
+        description_refused,
+        unread,
+        ..
+    } = build_source(&bad)
+    else {
+        panic!("metadata must leave the archetype intact");
+    };
+    assert_eq!(annotations_refused, Some(error));
+    assert!(description_refused.is_none());
+    assert_eq!(unread, ["rules", "component_terminologies"]);
+}
+
+#[test]
+fn building_does_not_drop_repeated_sections() {
+    let original = format!("{ADL2_BUILDS}annotations\ndocumentation = <>\n");
+    for name in [
+        "language",
+        "description",
+        "definition",
+        "terminology",
+        "annotations",
+    ] {
+        let source = format!("{original}{name}  \r\n");
+        let error = build(&source).unwrap_err();
+        assert_eq!(error.stage(), Stage::RepeatedSection);
+        assert_eq!(error.dialect(), Dialect::Adl2);
+        assert_eq!(error.offset(), Some(original.len()));
+        assert!(error.source().is_none());
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "repeated-section (ADL 2) at offset {}: the `{name}` section occurs more than once",
+                original.len()
+            )
+        );
+        assert_eq!(
+            build_source(&source),
+            Verdict::Failed {
+                stage: Stage::RepeatedSection,
+                reason: format!("at offset {}: {}", original.len(), error.reason()),
+            }
+        );
+    }
+}

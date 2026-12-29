@@ -5,6 +5,25 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
+## Unreleased
+
+- `openehr::am::parse_annotations` reads ADL 2 documentation by language,
+  path and tag (`lib:K15.47`). The ADL 2 header reader previously described
+  several sections with separate readers as unimplemented. Its error now
+  explains where the header ends.
+
+- PostgreSQL's live restore drill now compares a logical dump with recovery
+  from a base backup and archived WAL (`db:O10.19`). The test harness
+  allocates its own loopback ports (`db:D-61`).
+
+- The AQL parser now keeps pending `FROM` operators and grouped conditions
+  off the thread stack. The nesting limits remain at 128. The combined
+  limits previously needed about 3 MiB in debug builds (`lib:A-88`).
+
+- The `openehr-axa` container image ships its `Cargo.lock`, so that a scanner
+  can list all locked crates, including those for other targets, without
+  the separate SBOM (`W0.43`).
+
 ## 0.20.1 — 2026-12-27
 
 All eight crates are published at 0.20.1. This patch keeps every public
