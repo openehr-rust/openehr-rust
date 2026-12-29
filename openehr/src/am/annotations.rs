@@ -11,7 +11,6 @@ pub type PathAnnotations = BTreeMap<String, BTreeMap<String, String>>;
 
 /// `RESOURCE_ANNOTATIONS` from the BASE Resource Model.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct ResourceAnnotations {
     /// Documentation by language. A path may name an unconstrained Reference
     /// Model attribute, so it need not occur in the archetype's definition.

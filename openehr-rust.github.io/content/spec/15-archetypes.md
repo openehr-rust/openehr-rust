@@ -182,7 +182,9 @@ before the code does.
     MUST be tried, and one it satisfies is enough. It is a violation only when it
     breaks them all.
   - A node's count MUST include the nodes beside it that redefine it: one limit
-    covers `id2` and its `id2.1`.
+    covers `id2` and its `id2.1`. A member that fits several alternatives
+    counts only once towards their shared limit. If it can only be one of
+    those alternatives, its contribution to that count is certain.
   - A constraint on a class MUST accept a class that inherits from it, for every
     class of openEHR's own model. The root is no exception.
   - Where the record does not settle which constraint a node is meant for, and
@@ -382,7 +384,8 @@ before the code does.
 
   - It covers the whole of the text, and case matters.
   - A `C_STRING` value MUST be one that a literal or an expression in the list
-    allows.
+    allows. Equality with the spelling of an expression does not by itself
+    match it. This also applies to assumed values.
   - An expression with any other form of Perl's (an anchor, `\w`, a lazy count),
     or one too large, MUST leave the value unchecked with the reason, unless
     another item allows it.
@@ -431,6 +434,16 @@ before the code does.
     beside it. A node it excludes stays, with nothing below it.
   - Nodes are placed by their ordering markers (`K15.40`), and otherwise beside
     the node they redefine, or last.
+  - When several optional alternatives replace one optional container member
+    (`0..1`), at most one member of the record MAY match them in total
+    ([AOM2, VSONCO](https://specifications.openehr.org/releases/AM/Release-2.3.0/AOM2.html#_c_object_class)).
+    The flat attribute MUST retain the replaced code in
+    `exclusive_redefinitions`, a library extension omitted when empty.
+    Subsequent merges and JSON round trips MUST preserve it. Validation
+    MUST count each alternative and its further redefinitions towards this
+    limit, independently of unrelated siblings. It reports `Occurrences`
+    at the replaced path, or an unchecked result when the count is uncertain.
+    Added 2026-12-29.
   - The result MUST hold every rule an unspecialised archetype does, over all of
     its codes, and its terminology MUST define them in each language that both
     archetypes have.
@@ -442,8 +455,12 @@ before the code does.
   Limits, and so declared. These are refused as not supported, though each may be
   valid: a slot whose `include` or `exclude` assertions change; a change inside an archetype used by name; two constraints whose
   order is not known, such as two different regular expressions; nodes that
-  replace one the parent counts, where that count can no longer be stated; a
-  `use_node` to a node the child replaces; a node with no code; and a parent with
+  replace one the parent counts, where neither the individual limits nor
+  the optional alternatives rule can express the shared count; a
+  `use_node` to a node the child replaces; a redefinition of a `use_node` that
+  redirects it to another target (`VSUNT` permits the same meta-type, so this
+  MUST NOT be reported as a `VSONT` failure); a `use_node` restated with
+  changes below the reference; a node with no code; and a parent with
   Reference Model overlays. A path in the child that adds an attribute the parent does not state is
   accepted, though one of openEHR's own examples calls that a fault
   ([ambiguities](ambiguities.md)). No repository is read: the caller finds the

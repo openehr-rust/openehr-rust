@@ -686,7 +686,6 @@ fn annotation_keys_are_unique_at_every_level() {
         r#"{"documentation":{"en":{},"en":{}}}"#,
         r#"{"documentation":{"en":{"/":{},"/":{}}}}"#,
         r#"{"documentation":{"en":{"/":{"label":"one","label":"two"}}}}"#,
-        r#"{"documentation":{},"items":{}}"#,
         "{}",
     ] {
         assert!(
@@ -694,4 +693,15 @@ fn annotation_keys_are_unique_at_every_level() {
             "{json}"
         );
     }
+}
+
+#[test]
+fn annotations_ignore_unmodelled_json_members_but_require_documentation() {
+    let json = r#"{"_type":"RESOURCE_ANNOTATIONS","documentation":{},"extra":1,"extra":2}"#;
+    let annotations: ResourceAnnotations = serde_json::from_str(json).unwrap();
+    assert_eq!(
+        serde_json::to_string(&annotations).unwrap(),
+        r#"{"documentation":{}}"#
+    );
+    assert!(serde_json::from_str::<ResourceAnnotations>(r#"{"items":{}}"#).is_err());
 }

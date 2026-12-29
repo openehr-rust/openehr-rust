@@ -118,6 +118,7 @@ A reverse index from a requirement or finding id to where [`corpus.md`](corpus.m
 | `A-172` | `corpus.md` | Run 12 — 2026-12-24, whole archetypes (`K15.35`, `K15.36`) | - Crate: 0.17.0 plus `K15.35`, `K15.36` and `A-170`–`A-172`. |
 | `A-172` | `corpus.md` | Run 12 — 2026-12-24, whole archetypes (`K15.35`, `K15.36`) | `A-172` for 99 (106 `.adls` files begin with the mark; 7 were refused for another reason first). ... |
 | `A-172` | `corpus.md` | Run 13 — 2026-12-24, descriptions (`K15.37`) | - Crate: 0.17.0 plus `K15.35`–`K15.37` and `A-170`–`A-172`. |
+| `A-187` | `corpus.md` | Run 20 — 2026-12-29, optional alternatives (`K15.43`) | `CLUSTER.move-joint` and `CLUSTER.move-spine` \| Still refused. Each redirects a `use_node` to a d... |
 | `W-40` | `corpus.md` | Run 18 — 2026-12-29, per-file regression check | runners' verdicts. After the input handling fix (`W-40`), a fresh checkout |
 | `W-40` | `json_corpus.md` | Run 4 — 2026-12-29, SDK regression check | the input handling fix (`W-40`). Fourteen parsed cleanly, 15 parsed with |
 | `D3.7a` | `json_corpus.md` | Run 1 — 2026-09-05 | `Value_is_rubric` \| 1 \| `my_spanish_template_v0_COMPOSITION_EXAMPLE.json`, declared `language: es... |

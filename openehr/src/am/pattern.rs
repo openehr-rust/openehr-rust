@@ -20,7 +20,11 @@ use crate::am::constraint::is_c_string_pattern;
 /// otherwise one literal or expression in it has to. An error says why that could
 /// not be decided.
 pub(super) fn allows(list: &[String], text: &str) -> Result<bool, &'static str> {
-    if list.is_empty() || list.iter().any(|item| item == text) {
+    if list.is_empty()
+        || list
+            .iter()
+            .any(|item| item == text && !is_c_string_pattern(item))
+    {
         return Ok(true);
     }
     let mut unread = None;
@@ -356,6 +360,18 @@ impl Reader<'_> {
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::Pattern;
+
+    #[test]
+    fn the_spelling_of_a_pattern_is_not_an_extra_literal() {
+        for item in ["/red/", "^red^"] {
+            let list = [item.to_owned(), "blue".to_owned()];
+            assert_eq!(super::allows(&list, item), Ok(false));
+            assert_eq!(super::allows(&list, "red"), Ok(true));
+            assert_eq!(super::allows(&list, "blue"), Ok(true));
+        }
+        let unsupported = r"/\w/";
+        assert!(super::allows(&[unsupported.to_owned()], unsupported).is_err());
+    }
 
     #[track_caller]
     fn check(pattern: &str, matched: &[&str], not: &[&str]) {

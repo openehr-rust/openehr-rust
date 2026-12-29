@@ -341,11 +341,6 @@ fn an_archetype_built_in_memory_is_refused_rather_than_guessed_at() {
 #[test]
 fn a_shared_count_that_cannot_be_stated_is_refused() {
     let two = "ELEMENT[id2.1] occurrences matches {0..1} ELEMENT[id2.2] occurrences matches {0..1}";
-    // Neither may be there twice, but nothing would say that both may not.
-    assert_eq!(
-        refused("ELEMENT[id2] occurrences matches {0..1}", two),
-        "unsupported /items[id2]"
-    );
     let closed = format!("{two} ELEMENT[id2] occurrences matches {{0}}");
     assert_eq!(
         refused("ELEMENT[id2] occurrences matches {1..*}", &closed),
@@ -739,8 +734,25 @@ fn a_reference_to_a_node_is_kept_or_written_out() {
         .unwrap())
     );
     assert_eq!(
+        refused(
+            &format!("{parent} CLUSTER[id5]"),
+            "use_node CLUSTER[id4] /items[id5]"
+        ),
+        "unsupported /items[id4]"
+    );
+    assert_eq!(
         refused(parent, "use_node CLUSTER[id4] /items[id4]"),
-        "VSONT /items[id4]"
+        "unsupported /items[id4]"
+    );
+    assert_eq!(
+        merged(
+            &format!("CLUSTER[id1] matches {{ items matches {{ {parent} }} }}"),
+            "CLUSTER[id1.1] matches {
+                /items matches { use_node CLUSTER[id4] /items[id2] }
+                /items[id4]/items matches { ELEMENT[id0.1] }
+            }"
+        ),
+        Err("unsupported /items[id4]".to_owned())
     );
     assert_eq!(
         refused(
@@ -1170,6 +1182,79 @@ fn cluster(codes: &[&str], value: &str) -> Cluster {
 }
 
 const TEXT: &str = r#"{"_type": "DV_TEXT", "value": "t"}"#;
+
+#[test]
+fn optional_redefinitions_share_one_place_even_after_a_round_trip() {
+    let parent = build(
+        PARENT,
+        "CLUSTER[id1] matches { items matches {
+            ELEMENT[id2] occurrences matches {0..1} ELEMENT[id20]
+            ELEMENT[id3] occurrences matches {0..1} } }",
+        "",
+    );
+    let changes = child(
+        "CLUSTER[id1.1] matches { /items matches {
+        ELEMENT[id2.1] ELEMENT[id2.2] occurrences matches {0..1}
+        ELEMENT[id3.1] ELEMENT[id3.2] } }",
+        "",
+    );
+    let flat = flatten(&changes, &parent).unwrap();
+    assert_eq!(
+        flat.node_ids(),
+        ["id1.1", "id2.1", "id2.2", "id20", "id3.1", "id3.2"]
+    );
+    let json = serde_json::to_string(&flat).unwrap();
+    assert!(json.contains(r#""exclusive_redefinitions":["id2","id3"]"#));
+    assert!(
+        !serde_json::to_string(&parent)
+            .unwrap()
+            .contains("exclusive_redefinitions")
+    );
+    let restored: Archetype = serde_json::from_str(&json).unwrap();
+    assert_eq!(restored, flat);
+    let of = |ids: &[&str]| broken(&restored, &cluster(ids, TEXT));
+    assert!(of(&["id20"]).is_empty());
+    assert!(of(&["id2.2", "id20", "id3.1"]).is_empty());
+    assert_eq!(
+        of(&["id2.1", "id2.2", "id3.2"]),
+        ["/items[id2] Occurrences"]
+    );
+    assert_eq!(of(&["id3.1", "id3.2"]), ["/items[id3] Occurrences"]);
+    assert_eq!(of(&["id2"]), ["/items Unrecognised_node_id"]);
+}
+
+#[test]
+fn exclusive_redefinitions_still_bind_after_another_merge() {
+    let parent = build(
+        PARENT,
+        "CLUSTER[id1] matches { items matches { ELEMENT[id2] occurrences matches {0..1} } }",
+        "",
+    );
+    let middle = child(
+        "CLUSTER[id1.1] matches { /items matches { ELEMENT[id2.1] ELEMENT[id2.2] } }",
+        "",
+    );
+    let middle = flatten(&middle, &parent).unwrap();
+    let last = build(
+        "openEHR-EHR-CLUSTER.x-y-z.v1.0.0",
+        "CLUSTER[id1.1.1] matches { /items matches { ELEMENT[id2.1.1] ELEMENT[id2.1.2] } }",
+        "",
+    )
+    .specialising("openEHR-EHR-CLUSTER.x-y.v1".parse().unwrap());
+    let flat = flatten(&last, &middle).unwrap();
+    let limits = flat.definition().attributes()[0].exclusive_redefinitions();
+    assert_eq!(
+        limits.iter().map(String::as_str).collect::<Vec<_>>(),
+        ["id2", "id2.1"]
+    );
+    let of = |ids: &[&str]| broken(&flat, &cluster(ids, TEXT));
+    assert!(of(&["id2.1.1"]).is_empty());
+    assert_eq!(of(&["id2.1.2", "id2.2"]), ["/items[id2] Occurrences"]);
+    assert_eq!(
+        of(&["id2.1.1", "id2.1.2"]),
+        ["/items[id2] Occurrences", "/items[id2.1] Occurrences"]
+    );
+}
 
 /// What a record breaks, with nothing left unchecked.
 fn broken(archetype: &Archetype, record: &Cluster) -> Vec<String> {

@@ -778,6 +778,33 @@ The focused crate reports on metadata separately under `K15.47`.
 The build column in the regression check continues to measure construction
 of the archetype from four sections.
 
+## Run 20 — 2026-12-29, optional alternatives (`K15.43`)
+
+Compared the merge report before and after the change on `d216096` using
+`OPENEHR_ADL_CORPUS_FLAT_REPORT` and the same
+`openEHR/adl-archetypes` revision, `093c77ea003742b9540e3dd377d615e2b26f2996`.
+Of 267 specialised archetypes, 212 merged and 55 were refused. All 65
+marked `PASS` merged. The five files previously refused for a shared
+count were the only ones whose verdict or reason changed.
+
+| File | Result and review |
+| --- | --- |
+| `CLUSTER.use_node-occ_override` | Merged. The two replacements share one optional place. The fixture is marked `PASS`. |
+| `CLUSTER.lab_analyte-cholesterol` | Merged. The redefinitions of `id2` share its upper bound across a skipped level. |
+| `OBSERVATION.pathology_test-lipids` | Merged. The alternatives below the nested container retain the limit of `id79`. |
+| `CLUSTER.move-joint` and `CLUSTER.move-spine` | Still refused. Each redirects a `use_node` to a different target. The merger cannot establish narrowing (`A-187`). |
+
+Only the first three paths change in the regression baseline. None was
+marked as an expected failure. Four fixtures marked with faults still
+merge as in runs 16 and 17 (`VARXID`, `VARXR`, `VDIFP`, and `VDIFP1`).
+A merge says nothing about whether a record using a proxy can be fully
+checked.
+
+Of the 55 refusals, 35 cite an AOM2 rule, 14 lack a parent that builds,
+and three have a parent that fails to merge. The remaining three use
+unsupported features. Two redirect a reference and one changes a slot's
+assertions.
+
 ## Trademarks
 
 openEHR® is the registered trademark of the openEHR Foundation and is used

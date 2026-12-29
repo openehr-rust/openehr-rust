@@ -40,6 +40,11 @@ The file-level provenance gap in the table remains. The sampled AM files
 changed after the tag and their revisions at the time of implementation
 are unknown.
 
+For `K15.43`, the rules on redefinitions and proxy types (`VSONCO`,
+`VSONT`, `VSUNT`) were checked on 2026-12-29 against
+[AOM2 2.3.0](https://specifications.openehr.org/releases/AM/Release-2.3.0/AOM2.html#_c_object_class).
+The representation of a shared limit in flat JSON is local to this crate.
+
 For `K15.47`, the annotations grammar and example were checked on
 2026-12-29 against [ADL 2 §7.14](https://specifications.openehr.org/releases/AM/Release-2.3.0/ADL2.html#_annotations_section).
 The group multiplicity comes from the [BASE development Resource Model](https://specifications.openehr.org/releases/BASE/development/resource.html#_resource_annotations_class)

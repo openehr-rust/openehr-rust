@@ -24,7 +24,8 @@
 //!   two regular expressions.
 //! - A set of nodes that replaces one node, where the count the parent asks
 //!   can no longer be stated.
-//! - A `use_node` whose target the child has replaced by several nodes.
+//! - A `use_node` whose target the child has replaced by several nodes, or
+//!   which the child redirects to a different target.
 
 use crate::am::archetype::{Archetype, terminology_constraints};
 use crate::am::archetype_hrid::names;
@@ -639,8 +640,17 @@ impl<'a> Merge<'a> {
         }
         let changes = changes(parent, direct, through, path)?;
         // The counts are read with the cardinality of the merged attribute.
-        let owner = build(Vec::new())?;
-        Ok(build(self.children(parent, &owner, changes, path)?)?)
+        let mut owner = build(Vec::new())?;
+        let mut merged = build(self.children(parent, &mut owner, changes, path)?)?;
+        // A replacement can itself be specialised. The older limit still
+        // covers every descendant of the original code.
+        merged.exclusive_redefinitions = owner.exclusive_redefinitions;
+        for source in [Some(parent), direct].into_iter().flatten() {
+            merged
+                .exclusive_redefinitions
+                .extend(source.exclusive_redefinitions().iter().cloned());
+        }
+        Ok(merged)
     }
 
     /// Merges the nodes under one attribute. `owner` is that attribute as merged,
@@ -648,7 +658,7 @@ impl<'a> Merge<'a> {
     fn children(
         &self,
         parent: &'a CAttribute,
-        owner: &CAttribute,
+        owner: &mut CAttribute,
         changes: Vec<Change<'a>>,
         path: &str,
     ) -> Result<Vec<CObject>, FlattenError> {
@@ -705,7 +715,7 @@ impl<'a> Merge<'a> {
         &self,
         at: usize,
         parent: &'a CAttribute,
-        owner: &CAttribute,
+        owner: &mut CAttribute,
         group: Vec<Change<'a>>,
         placing: &mut Placing<'a>,
         path: &str,
@@ -787,7 +797,18 @@ impl<'a> Merge<'a> {
             if sole && both(&counts[0], &allowed).is_none() {
                 return invalid("VSONCO", path);
             }
-            if !sole {
+            // VSONCO: these are alternatives, even in a container. Neither
+            // an individual count nor the whole container's cardinality
+            // can limit just this family once the parent node is gone.
+            if single
+                && !stays
+                && counts.len() > 1
+                && counts
+                    .iter()
+                    .all(|count| count == &MultiplicityInterval::OPTIONAL)
+            {
+                owner.exclusive_redefinitions.insert(id.to_owned());
+            } else if !sole {
                 shared_count(&counts, &allowed, stays, path)?;
             }
         }
@@ -908,9 +929,15 @@ impl<'a> Merge<'a> {
             {
                 stated.clone()
             }
-            (CObject::Proxy(proxy), Some(CObject::Proxy(stated)))
-                if proxy.target_path() == stated.target_path() && change.deeper.is_empty() =>
-            {
+            (CObject::Proxy(proxy), Some(CObject::Proxy(stated))) => {
+                // VSUNT permits a proxy to redefine a proxy. We cannot
+                // prove that redirecting one preserves the old constraints.
+                if proxy.target_path() != stated.target_path() {
+                    return unsupported("a use_node redirected to another target", path);
+                }
+                if !change.deeper.is_empty() {
+                    return unsupported("a use_node with changes below the reference", path);
+                }
                 CObject::Proxy(stated.clone())
             }
             (CObject::Proxy(proxy), None | Some(CObject::Complex(_))) => {

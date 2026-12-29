@@ -739,43 +739,45 @@ fn walk_attribute(
     // `occurrences` can be verified against how many data children actually
     // matched it — not against the attribute's total count.
     let alternatives = attribute.children();
-    let mut counts = vec![Count::default(); alternatives.len()];
-    for child in children {
-        walk_child(
-            (archetype_id, terminology),
-            alternatives,
-            child,
-            &attr_path,
-            &mut counts,
-            ctx,
-        );
-    }
-
-    // A flat archetype keeps a node beside those that redefine it, and each of
-    // those is one of its kind: `occurrences` on it limits them all together
-    // (`VSONCO`). One that is excluded says only that nothing else may be there.
-    let counts: Vec<Count> = alternatives
-        .iter()
-        .zip(&counts)
-        .map(|(alternative, own)| {
-            let Some(id) = alternative.node_id().filter(|_| !alternative.is_excluded()) else {
-                return *own;
-            };
-            alternatives
-                .iter()
-                .zip(&counts)
-                .filter(|(other, _)| {
-                    other.node_id().is_some_and(|other| {
-                        other != id && NodeIdSyntax::is_or_redefines(other, id)
-                    })
-                })
-                .fold(*own, |total, (_, count)| Count {
-                    sure: total.sure + count.sure,
-                    possible: total.possible + count.possible,
-                })
+    let assignments: Vec<_> = children
+        .into_iter()
+        .map(|child| {
+            walk_child(
+                (archetype_id, terminology),
+                alternatives,
+                child,
+                &attr_path,
+                ctx,
+            )
         })
         .collect();
-    for (alternative, count) in alternatives.iter().zip(counts) {
+
+    // VSONCO counts record members, even when a member fits several
+    // redefinitions. Summing the alternatives' counts would count it twice.
+    let including_redefinitions = |id: &str| {
+        Count::of(&assignments, |&at| {
+            alternatives[at]
+                .node_id()
+                .is_some_and(|code| NodeIdSyntax::is_or_redefines(code, id))
+        })
+    };
+    // A replaced optional node has no alternative of its own left to carry
+    // its upper bound.
+    for id in attribute.exclusive_redefinitions() {
+        let count = including_redefinitions(id);
+        check_occurrences(
+            ctx,
+            archetype_id,
+            &format!("{attr_path}[{id}]"),
+            count,
+            &MultiplicityInterval::OPTIONAL,
+        );
+    }
+    for (index, alternative) in alternatives.iter().enumerate() {
+        let count = match alternative.node_id() {
+            Some(id) if !alternative.is_excluded() => including_redefinitions(id),
+            _ => Count::of(&assignments, |&at| at == index),
+        };
         let node_path = match alternative.node_id() {
             Some(id) => format!("{attr_path}[{id}]"),
             None => attr_path.clone(),
@@ -791,15 +793,9 @@ fn walk_attribute(
             alternative.occurrences().is_none() && attribute.cardinality().is_none();
         match alternative.effective_occurrences(attribute) {
             Some(_) if inferred_from_the_model => {}
-            Some(occurrences) => match count.keeps(&occurrences) {
-                Some(true) => {}
-                Some(false) => ctx.violation(archetype_id, &node_path, "Occurrences"),
-                None => ctx.unchecked(
-                    &node_path,
-                    "whether occurrences is kept depends on which of several alternatives a \
-                         node is, and the record does not say",
-                ),
-            },
+            Some(occurrences) => {
+                check_occurrences(ctx, archetype_id, &node_path, count, &occurrences);
+            }
             // Only a `C_COMPLEX_OBJECT_PROXY` reaches this: `use_target_occurrences()`
             // defers to a target node this crate does not resolve, so the
             // actual permitted count is unknown here, not merely unstated.
@@ -812,12 +808,37 @@ fn walk_attribute(
     }
 }
 
+fn check_occurrences(
+    ctx: &mut Ctx<'_>,
+    archetype_id: &ArchetypeHrid,
+    path: &str,
+    count: Count,
+    interval: &MultiplicityInterval,
+) {
+    match count.keeps(interval) {
+        Some(true) => {}
+        Some(false) => ctx.violation(archetype_id, path, "Occurrences"),
+        None => ctx.unchecked(
+            path,
+            "whether occurrences is kept depends on which of several alternatives a \
+             node is, and the record does not say",
+        ),
+    }
+}
+
 /// Whether `interval` permits `count` objects.
 ///
 /// AOM2's `MULTIPLICITY_INTERVAL` is a `u32` interval, so a count that does not
 /// fit one is permitted by none: no fallback count is invented for it.
 fn permits(interval: &MultiplicityInterval, count: usize) -> bool {
     u32::try_from(count).is_ok_and(|count| interval.contains(count))
+}
+
+/// The alternatives one member satisfies, and any others for which
+/// the evidence is incomplete (for instance, a missing filler archetype).
+struct Assignment {
+    satisfied: Vec<usize>,
+    possible: Vec<usize>,
 }
 
 /// How many members of a record one constraint accounts for.
@@ -830,6 +851,25 @@ struct Count {
 }
 
 impl Count {
+    /// If every satisfactory choice belongs to this group, the member
+    /// contributes one even when no individual choice is certain.
+    fn of(assignments: &[Assignment], belongs: impl Fn(&usize) -> bool) -> Self {
+        let mut count = Self::default();
+        for member in assignments {
+            if !member.satisfied.is_empty() && member.satisfied.iter().all(&belongs) {
+                count.sure += 1;
+            } else if member
+                .satisfied
+                .iter()
+                .chain(&member.possible)
+                .any(&belongs)
+            {
+                count.possible += 1;
+            }
+        }
+        count
+    }
+
     /// Whether `interval` is kept, or `None` where that depends on what the
     /// undecided members turn out to be.
     fn keeps(self, interval: &MultiplicityInterval) -> Option<bool> {
@@ -987,9 +1027,8 @@ fn walk_child(
     alternatives: &[CObject],
     child: Node<'_>,
     attr_path: &str,
-    counts: &mut [Count],
     ctx: &mut Ctx<'_>,
-) {
+) -> Assignment {
     const INHERITED: &str = "no alternative here accepts this node, and the parent archetype, \
                              which is not merged in, may have one that does (K15.11)";
 
@@ -1003,12 +1042,13 @@ fn walk_child(
     let Candidates {
         matched, perhaps, ..
     } = found;
-    for &at in &perhaps {
-        counts[at].possible += 1;
-    }
+    let mut assignment = Assignment {
+        satisfied: Vec::new(),
+        possible: perhaps,
+    };
     let coded = child.archetype_node_id().is_some();
     if matched.is_empty() {
-        if !perhaps.is_empty() {
+        if !assignment.possible.is_empty() {
             ctx.unchecked.push(Unchecked {
                 archetype_path: attr_path.to_owned(),
                 reason: "this node is the root of an archetype other than the one named here, \
@@ -1022,7 +1062,7 @@ fn walk_child(
         } else {
             ctx.violation(archetype_id, attr_path, "Rm_type_name_matches");
         }
-        return;
+        return assignment;
     }
 
     // A value carries no code, so in a specialised archetype it may be meant for
@@ -1032,10 +1072,10 @@ fn walk_child(
         && ctx.unmerged_depth > 0
         && !matches!(alternatives[matched[0]], CObject::Primitive(_));
     if matched.len() == 1 && !inheritable {
-        counts[matched[0]].sure += 1;
         let only = &alternatives[matched[0]];
         walk_object(archetype_id, terminology, only, child, attr_path, ctx);
-        return;
+        assignment.satisfied = matched;
+        return assignment;
     }
 
     let trial = try_each(
@@ -1046,29 +1086,23 @@ fn walk_child(
         attr_path,
         ctx,
     );
-    if let [only] = trial.satisfied[..] {
-        counts[only].sure += 1;
-        return;
-    }
-    let open = if !trial.satisfied.is_empty() {
-        trial.satisfied
+    if !trial.satisfied.is_empty() {
+        assignment.satisfied = trial.satisfied;
     } else if !trial.undecided.is_empty() {
         ctx.unchecked(
             attr_path,
             "none of the alternatives this node could be was checked in full",
         );
-        trial.undecided
+        assignment.possible.extend(trial.undecided);
     } else {
         if inheritable {
             ctx.unchecked(attr_path, INHERITED);
         } else {
             ctx.violation(archetype_id, attr_path, "Alternatives");
         }
-        matched
-    };
-    for at in open {
-        counts[at].possible += 1;
+        assignment.possible.extend(matched);
     }
+    assignment
 }
 
 /// What came of checking one node against several alternatives.

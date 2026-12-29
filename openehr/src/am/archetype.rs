@@ -1162,6 +1162,10 @@ mod tests {
         );
         assert!(build(&["/x.*/", "a"], "xy").is_ok());
         assert_eq!(
+            build(&["/x.*/"], "/x.*/").unwrap_err().reason,
+            "Inv_valid_assumed_value"
+        );
+        assert_eq!(
             build(&["/x.*/"], "anything").unwrap_err().reason,
             "Inv_valid_assumed_value"
         );

@@ -1604,6 +1604,9 @@ an external system is listed separately below.
       predecessor "went stale as capability was added underneath it" and
       that is `W0.4` read backwards. — **S**, recurring
 
+      **2026-12-29 pass** after corpus run 20. Recorded the new shared
+      limit in `A-40` and the `K15.43` tests in the matrix.
+
       **2026-12-29 pass** after `K15.47`. Updated the count to 47 and
       recorded the annotations reader in `A-40`. All 13 open §15
       requirements remain open, including whole-file parsing.
@@ -1710,8 +1713,12 @@ an external system is listed separately below.
 - [x] **Which archetypes a slot lets in** (`K15.45`, `K15.46`, `A-184`).
       2026-12-24: `include` and `exclude` are evaluated, and so are the regular
       expressions of a `C_STRING`.
-- [ ] **The rest of flattening** (`K15.11`): what `K15.43` lists as not supported;
-      nodes that share a count are most of what is left in the corpus. — **M**
+- [ ] **The rest of flattening** (`K15.11`), including shared counts outside
+      the optional case and redirected `use_node` references (`K15.43`). — **M**
+      - [x] 2026-12-29, multiple optional replacements of one optional
+        container member share its upper bound through later merges and
+        JSON round trips. Corpus run 20 merged 212 of 267, including all
+        65 marked `PASS`. Two redirected references remain unsupported.
 - [ ] **Template expansion and the operational template** (`K15.14`,
       `K15.15`, `K15.17`). — **XL**
 - [ ] **RBAC/ABAC and multi-tenancy** — decide, in `plan.md` §Non-goals or
@@ -1914,6 +1921,10 @@ an external system is listed separately below.
         The `openehr-store` and `openehr-sqlite` source diffs changed
         documentation only and produced no mutants. Repeat for subsequent
         source changes before merging.
+      - [x] 2026-12-29, changes since `45c4bda`, including the annotations
+        reader and optional alternatives. Of 55 `openehr` mutants, 46 were
+        caught and nine did not compile. Of 24 `openehr-archetype` mutants,
+        17 were caught and seven did not compile. None survived or timed out.
 - [ ] **Reply on issue #3** (the FerroEHR author), open since 2026-09-01; the
       last comment is the owner's. — **S**, owner
 

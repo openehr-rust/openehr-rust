@@ -5,8 +5,8 @@
 //! attributes: a `C_COMPLEX_OBJECT` constrains an RM class, its `C_ATTRIBUTE`s
 //! constrain that class's attributes, and each attribute's children constrain
 //! what may appear there. This module is that tree and nothing else — building
-//! it from ADL text is `K15.5`, and applying it to data is `K15.18`, and
-//! neither is implemented.
+//! it from a complete ADL file is `K15.5`. [`crate::am::validate_against_archetype`]
+//! checks a record against the tree without expanding a template (`K15.18`).
 //!
 //! # Node identifiers, and the two syntaxes
 //!
@@ -23,6 +23,7 @@ use crate::base::{Date, DateTime, Duration, Interval, Real, Time};
 use crate::error::ParseError;
 use crate::{am::Cardinality, am::MultiplicityInterval};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 /// Whether a node identifier is well formed, and which syntax it is written in.
 ///
@@ -116,8 +117,7 @@ impl NodeIdSyntax {
 
     /// Whether `code` is `ancestor`, or redefines it at any distance.
     pub(super) fn is_or_redefines(code: &str, ancestor: &str) -> bool {
-        code == ancestor
-            || Self::redefined(code).is_some_and(|parent| Self::is_or_redefines(parent, ancestor))
+        std::iter::successors(Some(code), |id| Self::redefined(id)).any(|id| id == ancestor)
     }
 }
 
@@ -211,6 +211,8 @@ pub struct CAttribute {
     #[serde(default, skip_serializing_if = "core::ops::Not::not")]
     is_multiple: bool,
     pub(super) children: Vec<CObject>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub(super) exclusive_redefinitions: BTreeSet<String>,
     /// `C_ATTRIBUTE.differential_path`: "Path to the parent object of this
     /// attribute (i.e. doesn't include the name of this attribute). Used
     /// only for attributes in differential form, specialised archetypes"
@@ -249,6 +251,7 @@ impl CAttribute {
             cardinality: None,
             is_multiple: false,
             children,
+            exclusive_redefinitions: BTreeSet::new(),
             differential_path: None,
         })
     }
@@ -446,6 +449,14 @@ impl CAttribute {
         }
         attribute.cardinality = Some(cardinality);
         Ok(attribute)
+    }
+
+    /// Codes replaced by mutually exclusive alternatives during flattening.
+    /// Each code limits all of its redefinitions together to one occurrence
+    /// (`K15.43`). This library's flat JSON omits the extension when empty.
+    #[must_use]
+    pub const fn exclusive_redefinitions(&self) -> &BTreeSet<String> {
+        &self.exclusive_redefinitions
     }
 
     /// The RM attribute this constrains.

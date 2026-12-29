@@ -15,7 +15,7 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**183 findings, 183 in the table below: 24 High, 92 Medium, 67 Low. 175 fixed or
+**186 findings, 186 in the table below: 24 High, 95 Medium, 67 Low. 178 fixed or
 classified, 8 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
@@ -278,6 +278,9 @@ in the documentation, which is the class this register most exists to catch.
 | A-182 | Medium | `am::parse_definition` misread the strength of a terminology constraint. ADL 2 writes `defining_code matches {preferred [ac1]}`; it was read as a node of class `preferred` with the code `ac1`, and nothing said so. The published grammar has no rule for the four words, only the text does. No file of the public corpus uses one. Found 2026-12-24 by a test that compares two constraints. | **fixed** 2026-12-24: `required`, `extensible`, `preferred` and `example` are read into `constraint_status`. 0.18.0 and earlier are affected. Released in 0.19.0 |
 | A-183 | Medium | An archetype in a filled slot was resolved only where the repository held one with exactly the version text the slot wrote. A slot that names `…device.v1` got "a different archetype than the one requested" for `…device.v1.0.3`, so its content was left unchecked. 315 of the 350 such references in the public ADL 2 corpus state the major version alone. No record passed because of it. A slot that names an archetype with a namespace was never resolved either. Found 2026-12-24 while finding parents by the same rule. | **fixed** 2026-12-24: the answer is held to each part of the version, the maturity and the namespace the reference states (`K15.26`). 0.19.0 and earlier are affected |
 | A-184 | Low | A text value was reported as a violation of a `C_STRING` that lists both a literal and a regular expression, when it matched the expression and not the literal. An assumed value was refused for the same reason. ADL 2 gives a string either literals or one expression, so only a constraint built in memory or read from JSON could hold both. Found 2026-12-24 while matching expressions. | **fixed** 2026-12-24: any item of the list may allow the value (`K15.45`). 0.19.0 and earlier are affected |
+| A-185 | Medium | A `C_STRING` expression such as `/red/` allowed its own spelling as a literal, both in a record and as an assumed value. The shortcut in `5044464` tested equality before distinguishing expressions from literals. | **fixed** 2026-12-29: only literals take the shortcut (`K15.45`). Affects 0.20.1 |
+| A-186 | Medium | The new `ResourceAnnotations` reader in `d216096` rejected JSON with extra members, including `_type`, contrary to `J9.9`. | **fixed** 2026-12-29: ignore unmodelled JSON fields. Duplicate modelled keys still fail and the ODIN reader still refuses unknown groups (`K15.47`). Unreleased |
+| A-187 | Medium | A redefinition of a `use_node` with a different target was refused as a change of meta-type (`VSONT`). Both objects are proxies. The same misdiagnosis applied to a restated proxy with changes below it. | **fixed** 2026-12-29: report these changes as unsupported at the proxy's path (`K15.43`, corpus run 20). Narrowing has yet to be established |
 
 
 ---
@@ -2458,8 +2461,10 @@ remain open. Slot assertions are read (`K15.46`), but `rules` still
 blocks `K15.10`. Template expansion and operational templates
 (`K15.14`–`K15.17`) remain open. Flattening is partly built since
 2026-12-24: an archetype is merged with its parents, and what cannot be merged is
-refused (`K15.43`, `K15.44`). For a caller, the practically important
-sentence is now narrower still: this crate can tell you whether a
+refused (`K15.43`, `K15.44`). Since 2026-12-29 optional alternatives can
+share one upper bound after the parent node is removed (corpus run 20).
+Other shared counts and redirected proxies still limit `K15.11`.
+This crate can tell you whether a
 `COMPOSITION` conforms to an archetype it already holds in memory or can
 retrieve through a repository it is given, and still cannot tell you whether
 it conforms to the *published* archetype named on the instance, because

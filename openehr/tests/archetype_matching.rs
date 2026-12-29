@@ -11,7 +11,14 @@ use openehr::path::Pathable as _;
 use openehr::rm::data_structures::{Cluster, History};
 
 fn archetype(id: &str, definition: &str) -> Archetype {
-    let codes = ["id1", "id1.1", "id2", "id2.1", "id3", "id4", "id5", "id6"];
+    with_codes(
+        id,
+        definition,
+        ["id1", "id1.1", "id2", "id2.1", "id3", "id4", "id5", "id6"],
+    )
+}
+
+fn with_codes<const N: usize>(id: &str, definition: &str, codes: [&str; N]) -> Archetype {
     let terms: String = codes
         .map(|code| format!(r#"["{code}"] = <text = <"Term">>"#))
         .concat();
@@ -280,6 +287,44 @@ fn an_archetype_in_a_filled_slot_is_matched_by_the_archetype_it_names() {
 fn a_namespace_does_not_keep_a_filler_from_its_slot() {
     let rule = format!("use_archetype CLUSTER[id5, org.example::{DEVICE}]");
     assert_eq!(items(&rule, &[filler(DEVICE)]), ["? /items[id5]"]);
+}
+
+#[test]
+fn a_filler_counts_only_once_towards_a_shared_limit() {
+    let parent = with_codes(
+        "openEHR-EHR-CLUSTER.x.v1.0.0",
+        "CLUSTER[id1] matches { items matches { CLUSTER[id2] occurrences matches {0..1} } }",
+        ["id1", "id2"],
+    );
+    let slots = "allow_archetype CLUSTER[id2.1] allow_archetype CLUSTER[id2.2]";
+    let check = |extra: &str, data: &[String]| {
+        let changes = with_codes(
+            "openEHR-EHR-CLUSTER.x-y.v1.0.0",
+            &format!("CLUSTER[id1.1] matches {{ /items matches {{ {slots} {extra} }} }}"),
+            ["id1.1", "id2.1", "id2.2", "id0.1"],
+        )
+        .specialising("openEHR-EHR-CLUSTER.x.v1".parse().unwrap());
+        let flat = openehr::am::flatten(&changes, &parent).unwrap();
+        said(&validate_against_archetype(&flat, cluster(data).as_node()))
+    };
+    let one = [filler(DEVICE)];
+    let two = [filler(DEVICE), filler(DEVICE)];
+    assert_eq!(check("", &one), NOTHING);
+    assert_eq!(
+        check("", &two),
+        [
+            "! /items[id2] Occurrences",
+            "? /items[id2.1]",
+            "? /items[id2.2]"
+        ]
+    );
+    // A third, unrelated slot might take either member.
+    let outside = "allow_archetype CLUSTER[id0.1]";
+    assert_eq!(check(outside, &one), NOTHING);
+    assert_eq!(
+        check(outside, &two),
+        ["? /items[id2]", "? /items[id2.1]", "? /items[id2.2]"]
+    );
 }
 
 /// An archetype that may be the one a required slot names leaves it open.

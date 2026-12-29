@@ -7,10 +7,24 @@ together.
 
 ## Unreleased
 
+- `openehr::am::flatten` preserves the shared limit when several optional
+  alternatives replace one optional container member (`lib:K15.43`).
+  Flat JSON stores the replaced codes in `exclusive_redefinitions` and
+  omits the field when empty. Older readers ignore this limit. Use an
+  updated reader to validate records against these flat archetypes. A
+  member matching several alternatives counts once towards their shared
+  limit (`lib:K15.41`).
+
+- A `C_STRING` regular expression previously allowed its own spelling as a
+  literal (`lib:A-185`). Redirected `use_node` references are now reported
+  as unsupported. They previously produced a spurious type error
+  (`lib:A-187`).
+
 - `openehr::am::parse_annotations` reads ADL 2 documentation by language,
   path and tag (`lib:K15.47`). The ADL 2 header reader previously described
   several sections with separate readers as unimplemented. Its error now
-  explains where the header ends.
+  explains where the header ends. The annotations JSON reader now ignores
+  unknown fields, including `_type` (`lib:A-186`).
 
 - PostgreSQL's live restore drill now compares a logical dump with recovery
   from a base backup and archived WAL (`db:O10.19`). The test harness
