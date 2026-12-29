@@ -120,11 +120,11 @@ Full definitions in [`spec/index.md`](spec/index.md); current status in
 
 ```toml
 [dependencies]
-openehr = "0.20"
+openehr = \"0.21\"
 
 # and, if you want persistence:
-openehr-store = "0.20"
-openehr-sqlite = "0.20"
+openehr-store = \"0.21\"
+openehr-sqlite = \"0.21\"
 ```
 
 Requires Rust 1.99+ (edition 2024). There are no Cargo features to choose, and

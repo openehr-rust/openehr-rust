@@ -3,6 +3,23 @@
 Release notes with their reasoning live in [`CHANGELOG.md`](CHANGELOG.md); this
 page is the short form, plus what is coming and how to reach a human.
 
+## 0.21.0, not yet published
+
+All eight crates move to 0.21.0, a minor release.
+
+**If you validate records against archetypes, check your results again.**
+`use_node` references that previously stayed unchecked now get a verdict.
+
+- Archetype validation follows `use_node` references, and flattening tracks
+  specialised targets, preserves content constraints (including nested
+  references) when a target is excluded, and enforces shared limits across
+  optional alternatives (`exclusive_redefinitions`).
+- `openehr::am::parse_annotations` reads ADL 2 `annotations` sections.
+- AQL parsing moves pending `FROM` operators and grouped conditions off the
+  thread stack, fitting within 2 MiB in debug builds and 1 MiB in release.
+- PostgreSQL's live restore drill compares a logical dump against base backup
+  plus archived WAL recovery.
+
 ## 0.20.1, 2026-12-27
 
 All eight crates are published at 0.20.1, a patch release. No public Rust API or stored
