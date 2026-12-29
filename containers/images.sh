@@ -31,7 +31,7 @@ RUST_STD_X86_64_MUSL_SHA256="b106b0aa4565cc3525fd3161c69203a9e39044e6e6b4d618f26
 RUST_STD_AARCH64_MUSL_SHA256="ea8fd309578a09c9e12401621a470e6d6b1047f25933207fb8a39d66647d4561"
 
 # Database test-service images (unauthenticated, non-Docker, non-Google)
-MARIADB_IMAGE="quay.io/mariadb-foundation/mariadb-devel:11.4@sha256:db7cc5851e577a32f24559f992139624b53de9eacb2ce0ed16ccf3aef1127537"
+MARIADB_IMAGE="quay.io/mariadb-foundation/mariadb-devel:11.4@sha256:f28d72503ac5868e4b00a6aa1eba93f98e1718a86958c860f3230e6c6e156d9e"
 MARIADB_IMAGE_VERSION="MariaDB 11.4.14 (MariaDB Foundation)"
 
 MSSQL_IMAGE="mcr.microsoft.com/mssql/server:2022-latest@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff"
