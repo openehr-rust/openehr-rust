@@ -5,9 +5,9 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
-## 0.21.0 — unreleased
+## 0.21.0 — 2026-12-29
 
-All eight crates move to 0.21.0. Not yet published. A minor release because
+All eight crates are published at 0.21.0. A minor release because
 archetype validation now follows `use_node` references, flattening adds
 `exclusive_redefinitions` to flat JSON, and `openehr::am::parse_annotations`
 is added.

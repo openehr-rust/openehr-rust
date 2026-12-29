@@ -1655,6 +1655,11 @@ The check found all six changes locally.
 The maintainer's cargo configuration refuses a version younger than 2 days.
 Each exception is recorded here.
 
+- **2026-12-29, release 0.21.0.** The maintainer requested publication
+  without the cooldown. `openehr` published without a waiver; the seven
+  crates after `openehr` ran with `--config 'registry.global-min-publish-age="0"'`
+  and `--locked` against the committed lockfiles. The user-wide Cargo
+  configuration is unchanged.
 - **2026-12-27, release 0.20.1.** The maintainer requested publication
   without the cooldown. The dependency refresh and publication commands
   use `CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE="0 seconds"` for this release.
