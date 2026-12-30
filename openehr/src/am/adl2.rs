@@ -43,9 +43,14 @@
 //! alternative in AM 2.4.0's amendment record) — but the header this reader
 //! parses does not carry one, so that difference does not surface here.
 
-use super::ArchetypeHrid;
 use super::adl_lexer::{Lexer, Token};
+use super::{
+    Archetype, ArchetypeHrid, ArchetypeTerminology, ResourceAnnotations, ResourceDescription,
+    ResourceLanguages, parse_annotations, parse_component_terminologies, parse_definition,
+    parse_description, parse_language, parse_terminology,
+};
 use crate::base::ArchetypeId;
+use std::collections::BTreeMap;
 
 /// A failure to read an ADL 2 header.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -222,6 +227,158 @@ pub fn parse_header(source: &str) -> Result<Adl2Header, Adl2Error> {
     Ok(Adl2Header {
         archetype_id,
         specializes,
+    })
+}
+
+/// A whole ADL 2 archetype document read by [`parse_adl2`] (`K15.49`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Adl2Document {
+    /// The built archetype, with its parent if specialised.
+    pub archetype: Archetype,
+    /// The `language` section.
+    pub languages: ResourceLanguages,
+    /// The optional `description` section.
+    pub description: Option<ResourceDescription>,
+    /// The optional `annotations` section.
+    pub annotations: Option<ResourceAnnotations>,
+    /// The optional `component_terminologies` section.
+    pub component_terminologies: Option<BTreeMap<String, ArchetypeTerminology>>,
+}
+
+const ADL2_SECTIONS: &[&str] = &[
+    "language",
+    "description",
+    "definition",
+    "rules",
+    "terminology",
+    "annotations",
+    "component_terminologies",
+];
+
+/// Reads a whole ADL 2 archetype document (`K15.49`).
+///
+/// Splits top-level sections at column-zero keywords and parses the header,
+/// `language`, optional `description`, `definition`, `terminology`, optional
+/// `annotations`, and optional `component_terminologies` into an
+/// [`Adl2Document`].
+///
+/// # Errors
+///
+/// Returns [`Adl2Error`] at the offending byte offset if the header or any
+/// section is malformed, if a `rules` section is present (`K15.10`), if a
+/// section is repeated, if a required section (`language`, `definition`,
+/// `terminology`) is missing, or if [`Archetype::new`] refuses the assembled
+/// archetype (`K15.7`).
+///
+/// # Examples
+///
+/// ```
+/// let doc = openehr::am::parse_adl2(
+///     r#"archetype (adl_version=2.0.6; rm_release=1.1.0)
+///     openEHR-EHR-CLUSTER.device.v1.0.0
+///
+/// language
+///     original_language = <[ISO_639-1::en]>
+///
+/// definition
+///     CLUSTER[id1]
+///
+/// terminology
+///     term_definitions = <
+///         ["en"] = <
+///             ["id1"] = <text = <"Device">>
+///         >
+///     >
+/// "#,
+/// )?;
+/// assert_eq!(doc.archetype.terminology().definition("id1").unwrap().text(), "Device");
+/// assert_eq!(doc.languages.original_language().code_string(), "en");
+/// # Ok::<(), openehr::am::Adl2Error>(())
+/// ```
+pub fn parse_adl2(source: &str) -> Result<Adl2Document, Adl2Error> {
+    let mut headers: Vec<(&'static str, usize, usize)> = Vec::new();
+    let mut offset = 0usize;
+    for line in source.split_inclusive('\n') {
+        let trimmed = line.trim_end_matches(['\r', '\n', ' ', '\t']);
+        if let Some(&name) = ADL2_SECTIONS.iter().find(|&&k| k == trimmed) {
+            if name == "rules" {
+                return Err(Adl2Error::at(
+                    offset,
+                    "rules section is not implemented by this parser (K15.10)",
+                ));
+            }
+            if headers.iter().any(|(seen, _, _)| *seen == name) {
+                return Err(Adl2Error::at(offset, format!("repeated `{name}` section")));
+            }
+            headers.push((name, offset, offset + line.len()));
+        }
+        offset += line.len();
+    }
+
+    let header_end = headers.first().map_or(source.len(), |&(_, start, _)| start);
+    let header = parse_header(&source[..header_end])?;
+
+    let mut sections: BTreeMap<&'static str, (usize, &str)> = BTreeMap::new();
+    for (i, &(name, _, content_start)) in headers.iter().enumerate() {
+        let content_end = headers
+            .get(i + 1)
+            .map_or(source.len(), |&(_, next_start, _)| next_start);
+        sections.insert(name, (content_start, &source[content_start..content_end]));
+    }
+
+    let require = |name: &'static str| -> Result<(usize, &str), Adl2Error> {
+        sections.get(name).copied().ok_or_else(|| {
+            Adl2Error::at(source.len(), format!("missing required `{name}` section"))
+        })
+    };
+
+    let (lang_start, lang_text) = require("language")?;
+    let languages =
+        parse_language(lang_text).map_err(|e| Adl2Error::at(lang_start + e.offset, e.reason))?;
+
+    let description = sections
+        .get("description")
+        .map(|&(start, text)| {
+            parse_description(text).map_err(|e| Adl2Error::at(start + e.offset, e.reason))
+        })
+        .transpose()?;
+
+    let (def_start, def_text) = require("definition")?;
+    let definition =
+        parse_definition(def_text).map_err(|e| Adl2Error::at(def_start + e.offset, e.reason))?;
+
+    let (term_start, term_text) = require("terminology")?;
+    let original_lang = languages.original_language().code_string();
+    let terminology = parse_terminology(term_text, original_lang)
+        .map_err(|e| Adl2Error::at(term_start + e.offset, e.reason))?;
+
+    let annotations = sections
+        .get("annotations")
+        .map(|&(start, text)| {
+            parse_annotations(text).map_err(|e| Adl2Error::at(start + e.offset, e.reason))
+        })
+        .transpose()?;
+
+    let component_terminologies = sections
+        .get("component_terminologies")
+        .map(|&(start, text)| {
+            parse_component_terminologies(text, original_lang)
+                .map_err(|e| Adl2Error::at(start + e.offset, e.reason))
+        })
+        .transpose()?;
+
+    let mut archetype = Archetype::new(header.archetype_id, definition, terminology)
+        .map_err(|e| Adl2Error::at(0, e.to_string()))?;
+    if let Some(parent) = header.specializes {
+        archetype = archetype.specialising(parent);
+    }
+
+    Ok(Adl2Document {
+        archetype,
+        languages,
+        description,
+        annotations,
+        component_terminologies,
     })
 }
 

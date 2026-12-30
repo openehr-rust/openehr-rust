@@ -603,7 +603,7 @@ sections are read too, and 1,008 of those files build a whole `Archetype`
 `annotations` (`lib:K15.37`, `lib:K15.47`).
 [`openehr/spec/corpus.md`](openehr/spec/corpus.md) has the counts, the
 corpus commit, and what is still refused. The conformance matrix marks
-**13 of the 48 archetype requirements** `spec`. There is no parser for a whole
+**13 of the 49 archetype requirements** `spec`. There is no parser for a whole
 ADL archetype, no `rules` reader, no ADL 1.4
 body, no template expansion, and no operational template. So this crate
 can tell you whether a composition conforms to an archetype you built, already

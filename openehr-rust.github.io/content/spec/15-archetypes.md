@@ -20,7 +20,7 @@ and never a pass. A partial constraint engine is still prohibited. What changed
 is that the refusal now lives inside an implementation instead of standing in
 for one.
 
-**34 are implemented, and 13 of the 48 archetype requirements are not**
+**34 are implemented, and 13 of the 49 archetype requirements are not**
 (`K15.32`–`K15.47` were each satisfied in the change that added them).
 `K15.1`–`K15.4` — the AOM2 object model — landed as `openehr::am` on
 2026-08-26; `K15.18`–`K15.23` — validating a Reference Model instance against
@@ -375,6 +375,15 @@ before the code does.
   by the same rules as `parse_terminology`. `terminology_extracts`, unknown
   top-level attributes, repeated keys, empty keys, and malformed entries MUST
   be refused at their byte offsets (`K15.6`, `K15.7`). Added 2026-12-30.
+- **K15.49** `am::parse_adl2` MUST read a whole ADL 2 archetype document into
+  an `Adl2Document` holding the built `Archetype`, its `language` section, and
+  any optional `description`, `annotations`, and `component_terminologies`
+  sections (`K15.35`, `K15.37`, `K15.47`, `K15.48`). Section keywords MUST be
+  recognised only at column zero. A `rules` section MUST be refused by name at
+  its byte offset (`K15.6`, `K15.10`). Repeated sections, missing required
+  sections (`language`, `definition`, `terminology`), and any section or
+  archetype error MUST be refused with no partial result (`K15.7`). Added
+  2026-12-30.
 - **K15.8** The crate MUST parse **ADL 1.4** archetypes and convert them to
   AOM2, because the published corpus is largely still written in it and a
   library that cannot read the corpus cannot validate against it. A converted

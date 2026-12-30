@@ -10,7 +10,7 @@
 
 use libfuzzer_sys::fuzz_target;
 use openehr::am::{
-    ArchetypeHrid, parse_adl2_header, parse_adl14_header, parse_annotations,
+    ArchetypeHrid, parse_adl2, parse_adl2_header, parse_adl14_header, parse_annotations,
     parse_component_terminologies, parse_definition, parse_description, parse_language,
     parse_terminology,
 };
@@ -88,6 +88,10 @@ fuzz_target!(|text: &str| {
                 }
             }
         }
+    }
+
+    if let Err(error) = parse_adl2(text) {
+        assert!(text.is_char_boundary(error.offset));
     }
 
     // The human-readable identifier on a header's first line.

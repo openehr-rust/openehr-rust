@@ -530,7 +530,7 @@ Process requirements; they govern this specification rather than the code.
 ## §15 Archetypes and templates — `K15`
 
 The section was added on 2026-08-26 when `S1.4` was withdrawn. On
-2026-12-30 the rows below leave 13 of the 48 archetype requirements
+2026-12-30 the rows below leave 13 of the 49 archetype requirements
 marked **spec**. The additional **spec** row in §1 is `S1.21`.
 `openehr::am` is the AOM2 object model,
 `openehr::am::validate` (2026-08-30) checks a Reference Model instance against
@@ -560,7 +560,7 @@ off **spec** when the code implements it *and* a named test exercises it
 | K15.2 | • | `archetype_model::the_targeted_archetype_model_release_is_named`; `am::AM_RELEASE` is 2.3.0 and an artefact's own declared versions round-trip unenforced |
 | K15.3 | • | `archetype_model::an_archetype_round_trips_through_json_unchanged`, `…a_constraint_this_crate_cannot_model_survives_rather_than_disappearing`. **Scope:** this round trip covers the crate's own JSON. The ADL section readers are assessed separately below |
 | K15.4 | • | `archetype_model::an_archetype_is_constructible_without_a_parser` |
-| K15.5 | spec | ADL 2 in full. `am::adl2::parse_header` (the header) and `am::cadl::parse_definition` (`definition`'s own `c_complex_object` — every node kind, `A-62`–`A-67`, `A-72`–`A-77`, `A-148`–`A-150`, `K15.40`) read two sections, `K15.35` two more. These four build an `Archetype`. `K15.37` and `K15.47` read its metadata, and `K15.48` reads `component_terminologies`. No reader for `rules`, and no function that reads a file whole — **A-40** |
+| K15.5 | spec | ADL 2 in full. `am::parse_adl2` (`K15.49`) reads a whole ADL 2 archetype document (header, `language`, `description`, `definition`, `terminology`, `annotations`, and `component_terminologies`; `K15.35`, `K15.37`, `K15.47`, `K15.48`) and refuses `rules` by name (`K15.10`). No reader for `rules` or `template` files — **A-40** |
 | K15.6–K15.7 | • | `am::cadl::tests::a_slot_assertion_using_a_quoted_string_instead_of_a_regex_is_refused`, `…an_unterminated_contained_regexp_is_refused_naming_it`, `…an_unwrapped_intervals_kind_is_decided_by_its_first_bounds_token` (its three refusals; three temporal ones became parses with `A-149`), `…malformed_primitives_and_slots_are_refused` (malformed generic types and ADL 1.4's ODIN block, `A-150`), `…trailing_content_after_the_root_is_refused`, `…a_name_that_is_not_an_identifier_is_refused_by_name`, `…a_tuple_over_something_that_is_not_an_attribute_name_is_refused` (`A-168`), `…a_number_and_a_duration_no_value_can_hold_are_refused` (the declared departure, `A-169`), `…a_relop_interval_is_read_as_one_open_ended_bound` (its two refusals); `am::adl2::tests::a_trailing_concept_section_is_refused_not_silently_accepted`; `am::adl14::tests::missing_concept_section_is_refused_not_defaulted`. **Scope:** proven for the parsers that exist — `am::cadl` and the two header readers — each refusing an unimplemented construct by name at its offset and returning no partial tree; binding on any parser `K15.5` later adds |
 | K15.8–K15.10 | spec | ADL 1.4 ingestion, provenance, and assertions: those of a slot are read (`K15.46`), and `rules` are not |
 | K15.11 | spec | Built in part, as `am::flatten` (`K15.43`) and `am::flatten_with_repository` (`K15.44`): what they cannot merge is refused. It becomes **•** when the refusals `K15.43` lists are gone |
@@ -588,3 +588,4 @@ off **spec** when the code implements it *and* a named test exercises it
 | K15.46 | • | `am::slot::tests::a_pair_binds_and_one_alone_recommends`, `…a_version_is_met_whole_or_by_its_major_number`, `…what_cannot_be_decided_is_said_and_not_guessed`; `archetype_slots::a_slot_takes_only_what_its_assertions_let_in`, `…an_include_without_an_exclude_forbids_nothing`, `…a_slot_whose_assertions_cannot_be_read_is_unchecked`, `…an_archetype_goes_to_the_slot_that_takes_it`, `…the_content_of_an_open_slot_is_checked_where_there_is_a_repository`; `archetype_flattening::a_slot_is_closed_narrowed_or_filled` |
 | K15.47 | • | `archetype_sections::annotations_keep_languages_paths_and_tags`, `…annotations_refuse_unknown_groups_and_wrong_shapes`, `…annotation_keys_are_unique_at_every_level`, `…annotations_ignore_unmodelled_json_members_but_require_documentation` |
 | K15.48 | • | `archetype_sections::component_terminologies_are_read_by_archetype_id`, `…component_terminologies_refuse_unknown_groups_empty_keys_and_invalid_entries` |
+| K15.49 | • | `archetype_sections::a_whole_adl2_document_is_read`, `…parse_adl2_refuses_rules_repeated_and_missing_sections` |

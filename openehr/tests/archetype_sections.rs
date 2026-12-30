@@ -1,8 +1,9 @@
-//! `K15.35`, `K15.37`, `K15.47`, and `K15.48`: ADL 2's metadata and terminology
-//! sections, through the public API. Every archetype here is written for the purpose.
+//! `K15.35`, `K15.37`, `K15.47`, `K15.48`, and `K15.49`: ADL 2's metadata,
+//! terminology, and whole-file readers, through the public API. Every archetype
+//! here is written for the purpose.
 
 use openehr::am::{
-    Archetype, OdinError, ResourceAnnotations, ResourceLanguages, TermDefinition,
+    Archetype, OdinError, ResourceAnnotations, ResourceLanguages, TermDefinition, parse_adl2,
     parse_adl2_header, parse_annotations, parse_component_terminologies, parse_definition,
     parse_description, parse_language, parse_terminology,
 };
@@ -825,4 +826,149 @@ fn component_terminologies_refuse_unknown_groups_empty_keys_and_invalid_entries(
             refused(&error, source, at, why);
         }
     }
+}
+
+#[test]
+fn a_whole_adl2_document_is_read() {
+    let full = r#"archetype (adl_version=2.0.6; rm_release=1.1.0)
+    openEHR-EHR-CLUSTER.device-pump.v1.0.0
+
+specialize
+    openEHR-EHR-CLUSTER.device.v1
+
+language
+    original_language = <[ISO_639-1::en]>
+
+description
+    original_author = <["name"] = <"A. Author">>
+    lifecycle_state = <"unmanaged">
+
+definition
+    CLUSTER[id1.1]
+
+terminology
+    term_definitions = <
+        ["en"] = <
+            ["id1.1"] = <text = <"Pump">>
+        >
+    >
+
+annotations
+    documentation = <
+        ["en"] = <
+            ["/"] = <["note"] = <"Infusion pump">>
+        >
+    >
+
+component_terminologies
+    component_terminologies = <
+        ["openEHR-EHR-CLUSTER.sub.v1.0.0"] = <
+            term_definitions = <
+                ["en"] = <
+                    ["id1"] = <text = <"Sub">>
+                >
+            >
+        >
+    >
+"#;
+    let doc = parse_adl2(full).unwrap();
+    assert_eq!(
+        doc.archetype.archetype_id().to_string(),
+        "openEHR-EHR-CLUSTER.device-pump.v1.0.0"
+    );
+    assert_eq!(
+        doc.archetype.parent_archetype_id().unwrap().to_string(),
+        "openEHR-EHR-CLUSTER.device.v1"
+    );
+    assert_eq!(doc.languages.original_language().code_string(), "en");
+    assert_eq!(
+        doc.description.as_ref().unwrap().lifecycle_state(),
+        "unmanaged"
+    );
+    assert_eq!(
+        doc.annotations.as_ref().unwrap().documentation["en"]["/"]["note"],
+        "Infusion pump"
+    );
+    assert_eq!(
+        doc.component_terminologies.as_ref().unwrap()["openEHR-EHR-CLUSTER.sub.v1.0.0"]
+            .definition("id1")
+            .map(TermDefinition::text),
+        Some("Sub")
+    );
+
+    // Minimal document with only required sections.
+    let minimal = "archetype\n    openEHR-EHR-CLUSTER.device.v1.0.0\n\
+        language\n    original_language = <[ISO_639-1::en]>\n\
+        definition\n    CLUSTER[id1]\n\
+        terminology\n    term_definitions = <[\"en\"] = <[\"id1\"] = <text = <\"Device\">>>>\n";
+    let doc = parse_adl2(minimal).unwrap();
+    assert!(doc.archetype.parent_archetype_id().is_none());
+    assert!(doc.description.is_none());
+    assert!(doc.annotations.is_none());
+    assert!(doc.component_terminologies.is_none());
+}
+
+#[test]
+fn parse_adl2_refuses_rules_repeated_and_missing_sections() {
+    let base = "archetype\n    openEHR-EHR-CLUSTER.device.v1.0.0\n\
+        language\n    original_language = <[ISO_639-1::en]>\n\
+        definition\n    CLUSTER[id1]\n\
+        terminology\n    term_definitions = <[\"en\"] = <[\"id1\"] = <text = <\"Device\">>>>\n";
+
+    // `rules` is refused by name at its byte offset (`K15.10`).
+    let with_rules = format!("{base}rules\n    /items[id1] = 1\n");
+    let err = parse_adl2(&with_rules).unwrap_err();
+    assert_eq!(err.offset, base.len());
+    assert!(err.reason.contains("rules"), "{err}");
+
+    // Repeated section is refused at the second keyword's offset.
+    let repeated = format!("{base}language\n    original_language = <[ISO_639-1::en]>\n");
+    let err = parse_adl2(&repeated).unwrap_err();
+    assert_eq!(err.offset, base.len());
+    assert!(err.reason.contains("repeated `language`"), "{err}");
+
+    // Missing required sections.
+    for (doc, missing) in [
+        (
+            "archetype\n    openEHR-EHR-CLUSTER.device.v1.0.0\n",
+            "language",
+        ),
+        (
+            "archetype\n    openEHR-EHR-CLUSTER.device.v1.0.0\nlanguage\n    original_language = <[ISO_639-1::en]>\n",
+            "definition",
+        ),
+        (
+            "archetype\n    openEHR-EHR-CLUSTER.device.v1.0.0\nlanguage\n    original_language = <[ISO_639-1::en]>\ndefinition\n    CLUSTER[id1]\n",
+            "terminology",
+        ),
+    ] {
+        let err = parse_adl2(doc).unwrap_err();
+        assert_eq!(err.offset, doc.len());
+        assert!(err.reason.contains(missing), "{err}");
+    }
+
+    // Section errors keep file-relative byte offsets.
+    for (source, marker) in [
+        (base.replace("original_language", "bad_lang"), "bad_lang"),
+        (
+            format!("{base}description\n    bad_desc = <\"x\">\n"),
+            "bad_desc",
+        ),
+        (base.replace("CLUSTER[id1]", "CLUSTER[bad]"), "bad]"),
+        (base.replace("term_definitions", "bad_term"), "bad_term"),
+        (format!("{base}annotations\n    bad_ann = <>\n"), "bad_ann"),
+        (
+            format!("{base}component_terminologies\n    bad_comp = <>\n"),
+            "bad_comp",
+        ),
+    ] {
+        let err = parse_adl2(&source).unwrap_err();
+        assert_eq!(err.offset, source.find(marker).unwrap(), "{source}");
+    }
+
+    // Archetype-wide error (root RM class does not match HRID).
+    let wrong_class = base.replace("CLUSTER[id1]", "ELEMENT[id1]");
+    let err = parse_adl2(&wrong_class).unwrap_err();
+    assert_eq!(err.offset, 0);
+    assert!(err.reason.contains("VARDT"), "{err}");
 }
