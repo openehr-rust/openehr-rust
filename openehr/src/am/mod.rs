@@ -23,7 +23,7 @@
 //! | Whole-file ADL 2 archetype document | `K15.49` | **here** ([`parse_adl2`]) |
 //! | ADL 2 `rules` model and parser | `K15.50` | **here** ([`parse_rules`]; evaluation remains `K15.10`) |
 //! | Refusal discipline: an unimplemented construct is refused by name at its offset, never skipped or returned as a partial tree | `K15.6`–`K15.7` | **here**, for the parsers that exist (`cadl`, `adl2`, `adl14`) and binding on any `K15.5` adds |
-//! | ADL 1.4 ingestion and conversion | `K15.8`–`K15.10` | not implemented — [`adl14::parse_header`](self::parse_adl14_header) reads the header and concept line only, and is not a step toward `K15.8`'s conversion (see its own module docs) |
+//! | ADL 1.4 ingestion and conversion | `K15.8`–`K15.10`, `K15.52` | partial — [`convert_adl14`] converts ADL 1.4 documents (header, `concept`, `language`, optional `description`, `definition`, and `ontology`) into AOM2 with SHA-256 [`ConversionProvenance`] and refuses `invariant`, `revision_history`, `constraint_bindings`, and ADL 1.4-only cADL constructs by name (`K15.9`); full ADL 1.4 domain-type conversion remains `K15.8` |
 //! | Merging a specialised archetype with its parent | `K15.12`, `K15.13`, `K15.43` | **here** ([`flatten()`]); what it cannot merge is refused, so `K15.11` is still open |
 //! | Regular expressions, and which archetypes a slot lets in | `K15.45`, `K15.46` | **here** (`validate`), for the forms cADL lists |
 //! | Merging one with its whole lineage, taken from a repository | `K15.44` | **here** ([`flatten_with_repository`]) |
@@ -107,6 +107,7 @@
 //! ```
 
 mod adl14;
+mod adl14_convert;
 mod adl2;
 mod adl_lexer;
 mod annotations;
@@ -137,6 +138,7 @@ pub use adl2::{
     Adl2Document, Adl2Error, Adl2Header, parse_adl2, parse_header as parse_adl2_header,
 };
 pub use adl14::{Adl14Error, Adl14Header, parse_header as parse_adl14_header};
+pub use adl14_convert::{ConversionProvenance, ConvertedAdl14, convert_adl14};
 pub use annotations::{PathAnnotations, ResourceAnnotations, parse_annotations};
 pub use archetype::{Archetype, ROOT_OCCURRENCES};
 pub use archetype_hrid::{ArchetypeHrid, VersionStatus};

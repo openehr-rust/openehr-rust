@@ -51,7 +51,7 @@ pub struct Adl14Error {
 }
 
 impl Adl14Error {
-    fn at(offset: usize, reason: impl Into<String>) -> Self {
+    pub(super) fn at(offset: usize, reason: impl Into<String>) -> Self {
         Self {
             offset,
             reason: reason.into(),

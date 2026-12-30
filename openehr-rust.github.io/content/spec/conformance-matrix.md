@@ -530,7 +530,7 @@ Process requirements; they govern this specification rather than the code.
 ## §15 Archetypes and templates — `K15`
 
 The section was added on 2026-08-26 when `S1.4` was withdrawn. On
-2026-12-30 the rows below leave 13 of the 51 archetype requirements
+2026-12-30 the rows below leave 13 of the 52 archetype requirements
 marked **spec**. The additional **spec** row in §1 is `S1.21`.
 `openehr::am` is the AOM2 object model,
 `openehr::am::validate` (2026-08-30) checks a Reference Model instance against
@@ -591,3 +591,4 @@ off **spec** when the code implements it *and* a named test exercises it
 | K15.49 | • | `archetype_sections::a_whole_adl2_document_is_read`, `…parse_adl2_refuses_rules_repeated_and_missing_sections` |
 | K15.50 | • | `archetype_rules::core_statements_and_expressions_parse_and_round_trip`, `…rules_refuse_unimplemented_malformed_and_deeply_nested_inputs`, `…an_archetype_with_rules_is_reported_unchecked_during_validation` |
 | K15.51 | • | `archetype_templates::template_expansion_flattens_strips_expands_proxies_and_validates_offline`, `…template_expansion_refuses_widening_and_records_unverified_provenance`, `…template_expansion_refuses_cycles_type_mismatches_and_unsupported_fillers`, `…operational_template_new_and_nested_fillers_and_prohibited_attributes` |
+| K15.52 | • | `archetype_adl14::converts_adl14_body_ontology_bindings_and_records_sha256_provenance`, `…adl14_conversion_refuses_unsupported_and_malformed_constructs_by_name` |

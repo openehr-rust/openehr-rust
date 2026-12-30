@@ -20,7 +20,7 @@ and never a pass. A partial constraint engine is still prohibited. What changed
 is that the refusal now lives inside an implementation instead of standing in
 for one.
 
-**34 are implemented, and 13 of the 51 archetype requirements are not**
+**34 are implemented, and 13 of the 52 archetype requirements are not**
 (`K15.32`–`K15.47` were each satisfied in the change that added them).
 `K15.1`–`K15.4` — the AOM2 object model — landed as `openehr::am` on
 2026-08-26; `K15.18`–`K15.23` — validating a Reference Model instance against
@@ -397,6 +397,20 @@ before the code does.
   (`K15.6`, `K15.7`). While rule evaluation (`K15.10`) is unimplemented,
   `am::validate` MUST report any archetype carrying non-empty rules as
   *unchecked* (`K15.20`). Added 2026-12-30.
+- **K15.52** `am::convert_adl14` MUST parse a whole ADL 1.4 archetype document
+  (header, `concept`, `language`, optional `description`, `definition`, and
+  `ontology`) into a `ConvertedAdl14` holding the AOM2 `Archetype`, its
+  `ResourceLanguages`, optional `ResourceDescription`, and
+  `ConversionProvenance` (`source_syntax: "ADL 1.4"`, lowercase SHA-256 hex
+  `source_digest` of the exact input text, and ordered `conversions` applied,
+  `K15.8`). Conversion MUST unwrap ADL 1.4's `items = <...>` wrapper in
+  `ontology.term_definitions` and `ontology.term_bindings`, merge
+  `ontology.constraint_definitions` into `term_definitions`, and verify that
+  the `definition` root code matches `concept`. Unsupported ADL 1.4 constructs
+  — `invariant`, `revision_history`, `ontology.constraint_bindings`, and ADL
+  1.4-only cADL syntax (`C_DV_QUANTITY`, `matches {*}`) — MUST be refused by
+  name at their byte offsets (`K15.9`). Added 2026-12-30.
+
 - **K15.8** The crate MUST parse **ADL 1.4** archetypes and convert them to
   AOM2, because the published corpus is largely still written in it and a
   library that cannot read the corpus cannot validate against it. A converted
