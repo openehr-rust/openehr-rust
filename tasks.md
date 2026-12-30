@@ -1753,6 +1753,8 @@ an external system is listed separately below.
 - [ ] **The rest of flattening** (`K15.11`), including shared counts outside
       the optional case, ambiguous replacements, and references inside
       excluded targets (`K15.43`). — **M**
+      - [x] 2026-12-30, write a `use_node` inline when restated with the
+        same target alongside deeper path edits (`lib:K15.43`).
       - [x] 2026-12-29, follow a unique replacement at each step of a
         `use_node` path. Preserve constraints at a locally counted reference
         when the target is excluded (`A-189`). ADL 2 §9.5.6 leaves explicit

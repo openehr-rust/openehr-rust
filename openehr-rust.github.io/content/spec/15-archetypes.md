@@ -504,8 +504,7 @@ before the code does.
   the optional alternatives rule can express the shared count; a
   `use_node` with several possible replacement targets; a locally counted
   reference whose excluded target was already excluded in the parent or
-  forms a reference cycle; a `use_node` restated with changes below
-  the reference; a node with no code; and a parent with
+  forms a reference cycle; a node with no code; and a parent with
   Reference Model overlays. A path in the child that adds an attribute the parent does not state is
   accepted, though one of openEHR's own examples calls that a fault
   ([ambiguities](ambiguities.md)). No repository is read: the caller finds the

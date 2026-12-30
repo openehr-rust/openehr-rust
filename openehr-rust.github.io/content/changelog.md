@@ -10,6 +10,9 @@ together.
 - `openehr::am::parse_component_terminologies` reads an ADL 2
   `component_terminologies` section keyed by archetype identifier
   (`lib:K15.48`).
+- `openehr::am::flatten` now writes a `use_node` inline when a child
+  restates the same reference alongside deeper path edits, instead of
+  refusing it as unsupported (`lib:K15.43`).
 
 ## 0.21.0 — 2026-12-29
 

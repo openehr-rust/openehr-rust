@@ -1127,10 +1127,19 @@ impl<'a> Merge<'a> {
                 if proxy.target_path() != stated.target_path() {
                     return unsupported("a use_node redirected to another target", path);
                 }
-                if !change.deeper.is_empty() {
-                    return unsupported("a use_node with changes below the reference", path);
+                if change.deeper.is_empty() {
+                    return Ok(CObject::Proxy(stated.clone()));
                 }
-                CObject::Proxy(stated.clone())
+                let (owner, target) = proxy_target(self.parent.definition(), proxy)?;
+                let mut merged = self.object(target, None, change.deeper, path)?;
+                if conforms(target.rm_type_name(), stated.rm_type_name()) != Some(true) {
+                    class_conforms(stated.rm_type_name(), target.rm_type_name(), path)?;
+                    stated.rm_type_name().clone_into(&mut merged.rm_type_name);
+                }
+                if merged.occurrences.is_none() && owner.cardinality().is_some() {
+                    merged.occurrences = Some(owner.effective_occurrences(None));
+                }
+                CObject::Complex(merged)
             }
             (CObject::Proxy(proxy), None | Some(CObject::Complex(_))) => {
                 let (owner, target) = proxy_target(self.parent.definition(), proxy)?;
@@ -1141,7 +1150,7 @@ impl<'a> Merge<'a> {
                 let mut merged = self.object(target, stated, change.deeper, path)?;
                 if let Some(stated) = stated {
                     class_conforms(stated.rm_type_name(), target.rm_type_name(), path)?;
-                    stated.rm_type_name.clone_into(&mut merged.rm_type_name);
+                    stated.rm_type_name().clone_into(&mut merged.rm_type_name);
                 }
                 // Once written out, the object has a different owner. Do
                 // not lose an upper bound supplied by the target's container.

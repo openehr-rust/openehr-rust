@@ -745,16 +745,6 @@ fn a_reference_to_a_node_is_kept_or_written_out() {
         "unsupported /items[id4]"
     );
     assert_eq!(
-        merged(
-            &format!("CLUSTER[id1] matches {{ items matches {{ {parent} }} }}"),
-            "CLUSTER[id1.1] matches {
-                /items matches { use_node CLUSTER[id4] /items[id2] }
-                /items[id4]/items matches { ELEMENT[id0.1] }
-            }"
-        ),
-        Err("unsupported /items[id4]".to_owned())
-    );
-    assert_eq!(
         refused(
             "allow_archetype CLUSTER[id2] use_node CLUSTER[id4] /items[id2]",
             &format!("CLUSTER[id4] {add}")
@@ -788,6 +778,76 @@ fn a_reference_to_a_node_is_kept_or_written_out() {
     assert_eq!(
         refused(parent, "CLUSTER[id2.1] CLUSTER[id2.2]"),
         "unsupported /items[id2]"
+    );
+}
+
+#[test]
+fn a_restated_proxy_with_deeper_edits_is_written_out() {
+    let target =
+        "CLUSTER[id2] occurrences matches {0..1} matches { items matches { ELEMENT[id3] } }";
+    let parent = format!("{target} use_node CLUSTER[id4] /items[id2]");
+    assert_eq!(
+        merged(
+            &format!("CLUSTER[id1] matches {{ items matches {{ {parent} }} }}"),
+            "CLUSTER[id1.1] matches {
+                /items matches { use_node CLUSTER[id4] /items[id2] }
+                /items[id4]/items matches { ELEMENT[id0.1] }
+            }"
+        ),
+        Ok(parse_definition(&format!(
+            "CLUSTER[id1.1] matches {{ items matches {{ {target} CLUSTER[id4] occurrences matches {{0..1}} matches {{ items matches {{ ELEMENT[id3] ELEMENT[id0.1] }} }} }} }}"
+        ))
+        .unwrap())
+    );
+    // Restating a wider proxy class with deeper edits keeps the target's narrower class;
+    // narrowing to an incompatible subclass of the proxy is VSONCT.
+    let typed_parent =
+        "CLUSTER[id1] matches { items cardinality matches {0..3; unordered} matches {
+        ELEMENT[id2] matches { value matches { DV_TEXT[id3] } }
+        use_node ITEM[id4] /items[id2] } }";
+    assert_eq!(
+        merged(
+            typed_parent,
+            "CLUSTER[id1.1] matches {
+                /items matches { use_node ITEM[id4] /items[id2] }
+                /items[id4]/value matches { DV_CODED_TEXT[id3.1] }
+            }"
+        ),
+        Ok(parse_definition(
+            "CLUSTER[id1.1] matches { items cardinality matches {0..3; unordered} matches {
+                ELEMENT[id2] matches { value matches { DV_TEXT[id3] } }
+                ELEMENT[id4] occurrences matches {0..3} matches { value matches { DV_CODED_TEXT[id3.1] } } } }"
+        )
+        .unwrap())
+    );
+    assert_eq!(
+        merged(
+            typed_parent,
+            "CLUSTER[id1.1] matches {
+                /items matches { use_node CLUSTER[id4] /items[id2] }
+                /items[id4]/items matches { ELEMENT[id0.1] }
+            }"
+        ),
+        Err("VSONCT /items[id4]".to_owned())
+    );
+    // Narrowing the proxy's class below the target's class updates the inline class.
+    let wide_target = "CLUSTER[id1] matches { items matches {
+        ITEM[id2]
+        use_node ITEM[id4] /items[id2] } }";
+    assert_eq!(
+        merged(
+            wide_target,
+            "CLUSTER[id1.1] matches {
+                /items matches { use_node CLUSTER[id4] /items[id2] }
+                /items[id4]/items matches { ELEMENT[id0.1] }
+            }"
+        ),
+        Ok(parse_definition(
+            "CLUSTER[id1.1] matches { items matches {
+                ITEM[id2]
+                CLUSTER[id4] matches { items matches { ELEMENT[id0.1] } } } }"
+        )
+        .unwrap())
     );
 }
 
