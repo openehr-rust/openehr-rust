@@ -1,9 +1,10 @@
-//! `K15.35`, `K15.37` and `K15.47`: ADL 2's metadata and terminology
+//! `K15.35`, `K15.37`, `K15.47`, and `K15.48`: ADL 2's metadata and terminology
 //! sections, through the public API. Every archetype here is written for the purpose.
 
 use openehr::am::{
-    Archetype, OdinError, ResourceAnnotations, ResourceLanguages, parse_adl2_header,
-    parse_annotations, parse_definition, parse_description, parse_language, parse_terminology,
+    Archetype, OdinError, ResourceAnnotations, ResourceLanguages, TermDefinition,
+    parse_adl2_header, parse_annotations, parse_component_terminologies, parse_definition,
+    parse_description, parse_language, parse_terminology,
 };
 
 const LANGUAGE: &str = r#"
@@ -704,4 +705,124 @@ fn annotations_ignore_unmodelled_json_members_but_require_documentation() {
         r#"{"documentation":{}}"#
     );
     assert!(serde_json::from_str::<ResourceAnnotations>(r#"{"items":{}}"#).is_err());
+}
+
+#[test]
+fn component_terminologies_are_read_by_archetype_id() {
+    let source = r#"
+        component_terminologies = <
+            ["openEHR-EHR-CLUSTER.device.v1.0.0"] = <
+                term_definitions = <
+                    ["en"] = <
+                        ["id1"] = <text = <"Device">>
+                        ["at2"] = <text = <"Pump">>
+                        ["ac1"] = <text = <"Devices">>
+                    >
+                    ["de"] = <
+                        ["id1"] = <text = <"Gerät">>
+                        ["at2"] = <text = <"Pumpe">>
+                        ["ac1"] = <text = <"Geräte">>
+                    >
+                >
+                value_sets = <
+                    ["ac1"] = <id = <"ac1"> members = <"at2">>
+                >
+                term_bindings = <
+                    ["SNOMED-CT"] = <["at2"] = <http://snomed.info/id/462894001>>
+                >
+            >
+            ["openEHR-EHR-CLUSTER.note.v1.0.0"] = <
+                term_definitions = <
+                    ["en"] = <
+                        ["id1"] = <text = <"Note">>
+                    >
+                >
+            >
+        >
+    "#;
+    let components = parse_component_terminologies(source, "en").unwrap();
+    assert_eq!(components.len(), 2);
+    let device = &components["openEHR-EHR-CLUSTER.device.v1.0.0"];
+    assert_eq!(
+        device.definition("id1").map(TermDefinition::text),
+        Some("Device")
+    );
+    assert_eq!(
+        device.definition_in("de", "at2").map(TermDefinition::text),
+        Some("Pumpe")
+    );
+    assert!(device.value_set("ac1").unwrap().contains("at2"));
+    assert_eq!(
+        device.bindings()["SNOMED-CT"]["at2"],
+        "http://snomed.info/id/462894001"
+    );
+    assert_eq!(
+        components["openEHR-EHR-CLUSTER.note.v1.0.0"]
+            .definition("id1")
+            .map(TermDefinition::text),
+        Some("Note")
+    );
+    assert!(
+        parse_component_terminologies("component_terminologies = <>", "en")
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn component_terminologies_refuse_unknown_groups_empty_keys_and_invalid_entries() {
+    let empty = "-- no group\n";
+    let missing = parse_component_terminologies(empty, "en").unwrap_err();
+    assert_eq!(missing.offset, empty.len());
+    assert!(missing.reason.contains("component_terminologies"));
+
+    for (source, at, why) in [
+        (
+            "terminology_extracts = <>",
+            "terminology_extracts",
+            "not implemented",
+        ),
+        ("other = <>", "other", "OPERATIONAL_TEMPLATE"),
+        (
+            r#"component_terminologies = <"x">"#,
+            r#"<"x">"#,
+            "archetype id",
+        ),
+        (
+            r#"component_terminologies = <[""] = <term_definitions = <["en"] = <["id1"] = <text = <"X">>>>>>"#,
+            r#""""#,
+            "must not be empty",
+        ),
+        (
+            r#"component_terminologies = <["openEHR-EHR-CLUSTER.a.v1"] = <"bad">>"#,
+            r#"<"bad">"#,
+            "ARCHETYPE_TERMINOLOGY",
+        ),
+        (
+            r#"component_terminologies = <["openEHR-EHR-CLUSTER.a.v1"] = <term_bindings = <>>>"#,
+            r#""openEHR-EHR-CLUSTER.a.v1""#,
+            "no term_definitions",
+        ),
+        (
+            r#"component_terminologies = <["openEHR-EHR-CLUSTER.a.v1"] = <term_definitions = <["de"] = <["id1"] = <text = <"X">>>>>>"#,
+            "term_definitions",
+            "VOLT",
+        ),
+        (
+            r#"component_terminologies = <["openEHR-EHR-CLUSTER.a.v1"] = <> ["openEHR-EHR-CLUSTER.a.v1"] = <>>"#,
+            r#"["openEHR-EHR-CLUSTER.a.v1"] = <>"#,
+            "VOKU",
+        ),
+    ] {
+        let error = parse_component_terminologies(source, "en").unwrap_err();
+        if why == "VOKU" {
+            assert_eq!(
+                error.offset,
+                source.rfind(r#""openEHR-EHR-CLUSTER.a.v1""#).unwrap()
+            );
+            assert!(error.reason.contains("VOKU"), "{error}");
+        } else {
+            refused(&error, source, at, why);
+        }
+    }
 }

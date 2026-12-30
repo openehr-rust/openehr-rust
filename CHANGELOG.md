@@ -5,6 +5,12 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
+## Unreleased
+
+- `openehr::am::parse_component_terminologies` reads an ADL 2
+  `component_terminologies` section keyed by archetype identifier
+  (`lib:K15.48`).
+
 ## 0.21.0 — 2026-12-29
 
 All eight crates are published at 0.21.0. A minor release because

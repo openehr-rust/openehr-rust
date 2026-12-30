@@ -8,10 +8,10 @@
 //! **These are not `K15.5`**, which asks for a whole ADL 2 file. With
 //! [`crate::am::parse_adl2_header`] and [`crate::am::parse_definition`] they
 //! supply everything [`crate::am::Archetype::new`] takes. [`crate::am::parse_description`]
-//! and [`crate::am::parse_annotations`] read the metadata beside it.
-//! The `rules` and `component_terminologies` sections still have no reader,
-//! so a caller that builds an `Archetype` this way has left them unread and
-//! has to say so.
+//! and [`crate::am::parse_annotations`] read the metadata beside it, and
+//! [`parse_component_terminologies`] reads `component_terminologies` (`K15.48`).
+//! The `rules` section still has no reader, so a caller that builds an
+//! `Archetype` this way has left it unread and has to say so.
 //!
 //! ADL 1.4's `ontology` section is a different structure, lists of `items` and
 //! separate `constraint_definitions`, and is refused rather than converted
@@ -253,8 +253,97 @@ pub fn parse_terminology(
     source: &str,
     original_language: &str,
 ) -> Result<ArchetypeTerminology, OdinError> {
-    let (mut definitions, mut value_sets, mut bindings) = (None, Vec::new(), Vec::new());
+    terminology_from_entries(parse_attributes(source)?, original_language, source.len())
+}
+
+/// Parses the text of an ADL 2 `component_terminologies` section, the keyword
+/// line excluded (`K15.48`).
+///
+/// Each entry under `component_terminologies = <["<archetype_id>"] = <...>>`
+/// is parsed as an [`ArchetypeTerminology`] using `original_language`, on the
+/// same rules as [`parse_terminology`].
+///
+/// # Errors
+///
+/// Returns [`OdinError`] at the offending byte for malformed ODIN, repeated
+/// keys, an empty archetype key, a missing `component_terminologies` group,
+/// `terminology_extracts` (`K15.6`), unknown top-level attributes, or any
+/// terminology error inside a component entry.
+///
+/// # Examples
+///
+/// ```
+/// let section = r#"
+///     component_terminologies = <
+///         ["openEHR-EHR-CLUSTER.device.v1.0.0"] = <
+///             term_definitions = <
+///                 ["en"] = <
+///                     ["id1"] = <text = <"Device">>
+///                 >
+///             >
+///         >
+///     >"#;
+/// let components = openehr::am::parse_component_terminologies(section, "en")?;
+/// assert_eq!(
+///     components["openEHR-EHR-CLUSTER.device.v1.0.0"]
+///         .definition("id1")
+///         .map(|term| term.text()),
+///     Some("Device")
+/// );
+/// # Ok::<(), openehr::am::OdinError>(())
+/// ```
+pub fn parse_component_terminologies(
+    source: &str,
+    original_language: &str,
+) -> Result<BTreeMap<String, ArchetypeTerminology>, OdinError> {
+    let mut entries = None;
     for entry in parse_attributes(source)? {
+        match entry.name.as_str() {
+            "component_terminologies" => {
+                entries = Some(
+                    entry
+                        .block
+                        .into_keyed("component terminologies keyed by archetype id")?,
+                );
+            }
+            "terminology_extracts" => {
+                return Err(OdinError::at(
+                    entry.offset,
+                    "terminology_extracts is not implemented by this parser (K15.6)",
+                ));
+            }
+            _ => return Err(unknown(&entry, "OPERATIONAL_TEMPLATE")),
+        }
+    }
+    let Some(components) = entries else {
+        return Err(OdinError::at(
+            source.len(),
+            "missing `component_terminologies` in OPERATIONAL_TEMPLATE",
+        ));
+    };
+    let mut out = BTreeMap::new();
+    for component in components {
+        if component.name.is_empty() {
+            return Err(OdinError::at(
+                component.offset,
+                "a component terminology key must not be empty",
+            ));
+        }
+        let offset = component.offset;
+        let fields = component.block.into_attributes("ARCHETYPE_TERMINOLOGY")?;
+        let terminology = terminology_from_entries(fields, original_language, offset)?;
+        out.insert(component.name, terminology);
+    }
+    Ok(out)
+}
+
+fn terminology_from_entries(
+    entries: Vec<Entry>,
+    original_language: &str,
+    missing_offset: usize,
+) -> Result<ArchetypeTerminology, OdinError> {
+    let (mut definitions, mut value_sets, mut bindings) = (None, Vec::new(), Vec::new());
+    for entry in entries {
         match entry.name.as_str() {
             "term_definitions" => {
                 let offset = entry.offset;
@@ -275,7 +364,7 @@ pub fn parse_terminology(
     }
     let Some((offset, languages)) = definitions else {
         return Err(OdinError::at(
-            source.len(),
+            missing_offset,
             "the section has no term_definitions",
         ));
     };
