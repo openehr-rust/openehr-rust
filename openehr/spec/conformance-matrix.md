@@ -530,7 +530,7 @@ Process requirements; they govern this specification rather than the code.
 ## §15 Archetypes and templates — `K15`
 
 The section was added on 2026-08-26 when `S1.4` was withdrawn. On
-2026-12-30 the rows below leave 13 of the 49 archetype requirements
+2026-12-30 the rows below leave 13 of the 50 archetype requirements
 marked **spec**. The additional **spec** row in §1 is `S1.21`.
 `openehr::am` is the AOM2 object model,
 `openehr::am::validate` (2026-08-30) checks a Reference Model instance against
@@ -589,3 +589,4 @@ off **spec** when the code implements it *and* a named test exercises it
 | K15.47 | • | `archetype_sections::annotations_keep_languages_paths_and_tags`, `…annotations_refuse_unknown_groups_and_wrong_shapes`, `…annotation_keys_are_unique_at_every_level`, `…annotations_ignore_unmodelled_json_members_but_require_documentation` |
 | K15.48 | • | `archetype_sections::component_terminologies_are_read_by_archetype_id`, `…component_terminologies_refuse_unknown_groups_empty_keys_and_invalid_entries` |
 | K15.49 | • | `archetype_sections::a_whole_adl2_document_is_read`, `…parse_adl2_refuses_rules_repeated_and_missing_sections` |
+| K15.50 | • | `archetype_rules::core_statements_and_expressions_parse_and_round_trip`, `…rules_refuse_unimplemented_malformed_and_deeply_nested_inputs`, `…an_archetype_with_rules_is_reported_unchecked_during_validation` |

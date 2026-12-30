@@ -47,7 +47,7 @@ use super::adl_lexer::{Lexer, Token};
 use super::{
     Archetype, ArchetypeHrid, ArchetypeTerminology, ResourceAnnotations, ResourceDescription,
     ResourceLanguages, parse_annotations, parse_component_terminologies, parse_definition,
-    parse_description, parse_language, parse_terminology,
+    parse_description, parse_language, parse_rules, parse_terminology,
 };
 use crate::base::ArchetypeId;
 use std::collections::BTreeMap;
@@ -301,12 +301,6 @@ pub fn parse_adl2(source: &str) -> Result<Adl2Document, Adl2Error> {
     for line in source.split_inclusive('\n') {
         let trimmed = line.trim_end_matches(['\r', '\n', ' ', '\t']);
         if let Some(&name) = ADL2_SECTIONS.iter().find(|&&k| k == trimmed) {
-            if name == "rules" {
-                return Err(Adl2Error::at(
-                    offset,
-                    "rules section is not implemented by this parser (K15.10)",
-                ));
-            }
             if headers.iter().any(|(seen, _, _)| *seen == name) {
                 return Err(Adl2Error::at(offset, format!("repeated `{name}` section")));
             }
@@ -347,6 +341,14 @@ pub fn parse_adl2(source: &str) -> Result<Adl2Document, Adl2Error> {
     let definition =
         parse_definition(def_text).map_err(|e| Adl2Error::at(def_start + e.offset, e.reason))?;
 
+    let rules = sections
+        .get("rules")
+        .map(|&(start, text)| {
+            parse_rules(text).map_err(|e| Adl2Error::at(start + e.offset, e.reason))
+        })
+        .transpose()?
+        .unwrap_or_default();
+
     let (term_start, term_text) = require("terminology")?;
     let original_lang = languages.original_language().code_string();
     let terminology = parse_terminology(term_text, original_lang)
@@ -368,7 +370,8 @@ pub fn parse_adl2(source: &str) -> Result<Adl2Document, Adl2Error> {
         .transpose()?;
 
     let mut archetype = Archetype::new(header.archetype_id, definition, terminology)
-        .map_err(|e| Adl2Error::at(0, e.to_string()))?;
+        .map_err(|e| Adl2Error::at(0, e.to_string()))?
+        .with_rules(rules);
     if let Some(parent) = header.specializes {
         archetype = archetype.specialising(parent);
     }

@@ -12,6 +12,7 @@ mod archetype_flattening;
 mod archetype_lineage;
 mod archetype_matching;
 mod archetype_model;
+mod archetype_rules;
 mod archetype_sections;
 mod archetype_sibling_order;
 mod archetype_slots;

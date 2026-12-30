@@ -507,6 +507,13 @@ fn walk_definition(archetype: &Archetype, node: Node<'_>, path: &str, ctx: &mut 
             archetype
         }
     };
+    if !archetype.rules().is_empty() {
+        ctx.unchecked_detail(
+            path,
+            "rules are not evaluated (K15.10)",
+            archetype.archetype_id().to_string(),
+        );
+    }
     let unmerged_depth = if archetype.is_flat() {
         0
     } else {

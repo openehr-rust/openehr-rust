@@ -28,7 +28,7 @@
 use crate::am::pattern;
 use crate::am::{
     ArchetypeHrid, ArchetypeTerminology, CComplexObject, CObject, CPrimitive, CPrimitiveObject,
-    MultiplicityInterval, NodeIdSyntax, PrimitiveValue, RmOverlay,
+    MultiplicityInterval, NodeIdSyntax, PrimitiveValue, RmOverlay, RuleStatement,
 };
 use crate::base::{ArchetypeId, Date, DateTime, Duration, Time};
 use crate::error::ParseError;
@@ -95,6 +95,10 @@ pub struct Archetype {
     /// — see [`RmOverlay`]'s own module documentation for why.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     rm_overlay: Option<RmOverlay>,
+    /// Parsed `rules` statements (`K15.10`, `K15.50`). Carried losslessly;
+    /// [`crate::am::validate`] reports any archetype with rules as unchecked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    rules: Vec<RuleStatement>,
 }
 
 impl Archetype {
@@ -162,6 +166,7 @@ impl Archetype {
             definition,
             terminology,
             rm_overlay: None,
+            rules: Vec::new(),
         };
         archetype.check()?;
         Ok(archetype)
@@ -238,6 +243,20 @@ impl Archetype {
     pub fn with_rm_overlay(mut self, rm_overlay: RmOverlay) -> Self {
         self.rm_overlay = Some(rm_overlay);
         self
+    }
+
+    /// Attaches parsed `rules` statements (`K15.50`). Validation reports any
+    /// archetype carrying non-empty rules as unchecked (`K15.10`).
+    #[must_use]
+    pub fn with_rules(mut self, rules: Vec<RuleStatement>) -> Self {
+        self.rules = rules;
+        self
+    }
+
+    /// The archetype's parsed `rules` statements, if any (`K15.50`).
+    #[must_use]
+    pub fn rules(&self) -> &[RuleStatement] {
+        &self.rules
     }
 
     /// The archetype identifier — `ARCHETYPE.archetype_id: ARCHETYPE_HRID`

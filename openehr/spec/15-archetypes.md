@@ -20,7 +20,7 @@ and never a pass. A partial constraint engine is still prohibited. What changed
 is that the refusal now lives inside an implementation instead of standing in
 for one.
 
-**34 are implemented, and 13 of the 49 archetype requirements are not**
+**34 are implemented, and 13 of the 50 archetype requirements are not**
 (`K15.32`–`K15.47` were each satisfied in the change that added them).
 `K15.1`–`K15.4` — the AOM2 object model — landed as `openehr::am` on
 2026-08-26; `K15.18`–`K15.23` — validating a Reference Model instance against
@@ -384,6 +384,19 @@ before the code does.
   sections (`language`, `definition`, `terminology`), and any section or
   archetype error MUST be refused with no partial result (`K15.7`). Added
   2026-12-30.
+- **K15.50** `am::parse_rules` MUST parse the core ADL 2 `rules` statement and
+  expression grammar (`base_expressions.g4`): tagged and untagged assertions,
+  variable assignments (`$x := ...`), typed variable declarations
+  (`$x: Type [:= ...]`), logical operators (`implies`, `or`, `xor`, `and`,
+  `not`), comparisons (`=`, `/=`, `!=`, `<`, `<=`, `>`, `>=`), arithmetic
+  (`+`, `-`, `*`, `/`, `%`, `^`), `exists`, quantifiers (`for_all`,
+  `there_exists`), paths, variables, constants, literals, and function calls,
+  with nesting bounded to 64 (`K15.34`). Parsed rules MUST round-trip
+  losslessly in `Archetype` JSON (`K15.3`). Unimplemented constructs such as
+  `matches` constraint expressions MUST be refused by name at their byte offset
+  (`K15.6`, `K15.7`). While rule evaluation (`K15.10`) is unimplemented,
+  `am::validate` MUST report any archetype carrying non-empty rules as
+  *unchecked* (`K15.20`). Added 2026-12-30.
 - **K15.8** The crate MUST parse **ADL 1.4** archetypes and convert them to
   AOM2, because the published corpus is largely still written in it and a
   library that cannot read the corpus cannot validate against it. A converted

@@ -7,6 +7,10 @@ together.
 
 ## Unreleased
 
+- `openehr::am::parse_rules` parses the core ADL 2 `rules` statement and
+  expression grammar (`base_expressions.g4`) into `RuleStatement` / `RuleExpr`
+  carried losslessly on `Archetype` and reported unchecked during validation
+  until evaluated (`lib:K15.50`, `lib:K15.10`).
 - `openehr::am::parse_adl2` reads a whole ADL 2 archetype document into an
   `Adl2Document` (header, `language`, `description`, `definition`,
   `terminology`, `annotations`, and `component_terminologies`), refusing

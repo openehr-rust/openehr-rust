@@ -915,11 +915,11 @@ fn parse_adl2_refuses_rules_repeated_and_missing_sections() {
         definition\n    CLUSTER[id1]\n\
         terminology\n    term_definitions = <[\"en\"] = <[\"id1\"] = <text = <\"Device\">>>>\n";
 
-    // `rules` is refused by name at its byte offset (`K15.10`).
-    let with_rules = format!("{base}rules\n    /items[id1] = 1\n");
+    // Unimplemented rule construct (`matches`) is refused by name at its file-relative offset (`K15.10`).
+    let with_rules = format!("{base}rules\n    /items[id1] matches {{1..5}}\n");
     let err = parse_adl2(&with_rules).unwrap_err();
-    assert_eq!(err.offset, base.len());
-    assert!(err.reason.contains("rules"), "{err}");
+    assert_eq!(err.offset, with_rules.find("matches").unwrap());
+    assert!(err.reason.contains("matches"), "{err}");
 
     // Repeated section is refused at the second keyword's offset.
     let repeated = format!("{base}language\n    original_language = <[ISO_639-1::en]>\n");
