@@ -217,10 +217,10 @@ fn bytes_are_decoded_before_they_are_built() {
 fn annotations_are_metadata_and_errors_keep_file_offsets() {
     assert!(build(ADL2_BUILDS).unwrap().annotations.is_none());
     let source = format!(
-        "{ADL2_BUILDS}annotations\r\n    documentation = <[\"en\"] = <[\"/subject\"] = <[\"note\"] = <\"Résumé\">>>>\r\ncomponent_terminologies\r\n"
+        "{ADL2_BUILDS}annotations\r\n    documentation = <[\"en\"] = <[\"/subject\"] = <[\"note\"] = <\"Résumé\">>>>\r\n"
     );
     let built = build(&source).unwrap();
-    assert_eq!(built.unread, ["rules", "component_terminologies"]);
+    assert_eq!(built.unread, ["rules"]);
     assert_eq!(
         built.annotations.unwrap().unwrap().documentation["en"]["/subject"]["note"],
         "Résumé"
@@ -245,18 +245,52 @@ fn annotations_are_metadata_and_errors_keep_file_offsets() {
     };
     assert_eq!(annotations_refused, Some(error));
     assert!(description_refused.is_none());
-    assert_eq!(unread, ["rules", "component_terminologies"]);
+    assert_eq!(unread, ["rules"]);
+}
+
+#[test]
+fn component_terminologies_are_read_and_refusals_keep_file_offsets() {
+    assert!(
+        build(ADL2_BUILDS)
+            .unwrap()
+            .component_terminologies
+            .is_none()
+    );
+    let source = format!(
+        "{ADL2_BUILDS}component_terminologies\r\n    component_terminologies = <[\"openEHR-EHR-CLUSTER.sub.v1.0.0\"] = <term_definitions = <[\"en\"] = <[\"id1\"] = <text = <\"Sub\">>>>>>\r\n"
+    );
+    let built = build(&source).unwrap();
+    assert_eq!(built.unread, ["rules"]);
+    let components = built.component_terminologies.unwrap();
+    assert_eq!(
+        components["openEHR-EHR-CLUSTER.sub.v1.0.0"]
+            .definition("id1")
+            .unwrap()
+            .text(),
+        "Sub"
+    );
+
+    let bad = source.replace("component_terminologies =", "other =");
+    let error = build(&bad).unwrap_err();
+    assert_eq!(error.stage(), Stage::ComponentTerminologies);
+    assert_eq!(error.dialect(), Dialect::Adl2);
+    assert!(error.is_refusal_by_name() && error.source().is_some());
+    assert_eq!(error.offset(), bad.find("other ="));
+    assert!(error.reason().contains("OPERATIONAL_TEMPLATE"));
 }
 
 #[test]
 fn building_does_not_drop_repeated_sections() {
-    let original = format!("{ADL2_BUILDS}annotations\ndocumentation = <>\n");
+    let original = format!(
+        "{ADL2_BUILDS}annotations\ndocumentation = <>\ncomponent_terminologies\ncomponent_terminologies = <>\n"
+    );
     for name in [
         "language",
         "description",
         "definition",
         "terminology",
         "annotations",
+        "component_terminologies",
     ] {
         let source = format!("{original}{name}  \r\n");
         let error = build(&source).unwrap_err();

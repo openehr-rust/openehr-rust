@@ -107,6 +107,9 @@ pub enum Stage {
     TerminologySection,
     /// [`openehr::am::parse_terminology`] refused the `terminology` section.
     Terminology,
+    /// [`openehr::am::parse_component_terminologies`] refused the
+    /// `component_terminologies` section.
+    ComponentTerminologies,
     /// [`openehr::am::Archetype::new`] refused what the sections make
     /// together.
     Archetype,
@@ -130,6 +133,7 @@ impl Stage {
             Self::RepeatedSection => "repeated-section",
             Self::TerminologySection => "terminology-section",
             Self::Terminology => "terminology",
+            Self::ComponentTerminologies => "component-terminologies",
             Self::Archetype => "archetype",
         }
     }
@@ -238,6 +242,14 @@ pub enum ReadError {
         /// The parser's error, unchanged.
         error: OdinError,
     },
+    /// [`openehr::am::parse_component_terminologies`] refused the
+    /// `component_terminologies` section.
+    ComponentTerminologies {
+        /// The byte offset in the file where the section's text starts.
+        section_start: usize,
+        /// The parser's error, unchanged.
+        error: OdinError,
+    },
     /// [`openehr::am::Archetype::new`] refused the whole, naming an AOM2 rule
     /// no single section breaks.
     Archetype(ParseError),
@@ -259,6 +271,7 @@ impl ReadError {
             Self::RepeatedSection { .. } => Stage::RepeatedSection,
             Self::NoTerminologySection => Stage::TerminologySection,
             Self::Terminology { .. } => Stage::Terminology,
+            Self::ComponentTerminologies { .. } => Stage::ComponentTerminologies,
             Self::Archetype(_) => Stage::Archetype,
         }
     }
@@ -275,6 +288,7 @@ impl ReadError {
             | Self::RepeatedSection { .. }
             | Self::NoTerminologySection
             | Self::Terminology { .. }
+            | Self::ComponentTerminologies { .. }
             | Self::Archetype(_) => Dialect::Adl2,
             Self::Adl14Header(_) | Self::NotConverted => Dialect::Adl14,
             Self::NoDefinitionSection { dialect } | Self::Definition { dialect, .. } => *dialect,
@@ -336,6 +350,10 @@ impl ReadError {
             | Self::Terminology {
                 section_start,
                 error,
+            }
+            | Self::ComponentTerminologies {
+                section_start,
+                error,
             } => section_start.checked_add(error.offset),
         }
     }
@@ -365,7 +383,8 @@ impl ReadError {
             Self::Language { error, .. }
             | Self::Annotations { error, .. }
             | Self::Description { error, .. }
-            | Self::Terminology { error, .. } => &error.reason,
+            | Self::Terminology { error, .. }
+            | Self::ComponentTerminologies { error, .. } => &error.reason,
             Self::Archetype(error) => error.reason,
         }
     }
@@ -401,7 +420,8 @@ impl std::error::Error for ReadError {
             Self::Language { error, .. }
             | Self::Annotations { error, .. }
             | Self::Description { error, .. }
-            | Self::Terminology { error, .. } => Some(error),
+            | Self::Terminology { error, .. }
+            | Self::ComponentTerminologies { error, .. } => Some(error),
             Self::Archetype(error) => Some(error),
         }
     }
@@ -686,6 +706,7 @@ mod tests {
             Stage::RepeatedSection,
             Stage::TerminologySection,
             Stage::Terminology,
+            Stage::ComponentTerminologies,
             Stage::Archetype,
         ];
         // Exhaustive match so adding a Stage variant fails to compile until tested.
@@ -703,6 +724,7 @@ mod tests {
                 Stage::RepeatedSection => "repeated-section",
                 Stage::TerminologySection => "terminology-section",
                 Stage::Terminology => "terminology",
+                Stage::ComponentTerminologies => "component-terminologies",
                 Stage::Archetype => "archetype",
             };
             assert_eq!(stage.to_string(), expected);

@@ -1,8 +1,11 @@
 //! [`build()`]: one ADL 2 file's text into an [`Archetype`] (`FC6b`).
 
+use std::collections::BTreeMap;
+
 use openehr::am::{
-    Archetype, ResourceAnnotations, ResourceDescription, ResourceLanguages, parse_annotations,
-    parse_description, parse_language, parse_terminology,
+    Archetype, ArchetypeTerminology, ResourceAnnotations, ResourceDescription, ResourceLanguages,
+    parse_annotations, parse_component_terminologies, parse_description, parse_language,
+    parse_terminology,
 };
 
 use crate::read::{
@@ -17,6 +20,7 @@ const SECTIONS_READ: &[&str] = &[
     "definition",
     "terminology",
     "annotations",
+    "component_terminologies",
 ];
 
 /// An archetype, and what its file holds that is not in it.
@@ -35,6 +39,9 @@ pub struct Built {
     pub description: Option<Result<ResourceDescription, ReadError>>,
     /// The optional `annotations` section, on the same terms as [`Self::description`].
     pub annotations: Option<Result<ResourceAnnotations, ReadError>>,
+    /// The optional `component_terminologies` section, keyed by archetype id
+    /// (`lib:K15.48`).
+    pub component_terminologies: Option<BTreeMap<String, ArchetypeTerminology>>,
     /// The sections the file has that nothing here read, such as `rules`,
     /// in file order. A rule in one of them is not in
     /// the archetype and was not checked, so a caller that uses the archetype
@@ -127,6 +134,16 @@ pub fn build(source: &str) -> Result<Built, ReadError> {
             })
         });
 
+    let component_terminologies = section(source, "component_terminologies", SECTIONS_AFTER_HEADER)
+        .map(|(section_start, text)| {
+            parse_component_terminologies(text, languages.original_language().code_string())
+                .map_err(|error| ReadError::ComponentTerminologies {
+                    section_start,
+                    error,
+                })
+        })
+        .transpose()?;
+
     let mut archetype = Archetype::new(file.archetype_id, file.definition, terminology)
         .map_err(ReadError::Archetype)?
         .with_versions(file.adl_version, file.rm_release);
@@ -138,6 +155,7 @@ pub fn build(source: &str) -> Result<Built, ReadError> {
         languages,
         description,
         annotations,
+        component_terminologies,
         unread,
     })
 }

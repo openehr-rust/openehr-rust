@@ -1,0 +1,9 @@
+component_terminologies = <
+    ["openEHR-EHR-CLUSTER.device.v1.0.0"] = <
+        term_definitions = <
+            ["en"] = <
+                ["id1"] = <text = <"Device">>
+            >
+        >
+    >
+>
