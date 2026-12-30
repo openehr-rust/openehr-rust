@@ -7,6 +7,10 @@ together.
 
 ## Unreleased
 
+- `openehr::am::parse_opt14_xml`, `IngestedOpt14`, and `Opt14Error` ingest
+  OPT 1.4 XML `<template>` documents into `OperationalTemplate` with SHA-256
+  provenance and named refusals for unsupported `xsi:type` kinds (`lib:K15.53`,
+  `lib:K15.16`).
 - `openehr::am::convert_adl14`, `ConvertedAdl14`, and `ConversionProvenance`
   convert ADL 1.4 archetype documents (header, `concept`, `language`, optional
   `description`, `definition`, and `ontology`) into AOM2 with SHA-256

@@ -20,7 +20,7 @@ and never a pass. A partial constraint engine is still prohibited. What changed
 is that the refusal now lives inside an implementation instead of standing in
 for one.
 
-**34 are implemented, and 13 of the 52 archetype requirements are not**
+**34 are implemented, and 13 of the 53 archetype requirements are not**
 (`K15.32`–`K15.47` were each satisfied in the change that added them).
 `K15.1`–`K15.4` — the AOM2 object model — landed as `openehr::am` on
 2026-08-26; `K15.18`–`K15.23` — validating a Reference Model instance against
@@ -601,6 +601,20 @@ before the code does.
   against embedded fillers and their `component_terminologies` (`K15.23`),
   reporting any filler whose terminology is absent as *unchecked* (`K15.20`).
   Added 2026-12-30.
+
+- **K15.53** `am::parse_opt14_xml` MUST parse an OPT 1.4 XML `<template>`
+  document into an `IngestedOpt14` holding the `template_id`, the converted
+  `OperationalTemplate`, and `ConversionProvenance` (`source_syntax:
+  "OPT 1.4 XML"`, lowercase SHA-256 hex `source_digest` of the exact input
+  text, and conversion steps applied, `K15.8`, `K15.16`). The XML reader MUST
+  cap element nesting at 64 (`K15.34`), decode standard XML entities, and
+  convert `C_COMPLEX_OBJECT`, `C_SINGLE_ATTRIBUTE`, `C_MULTIPLE_ATTRIBUTE`,
+  `C_ARCHETYPE_ROOT` (gathering embedded `<term_definitions>` into
+  `component_terminologies`), `ARCHETYPE_SLOT`, and `C_PRIMITIVE_OBJECT`
+  (`C_STRING`, `C_INTEGER`, `C_REAL`, `C_BOOLEAN`). Unsupported `xsi:type`
+  kinds (such as `C_DV_QUANTITY`, `C_DV_ORDINAL`, `C_CODE_PHRASE`), `<rules>`,
+  and malformed XML MUST be refused by name at their byte offsets (`K15.9`,
+  `K15.16`). Added 2026-12-30.
 
 ## 15.5 Validating data against an archetype
 
