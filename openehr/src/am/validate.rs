@@ -122,6 +122,7 @@ use crate::base::{Interval, Real};
 use crate::path::{Node, Scalar};
 use core::cmp::Ordering;
 use core::fmt;
+use std::collections::BTreeMap;
 
 /// One way an instance failed to conform to the archetype it was checked
 /// against.
@@ -279,6 +280,7 @@ impl RepositoryOptions {
 /// walk has its own definition and terminology, and a shorter lifetime.
 struct Ctx<'a> {
     repository: Option<&'a dyn ArchetypeRepository>,
+    component_terminologies: Option<&'a BTreeMap<String, ArchetypeTerminology>>,
     options: RepositoryOptions,
     violations: Vec<ArchetypeViolation>,
     unchecked: Vec<Unchecked>,
@@ -418,6 +420,7 @@ impl Ctx<'_> {
 pub fn validate_against_archetype(archetype: &Archetype, root: Node<'_>) -> ArchetypeReport {
     let mut ctx = Ctx {
         repository: None,
+        component_terminologies: None,
         options: RepositoryOptions::default(),
         violations: Vec::new(),
         unchecked: Vec::new(),
@@ -425,6 +428,31 @@ pub fn validate_against_archetype(archetype: &Archetype, root: Node<'_>) -> Arch
         unmerged_depth: 0,
     };
     run(archetype, root, &mut ctx);
+    ctx.finish()
+}
+
+/// Validates `root` against an operational template offline (`K15.15`, `K15.23`,
+/// `K15.51`).
+///
+/// Embedded `C_ARCHETYPE_ROOT` fillers are validated against their inlined
+/// constraint trees and `component_terminologies` without consulting any
+/// external repository. Any filler whose terminology is absent from the
+/// operational template is reported *unchecked* (`K15.20`).
+#[must_use]
+pub fn validate_against_opt(
+    opt: &crate::am::OperationalTemplate,
+    root: Node<'_>,
+) -> ArchetypeReport {
+    let mut ctx = Ctx {
+        repository: None,
+        component_terminologies: Some(opt.component_terminologies()),
+        options: RepositoryOptions::default(),
+        violations: Vec::new(),
+        unchecked: Vec::new(),
+        unverified_provenance: opt.unverified_provenance().to_vec(),
+        unmerged_depth: 0,
+    };
+    run(opt.archetype(), root, &mut ctx);
     ctx.finish()
 }
 
@@ -449,6 +477,7 @@ pub fn validate_with_repository(
 ) -> ArchetypeReport {
     let mut ctx = Ctx {
         repository: Some(repository),
+        component_terminologies: None,
         options,
         violations: Vec::new(),
         unchecked: Vec::new(),
@@ -602,6 +631,7 @@ fn walk_attribute_tuple(
     let column_verdict = |primitive: &CPrimitiveObject, value: Node<'_>| -> TupleVerdict {
         let mut scratch = Ctx {
             repository: ctx.repository,
+            component_terminologies: ctx.component_terminologies,
             options: ctx.options,
             violations: Vec::new(),
             unchecked: Vec::new(),
@@ -1290,6 +1320,16 @@ fn walk_archetype_root(
     path: &str,
     ctx: &mut Ctx<'_>,
 ) {
+    if let Some(terminology) = ctx
+        .component_terminologies
+        .and_then(|map| map.get(filled.archetype_ref()))
+        && let Ok(filler_id) = filled.archetype_ref().parse::<ArchetypeHrid>()
+    {
+        let component = Archetype::from_component_root(filler_id, filled, terminology.clone());
+        walk_complex(&component, component.definition(), node, path, ctx);
+        return;
+    }
+
     let Some(repository) = ctx.repository else {
         ctx.unchecked(
             path,
@@ -1726,6 +1766,7 @@ mod tests {
             let time = DvDateTime::new(time).unwrap();
             let mut ctx = Ctx {
                 repository: None,
+                component_terminologies: None,
                 options: RepositoryOptions::default(),
                 violations: Vec::new(),
                 unchecked: Vec::new(),
@@ -1753,6 +1794,7 @@ mod tests {
             let width = DvDuration::new(width).unwrap();
             let mut ctx = Ctx {
                 repository: None,
+                component_terminologies: None,
                 options: RepositoryOptions::default(),
                 violations: Vec::new(),
                 unchecked: Vec::new(),

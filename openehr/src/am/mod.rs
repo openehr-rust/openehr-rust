@@ -27,7 +27,7 @@
 //! | Merging a specialised archetype with its parent | `K15.12`, `K15.13`, `K15.43` | **here** ([`flatten()`]); what it cannot merge is refused, so `K15.11` is still open |
 //! | Regular expressions, and which archetypes a slot lets in | `K15.45`, `K15.46` | **here** (`validate`), for the forms cADL lists |
 //! | Merging one with its whole lineage, taken from a repository | `K15.44` | **here** ([`flatten_with_repository`]) |
-//! | Template expansion, operational templates | `K15.14`–`K15.17` | not implemented |
+//! | Template expansion, operational templates | `K15.14`–`K15.17`, `K15.51` | partial — [`expand_template`] and [`OperationalTemplate`] expand a template archetype with lineage and `C_ARCHETYPE_ROOT` fillers into a self-contained OPT2 validated offline by [`validate_against_opt`]; ADL 2 `template` files and OPT 1.4 XML (`K15.16`) remain open |
 //! | Validating data against an archetype | `K15.18`–`K15.23` | **here** (`validate`) |
 //! | Retrieval, CKM included | `K15.24`–`K15.27` | **here** (`repository`, `validate`) |
 //! | Which nodes need a term, and what is left undecided | `K15.36` | **here** ([`Archetype::undefined_codes`]) |
@@ -129,6 +129,7 @@ mod rm_overlay;
 mod rules;
 mod sections;
 mod slot;
+mod template;
 mod terminology;
 mod validate;
 
@@ -158,10 +159,11 @@ pub use sections::{
     ResourceLanguages, TranslationDetails, parse_component_terminologies, parse_language,
     parse_terminology,
 };
+pub use template::{OperationalTemplate, TemplateError, expand_template};
 pub use terminology::{ArchetypeTerminology, TermDefinition};
 pub use validate::{
     ArchetypeReport, ArchetypeViolation, RepositoryOptions, Unchecked, validate_against_archetype,
-    validate_with_repository,
+    validate_against_opt, validate_with_repository,
 };
 
 /// The openEHR Archetype Model release these types are modelled against

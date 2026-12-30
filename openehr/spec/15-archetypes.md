@@ -20,7 +20,7 @@ and never a pass. A partial constraint engine is still prohibited. What changed
 is that the refusal now lives inside an implementation instead of standing in
 for one.
 
-**34 are implemented, and 13 of the 50 archetype requirements are not**
+**34 are implemented, and 13 of the 51 archetype requirements are not**
 (`K15.32`–`K15.47` were each satisfied in the change that added them).
 `K15.1`–`K15.4` — the AOM2 object model — landed as `openehr::am` on
 2026-08-26; `K15.18`–`K15.23` — validating a Reference Model instance against
@@ -569,6 +569,24 @@ before the code does.
   check that every overlay narrows the archetype it applies to, and MUST refuse
   a template that widens one. The narrowing direction is the property that makes
   an operational template safe to validate against at all.
+
+- **K15.51** `am::expand_template` MUST expand a template `Archetype` against
+  an `ArchetypeRepository` into a self-contained `OperationalTemplate` (OPT2,
+  `K15.14`, `K15.15`, `K15.17`). Expansion MUST flatten the template with its
+  full lineage (refusing any widening overlay, `K15.17`), expand internal
+  `use_node` proxies inline, strip prohibited attributes (`existence matches
+  {0}`), prohibited objects (`occurrences matches {0}`), closed
+  `ARCHETYPE_SLOT`s, and `sibling_order` markers, and recursively resolve every
+  `C_ARCHETYPE_ROOT` filler through the repository, embedding its constraint
+  tree and gathering its flattened `ArchetypeTerminology` into
+  `component_terminologies`. Cycles, RM type mismatches, unverified provenance
+  without caller opt-in (`K15.26`), and fillers carrying rules, root
+  `attribute_tuples`, or inline attribute overlays MUST be refused with
+  `TemplateError`. `OperationalTemplate` MUST round-trip through JSON
+  (`K15.15`), and `am::validate_against_opt` MUST validate records offline
+  against embedded fillers and their `component_terminologies` (`K15.23`),
+  reporting any filler whose terminology is absent as *unchecked* (`K15.20`).
+  Added 2026-12-30.
 
 ## 15.5 Validating data against an archetype
 

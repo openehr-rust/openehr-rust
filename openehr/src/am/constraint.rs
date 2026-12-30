@@ -1594,12 +1594,12 @@ pub struct CArchetypeRoot {
     /// is retrieval (`K15.24`) — `crate::am::validate::validate_with_repository`
     /// does it, given an `ArchetypeRepository`; this type only carries the
     /// reference, since building one does not require reaching a repository.
-    archetype_ref: String,
+    pub(super) archetype_ref: String,
     /// See [`CComplexObject`]'s field of the same name: `None` is inferred,
     /// not absent (`A-71`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) occurrences: Option<MultiplicityInterval>,
-    attributes: Vec<CAttribute>,
+    pub(super) attributes: Vec<CAttribute>,
     /// `C_OBJECT.sibling_order`. See [`CObject::sibling_order`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) sibling_order: Option<SiblingOrder>,
@@ -1697,6 +1697,12 @@ impl CArchetypeRoot {
     #[must_use]
     pub fn archetype_ref(&self) -> &str {
         &self.archetype_ref
+    }
+
+    /// The RM class constrained by this filled slot.
+    #[must_use]
+    pub fn rm_type_name(&self) -> &str {
+        &self.rm_type_name
     }
 
     /// This node's identifier, if it has one.

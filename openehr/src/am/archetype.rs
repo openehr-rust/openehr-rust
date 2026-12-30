@@ -235,6 +235,42 @@ impl Archetype {
         Ok(flat)
     }
 
+    /// Replaces the definition with an operational-template form whose
+    /// `C_ARCHETYPE_ROOT` fillers carry already-validated component subtrees.
+    pub(super) fn into_operational_form(mut self, definition: CComplexObject) -> Self {
+        self.flattened = true;
+        self.definition = definition;
+        self
+    }
+
+    /// Builds a flat component archetype from an expanded `C_ARCHETYPE_ROOT`
+    /// and its embedded `ArchetypeTerminology` for offline OPT2 validation.
+    pub(super) fn from_component_root(
+        archetype_id: ArchetypeHrid,
+        root: &crate::am::CArchetypeRoot,
+        terminology: ArchetypeTerminology,
+    ) -> Self {
+        Self {
+            archetype_id,
+            parent_archetype_id: None,
+            adl_version: None,
+            rm_release: None,
+            is_template: false,
+            flattened: true,
+            definition: CComplexObject {
+                rm_type_name: root.rm_type_name().to_owned(),
+                node_id: root.node_id().map(ToOwned::to_owned),
+                occurrences: root.occurrences().cloned(),
+                attributes: root.attributes.clone(),
+                attribute_tuples: Vec::new(),
+                sibling_order: None,
+            },
+            terminology,
+            rm_overlay: None,
+            rules: Vec::new(),
+        }
+    }
+
     /// Attaches authoring-tool visibility/aliasing statements
     /// (`org.openehr.am.aom2.archetype.adoc`'s `rm_overlay`). See
     /// [`RmOverlay`]'s own module documentation for what reads it — nothing
