@@ -5,12 +5,13 @@ How the four openEHR command-line tools (`openehr-aql`, `openehr-archetype`,
 are offered through [winget](https://learn.microsoft.com/windows/package-manager/),
 the Windows Package Manager.
 
-Status: not yet published in `microsoft/winget-pkgs`. The `0.20.1` manifests
-are attached to the [`v0.20.1` release](https://github.com/openehr-rust/openehr-rust/releases/tag/v0.20.1),
-validated and tested with `winget validate`, `winget install --manifest`, and
-`winget uninstall` on Windows x64
-([run 52120919950](https://github.com/openehr-rust/openehr-rust/actions/runs/52120919950)),
-and staged on [`joelparkerhenderson/winget-pkgs` branch `openehr-rust.openehr-0.20.1`](https://github.com/joelparkerhenderson/winget-pkgs/tree/openehr-rust.openehr-0.20.1/manifests/o/openehr-rust/openehr/0.20.1)
+Status: not yet published in `microsoft/winget-pkgs`. The `0.21.0` manifests
+are attached to the [`v0.21.0` release](https://github.com/openehr-rust/openehr-rust/releases/tag/v0.21.0)
+and validated and tested with `winget validate`, `winget install --manifest`,
+and `winget uninstall` on Windows x64
+([run 52646139437](https://github.com/openehr-rust/openehr-rust/actions/runs/52646139437)).
+The earlier `0.20.1` manifests remain staged on
+[`joelparkerhenderson/winget-pkgs` branch `openehr-rust.openehr-0.20.1`](https://github.com/joelparkerhenderson/winget-pkgs/tree/openehr-rust.openehr-0.20.1/manifests/o/openehr-rust/openehr/0.20.1)
 awaiting pull-request submission and review.
 
 ## Rules

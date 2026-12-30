@@ -1981,6 +1981,11 @@ an external system is listed separately below.
       - [x] 2026-12-29, nested `use_node` expansion inside excluded targets
         (`openehr/src/am/flatten.rs`). Of 10 mutants, eight were caught and
         two did not compile. None survived or timed out.
+      - [x] 2026-12-30, `component_terminologies` (`lib:K15.48`),
+        `openehr-archetype` integration, restated `use_node` flattening
+        (`lib:K15.43`), and `parse_adl2` (`lib:K15.49`). `openehr`: 7 + 5 + 22
+        = 34 mutants (27 caught, 7 unviable); `openehr-archetype`: 12 mutants
+        (8 caught, 4 unviable). None survived or timed out.
 - [ ] **Reply on issue #3** (the FerroEHR author), open since 2026-09-01; the
       last comment is the owner's. — **S**, owner
 
@@ -2711,10 +2716,12 @@ Follow-up on PRs #46–#84 and subsequent releases.
 - [x] **ADL 2 annotations** (`lib:K15.47`, `FC6b`). 2026-12-29. The library
       reads documentary annotations by language, path and tag. The builder
       keeps each metadata refusal and detects repeated sections.
-- [ ] **The rest of an ADL 2 file** (`K15.5`), including `rules`,
-      `component_terminologies` and `template` files (`description` was done 2026-12-24, `K15.37`; ordering markers
-      too, `K15.40`). The largest groups still refused are the ADL 1.5 forms
-      (`openehr/spec/corpus.md`, run 15). — **M**
+- [ ] **The rest of an ADL 2 file** (`K15.5`), including `rules` and `template`
+      files (`description` was done 2026-12-24, `K15.37`; ordering markers too,
+      `K15.40`; `annotations`, `K15.47`, 2026-12-29; `component_terminologies`,
+      `K15.48`, and whole-file `parse_adl2`, `K15.49`, 2026-12-30). The largest
+      groups still refused are the ADL 1.5 forms (`openehr/spec/corpus.md`,
+      run 15). — **M**
 - [x] **Containers with no written `cardinality`** (`K15.39`). 2026-12-24: the
       parser knows openEHR's containers, and the 25 corpus files refused as
       `VACSO` build. `openehr-assets/tests/rm_containers.rs` checks the table

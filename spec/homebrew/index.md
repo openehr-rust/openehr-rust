@@ -5,10 +5,10 @@ How the four openEHR command-line tools (`openehr-aql`, `openehr-archetype`,
 are offered through [Homebrew](https://brew.sh/).
 
 Status: published in [`openehr-rust/homebrew-tap`](https://github.com/openehr-rust/homebrew-tap)
-at `0.20.1` ([release `openehr-0.20.1`](https://github.com/openehr-rust/homebrew-tap/releases/tag/openehr-0.20.1)),
+at `0.21.0` ([release `openehr-0.21.0`](https://github.com/openehr-rust/homebrew-tap/releases/tag/openehr-0.21.0)),
 with `brew install --force-bottle` and `brew test` verified across Apple
 Silicon macOS, Intel macOS, ARM64 Linux, and x86_64 Linux
-([run 52120792933](https://github.com/openehr-rust/homebrew-tap/actions/runs/52120792933)).
+([run 52693360362](https://github.com/openehr-rust/homebrew-tap/actions/runs/52693360362)).
 
 ## Rules
 

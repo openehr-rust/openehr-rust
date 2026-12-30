@@ -21,7 +21,11 @@ publish a crate with an open finding against its claims (`W0.21`).
 
 **Published 2026-12-29.** All eight publishable crates are live at **0.21.0** on crates.io.
 The registry returned 0.21.0 as the maximum version and a verified archive
-checksum for each crate. All eight came from `1fbf19f`
+checksum for each crate. docs.rs built all eight (`doc_status: true`, read
+2026-12-30). Eight CycloneDX SBOMs (`--target all`, local paths scrubbed) and
+three Winget manifests are attached to the
+[`v0.21.0` GitHub release](https://github.com/openehr-rust/openehr-rust/releases/tag/v0.21.0).
+All eight came from `1fbf19f`
 ([CI run 52612461616](https://github.com/openehr-rust/openehr-rust/actions/runs/52612461616)),
 the seven after `openehr` under the [publish-age waiver](../spec/audit.md#publish-age-waivers).
 A minor release: see the [changelog](../CHANGELOG.md).
