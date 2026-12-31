@@ -171,7 +171,10 @@ before the code does.
 - **K15.41** **A node of a record MUST be checked against the constraint that is
   meant for it.**
 
-  - A node with the code of a constraint is checked against that one.
+  - A node with the code of a constraint is checked against that one. Siblings in
+    an OPT 1.4 may share a code, told apart by their names. Each MUST then be
+    tried as for a data value below, and each keeps its own count (`A-194`, added
+    2026-12-31).
   - The root of an archetype carries that archetype's identifier in place of a
     code ([Architecture Overview](https://specifications.openehr.org/releases/BASE/latest/architecture_overview.html),
     *Archetype-enabling of Reference Model Data*). It MUST be matched to a filled
@@ -611,15 +614,40 @@ before the code does.
   document into an `IngestedOpt14` holding the `template_id`, the converted
   `OperationalTemplate`, and `ConversionProvenance` (`source_syntax:
   "OPT 1.4 XML"`, lowercase SHA-256 hex `source_digest` of the exact input
-  text, and conversion steps applied, `K15.8`, `K15.16`). The XML reader MUST
-  cap element nesting at 64 (`K15.34`), decode standard XML entities, and
-  convert `C_COMPLEX_OBJECT`, `C_SINGLE_ATTRIBUTE`, `C_MULTIPLE_ATTRIBUTE`,
-  `C_ARCHETYPE_ROOT` (gathering embedded `<term_definitions>` into
-  `component_terminologies`), `ARCHETYPE_SLOT`, and `C_PRIMITIVE_OBJECT`
-  (`C_STRING`, `C_INTEGER`, `C_REAL`, `C_BOOLEAN`). Unsupported `xsi:type`
-  kinds (such as `C_DV_QUANTITY`, `C_DV_ORDINAL`, `C_CODE_PHRASE`), `<rules>`,
-  and malformed XML MUST be refused by name at their byte offsets (`K15.9`,
-  `K15.16`). Added 2026-12-30.
+  text, and what the conversion changed or left out, `K15.8`, `K15.16`). The
+  shape it reads is openEHR's ITS-XML: `Template.xsd`, `OpenehrProfile.xsd` and
+  `Archetype.xsd`. Added 2026-12-30, rewritten 2026-12-31 (`A-193`).
+
+  **Everything a template states MUST be converted exactly, carried and reported
+  unchecked, or refused by name at its byte offset (`K15.9`).** An element the
+  reader does not know MUST be refused, since it may be a constraint. What
+  constrains no record (the description, annotations, view, template defaults)
+  is left out, and the provenance MUST say so.
+
+  | OPT 1.4 | Becomes |
+  | --- | --- |
+  | `C_COMPLEX_OBJECT`, `C_PRIMITIVE_OBJECT` and the eight primitives | the same in AOM2 |
+  | `C_ARCHETYPE_ROOT` | the same, its terms and bindings in `component_terminologies`. An archetype embedded twice has one terminology: the first words for a code are kept and the provenance names the code |
+  | `C_CODE_PHRASE` | a `CODE_PHRASE` whose terminology and codes are both constrained. A terminology named without a version is any version of it |
+  | `C_DV_QUANTITY`, `C_DV_ORDINAL`, `C_DV_SCALE` | one alternative for each list entry, so that a range is held to its own unit and a value to its own symbol |
+  | `C_CODE_REFERENCE`, `CONSTRAINT_REF`, a `C_DV_QUANTITY` that names only a property | carried, and unchecked: another artefact says what they allow (`K15.22`) |
+  | `ARCHETYPE_SLOT` | the same, for assertions of the form `archetype_id/value matches {/…/}` |
+  | anything else | refused |
+
+  Three things ADL 1.4 says mean otherwise in AOM2, and a copy would change the
+  verdict:
+
+  - `occurrences` under a single-valued attribute has no meaning of its own: "this
+    is already defined by the attribute `existence`" (ADL 1.4, *Occurrences*). It
+    MUST be left out, but for `0..0`, which prohibits.
+  - Every assertion of a slot "must be met" (ADL 1.4, *Archetype Slots*). ADL 2
+    binds a pair only (`K15.46`), so an `include` alone MUST gain an `exclude` of
+    everything, and an `exclude` alone an `include` of everything.
+  - An open list of strings (`list_open`) forbids nothing.
+
+  The XML reader MUST cap element nesting at 64, decode the entities XML defines
+  and character references, and refuse a document type declaration and malformed
+  XML.
 
 ## 15.5 Validating data against an archetype
 

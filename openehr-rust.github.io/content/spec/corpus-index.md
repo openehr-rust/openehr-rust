@@ -87,6 +87,7 @@ A reverse index from a requirement or finding id to where [`corpus.md`](corpus.m
 | `A-148` | `corpus.md` | Run 9 — 2026-12-17, the duration pattern with a range (`A-148`) | `\|>=PT0S\|`, which no temporal interval read either. Both are fixed (`A-148`): |
 | `A-149` | `corpus.md` | Run 10 — 2026-12-17, unwrapped temporal intervals (`A-149`) | - Crate: run 9's tree plus `A-149`. |
 | `A-150` | `corpus.md` | Run 11 — 2026-12-17, generic RM types (`A-150`) | - Crate: run 10's tree plus `A-150`. |
+| `A-150` | `corpus.md` | Run 23 — 2026-12-31, OPT 1.4 templates and their records (`K15.53`, `A-193`, `A-194`) | Unchecked \| 2 \| `DV_INTERVAL<DV_DATE_TIME>` (`A-150`), and a time pattern |
 | `A-151` | `json_corpus.md` | Run 1 — 2026-09-05 | 5. **`Periodic_validity`**: examined in run 2, `A-151` (2 files). |
 | `A-151` | `json_corpus.md` | Run 2 — 2026-12-17, regression check after three months | `Periodic_validity` \| 2 \| `interval_partial_date.json` and `my_spanish_template_v0_COMPOSITION_EX... |
 | `A-151` | `json_corpus.md` | Run 3 — 2026-12-19, a second corpus: `ehrbase/integration-tests` | `Periodic_validity` \| 33 \| Every one declares `period: PT0S` on an `OBSERVATION`'s history \| **`A... |
@@ -120,6 +121,7 @@ A reverse index from a requirement or finding id to where [`corpus.md`](corpus.m
 | `A-172` | `corpus.md` | Run 13 — 2026-12-24, descriptions (`K15.37`) | - Crate: 0.17.0 plus `K15.35`–`K15.37` and `A-170`–`A-172`. |
 | `A-187` | `corpus.md` | Run 20 — 2026-12-29, optional alternatives (`K15.43`) | `CLUSTER.move-joint` and `CLUSTER.move-spine` \| Still refused. Each redirects a `use_node` to a d... |
 | `A-189` | `corpus.md` | Run 22 — 2026-12-29, redefined reference targets | referenced object with a separate local count (`A-189`). |
+| `A-194` | `corpus.md` | Run 23 — 2026-12-31, OPT 1.4 templates and their records (`K15.53`, `A-193`, `A-194`) | The run found `A-194`: before it was fixed, `ips_canonical.json` had 26 violations, |
 | `W-40` | `corpus.md` | Run 18 — 2026-12-29, per-file regression check | runners' verdicts. After the input handling fix (`W-40`), a fresh checkout |
 | `W-40` | `json_corpus.md` | Run 4 — 2026-12-29, SDK regression check | the input handling fix (`W-40`). Fourteen parsed cleanly, 15 parsed with |
 | `D3.7a` | `json_corpus.md` | Run 1 — 2026-09-05 | `Value_is_rubric` \| 1 \| `my_spanish_template_v0_COMPOSITION_EXAMPLE.json`, declared `language: es... |

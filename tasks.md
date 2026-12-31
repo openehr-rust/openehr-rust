@@ -68,7 +68,7 @@ Each row records the gap at intake. The dated tasks below track subsequent work.
 | **Runs in sixty seconds**: `podman compose up`, a Codespace, a hosted sandbox with Swagger, and a *correct* quickstart | #9, #10, #11, #13, #21 | `Containerfile`, compose file, and devcontainer exist and are verified (`curl /openehr/v1/metadata` → 200); no OpenAPI document yet, and `openehr-axa` is still `publish = false`, SQLite-only |
 | **A REST surface tools can talk to**: ITS-REST 1.1.0, AQL over HTTP, templates, EHR_STATUS, an admin scheme — openEHR Explorer added FerroEHR as a server type within three days | #1, #21 | Eleven endpoints: EHR, contribution, composition commit/read/history/vread, one index search. No `/query/aql`, no template endpoints, no `EHR_STATUS`, `DELETE` answers `501` |
 | **AQL that executes** | #1 | AQL is parsed and statically checked and **not executed** — a deliberate rule (`S1.5`, reaffirmed `K15.29`) that a CDR reader will read as the headline gap |
-| **Templates**: OPT 1.4, ADL 2.4, WebTemplate, FLAT/STRUCTURED, validated at upload | #1 | AOM2 types, `am::validate` against an in-memory archetype, and a `definition`-only cADL reader (`A-40`, `A-62`–`A-69`). No OPT, no template, no ADL 1.4 body |
+| **Templates**: OPT 1.4, ADL 2.4, WebTemplate, FLAT/STRUCTURED, validated at upload | #1 | AOM2 types, `am::validate`, whole ADL 2 files, template expansion, and OPT 1.4 read into OPT2 (`K15.49`–`K15.53`), which reads 71 of EHRbase's 75 test templates. No WebTemplate or FLAT, and nothing is validated at upload or commit |
 | **Strict readers and typed errors**: undeclared/duplicate JSON keys refused, every error naming path and rule | #1, #21 | Constructors validate and `validate()` runs on JSON ingress (`lib:A-23`); duplicate keys **are** already refused (`serde`'s own derived behavior, unconditionally). Undeclared keys are not — and a stated posture already exists, the opposite way: `J9.9` requires ignoring them, deliberately, for forward compatibility with future openEHR minor releases |
 | **One edition, security included**: RBAC/ABAC, ATNA audit, multi-tenancy all in the open-source build | #18 | Tamper-evident audit chain, PHI redaction, PASETO auth; no RBAC, no read audit at the store (`db:D-04`), no SBOM, no TLS statement |
 | **Upstreaming spec defects** — SEC asked for the 228 inconsistencies rather than let them be discarded | #18, #19 | This repository adjudicates spec silences inside its audit registers and has reported none of them upstream |
@@ -562,6 +562,13 @@ an external system is listed separately below.
       and — if `OPT 1.4` — the same XML-dependency decision the `regex`
       item already stands on, for a different crate. Re-sized **XL**;
       recorded in `plan.md` §Open decisions.
+
+      **Reading is done, 2026-12-31** (`K15.53`, `lib:A-193`). OPT 1.4 is
+      converted to AOM2 by `am::parse_opt14_xml`, with a small XML reader of
+      its own and no new dependency. 71 of the 75 templates in EHRbase's SDK
+      are read ([corpus run 23](openehr/spec/corpus.md)). **What remains** is
+      this item's second half: keep a template at upload, and refuse a
+      composition it does not admit at commit.
 - [x] **`is_modifiable` at commit, order-independent.** Thread #5/#6 found
       the sequencing bug and #6 published the adjudication with spec
       citations (FerroEHR's own tracker, `#2673`; the `versions` List-vs-Set

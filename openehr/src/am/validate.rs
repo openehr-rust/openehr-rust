@@ -805,8 +805,15 @@ fn walk_attribute(
         );
     }
     for (index, alternative) in alternatives.iter().enumerate() {
+        // Siblings that share a code each have their own count (`A-194`).
+        let shares_its_code = |id: &str| {
+            let same = alternatives.iter().filter(|a| a.node_id() == Some(id));
+            same.count() > 1
+        };
         let count = match alternative.node_id() {
-            Some(id) if !alternative.is_excluded() => including_redefinitions(id),
+            Some(id) if !alternative.is_excluded() && !shares_its_code(id) => {
+                including_redefinitions(id)
+            }
             _ => Count::of(&assignments, |&at| at == index),
         };
         let node_path = match alternative.node_id() {
@@ -978,9 +985,12 @@ fn candidates(alternatives: &[CObject], node: Node<'_>) -> Candidates {
             ..Candidates::default()
         };
     };
-    if let Some(at) = alternatives.iter().position(|a| a.node_id() == Some(id)) {
+    // AOM2 gives siblings different codes. An OPT 1.4 need not: a node renamed
+    // twice is two siblings with one code, told apart by their names (`A-194`).
+    let coded = those(&|alternative| alternative.node_id() == Some(id));
+    if !coded.is_empty() {
         return Candidates {
-            matched: vec![at],
+            matched: coded,
             ..Candidates::default()
         };
     }
