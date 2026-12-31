@@ -413,7 +413,9 @@ before the code does.
   `not`), comparisons (`=`, `/=`, `!=`, `<`, `<=`, `>`, `>=`), arithmetic
   (`+`, `-`, `*`, `/`, `%`, `^`), `exists`, quantifiers (`for_all`,
   `there_exists`), paths, variables, constants, literals, and function calls,
-  with nesting bounded to 64 (`K15.34`). Parsed rules MUST round-trip
+  with nesting bounded to 64 (`K15.34`). The bound is on the tree: each operator of
+  a chain such as `1 + 1 + 1` is a level, a call is two, and the parameters of a
+  type are bounded too (`A-201`). Parsed rules MUST round-trip
   losslessly in `Archetype` JSON (`K15.3`). Unimplemented constructs such as
   `matches` constraint expressions MUST be refused by name at their byte offset
   (`K15.6`, `K15.7`). While rule evaluation (`K15.10`) is unimplemented,

@@ -248,18 +248,13 @@ fn is_path_char(b: u8) -> bool {
     b.is_ascii_alphanumeric() || matches!(b, b'/' | b'_' | b'-' | b'.' | b'[' | b']')
 }
 
-/// Whether `/` at `pos` begins an archetype path rather than a division operator.
-fn starts_path(bytes: &[u8], pos: usize, prev: Option<&Tok>) -> bool {
-    if bytes.get(pos + 1).is_none_or(|&b| !is_ident_start(b)) {
-        return false;
-    }
-    !matches!(
-        prev,
-        Some(Tok::Int(_) | Tok::Real(_) | Tok::Var(_) | Tok::Path(_) | Tok::RParen | Tok::Ident(_))
-    ) || matches!(
-        prev,
-        Some(Tok::Ident(word))
-            if matches!(
+/// Whether a `/` with `after` behind it begins an archetype path rather than a
+/// division operator.
+fn starts_path(after: &str, prev: Option<&Tok>) -> bool {
+    let named = after.bytes().next().is_some_and(is_ident_start);
+    named
+        && match prev {
+            Some(Tok::Ident(word)) => matches!(
                 word.as_str(),
                 "and"
                     | "or"
@@ -271,288 +266,306 @@ fn starts_path(bytes: &[u8], pos: usize, prev: Option<&Tok>) -> bool {
                     | "for_all"
                     | "there_exists"
                     | "matches"
-            )
-    )
+            ),
+            Some(Tok::Int(_) | Tok::Real(_) | Tok::Var(_) | Tok::Path(_) | Tok::RParen) => false,
+            _ => true,
+        }
 }
 
-fn lex_string(source: &str, bytes: &[u8], i: &mut usize) -> Result<Tok, RuleError> {
-    let start = *i;
-    *i += 1;
+/// `text` before and after the first byte that `keep` refuses.
+fn split_while(text: &str, keep: impl Fn(u8) -> bool) -> (&str, &str) {
+    let end = text.bytes().position(|b| !keep(b)).unwrap_or(text.len());
+    text.split_at(end)
+}
+
+/// The string that `body`, which follows a quote at `at`, begins with.
+fn lex_string(body: &str, at: usize) -> Result<(Tok, &str), RuleError> {
     let mut text = String::new();
-    while *i < bytes.len() && bytes[*i] != b'"' {
-        if bytes[*i] == b'\\' {
-            *i += 1;
-            let Some(&esc) = bytes.get(*i) else {
-                return Err(RuleError::at(start, "unterminated string literal"));
-            };
-            match esc {
-                b'"' => text.push('"'),
-                b'\\' => text.push('\\'),
-                b'n' => text.push('\n'),
-                b't' => text.push('\t'),
-                _ => {
+    let mut chars = body.char_indices();
+    while let Some((_, c)) = chars.next() {
+        text.push(match c {
+            '"' => return Ok((Tok::Str(text), chars.as_str())),
+            '\\' => match chars.next() {
+                Some((_, c @ ('"' | '\\'))) => c,
+                Some((_, 'n')) => '\n',
+                Some((_, 't')) => '\t',
+                Some((index, c)) => {
                     return Err(RuleError::at(
-                        *i,
-                        format!("unsupported escape `\\{}`", char::from(esc)),
+                        at + 1 + index,
+                        format!("unsupported escape `\\{c}`"),
                     ));
                 }
-            }
-            *i += 1;
-        } else {
-            let ch = source[*i..].chars().next().unwrap_or('\0');
-            text.push(ch);
-            *i += ch.len_utf8();
-        }
+                None => break,
+            },
+            c => c,
+        });
     }
-    if *i >= bytes.len() {
-        return Err(RuleError::at(start, "unterminated string literal"));
-    }
-    *i += 1;
-    Ok(Tok::Str(text))
+    Err(RuleError::at(at, "unterminated string literal"))
 }
 
-fn lex_number(source: &str, bytes: &[u8], i: &mut usize) -> Result<Tok, RuleError> {
-    let start = *i;
-    while *i < bytes.len() && bytes[*i].is_ascii_digit() {
-        *i += 1;
-    }
-    if bytes.get(*i) == Some(&b'.') && bytes.get(*i + 1).is_some_and(u8::is_ascii_digit) {
-        *i += 1;
-        while *i < bytes.len() && bytes[*i].is_ascii_digit() {
-            *i += 1;
+fn lex_number(text: &str, at: usize) -> Result<(Tok, &str), RuleError> {
+    let (whole, after) = split_while(text, |b| b.is_ascii_digit());
+    if let Some(fraction) = after.strip_prefix('.') {
+        let (digits, rest) = split_while(fraction, |b| b.is_ascii_digit());
+        if !digits.is_empty() {
+            return Ok((Tok::Real(format!("{whole}.{digits}")), rest));
         }
-        Ok(Tok::Real(source[start..*i].to_owned()))
-    } else {
-        let value = source[start..*i]
-            .parse::<i64>()
-            .map_err(|_| RuleError::at(start, "integer literal out of range"))?;
-        Ok(Tok::Int(value))
     }
+    let value = whole
+        .parse()
+        .map_err(|_| RuleError::at(at, "integer literal out of range"))?;
+    Ok((Tok::Int(value), after))
 }
 
-fn lex_one(
-    source: &str,
-    bytes: &[u8],
-    i: &mut usize,
+/// Longer spellings come before what they begin with.
+const SYMBOLS: [(&str, Tok); 19] = [
+    (":=", Tok::Assign),
+    ("!=", Tok::Ne),
+    ("/=", Tok::Ne),
+    ("<=", Tok::Le),
+    (">=", Tok::Ge),
+    (":", Tok::Colon),
+    (",", Tok::Comma),
+    ("(", Tok::LParen),
+    (")", Tok::RParen),
+    ("|", Tok::Pipe),
+    ("=", Tok::Eq),
+    ("/", Tok::Slash),
+    ("<", Tok::Lt),
+    (">", Tok::Gt),
+    ("+", Tok::Plus),
+    ("-", Tok::Minus),
+    ("*", Tok::Star),
+    ("%", Tok::Percent),
+    ("^", Tok::Caret),
+];
+
+/// The token `text` begins with, and what follows it, which is always shorter.
+/// `first` is its first character, and `at` where it is.
+fn lex_one<'a>(
+    text: &'a str,
+    first: char,
+    at: usize,
     prev: Option<&Tok>,
-) -> Result<Tok, RuleError> {
-    let start = *i;
-    let tok = match bytes[start] {
-        b':' if bytes.get(start + 1) == Some(&b'=') => {
-            *i += 2;
-            Tok::Assign
-        }
-        b'!' | b'/' if bytes.get(start + 1) == Some(&b'=') => {
-            *i += 2;
-            Tok::Ne
-        }
-        b'<' if bytes.get(start + 1) == Some(&b'=') => {
-            *i += 2;
-            Tok::Le
-        }
-        b'>' if bytes.get(start + 1) == Some(&b'=') => {
-            *i += 2;
-            Tok::Ge
-        }
-        b'/' if starts_path(bytes, start, prev) => {
-            *i += 1;
-            while *i < bytes.len() && is_path_char(bytes[*i]) {
-                *i += 1;
+) -> Result<(Tok, &'a str), RuleError> {
+    let after = &text[first.len_utf8()..];
+    if first == '/' && starts_path(after, prev) {
+        let (path, rest) = split_while(after, is_path_char);
+        return Ok((Tok::Path(format!("/{path}")), rest));
+    }
+    let symbol = SYMBOLS
+        .into_iter()
+        .find_map(|(spelling, tok)| Some((tok, text.strip_prefix(spelling)?)));
+    if let Some(symbol) = symbol {
+        return Ok(symbol);
+    }
+    match first {
+        '"' => lex_string(after, at),
+        '$' => {
+            if !after.bytes().next().is_some_and(is_ident_start) {
+                return Err(RuleError::at(at, "expected variable name after `$`"));
             }
-            Tok::Path(source[start..*i].to_owned())
+            let (name, rest) = split_while(after, is_path_char);
+            Ok((Tok::Var(format!("${name}")), rest))
         }
-        b':' | b',' | b'(' | b')' | b'|' | b'=' | b'/' | b'<' | b'>' | b'+' | b'-' | b'*'
-        | b'%' | b'^' => {
-            *i += 1;
-            match bytes[start] {
-                b':' => Tok::Colon,
-                b',' => Tok::Comma,
-                b'(' => Tok::LParen,
-                b')' => Tok::RParen,
-                b'|' => Tok::Pipe,
-                b'=' => Tok::Eq,
-                b'/' => Tok::Slash,
-                b'<' => Tok::Lt,
-                b'>' => Tok::Gt,
-                b'+' => Tok::Plus,
-                b'-' => Tok::Minus,
-                b'*' => Tok::Star,
-                b'%' => Tok::Percent,
-                _ => Tok::Caret,
-            }
-        }
-        b'"' => return lex_string(source, bytes, i),
-        b'$' => {
-            *i += 1;
-            if bytes.get(*i).is_none_or(|&c| !is_ident_start(c)) {
-                return Err(RuleError::at(start, "expected variable name after `$`"));
-            }
-            while *i < bytes.len() && is_path_char(bytes[*i]) {
-                *i += 1;
-            }
-            Tok::Var(source[start..*i].to_owned())
-        }
-        b'0'..=b'9' => return lex_number(source, bytes, i),
-        c if is_ident_start(c) => {
-            while *i < bytes.len() && is_ident_cont(bytes[*i]) {
-                *i += 1;
-            }
-            let word = &source[start..*i];
+        '0'..='9' => lex_number(text, at),
+        'a'..='z' | 'A'..='Z' | '_' => {
+            let (others, rest) = split_while(after, is_ident_cont);
+            let word = format!("{first}{others}");
             if word == "matches" {
                 return Err(RuleError::at(
-                    start,
+                    at,
                     "matches constraint expressions are not implemented in rules (K15.10)",
                 ));
             }
-            Tok::Ident(word.to_owned())
+            Ok((Tok::Ident(word), rest))
         }
-        _ => {
-            let ch = source[start..].chars().next().unwrap_or('\0');
-            return Err(RuleError::at(start, format!("unexpected character `{ch}`")));
-        }
-    };
-    Ok(tok)
+        _ => Err(RuleError::at(at, format!("unexpected character `{first}`"))),
+    }
 }
 
 fn lex(source: &str) -> Result<Vec<Span>, RuleError> {
-    let bytes = source.as_bytes();
-    let mut i = 0usize;
+    let mut rest = source;
     let mut out: Vec<Span> = Vec::new();
-    while i < bytes.len() {
-        if bytes[i].is_ascii_whitespace() {
-            i += 1;
-            continue;
+    while let Some(first) = rest.chars().next() {
+        if first.is_ascii_whitespace() {
+            rest = rest.trim_ascii_start();
+        } else if rest.starts_with("--") {
+            rest = rest.split_once('\n').map_or("", |(_, after)| after);
+        } else {
+            let offset = source.len() - rest.len();
+            let prev = out.last().map(|span| &span.tok);
+            let (tok, after) = lex_one(rest, first, offset, prev)?;
+            out.push(Span { offset, tok });
+            rest = after;
         }
-        if bytes[i] == b'-' && bytes.get(i + 1) == Some(&b'-') {
-            while i < bytes.len() && bytes[i] != b'\n' {
-                i += 1;
-            }
-            continue;
-        }
-        let offset = i;
-        let prev = out.last().map(|s| &s.tok);
-        let tok = lex_one(source, bytes, &mut i, prev)?;
-        out.push(Span { offset, tok });
     }
     Ok(out)
 }
 
-struct Parser {
-    tokens: Vec<Span>,
-    pos: usize,
+/// How many levels `expr` nests, itself included. A call is two, as it is in JSON,
+/// where the arguments are a list: what is read must read back (`K15.50`).
+fn height(expr: &RuleExpr) -> usize {
+    let below = match expr {
+        RuleExpr::Call { args, .. } => 1 + args.iter().map(height).max().unwrap_or(0),
+        RuleExpr::Unary { expr, .. } => height(expr),
+        RuleExpr::Binary {
+            left: a, right: b, ..
+        }
+        | RuleExpr::ForAll {
+            domain: a, body: b, ..
+        }
+        | RuleExpr::ThereExists {
+            domain: a, body: b, ..
+        } => height(a).max(height(b)),
+        _ => 0,
+    };
+    below + 1
+}
+
+/// Holds the tokens still to be read, so that each step can only shorten them.
+struct Parser<'a> {
+    rest: &'a [Span],
     end_offset: usize,
     depth: usize,
 }
 
-impl Parser {
-    fn peek(&self) -> Option<&Span> {
-        self.tokens.get(self.pos)
+impl Parser<'_> {
+    fn peek(&self) -> Option<&Tok> {
+        self.rest.first().map(|span| &span.tok)
     }
 
-    fn peek_at(&self, delta: usize) -> Option<&Span> {
-        self.tokens.get(self.pos.checked_add(delta)?)
+    /// Whether `tok` comes next, which is then read.
+    fn take(&mut self, tok: &Tok) -> bool {
+        let found = self.peek() == Some(tok);
+        if found {
+            self.next();
+        }
+        found
     }
 
     fn next(&mut self) -> Option<Span> {
-        let span = self.tokens.get(self.pos)?.clone();
-        self.pos += 1;
-        Some(span)
+        let (first, rest) = self.rest.split_first()?;
+        self.rest = rest;
+        Some(first.clone())
     }
 
     fn offset(&self) -> usize {
-        self.peek().map_or(self.end_offset, |s| s.offset)
+        self.rest.first().map_or(self.end_offset, |s| s.offset)
     }
 
     fn enter(&mut self) -> Result<(), RuleError> {
         if self.depth >= MAX_DEPTH {
-            return Err(RuleError::at(
-                self.offset(),
-                "rule expression nesting exceeds limit of 64",
-            ));
+            return Err(too_deep(self.offset()));
         }
         self.depth += 1;
         Ok(())
     }
 
-    fn leave(&mut self) {
+    const fn leave(&mut self) {
         self.depth -= 1;
     }
 
-    fn parse_statement(&mut self) -> Result<RuleStatement, RuleError> {
-        // Variable declaration (`$x: Type [:= expr]`) or assignment (`$x := expr`).
-        if let Some(Span {
-            tok: Tok::Var(var), ..
-        }) = self.peek().cloned()
-        {
-            match self.peek_at(1).map(|s| &s.tok) {
-                Some(Tok::Assign) => {
-                    self.pos += 2;
-                    let expr = self.parse_implies()?;
-                    return Ok(RuleStatement::Assignment {
-                        variable: var,
-                        expr,
-                    });
-                }
-                Some(Tok::Colon) => {
-                    self.pos += 2;
-                    let type_id = self.parse_type_id()?;
-                    let value = if matches!(self.peek().map(|s| &s.tok), Some(Tok::Assign)) {
-                        self.pos += 1;
-                        Some(self.parse_implies()?)
-                    } else {
-                        None
-                    };
-                    return Ok(RuleStatement::Declaration {
-                        variable: var,
-                        type_id,
-                        value,
-                    });
-                }
-                _ => {}
-            }
+    /// `expr`, unless it nests too deep. A chain of operators nests without any
+    /// recursion here, and every later use of the tree would recurse into it.
+    fn built(&self, expr: RuleExpr) -> Result<RuleExpr, RuleError> {
+        if height(&expr) > MAX_DEPTH {
+            return Err(too_deep(self.offset()));
         }
+        Ok(expr)
+    }
 
-        // Optional assertion tag (`Tag: expr`).
-        let tag = if let Some(Span {
-            tok: Tok::Ident(name),
-            ..
-        }) = self.peek().cloned()
-            && matches!(self.peek_at(1).map(|s| &s.tok), Some(Tok::Colon))
-        {
-            self.pos += 2;
-            Some(name)
-        } else {
-            None
+    fn binary(
+        &self,
+        op: RuleBinaryOp,
+        left: RuleExpr,
+        right: RuleExpr,
+    ) -> Result<RuleExpr, RuleError> {
+        self.built(RuleExpr::Binary {
+            op,
+            left: Box::new(left),
+            right: Box::new(right),
+        })
+    }
+
+    /// Operands joined by left-associative operators of one precedence.
+    fn chain(
+        &mut self,
+        operand: fn(&mut Self) -> Result<RuleExpr, RuleError>,
+        operator: fn(&Tok) -> Option<RuleBinaryOp>,
+    ) -> Result<RuleExpr, RuleError> {
+        let mut left = operand(self)?;
+        while let Some(op) = self.peek().and_then(operator) {
+            self.next();
+            let right = operand(self)?;
+            left = self.binary(op, left, right)?;
+        }
+        Ok(left)
+    }
+
+    fn parse_statement(&mut self) -> Result<RuleStatement, RuleError> {
+        // Two tokens tell the kinds apart: `$x :=`, `$x: Type [:= …]`, `Tag: …`.
+        let (first, second, rest) = match self.rest {
+            [first, second, rest @ ..] => (&first.tok, &second.tok, rest),
+            _ => (&Tok::Pipe, &Tok::Pipe, self.rest),
         };
-        let expr = self.parse_implies()?;
-        Ok(RuleStatement::Assertion { tag, expr })
+        match (first, second) {
+            (Tok::Var(variable), Tok::Assign) => {
+                self.rest = rest;
+                Ok(RuleStatement::Assignment {
+                    variable: variable.clone(),
+                    expr: self.parse_implies()?,
+                })
+            }
+            (Tok::Var(variable), Tok::Colon) => {
+                self.rest = rest;
+                let type_id = self.parse_type_id()?;
+                let value = if self.take(&Tok::Assign) {
+                    Some(self.parse_implies()?)
+                } else {
+                    None
+                };
+                Ok(RuleStatement::Declaration {
+                    variable: variable.clone(),
+                    type_id,
+                    value,
+                })
+            }
+            (Tok::Ident(name), Tok::Colon) => {
+                self.rest = rest;
+                Ok(RuleStatement::Assertion {
+                    tag: Some(name.clone()),
+                    expr: self.parse_implies()?,
+                })
+            }
+            _ => Ok(RuleStatement::Assertion {
+                tag: None,
+                expr: self.parse_implies()?,
+            }),
+        }
     }
 
     fn parse_type_id(&mut self) -> Result<String, RuleError> {
         let at = self.offset();
-        let Some(Span {
-            offset,
-            tok: Tok::Ident(mut name),
-        }) = self.next()
-        else {
+        let Some(Tok::Ident(mut name)) = self.next().map(|s| s.tok) else {
             return Err(RuleError::at(at, "expected a type identifier"));
         };
         if !name.starts_with(|c: char| c.is_ascii_uppercase()) {
             return Err(RuleError::at(
-                offset,
+                at,
                 format!("type identifier `{name}` must start with an uppercase letter"),
             ));
         }
-        if matches!(self.peek().map(|s| &s.tok), Some(Tok::Lt)) {
-            self.pos += 1;
+        if self.take(&Tok::Lt) {
+            self.enter()?;
             name.push('<');
             name.push_str(&self.parse_type_id()?);
-            while matches!(self.peek().map(|s| &s.tok), Some(Tok::Comma)) {
-                self.pos += 1;
+            while self.take(&Tok::Comma) {
                 name.push_str(", ");
                 name.push_str(&self.parse_type_id()?);
             }
-            if !matches!(self.next().map(|s| s.tok), Some(Tok::Gt)) {
+            self.leave();
+            if !self.take(&Tok::Gt) {
                 return Err(RuleError::at(
                     self.offset(),
                     "expected `>` to close generic type",
@@ -564,78 +577,45 @@ impl Parser {
     }
 
     fn parse_implies(&mut self) -> Result<RuleExpr, RuleError> {
-        let mut left = self.parse_or()?;
-        while matches!(self.peek().map(|s| &s.tok), Some(Tok::Ident(w)) if w == "implies") {
-            self.pos += 1;
-            let right = self.parse_or()?;
-            left = RuleExpr::Binary {
-                op: RuleBinaryOp::Implies,
-                left: Box::new(left),
-                right: Box::new(right),
-            };
-        }
-        Ok(left)
+        self.chain(Self::parse_or, |tok| {
+            word(tok, "implies", RuleBinaryOp::Implies)
+        })
     }
 
     fn parse_or(&mut self) -> Result<RuleExpr, RuleError> {
-        let mut left = self.parse_xor()?;
-        while matches!(self.peek().map(|s| &s.tok), Some(Tok::Ident(w)) if w == "or") {
-            self.pos += 1;
-            let right = self.parse_xor()?;
-            left = RuleExpr::Binary {
-                op: RuleBinaryOp::Or,
-                left: Box::new(left),
-                right: Box::new(right),
-            };
-        }
-        Ok(left)
+        self.chain(Self::parse_xor, |tok| word(tok, "or", RuleBinaryOp::Or))
     }
 
     fn parse_xor(&mut self) -> Result<RuleExpr, RuleError> {
-        let mut left = self.parse_and()?;
-        while matches!(self.peek().map(|s| &s.tok), Some(Tok::Ident(w)) if w == "xor") {
-            self.pos += 1;
-            let right = self.parse_and()?;
-            left = RuleExpr::Binary {
-                op: RuleBinaryOp::Xor,
-                left: Box::new(left),
-                right: Box::new(right),
-            };
-        }
-        Ok(left)
+        self.chain(Self::parse_and, |tok| word(tok, "xor", RuleBinaryOp::Xor))
     }
 
     fn parse_and(&mut self) -> Result<RuleExpr, RuleError> {
-        let mut left = self.parse_not()?;
-        while matches!(self.peek().map(|s| &s.tok), Some(Tok::Ident(w)) if w == "and") {
-            self.pos += 1;
-            let right = self.parse_not()?;
-            left = RuleExpr::Binary {
-                op: RuleBinaryOp::And,
-                left: Box::new(left),
-                right: Box::new(right),
-            };
-        }
-        Ok(left)
+        self.chain(Self::parse_not, |tok| word(tok, "and", RuleBinaryOp::And))
+    }
+
+    fn unary(
+        &mut self,
+        op: RuleUnaryOp,
+        operand: fn(&mut Self) -> Result<RuleExpr, RuleError>,
+    ) -> Result<RuleExpr, RuleError> {
+        self.enter()?;
+        let expr = Box::new(operand(self)?);
+        self.leave();
+        self.built(RuleExpr::Unary { op, expr })
     }
 
     fn parse_not(&mut self) -> Result<RuleExpr, RuleError> {
-        if matches!(self.peek().map(|s| &s.tok), Some(Tok::Ident(w)) if w == "not") {
-            self.pos += 1;
-            self.enter()?;
-            let expr = self.parse_not();
-            self.leave();
-            return Ok(RuleExpr::Unary {
-                op: RuleUnaryOp::Not,
-                expr: Box::new(expr?),
-            });
+        if matches!(self.peek(), Some(Tok::Ident(word)) if word == "not") {
+            self.next();
+            return self.unary(RuleUnaryOp::Not, Self::parse_not);
         }
         self.parse_comparison()
     }
 
     fn parse_comparison(&mut self) -> Result<RuleExpr, RuleError> {
         let left = self.parse_additive()?;
-        let op = match self.peek().map(|s| &s.tok) {
+        let op = match self.peek() {
             Some(Tok::Eq) => RuleBinaryOp::Eq,
             Some(Tok::Ne) => RuleBinaryOp::Ne,
             Some(Tok::Lt) => RuleBinaryOp::Lt,
@@ -644,91 +624,49 @@ impl Parser {
             Some(Tok::Ge) => RuleBinaryOp::Ge,
             _ => return Ok(left),
         };
-        self.pos += 1;
+        self.next();
         let right = self.parse_additive()?;
-        Ok(RuleExpr::Binary {
-            op,
-            left: Box::new(left),
-            right: Box::new(right),
-        })
+        self.binary(op, left, right)
     }
 
     fn parse_additive(&mut self) -> Result<RuleExpr, RuleError> {
-        let mut left = self.parse_multiplicative()?;
-        loop {
-            let op = match self.peek().map(|s| &s.tok) {
-                Some(Tok::Plus) => RuleBinaryOp::Add,
-                Some(Tok::Minus) => RuleBinaryOp::Sub,
-                _ => break,
-            };
-            self.pos += 1;
-            let right = self.parse_multiplicative()?;
-            left = RuleExpr::Binary {
-                op,
-                left: Box::new(left),
-                right: Box::new(right),
-            };
-        }
-        Ok(left)
+        self.chain(Self::parse_multiplicative, |tok| match tok {
+            Tok::Plus => Some(RuleBinaryOp::Add),
+            Tok::Minus => Some(RuleBinaryOp::Sub),
+            _ => None,
+        })
     }
 
     fn parse_multiplicative(&mut self) -> Result<RuleExpr, RuleError> {
-        let mut left = self.parse_power()?;
-        loop {
-            let op = match self.peek().map(|s| &s.tok) {
-                Some(Tok::Star) => RuleBinaryOp::Mul,
-                Some(Tok::Slash) => RuleBinaryOp::Div,
-                Some(Tok::Percent) => RuleBinaryOp::Mod,
-                _ => break,
-            };
-            self.pos += 1;
-            let right = self.parse_power()?;
-            left = RuleExpr::Binary {
-                op,
-                left: Box::new(left),
-                right: Box::new(right),
-            };
-        }
-        Ok(left)
+        self.chain(Self::parse_power, |tok| match tok {
+            Tok::Star => Some(RuleBinaryOp::Mul),
+            Tok::Slash => Some(RuleBinaryOp::Div),
+            Tok::Percent => Some(RuleBinaryOp::Mod),
+            _ => None,
+        })
     }
 
     fn parse_power(&mut self) -> Result<RuleExpr, RuleError> {
         let base = self.parse_unary()?;
-        if matches!(self.peek().map(|s| &s.tok), Some(Tok::Caret)) {
-            self.pos += 1;
+        if self.take(&Tok::Caret) {
             self.enter()?;
-            let exp = self.parse_power();
+            let exponent = self.parse_power()?;
             self.leave();
-            return Ok(RuleExpr::Binary {
-                op: RuleBinaryOp::Pow,
-                left: Box::new(base),
-                right: Box::new(exp?),
-            });
+            return self.binary(RuleBinaryOp::Pow, base, exponent);
         }
         Ok(base)
     }
 
     fn parse_unary(&mut self) -> Result<RuleExpr, RuleError> {
-        if matches!(self.peek().map(|s| &s.tok), Some(Tok::Minus)) {
-            self.pos += 1;
-            self.enter()?;
-            let expr = self.parse_unary();
-            self.leave();
-            return Ok(RuleExpr::Unary {
-                op: RuleUnaryOp::Neg,
-                expr: Box::new(expr?),
-            });
+        if self.take(&Tok::Minus) {
+            return self.unary(RuleUnaryOp::Neg, Self::parse_unary);
         }
         self.parse_primary()
     }
 
     fn parse_quantifier(&mut self, universal: bool) -> Result<RuleExpr, RuleError> {
         let at = self.offset();
-        let Some(Span {
-            tok: Tok::Var(variable),
-            ..
-        }) = self.next()
-        else {
+        let Some(Tok::Var(variable)) = self.next().map(|s| s.tok) else {
             return Err(RuleError::at(at, "expected variable after quantifier"));
         };
         let sep_at = self.offset();
@@ -740,15 +678,11 @@ impl Parser {
             }
         }
         self.enter()?;
-        let domain = self.parse_primary()?;
-        if matches!(self.peek().map(|s| &s.tok), Some(Tok::Pipe)) {
-            self.pos += 1;
-        }
-        let body = self.parse_implies();
+        let domain = Box::new(self.parse_primary()?);
+        self.take(&Tok::Pipe);
+        let body = Box::new(self.parse_implies()?);
         self.leave();
-        let body = Box::new(body?);
-        let domain = Box::new(domain);
-        Ok(if universal {
+        self.built(if universal {
             RuleExpr::ForAll {
                 variable,
                 domain,
@@ -763,6 +697,25 @@ impl Parser {
         })
     }
 
+    fn parse_call(&mut self, name: String) -> Result<RuleExpr, RuleError> {
+        self.enter()?;
+        let mut args = Vec::new();
+        if self.peek() != Some(&Tok::RParen) {
+            args.push(self.parse_implies()?);
+            while self.take(&Tok::Comma) {
+                args.push(self.parse_implies()?);
+            }
+        }
+        self.leave();
+        if !self.take(&Tok::RParen) {
+            return Err(RuleError::at(
+                self.offset(),
+                "expected `)` after function arguments",
+            ));
+        }
+        self.built(RuleExpr::Call { name, args })
+    }
+
     fn parse_primary(&mut self) -> Result<RuleExpr, RuleError> {
         let Some(span) = self.next() else {
             return Err(RuleError::at(self.end_offset, "expected an expression"));
@@ -775,10 +728,9 @@ impl Parser {
             Tok::Var(name) => Ok(RuleExpr::Variable { name }),
             Tok::LParen => {
                 self.enter()?;
-                let inner = self.parse_implies();
+                let inner = self.parse_implies()?;
                 self.leave();
-                let inner = inner?;
-                if !matches!(self.next().map(|s| s.tok), Some(Tok::RParen)) {
+                if !self.take(&Tok::RParen) {
                     return Err(RuleError::at(self.offset(), "expected `)`"));
                 }
                 Ok(inner)
@@ -800,26 +752,7 @@ impl Parser {
                 }
                 "for_all" => self.parse_quantifier(true),
                 "there_exists" => self.parse_quantifier(false),
-                _ if matches!(self.peek().map(|s| &s.tok), Some(Tok::LParen)) => {
-                    self.pos += 1;
-                    self.enter()?;
-                    let mut args = Vec::new();
-                    if !matches!(self.peek().map(|s| &s.tok), Some(Tok::RParen)) {
-                        args.push(self.parse_implies()?);
-                        while matches!(self.peek().map(|s| &s.tok), Some(Tok::Comma)) {
-                            self.pos += 1;
-                            args.push(self.parse_implies()?);
-                        }
-                    }
-                    self.leave();
-                    if !matches!(self.next().map(|s| s.tok), Some(Tok::RParen)) {
-                        return Err(RuleError::at(
-                            self.offset(),
-                            "expected `)` after function arguments",
-                        ));
-                    }
-                    Ok(RuleExpr::Call { name: word, args })
-                }
+                _ if self.take(&Tok::LParen) => self.parse_call(word),
                 _ if word.starts_with(|c: char| c.is_ascii_uppercase()) => {
                     Ok(RuleExpr::Constant { name: word })
                 }
@@ -831,6 +764,14 @@ impl Parser {
             _ => Err(RuleError::at(span.offset, "expected an expression")),
         }
     }
+}
+
+fn word(tok: &Tok, name: &str, op: RuleBinaryOp) -> Option<RuleBinaryOp> {
+    matches!(tok, Tok::Ident(word) if word == name).then_some(op)
+}
+
+fn too_deep(offset: usize) -> RuleError {
+    RuleError::at(offset, "rule expression nesting exceeds limit of 64")
 }
 
 /// Parses the text of an ADL 2 `rules` section, the keyword line excluded
@@ -861,8 +802,7 @@ impl Parser {
 pub fn parse_rules(source: &str) -> Result<Vec<RuleStatement>, RuleError> {
     let tokens = lex(source)?;
     let mut parser = Parser {
-        tokens,
-        pos: 0,
+        rest: &tokens,
         end_offset: source.len(),
         depth: 0,
     };

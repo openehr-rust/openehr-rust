@@ -136,6 +136,7 @@ fn rules_refuse_unimplemented_malformed_and_deeply_nested_inputs() {
         ("\"bad\\q\"", "q", "unsupported escape"),
         ("99999999999999999999999999999", "9", "out of range"),
         ("@", "@", "unexpected character"),
+        ("1 = 3.", ".", "unexpected character"),
         ("$x: 123", "123", "type identifier"),
         ("$x: lower", "lower", "uppercase"),
         ("$x: List<Integer", "", "close generic"),
@@ -143,6 +144,9 @@ fn rules_refuse_unimplemented_malformed_and_deeply_nested_inputs() {
         ("for_all 1 in /a | true", "1", "variable after quantifier"),
         ("for_all $x = /a | true", "=", "`in` or `:`"),
         ("(true", "", "expected `)`"),
+        ("(true false", "false", "expected `)`"),
+        ("$x: List<Integer(", "(", "close generic"),
+        ("1 = \"é\\z\"", "z", "unsupported escape"),
         ("foo(1", "", "after function arguments"),
         ("unknown_ident", "unknown_ident", "unexpected identifier"),
         (")", ")", "expected an expression"),
@@ -202,4 +206,125 @@ terminology
         "{:?}",
         report.unchecked()
     );
+}
+
+/// Every spelling of every operator, and what binds tighter.
+#[test]
+fn operators_have_their_spellings_and_their_precedence() {
+    let shown = |source: &str| {
+        fn show(expr: &RuleExpr) -> String {
+            match expr {
+                RuleExpr::Binary { op, left, right } => {
+                    format!("({} {op:?} {})", show(left), show(right))
+                }
+                RuleExpr::Unary { op, expr } => format!("({op:?} {})", show(expr)),
+                RuleExpr::Integer { value } => value.to_string(),
+                RuleExpr::Real { value } | RuleExpr::Path { value } => value.clone(),
+                RuleExpr::Variable { name } => name.clone(),
+                other => format!("{other:?}"),
+            }
+        }
+        let statements = parse_rules(source).unwrap();
+        let [RuleStatement::Assertion { tag: None, expr }] = &statements[..] else {
+            panic!("{source}: {statements:?}");
+        };
+        show(expr)
+    };
+    for (spelling, name) in [
+        ("implies", "Implies"),
+        ("or", "Or"),
+        ("xor", "Xor"),
+        ("and", "And"),
+        ("=", "Eq"),
+        ("/=", "Ne"),
+        ("!=", "Ne"),
+        ("<", "Lt"),
+        ("<=", "Le"),
+        (">", "Gt"),
+        (">=", "Ge"),
+        ("+", "Add"),
+        ("-", "Sub"),
+        ("*", "Mul"),
+        ("/", "Div"),
+        ("%", "Mod"),
+        ("^", "Pow"),
+    ] {
+        assert_eq!(shown(&format!("$a {spelling} 2")), format!("($a {name} 2)"));
+    }
+    for (source, expected) in [
+        ("$a>=1.5", "($a Ge 1.5)"),
+        ("8/2/2", "((8 Div 2) Div 2)"),
+        ("/a/b/2", "/a/b/2"),
+        ("2^3^2", "(2 Pow (3 Pow 2))"),
+        ("1+2*3", "(1 Add (2 Mul 3))"),
+        ("(1+2)*3", "((1 Add 2) Mul 3)"),
+        ("not $a and $b", "((Not $a) And $b)"),
+        ("$a or $b xor $c and $d", "($a Or ($b Xor ($c And $d)))"),
+        ("$a implies $b or $c", "($a Implies ($b Or $c))"),
+        ("-1 < 2 -- less\n", "((Neg 1) Lt 2)"),
+    ] {
+        assert_eq!(shown(source), expected, "{source}");
+    }
+    // After a value a `/` divides, so `b` is a name and not a path.
+    let error = parse_rules("$a /b").unwrap_err();
+    assert!(error.reason.contains("identifier `b`"), "{error}");
+}
+
+/// The tree nests 64 deep and no deeper, whichever way it is written. A chain of
+/// operators nests too, without a bracket in it (`K15.50`, `A-201`).
+#[test]
+fn an_expression_nests_to_the_bound_and_no_further() {
+    let around = |open: &str, inner: &str, close: &str, n: usize| {
+        format!("{}{inner}{}", open.repeat(n), close.repeat(n))
+    };
+    for (open, inner, close, deepest) in [
+        ("", "$a", " + 1", 63),
+        ("", "$a", " * 2", 63),
+        ("", "$a", " and $b", 63),
+        ("", "$a", " or $b", 63),
+        ("", "$a", " xor $b", 63),
+        ("", "$a", " implies $b", 63),
+        ("2 ^ ", "2", "", 63),
+        ("not ", "$a", "", 63),
+        ("- ", "1", "", 63),
+        ("f(", "1", ")", 31),
+        ("for_all $i in /a | ", "$i", "", 63),
+        ("there_exists $i in /a | ", "$i", "", 63),
+        ("(", "$a", ")", 64),
+        ("($a + ", "1", ")", 63),
+    ] {
+        let rules = parse_rules(&around(open, inner, close, deepest)).unwrap();
+        let json = serde_json::to_string(&rules).unwrap();
+        let read = serde_json::from_str::<Vec<RuleStatement>>(&json);
+        assert_eq!(read.unwrap(), rules, "{open}{close}");
+        for n in [deepest + 1, 10_000] {
+            let error = parse_rules(&around(open, inner, close, n)).unwrap_err();
+            assert!(error.reason.contains("nesting"), "{open}{close}: {error}");
+        }
+    }
+    let list = |n: usize| format!("$x: {}", around("List<", "Real", ">", n));
+    assert!(parse_rules(&list(64)).is_ok());
+    for n in [65, 10_000] {
+        let error = parse_rules(&list(n)).unwrap_err();
+        assert!(error.reason.contains("nesting"), "{error}");
+    }
+}
+
+/// What stands side by side is not nested.
+#[test]
+fn siblings_do_not_nest() {
+    let many = |one: &str| format!("f({}1)", format!("{one}, ").repeat(100));
+    for one in [
+        "(1)",
+        "f(1)",
+        "not $a",
+        "- 1",
+        "2 ^ 2",
+        "for_all $i in /a | $i",
+        "there_exists $i in /a | $i",
+    ] {
+        assert!(parse_rules(&many(one)).is_ok(), "{one}");
+    }
+    let types = format!("$x: Map<{}Real>", "List<Real>, ".repeat(100));
+    assert!(parse_rules(&types).is_ok());
 }
