@@ -1,0 +1,94 @@
+archetype (adl_version=1.4)
+    openEHR-EHR-CLUSTER.device.v1
+
+concept
+    [at0000]
+
+language
+    original_language = <[ISO_639-1::en]>
+    translations = <
+        ["de"] = <
+            language = <[ISO_639-1::de]>
+            author = <["name"] = <"Translator">>
+        >
+    >
+
+description
+    original_author = <["name"] = <"Author">>
+    lifecycle_state = <"published">
+    details = <
+        ["en"] = <
+            language = <[ISO_639-1::en]>
+            purpose = <"Record a device.">
+        >
+    >
+
+definition
+    CLUSTER[at0000] matches {
+        items cardinality matches {1..*; unordered} matches {
+            ELEMENT[at0001] occurrences matches {1} matches {
+                value matches {
+                    DV_TEXT[at0002] matches {
+                        value matches {"Pump"}
+                    }
+                }
+            }
+        }
+    }
+
+ontology
+    terminologies_available = <"SNOMED-CT", "LOINC">
+    term_definitions = <
+        ["en"] = <
+            items = <
+                ["at0000"] = <
+                    text = <"Device">
+                    description = <"A medical device.">
+                    comment = <"General">
+                >
+                ["at0001"] = <
+                    text = <"Device name">
+                    description = <"Name of device.">
+                >
+            >
+        >
+        ["de"] = <
+            items = <
+                ["at0000"] = <
+                    text = <"Geraet">
+                >
+                ["at0001"] = <
+                    text = <"Geraetename">
+                >
+            >
+        >
+    >
+    constraint_definitions = <
+        ["en"] = <
+            items = <
+                ["ac0001"] = <
+                    text = <"Device type">
+                >
+            >
+        >
+        ["de"] = <
+            items = <
+                ["ac0001"] = <
+                    text = <"Geraetetyp">
+                >
+            >
+        >
+    >
+    term_bindings = <
+        ["SNOMED-CT"] = <
+            items = <
+                ["at0000"] = <[SNOMED-CT::49062001]>
+                ["at0002"] = <[SNOMED-CT(2003)::12345]>
+            >
+        >
+        ["LOINC"] = <
+            items = <
+                ["at0001"] = <http://loinc.org/id/1234-5>
+            >
+        >
+    >

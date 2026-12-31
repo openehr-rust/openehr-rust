@@ -88,9 +88,9 @@ Listed as requirements rather than omitted, so the gap is visible (`C0.20`).
   one assertion is the arrangement that produced **W-01**.
 
   **Implemented for the parsers**, which is where the untrusted surface actually
-  is. `openehr-fuzz` drives eight targets — ISO 8601, the identifier grammars,
+  is. `openehr-fuzz` drives nine targets — ISO 8601, the identifier grammars,
   AQL, openEHR paths, canonical-JSON deserialization, `DV_URI`/`DV_EHR_URI`,
-  every `DATA_VALUE` variant, and archetype text — each asserting a property beyond "did not panic":
+  every `DATA_VALUE` variant, archetype text, and whole templates — each asserting a property beyond "did not panic":
   lexical fidelity, `Display` round-trip, idempotent AQL normalisation, canonical
   round-trip through `validate()`, and that the constructor and validation
   **agree** about a value. That closes `lib:A-09`.

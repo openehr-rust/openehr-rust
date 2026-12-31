@@ -194,17 +194,17 @@ executor, which needs a store to run against.
 
 Plus two crates over the layers a dialect does not reach:
 
-- `openehr-fuzz`, eight targets over the Reference Model parsers, which is where
+- `openehr-fuzz`, nine targets over the Reference Model parsers, which is where
   the untrusted surface actually is: ISO 8601, the identifier grammars, AQL,
   openEHR paths, canonical-JSON deserialization, `DV_URI`/`DV_EHR_URI` through
-  **both** gates (`lib:A-36`), every `DATA_VALUE` variant, and archetype text
-  (ADL and cADL).
+  **both** gates (`lib:A-36`), every `DATA_VALUE` variant, archetype text
+  (ADL and cADL), and whole OPT 1.4 and ADL 1.4 files.
 - `openehr-store-fuzz`, two targets over the layer that is not a parser at all:
   the projection from a composition onto rows, and `verify_versions` — the check
   that answers *has this record been tampered with*, whose input is by
   definition a row somebody may have edited.
 
-Twenty-three targets in total.
+Twenty-four targets in total.
 
 - **W0.25** A fuzz crate MUST declare `publish = false`. It is a test harness; a
   registry release would claim it as part of the library's surface.

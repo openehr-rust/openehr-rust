@@ -25,6 +25,7 @@ That gap was tracked as `lib:A-09` and was the larger half of `db:T11.9`.
 | `uri` | `DvUri` and `DvEhrUri`, through **both** gates | **The gates agree**: a value the constructor accepts validates clean, and one it rejects is reported. |
 | `data_value` | all 22 `DATA_VALUE` variants, deserialized and validated | Canonical form is a **fixed point** — not merely round-tripping — because a digest is taken over those bytes. |
 | `adl` | `parse_definition` (cADL), both ADL header readers, `parse_language`, `parse_description`, `parse_terminology`, `parse_annotations`, `ArchetypeHrid` | An error points inside the source. Annotations survive a JSON round trip. Every code of a terminology has a definition in each of its languages. It found `lib:A-99`. |
+| `template` | `parse_opt14_xml`, `convert_adl14`, and a record checked against what they return | A template survives a JSON round trip, and says the same of the record after it. |
 
 ### `iso8601` — the one with a clinical consequence
 
@@ -119,7 +120,7 @@ output would say so.
 
 ## Results
 
-All eight targets run in CI on every push, and **three of them have found
+All nine targets run in CI on every push, and **three of them have found
 defects** — which is the outcome a fuzz target exists for, and is worth
 recording as prominently as a green run.
 

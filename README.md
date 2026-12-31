@@ -713,7 +713,7 @@ openehr-assets/            regenerates committed DDL/schema files; not published
 openehr-fuzz/              fuzz harness for the RM parsers; not published
 openehr-store-fuzz/        fuzz harness for projection and integrity; not published
 openehr-<engine>-fuzz/     fuzz harness per dialect; not published
-  fuzz_targets/, corpus/   23 targets in all, committed seed corpora
+  fuzz_targets/, corpus/   24 targets in all, committed seed corpora
 .github/workflows/ci.yml   the CI jobs, each described in AGENTS.md
 ```
 
