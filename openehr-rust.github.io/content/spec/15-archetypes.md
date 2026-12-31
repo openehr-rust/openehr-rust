@@ -20,8 +20,8 @@ and never a pass. A partial constraint engine is still prohibited. What changed
 is that the refusal now lives inside an implementation instead of standing in
 for one.
 
-**34 are implemented, and 13 of the 53 archetype requirements are not**
-(`K15.32`–`K15.47` were each satisfied in the change that added them).
+**40 are implemented, and 13 of the 53 archetype requirements are not**
+(`K15.32`–`K15.53` were each satisfied in the change that added them).
 `K15.1`–`K15.4` — the AOM2 object model — landed as `openehr::am` on
 2026-08-26; `K15.18`–`K15.23` — validating a Reference Model instance against
 an archetype, as a separate verdict from Reference-Model validation, never a
@@ -32,15 +32,12 @@ partial pass — landed as `openehr::am::validate` on 2026-08-30;
 `validate_with_repository` the same day; and `K15.6`–`K15.7` — the refusal
 discipline — were held to and tested on 2026-09-03, once `openehr::am::cadl`
 existed to be held to them (`A-62`–`A-67`). All four with tests named in the
-[conformance matrix](conformance-matrix.md). What remains is still real: no
-parser that reads a *whole* ADL archetype (the header, `language`,
-`definition` and `terminology` of an ADL 2 file are read, and together build an
-`Archetype`. Separate readers handle `description` and `annotations`
-under `K15.37` and `K15.47`. There is no reader for `rules`), no
-ADL 1.4 body, no template expansion, no
-operational template, and flattening in part: an archetype is merged with its
+[conformance matrix](conformance-matrix.md). Since 2026-12-30 a whole ADL 2 file is read (`K15.49`), its `rules` are carried
+but not evaluated (`K15.50`), and ADL 1.4 files, template expansion and OPT 1.4
+are handled in part (`K15.51`–`K15.53`), each refusing what it cannot convert.
+Flattening is partial too: an archetype is merged with its
 parents, and what cannot be merged is refused (`K15.43`, `K15.44`).
-`validate_with_repository` does that first. It does not check against an OPT2. An `ARCHETYPE_SLOT` is
+`validate_with_repository` does that first. An `ARCHETYPE_SLOT` is
 checked against its own `is_closed` rule through the instance's
 `ARCHETYPED.archetype_id`, which `crate::path::Node::archetype_details`
 exposes since `A-60`, and against its `include` and `exclude` (`K15.46`). So the crate can now tell you
@@ -230,10 +227,9 @@ before the code does.
 
   Still not implemented, in this sense. Since 2026-12-24 the four sections an
   `Archetype` is built from each have a reader (`K15.35`), so an ADL 2 file
-  can become one. Separate readers handle `description` (`K15.37`) and
-  `annotations` (`K15.47`). No reader handles `rules`,
-  `component_terminologies` or a file as a whole.
-  A caller that joins the sections has to say what it left unread.
+  can become one. Since 2026-12-30 `am::parse_adl2` reads a file
+  as a whole (`K15.49`), with the `rules` forms `K15.50` lists. A `template`
+  file, and any other form of rule, is refused.
 
   What the first two readers do, as recorded when each was added:
   `am::adl2::parse_header` reads an ADL 2 archetype's `archetype` and
@@ -379,8 +375,8 @@ before the code does.
   an `Adl2Document` holding the built `Archetype`, its `language` section, and
   any optional `description`, `annotations`, and `component_terminologies`
   sections (`K15.35`, `K15.37`, `K15.47`, `K15.48`). Section keywords MUST be
-  recognised only at column zero. A `rules` section MUST be refused by name at
-  its byte offset (`K15.6`, `K15.10`). Repeated sections, missing required
+  recognised only at column zero. A `rules` section MUST be read as `K15.50`
+  says. Repeated sections, missing required
   sections (`language`, `definition`, `terminology`), and any section or
   archetype error MUST be refused with no partial result (`K15.7`). Added
   2026-12-30.
@@ -418,8 +414,8 @@ before the code does.
   the conversion the crate performed — so that a 1.4-derived constraint is
   distinguishable from an authored ADL 2 one at every later step.
 
-  Still not implemented, in this sense, as of the addition below.
-  `am::adl14::parse_header` reads an ADL 1.4 archetype's `archetype` and
+  Implemented in part, as `am::convert_adl14` (`K15.52`), since 2026-12-30.
+  What follows was written before it. `am::adl14::parse_header` reads an ADL 1.4 archetype's `archetype` and
   `concept` lines only — an identifier and a term code, nothing that reaches
   `definition`, `terminology`, or any other section — and does not build an
   `Archetype`, which needs both. It is useful for identifying and cataloguing
@@ -436,7 +432,8 @@ before the code does.
   assertions fall outside that subset MUST be refused **for validation
   purposes** (`K15.17`) rather than validated with those assertions ignored.
   Carrying them losslessly is still required (`K15.3`). For slots the subset is
-  `K15.46`'s. Nothing reads `rules`.
+  `K15.46`'s. For `rules` it is empty: they are read (`K15.50`), and an archetype
+  that has any is reported unchecked.
 - **K15.45** **A regular expression MUST be matched as ADL 2 §4.5 defines it, or
   reported as not read.** The forms are `.`, sets, groups, `|`, `*`, `+`, `?`,
   `{m,n}`, `\d`, `\D`, `\s` and `\S`.

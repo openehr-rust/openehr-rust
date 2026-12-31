@@ -180,7 +180,7 @@ SEED
   refuse() { my -e "$1" 2>&1 | grep -c 'append-only' || true; }
   ;;
 mariadb)
-  IMAGE="$MARIADB_IMAGE"
+  IMAGE=$(ensure_mariadb_test_image "$CONTAINER" "$ROOT")
   $CONTAINER run -d --name "$NAME" -e MARIADB_ROOT_PASSWORD="$PASS" \
     -e MARIADB_DATABASE=openehr "$IMAGE" >/dev/null
   # A real query against the real database, not `mariadb-admin ping`: see the

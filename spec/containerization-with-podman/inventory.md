@@ -16,12 +16,13 @@ maintainer listed in [`MAINTAINERS.md`](../../MAINTAINERS.md).
 | Deployment runtime | `Containerfile` (`runtime`) | `scratch` (empty OCI base; static `musl` binary, service `Cargo.lock`, CA bundle, `zoneinfo`, `/etc/passwd`, `/etc/group`, `/home/openehr/data`) | OCI `scratch` | No | None required (built locally) |
 | Test service (shared base) | `containers/postgresql-18/Containerfile` | `registry.fedoraproject.org/fedora:43@sha256:540a478fc25d266a6c63f13050b6dfd6232e9937c8af9025e7eb3c4e6e7d8a51` | Fedora 43 (PostgreSQL 18 signed RPMs, OpenSSL 3.5) | No | Rebuild from verified Fedora RPM mirror, or Debian `mmdebstrap` with `deb.debian.org` and `apt.postgresql.org` |
 | Test service (shared base) | `containers/mysql-8.4/Containerfile` | `registry.fedoraproject.org/fedora:43@sha256:540a478fc25d266a6c63f13050b6dfd6232e9937c8af9025e7eb3c4e6e7d8a51` | Fedora 43 (MySQL 8.4 signed RPMs) | No | Rebuild from verified Fedora RPM mirror, or Debian `mmdebstrap` with `deb.debian.org` and the MySQL APT repository |
-| Test service | MariaDB (`verify-schema.sh mariadb`) | `quay.io/mariadb-foundation/mariadb-devel:11.4@sha256:f28d72503ac5868e4b00a6aa1eba93f98e1718a86958c860f3230e6c6e156d9e` | MariaDB 11.4.14 (MariaDB Foundation) | No | Flagged below; rebuild from Fedora 43 `mariadb-server` RPMs or Debian `mmdebstrap` |
+| Test service (shared base) | `containers/mariadb-11.4/Containerfile` | `registry.fedoraproject.org/fedora:43@sha256:540a478fc25d266a6c63f13050b6dfd6232e9937c8af9025e7eb3c4e6e7d8a51` | Fedora 43 (MariaDB 11.4.14 signed RPMs) | No | Rebuild with another base that the archive has packages for |
 | Test service | SQL Server (`verify-schema.sh mssql`) | `mcr.microsoft.com/mssql/server:2022-latest@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff` | SQL Server 2022 CU18 16.0.4335.5 (x86_64) | No | Mirror digest to `zot`; proprietary engine binary cannot be built from source |
 | Test service | Oracle Database Free (`verify-schema.sh oracle`) | `ghcr.io/gvenzl/oracle-free:latest@sha256:188ff1612d2abe1f33a8999aa9a5495a372031fc71b68fca8f375315f28e065d` | Oracle Database Free 26ai | No | Build locally from `github.com/gvenzl/oci-oracle-free` on Oracle Linux 8 + `yum.oracle.com` (see flagged notes below) |
 | Tool download | Rust MSRV compiler & musl stdlib (`Containerfile`) | `https://static.rust-lang.org/dist/rust-1.99.0-{x86_64,aarch64}-unknown-linux-gnu.tar.xz` and `rust-std-1.99.0-{x86_64,aarch64}-unknown-linux-musl.tar.xz` (SHA-256 verified in `Containerfile` and `containers/images.sh`) | Rust 1.99.0 | No | Serve the SHA-256-verified tarballs from an internal HTTP mirror or local cache |
 | Crate registry | Rust dependencies (`Cargo.lock`) | `https://static.crates.io` (crates.io index & tarballs) | Locked per `*/Cargo.lock` | No | Run `cargo vendor` once and build offline with `--offline` and a local `.cargo/config.toml` |
-| Package mirror | Fedora 43 RPMs (`toolchain`, `postgresql-18`, `mysql-8.4`) | Fedora Project GPG-signed mirrors (`mirrors.fedoraproject.org`) | Fedora 43 | No | Point DNF `baseurl` at an internal RPM mirror |
+| Package mirror | Fedora 43 RPMs (`toolchain`, `postgresql-18`, `mysql-8.4`, `mariadb-11.4`) | Fedora Project GPG-signed mirrors (`mirrors.fedoraproject.org`) | Fedora 43 | No | Point DNF `baseurl` at an internal RPM mirror |
+| Package mirror | MariaDB 11.4.14 RPMs (`mariadb-11.4`) | `https://archive.mariadb.org/mariadb-11.4.14/yum/`, signed with the key at `https://supplychain.mariadb.com/MariaDB-Server-GPG-KEY` (SHA-256 pinned) | MariaDB 11.4.14 for RHEL 10 | No | Mirror the release directory and change `baseurl` |
 | Vulnerability DB | Trivy vulnerability database | `ghcr.io/aquasecurity/trivy-db:2` | Trivy DB v2 | No | Mirror `trivy-db:2` into `zot` and pass `--db-repository` |
 | Known exploitation | CISA KEV catalog | https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json | Current at scan time | No | Mirror the official feed with authenticated updates |
 | Vulnerability DB | RustSec advisory database | `https://github.com/rustsec/advisory-db` | Git HEAD at scan time | No | Mirror the git repository internally and pass `--db` to `cargo audit` |
@@ -32,13 +33,10 @@ maintainer listed in [`MAINTAINERS.md`](../../MAINTAINERS.md).
 
 ## Flagged upstream dependencies and alternatives
 
-1. **MariaDB (`quay.io/mariadb-foundation/mariadb-devel:11.4`)**: upstream
-   builds from an unqualified `FROM ubuntu:24.04` base. Mirroring alone does
-   not establish rebuild independence from Docker Hub. **Workable
-   alternative**: build a local `containers/mariadb-11.4/Containerfile` from
-   digest-pinned `registry.fedoraproject.org/fedora:43` using signed
-   `mariadb-server` RPMs, or bootstrap with Debian `mmdebstrap` against
-   `deb.debian.org`.
+1. **MariaDB**: no longer an upstream image. Until 2026-12-31 this was
+   `quay.io/mariadb-foundation/mariadb-devel:11.4`, built on Ubuntu, whose
+   pinned digests upstream deleted within days (`spec/audit.md` W-43).
+   `containers/mariadb-11.4` builds it from MariaDB's archived, signed RPMs.
 2. **Oracle Database Free (`ghcr.io/gvenzl/oracle-free:latest`)**: Oracle's
    official `container-registry.oracle.com/database/free` requires Oracle SSO
    credentials, which breaks unauthenticated contributor builds (`index.md`,
@@ -133,4 +131,4 @@ after a clean stop and restart. Step 3 below records the earlier CI bundle.
 | 1 | Build and verify with Podman blocking Docker and Google domains (`--add-host`) | Passed (2026-12-28) | Built static `aarch64-unknown-linux-musl` ELF (`0 PT_INTERP`, `0 NEEDED`) into `FROM scratch` with CA bundle, `TZif`, `65532:65532`, and 0 shells/tools |
 | 2 | Repeat build with `--network=none --pull=never` from cached/vendored inputs | Passed (2026-12-28) | Full `cargo build --locked --offline --release` from `cargo vendor` cache completed cleanly with external networking disabled |
 | 3 | Signed restore on a second host | Passed in CI (2026-12-27) | [Run 52096065399](https://github.com/openehr-rust/openehr-rust/actions/runs/52096065399) transferred the bundle to a fresh x86-64 runner. The test key arrived separately. The runner verified the signature and image identity, passed the smoke test and shut down cleanly. An operational deployment still needs maintainer trust. |
-| 4 | Remaining provider dependencies | Documented above | GitHub Actions runners/helpers (replaceable via repo scripts), Fedora RPM mirrors, crates.io (vendorable), Trivy DB (`ghcr.io`, mirrorable), MariaDB upstream Ubuntu base, Oracle Free (`ghcr.io/gvenzl`), proprietary MSSQL (`mcr.microsoft.com`) |
+| 4 | Remaining provider dependencies | Documented above | GitHub Actions runners/helpers (replaceable via repo scripts), Fedora RPM mirrors, crates.io (vendorable), Trivy DB (`ghcr.io`, mirrorable), `archive.mariadb.org`, Oracle Free (`ghcr.io/gvenzl`), proprietary MSSQL (`mcr.microsoft.com`) |

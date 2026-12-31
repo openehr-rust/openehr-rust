@@ -26,11 +26,11 @@ generated DDL of all six dialects compared byte for byte; the three engines that
 can be provisioned locally actually provisioned and the DDL run against them;
 crates.io queried for what is already published.
 
-Forty-two findings: four High (**W-01**, **W-02**, **W-04**, **W-36**), twenty-one Medium
+Forty-three findings: four High (**W-01**, **W-02**, **W-04**, **W-36**), twenty-two Medium
 (**W-03**, **W-05**, **W-06**, **W-09**, **W-11**, **W-12**, **W-13**,
-**W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**, **W-32**, **W-33**, **W-34**, **W-37**, **W-40**, **W-41**), seventeen Low (**W-07**, **W-08**, **W-10**,
+**W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**, **W-32**, **W-33**, **W-34**, **W-37**, **W-40**, **W-41**, **W-43**), seventeen Low (**W-07**, **W-08**, **W-10**,
 **W-15**, **W-17**, **W-19**, **W-21**, **W-22**, **W-26**, **W-27**,
-**W-28**, **W-30**, **W-31**, **W-35**, **W-38**, **W-39**, **W-42**). **Forty-one are fixed**; **W-03** is fixed going forward only, because the
+**W-28**, **W-30**, **W-31**, **W-35**, **W-38**, **W-39**, **W-42**). **Forty-two are fixed**; **W-03** is fixed going forward only, because the
 published `openehr` 0.1.0 is immutable and keeps its wrong `repository` field.
 
 **W-09 through W-18 were added on 2026-08-20 and -21**, outside the original audit date
@@ -1649,6 +1649,25 @@ through the working tree, including non-ignored new Rust source (`W0.39`).
 `scripts/test_changelog.py` verifies the result in a temporary repository
 for unstaged edits, staged edits, a nested new file and an ignored file.
 The check found all six changes locally.
+
+## W-43 — The MariaDB image pin named a build upstream deletes — **Medium, fixed**
+
+`schema / mariadb` failed on `main` on 2026-12-30 with `manifest unknown`. The
+pin was `quay.io/mariadb-foundation/mariadb-devel:11.4` by digest, and that
+repository rebuilds the tag about daily and deletes the earlier manifests. The
+same failure on 2026-12-29 had been met by refreshing the digest, which lasted
+less than a day. A digest fixes what an image is and says nothing about how long
+it can be fetched, so the pin satisfied every check of `W0.43` and could not be
+built from.
+
+`containers/mariadb-11.4` now builds the image from MariaDB's signed 11.4.14
+packages in `archive.mariadb.org`, whose directories are named for a release.
+The alternative the inventory suggested, Fedora 43's `mariadb-server`, is 10.11,
+and would have changed the engine under a crate that says 11.4.
+`verify-schema.sh mariadb` passed against it on ARM64 on 2026-12-31.
+
+Not covered: `mcr.microsoft.com/mssql/server` and `ghcr.io/gvenzl/oracle-free`
+are still pinned by digest under a moving tag. Neither has lost one yet.
 
 ## Publish-age waivers
 
