@@ -36,7 +36,7 @@ ladder (`W0.32`). `openehr-assets` regenerates the committed DDL/schema files
 and fails the build if one is stale. Four focused crates — `openehr-aql`,
 `openehr-json`, `openehr-archetype`, `openehr-server` — each wrap one job of
 `openehr` or `openehr-axa` in a library and a command-line tool
-(`spec/focused-crates/index.md`). Eight fuzz harnesses drive 23 targets —
+(`spec/focused-crates/index.md`). Eight fuzz harnesses drive 24 targets —
 six over the dialects, `openehr-fuzz` over the Reference Model parsers, and
 `openehr-store-fuzz` over projection and the integrity check.
 

@@ -64,7 +64,7 @@ resolving.
 
 ## Open findings
 
-**62 findings: 31 High, 22 Medium, 9 Low. 58 fixed, 1 closed by decision, 3 open.** The
+**63 findings: 31 High, 23 Medium, 9 Low. 59 fixed, 1 closed by decision, 3 open.** The
 documentation check counts these from the headings below.
 
 ### D-14 — The shared conformance suite never exercises a keyed chain — **Low, open**
@@ -155,6 +155,16 @@ dialect annex to the form and names the three topic documents as the exceptions
 this finding covers.
 
 ## Closed
+
+### D-63 — The readers of whole ADL 1.4 files and OPT 1.4 templates were not fuzzed — **Medium, fixed** (2026-12-31)
+
+**Requirement:** `db:T11.9`. `am::convert_adl14` and `am::parse_opt14_xml` were added
+without a target, and so was checking a record against what they return, although
+`openehr-axa` reads templates since `db:S1.26`.
+
+The `template` target in `openehr-fuzz` does all three, seeded with every kind of
+constraint the OPT reader's own tests use. It ran 9.2 million inputs in five minutes
+and found nothing.
 
 ### D-62 — A body that could not be read was refused without a reason — **Medium, fixed** (2026-12-31)
 

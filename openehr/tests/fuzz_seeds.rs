@@ -227,6 +227,27 @@ fn every_path_seed_resolves_against_the_fuzz_subject() {
     );
 }
 
+/// Each `template` seed converts, so the fuzzer starts from files that reach the
+/// check of a record and not only the reader.
+#[test]
+fn every_template_seed_converts() {
+    for (name, bytes) in seeds("template") {
+        let text = std::str::from_utf8(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let read = if name.starts_with("seed-opt-") {
+            openehr::am::parse_opt14_xml(text)
+                .map(drop)
+                .map_err(|e| e.to_string())
+        } else {
+            openehr::am::convert_adl14(text)
+                .map(drop)
+                .map_err(|e| e.to_string())
+        };
+        if let Err(why) = read {
+            panic!("corpus/template/{name}: {why}");
+        }
+    }
+}
+
 /// Each `adl` seed is what its name says, so the fuzzer starts from text that
 /// reaches the reader it was written for: `seed-definition*`,
 /// `seed-archetype-slot`, `seed-tuple` and `seed-any` parse as a `definition`,
