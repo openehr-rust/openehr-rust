@@ -15,7 +15,7 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**188 findings, 188 in the table below: 25 High, 96 Medium, 67 Low. 180 fixed or
+**191 findings, 191 in the table below: 27 High, 97 Medium, 67 Low. 183 fixed or
 classified, 8 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
@@ -283,6 +283,9 @@ in the documentation, which is the class this register most exists to catch.
 | A-187 | Medium | A redefinition of a `use_node` with a different target was refused as a change of meta-type (`VSONT`). Both objects are proxies. The same misdiagnosis applied to a restated proxy with changes below it. | **fixed** 2026-12-29: report these changes as unsupported at the proxy's path (`K15.43`, corpus run 20). Narrowing has yet to be established |
 | A-188 | Medium | Flattening a `use_node` could infer the target's count from the reference's container. A child could replace a reference to an `ELEMENT` under cardinality `0..1` with two elements, or even a `CLUSTER` where the reference named `ITEM`. The final lookup also accepted references to other references. | **fixed** 2026-12-29: resolve one complex target and its owner, check both classes, and preserve deferred bounds (`K15.32`, `K15.41`, `K15.43`). Affects 0.20.1 |
 | A-189 | High | Excluding a target erased the constraints of a `use_node` that still permitted a member by its own count. On `1f9a116`, a Boolean passed where the parent allowed only text. Earlier validation reported the reference as unchecked. | **fixed** 2026-12-29: copy the original constraints to the live reference before returning the flat form, or refuse where they cannot be preserved (`K15.13`, `K15.43`). The false pass was unreleased |
+| A-190 | High | `am::expand_template` removed what an archetype prohibits, as OPT2 §3.3 says to, and validation then read the result as allowing it: an attribute no constraint mentions is unconstrained, and one with no children is open to any value (`A-176`). A record with an attribute of existence `{0}`, an element or a class of data value excluded by `occurrences {0}`, or an archetype in a closed slot was refused against the archetype and **conformant** against its template. Found 2026-12-31 by giving one record to both. | **fixed** 2026-12-31: the prohibition is kept with nothing beneath it, a declared departure from OPT2 (`K15.51`). `archetype_templates_agree` checks each record both ways. The false pass was unreleased |
+| A-191 | High | A `use_node` with no `occurrences` of its own takes its target's, and where the target states none, the bound of the target's own container (`K15.32`). `am::expand_template` copied the target without it, so the copy took the bound of the container it was copied into: two elements passed where the archetype allows one. Found with `A-190`. | **fixed** 2026-12-31: the copy states the count the reference had (`K15.51`). Unreleased |
+| A-192 | Medium | A slot may name a parent of its filler's class. `am::expand_template` kept the slot's class on the expanded filler, so an `ELEMENT` that named a `CLUSTER` archetype as its own passed at a slot for `ITEM`. Found with `A-190`. | **fixed** 2026-12-31: an expanded filler has its archetype's class (`K15.51`). Unreleased |
 
 
 ---

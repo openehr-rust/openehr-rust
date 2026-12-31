@@ -235,6 +235,10 @@ impl ArchetypeReport {
     /// provenance could not be established, because the caller opted in
     /// (`RepositoryOptions::allow_unestablished_provenance`, `K15.26`).
     /// Recorded, not hidden, even though the caller allowed it.
+    ///
+    /// From [`validate_against_opt`] these are archetype identifiers instead, as
+    /// [`crate::am::OperationalTemplate::unverified_provenance`] lists them: the
+    /// template was expanded before there was a record to have paths.
     #[must_use]
     pub fn unverified_provenance(&self) -> &[String] {
         &self.unverified_provenance

@@ -19,6 +19,7 @@ mod archetype_sections;
 mod archetype_sibling_order;
 mod archetype_slots;
 mod archetype_templates;
+mod archetype_templates_agree;
 mod cadl_contract;
 mod canonical_json;
 mod common_paths;
