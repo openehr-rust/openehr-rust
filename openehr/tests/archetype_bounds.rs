@@ -1,20 +1,22 @@
 //! What a small archetype can cost is bounded (`K15.34`, `A-200`).
 
 use openehr::am::{
-    Archetype, ArchetypeRepository, ArchetypeTerminology, RepositoryError, RepositoryOptions,
-    Resolved, TermDefinition, convert_adl14, expand_template, flatten, parse_definition,
-    validate_against_archetype,
+    Archetype, ArchetypeRepository, ArchetypeTerminology, OperationalTemplate, RepositoryError,
+    RepositoryOptions, Resolved, TermDefinition, convert_adl14, expand_template, flatten,
+    parse_definition, validate_against_archetype,
 };
 use openehr::base::ArchetypeId;
 use openehr::path::Pathable;
 use openehr::rm::data_structures::Cluster;
 use std::fmt::Write as _;
 
-struct Empty;
+/// Has the one archetype, if any.
+struct Repository(Option<Archetype>);
 
-impl ArchetypeRepository for Empty {
+impl ArchetypeRepository for Repository {
     fn resolve(&self, _: &ArchetypeId) -> Result<Resolved, RepositoryError> {
-        unreachable!("nothing here names another archetype")
+        let archetype = self.0.clone().expect("another archetype is named");
+        Ok(Resolved::without_provenance(archetype))
     }
 }
 
@@ -28,8 +30,9 @@ fn archetype(id: &str, definition: &str, codes: impl Iterator<Item = String>) ->
     .unwrap()
 }
 
-/// `steps` nodes, each with `references` to the one before it.
-fn doubling(steps: usize, references: usize) -> Archetype {
+/// `steps` nodes, each with `references` to the one before it, inside one more
+/// object when `wrapped`.
+fn doubling(steps: usize, references: usize, wrapped: bool) -> Archetype {
     let mut items = "CLUSTER[id2] occurrences matches {0..1}\n".to_owned();
     let mut next = 1000;
     for step in 0..steps {
@@ -40,6 +43,10 @@ fn doubling(steps: usize, references: usize) -> Archetype {
                 "use_node CLUSTER[id{next}] occurrences matches {{0..1}} /items[id{}]",
                 step + 2
             );
+            next += 1;
+        }
+        if wrapped {
+            inside = format!("CLUSTER[id{next}] matches {{ items matches {{ {inside} }} }}");
             next += 1;
         }
         let _ = writeln!(
@@ -70,33 +77,77 @@ fn excluding(steps: usize) -> Archetype {
     .specialising("openEHR-EHR-CLUSTER.bounds.v1".parse().unwrap())
 }
 
-#[test]
-fn what_references_stand_for_is_bounded() {
-    let expand = |steps, references| {
-        expand_template(
-            &doubling(steps, references),
-            &Empty,
-            RepositoryOptions::default(),
-        )
+fn expand(steps: usize, references: usize) -> Result<OperationalTemplate, String> {
+    expand_template(
+        &doubling(steps, references, false),
+        &Repository(None),
+        RepositoryOptions::default(),
+    )
+    .map_err(|error| error.to_string())
+}
+
+fn merge(steps: usize, references: usize, wrapped: bool) -> Result<Archetype, String> {
+    flatten(&excluding(steps), &doubling(steps, references, wrapped))
         .map_err(|error| error.to_string())
-    };
-    let merge = |steps, references| {
-        flatten(&excluding(steps), &doubling(steps, references)).map_err(|error| error.to_string())
-    };
-    assert!(expand(8, 2).is_ok() && merge(8, 2).is_ok());
+}
+
+#[test]
+fn how_deep_references_are_written_out_is_bounded() {
+    let deep = |result: Result<(), String>| result.unwrap_err().contains("64 objects deep");
     // The deepest node is 64 objects below the root, and then 65.
     assert!(expand(63, 1).is_ok());
-    for (deep, steps) in [(expand(64, 1).err(), 64), (merge(70, 1).err(), 70)] {
-        let deep = deep.unwrap();
-        assert!(
-            deep.contains("more than 64 objects deep"),
-            "{steps}: {deep}"
-        );
+    assert!(deep(expand(64, 1).map(drop)));
+    // Merging counts from the reference that is written out.
+    for (steps, wrapped) in [(65, false), (33, true)] {
+        assert!(merge(steps, 1, wrapped).is_ok(), "{steps}");
+        assert!(deep(merge(steps + 1, 1, wrapped).map(drop)), "{steps}");
     }
-    for large in [expand(40, 2).err(), merge(40, 2).err()] {
+}
+
+/// The steps are few enough that this ends even without a bound.
+#[test]
+fn how_much_references_stand_for_is_bounded() {
+    assert!(expand(8, 2).is_ok() && merge(8, 2, false).is_ok());
+    for large in [expand(17, 2).err(), merge(17, 2, false).err()] {
         let large = large.unwrap();
         assert!(large.contains("more than 100,000 objects"), "{large}");
     }
+}
+
+/// An archetype that fills a slot inside another object is written out below it.
+#[test]
+fn a_filler_is_as_deep_as_the_slot_it_fills_and_what_it_holds() {
+    let host = archetype(
+        "openEHR-EHR-CLUSTER.host.v1.0.0",
+        "CLUSTER[id1] matches { items matches { CLUSTER[id2] matches { items matches {
+            use_archetype CLUSTER[id3, openEHR-EHR-CLUSTER.filler.v1] } } } }",
+        (1..4).map(|n| format!("id{n}")),
+    );
+    let expand = |levels: usize| {
+        let mut inside = String::new();
+        for n in 0..levels {
+            inside = format!(
+                "CLUSTER[id{}] matches {{ items matches {{ {inside} }} }}",
+                n + 2
+            )
+            .replace(" matches { items matches {  } }", "");
+        }
+        let filler = archetype(
+            "openEHR-EHR-CLUSTER.filler.v1.0.0",
+            &format!("CLUSTER[id1] matches {{ items matches {{ {inside} }} }}"),
+            (1..levels + 2).map(|n| format!("id{n}")),
+        );
+        let options = RepositoryOptions::default().allow_unestablished_provenance();
+        expand_template(&host, &Repository(Some(filler)), options)
+    };
+    let written = expand(1).unwrap();
+    let json = serde_json::to_string(written.archetype().definition()).unwrap();
+    assert!(json.contains("openEHR-EHR-CLUSTER.filler.v1.0.0"), "{json}");
+    assert_eq!(json.matches(r#""node_id":"id2""#).count(), 2, "{json}");
+    // The slot is the second object below the root.
+    assert!(expand(62).is_ok());
+    let error = expand(63).unwrap_err().to_string();
+    assert!(error.contains("64 objects deep"), "{error}");
 }
 
 /// A node that refers to itself twice, under one code. A member may be either.
@@ -140,10 +191,10 @@ fn trying_alternatives_within_alternatives_is_bounded() {
     let wrong = check(6, text);
     assert!(!wrong.violations().is_empty() && wrong.unchecked().is_empty());
     // One way that fits is enough, and it is the first tried.
-    assert!(check(40, count).is_conformant());
-    // Two to the fortieth power of ways that do not: not all are tried, so it is
-    // neither a pass nor a violation.
-    let undecided = check(40, text);
+    assert!(check(18, count).is_conformant());
+    // More ways that do not than are tried, so it is neither a pass nor a violation.
+    // Few enough that this ends even without a bound.
+    let undecided = check(18, text);
     assert!(undecided.violations().is_empty() && !undecided.unchecked().is_empty());
 }
 
