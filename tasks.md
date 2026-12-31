@@ -569,6 +569,10 @@ an external system is listed separately below.
       are read ([corpus run 23](openehr/spec/corpus.md)). **What remains** is
       this item's second half: keep a template at upload, and refuse a
       composition it does not admit at commit.
+
+      **Refusing at commit is done, 2026-12-31** (`db:H5.26`, `db:S1.26`), for
+      templates `openehr-axa` reads from a folder at startup. **What remains** is
+      keeping one that is uploaded, which needs a table for it.
 - [x] **`is_modifiable` at commit, order-independent.** Thread #5/#6 found
       the sequencing bug and #6 published the adjudication with spec
       citations (FerroEHR's own tracker, `#2673`; the `versions` List-vs-Set

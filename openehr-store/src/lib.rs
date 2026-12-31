@@ -63,6 +63,7 @@ pub mod integrity;
 pub mod record;
 pub mod schema;
 pub mod store;
+pub mod template;
 
 pub use aql::{
     Cell, QueryResult, execute as execute_aql, execute_with_budget as execute_aql_with_budget,
@@ -79,3 +80,4 @@ pub use store::{
     CommitOutcome, RowPage, Store, check_commit_rules, ehr_is_modifiable, ehr_status_container,
     require_ehr_status_container, require_owned, require_storable_ehr,
 };
+pub use template::{TemplateError, Templates};

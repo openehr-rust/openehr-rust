@@ -142,7 +142,7 @@ a time zone — exactly as the library does.
 | Not here | Why |
 | --- | --- |
 | General AQL execution | `openehr-store` runs a bounded subset against this store and refuses the rest by name (`db:P6.20`). |
-| Archetype or template validation | The store layer checks the Reference Model only. `openehr::am` can check an instance against an archetype held in memory, and no commit calls it (`lib:A-40`). |
+| Archetype or template validation | A commit checks the Reference Model only. `openehr_store::Templates` checks a composition against its OPT 1.4 template, and the caller has to ask it before committing (`db:H5.26`). |
 | A signed chain | Versions carry a hash chain and a checkpoint (`db:M3.16`), but nothing signs them, so someone able to rewrite the database can recompute the chain (`db:D-14`). |
 | Read auditing | Only writes are recorded (`PR12.5`). |
 | Schema migration | No migration mechanism. The applied version is recorded, and a different one is refused (`db:O10.14`, `db:O10.15`). |

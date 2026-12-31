@@ -45,6 +45,13 @@ pub enum StoreError {
     #[error("{0}")]
     Invalid(#[from] openehr::ValidationReport),
 
+    /// A composition is not one the deployment's templates admit (`db:H5.26`).
+    #[error("the composition was refused: {reason}")]
+    NotAdmitted {
+        /// Each rule broken and its archetype path, and nothing of the record.
+        reason: String,
+    },
+
     /// A value could not be parsed or built.
     #[error(transparent)]
     Parse(#[from] openehr::ParseError),

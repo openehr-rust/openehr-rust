@@ -441,7 +441,9 @@ fn template_expansion_refuses_bad_proxies_and_inline_slot_overlays() {
     .unwrap();
     let err = expand_template(&host_inline, &repo, RepositoryOptions::default()).unwrap_err();
     assert!(matches!(err, TemplateError::Unsupported { .. }));
-    assert!(err.to_string().contains("inline attribute overlays"));
+    let err = err.to_string();
+    assert!(err.contains("inline attribute overlays"), "{err}");
+    assert!(err.ends_with(" at /items[id2]"), "{err}");
 }
 
 #[test]

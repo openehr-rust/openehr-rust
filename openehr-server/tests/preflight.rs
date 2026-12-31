@@ -12,7 +12,7 @@ fn item<'a>(report: &'a Report, setting: &str) -> &'a openehr_server::Item {
         .unwrap_or_else(|| panic!("{setting} was not checked: {report:#?}"))
 }
 
-const EVERY_SETTING: [&str; 11] = [
+const EVERY_SETTING: [&str; 12] = [
     "APP_ENV",
     "axa",
     "OPENEHR_PASETO_PUBLIC_KEYS",
@@ -21,6 +21,7 @@ const EVERY_SETTING: [&str; 11] = [
     "OPENEHR_PASETO_IMPLICIT_ASSERTION",
     "OPENEHR_ACCESS_LOG",
     "OPENEHR_SYSTEM_ID",
+    "OPENEHR_TEMPLATES",
     "OPENEHR_RATE_LIMIT_BURST",
     "OPENEHR_RATE_LIMIT_PER_SECOND",
     "OPENEHR_SQLITE_PATH",
@@ -33,7 +34,7 @@ fn a_good_configuration_is_clean_lists_every_setting_and_creates_nothing() {
     assert!(report.is_clean(), "{}", report.to_text());
     let read: Vec<&str> = report.items().iter().map(|i| i.setting.as_str()).collect();
     assert_eq!(read, EVERY_SETTING, "every setting, in boot order");
-    assert_eq!(report.checked(), 11);
+    assert_eq!(report.checked(), 12);
     assert_eq!(report.findings(), 0);
     assert_eq!(item(&report, "APP_ENV").detail, "test (from APP_ENV)");
     let axa = item(&report, "axa");
@@ -77,6 +78,7 @@ fn every_problem_is_reported_at_once() {
         ),
         ("OPENEHR_ACCESS_LOG", String::new()),
         ("OPENEHR_SYSTEM_ID", "ehr::example".to_owned()),
+        ("OPENEHR_TEMPLATES", String::new()),
         ("OPENEHR_RATE_LIMIT_BURST", "0".to_owned()),
         ("OPENEHR_RATE_LIMIT_PER_SECOND", "lots".to_owned()),
         ("OPENEHR_SQLITE_PATH", ":memory:".to_owned()),
@@ -87,6 +89,7 @@ fn every_problem_is_reported_at_once() {
         "OPENEHR_PASETO_PUBLIC_KEYS",
         "OPENEHR_ACCESS_LOG",
         "OPENEHR_SYSTEM_ID",
+        "OPENEHR_TEMPLATES",
         "OPENEHR_RATE_LIMIT_BURST",
         "OPENEHR_RATE_LIMIT_PER_SECOND",
         "OPENEHR_SQLITE_PATH",
@@ -98,11 +101,28 @@ fn every_problem_is_reported_at_once() {
             report.to_text()
         );
     }
-    assert_eq!(report.findings(), 6, "{}", report.to_text());
+    assert_eq!(report.findings(), 7, "{}", report.to_text());
     // The messages are the service's own (`FC1`), and quote no value.
     let keys = &item(&report, "OPENEHR_PASETO_PUBLIC_KEYS").detail;
     assert!(keys.contains("entry 0 is not a PASERK"), "{keys}");
     assert!(!keys.contains("not-a-key"), "{keys}");
+}
+
+#[test]
+fn configured_templates_are_read_and_counted() {
+    let dir = scratch("templates");
+    // A file rather than `openehr_store::conformance::sample_template`, which would
+    // need a dev-dependency by path: `cargo mutants` cannot build a copy with one.
+    let sample = include_str!("sample.opt");
+    for id in ["a", "b"] {
+        let source = sample.replace("TEMPLATE_ID", id);
+        std::fs::write(dir.join(format!("{id}.opt")), source).expect("template");
+    }
+    let folder = dir.to_str().expect("Unicode").to_owned();
+    let report = preflight(env(vec![("OPENEHR_TEMPLATES", folder)]));
+    let templates = item(&report, "OPENEHR_TEMPLATES");
+    assert_eq!(templates.status, Status::Ok);
+    assert_eq!(templates.detail, "2 templates read");
 }
 
 #[test]
@@ -261,7 +281,7 @@ fn the_report_serialises_with_its_counts() {
         serde_json::from_str(&openehr_server::cli::render_json(&report).expect("json"))
             .expect("parses");
     assert_eq!(json["clean"], false);
-    assert_eq!(json["checked"], 11);
+    assert_eq!(json["checked"], 12);
     assert_eq!(json["findings"], report.findings());
     assert_eq!(json["items"][2]["setting"], "OPENEHR_PASETO_PUBLIC_KEYS");
     assert_eq!(json["items"][2]["status"], "finding");

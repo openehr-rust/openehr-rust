@@ -4,6 +4,7 @@ use axa::{AppContext, routes::Routes};
 use axum::{Json, extract::State, routing::get};
 
 use crate::access::SharedAccessLog;
+use crate::templates::SharedTemplates;
 use crate::views::{Absence, Metadata};
 
 /// `GET /openehr/v1/metadata`
@@ -19,6 +20,7 @@ async fn metadata(State(ctx): State<AppContext>) -> Json<Metadata> {
         .shared_store
         .get::<SharedAccessLog>()
         .is_some_and(|log| log.is_recording());
+    let checks_templates = ctx.shared_store.get::<SharedTemplates>().is_some();
     Json(Metadata {
         version: env!("CARGO_PKG_VERSION"),
         rm_version: "1.1.0",
@@ -26,6 +28,7 @@ async fn metadata(State(ctx): State<AppContext>) -> Json<Metadata> {
         schema_version: openehr_store::SCHEMA_VERSION,
         token_scheme: "PASETO v4.public, as Authorization: Bearer",
         records_reads,
+        checks_templates,
         // Named, because a caller should not have to find these out by trying
         // them. Each cites the requirement that records the exclusion.
         not_implemented: vec![
@@ -34,8 +37,8 @@ async fn metadata(State(ctx): State<AppContext>) -> Json<Metadata> {
             // a route that answered. `db:S1.6` bounds what the executor does
             // (`P6.20`-`P6.24`); it is not an absence.
             Absence {
-                capability: "archetype and template validation",
-                spec_ref: "lib:A-40",
+                capability: "template validation",
+                spec_ref: "db:S1.26",
             },
             Absence {
                 capability: "GDPR Art. 17 erasure",
@@ -67,7 +70,11 @@ async fn metadata(State(ctx): State<AppContext>) -> Json<Metadata> {
             },
         ]
         .into_iter()
-        .filter(|absence| !(records_reads && absence.capability == "read auditing"))
+        .filter(|absence| match absence.capability {
+            "read auditing" => !records_reads,
+            "template validation" => !checks_templates,
+            _ => true,
+        })
         .collect(),
     })
 }

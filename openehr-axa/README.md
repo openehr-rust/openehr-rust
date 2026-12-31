@@ -12,7 +12,7 @@ Not published, and it sits **outside the conformance ladder** — every rung the
 is defined by DDL, a `Store` implementation, or a database server, and this
 crate is none of those. So it states evidence instead of a level (`W0.32`).
 
-**Demonstrated.** `tests/http.rs` holds 100 tests and serves real requests through the
+**Demonstrated.** `tests/http.rs` holds 102 tests and serves real requests through the
 service's own router (Axa's `AppRoutes::into_app`, so the standard middleware is in the path): `410` for a deleted composition against `404` for one that never
 existed, the history still readable behind that `410`, `401` on every clinical
 route without a token and an identical body whether or not the record exists,
@@ -414,6 +414,24 @@ noticed because the tests built the router directly and never went near startup.
 The binary exists now, and `tests/tasks.rs` executes it so the claim stays true.
 Since the move to Axa (2026-11-24) it was also started by hand: `/_health/live`
 and `/_health/ready` answered `200`, and a clinical route without a token `401`.
+
+## Templates
+
+Off by default. `OPENEHR_TEMPLATES=<folder>` holds every composition to the
+template it names (`db:S1.26`), and `/metadata` answers `checks_templates`.
+
+- The folder holds OPT 1.4 files, named `.opt`. They are read once, at startup;
+  folders within it are not entered. If one cannot be read, or two have the same
+  `template_id`, the service does not start, and says which file.
+  `openehr-server check` reads them too.
+- A `POST` or `PUT` of a composition that names no template, names one that is not
+  held, or breaks the one it names is answered `422`, and nothing is written. The
+  answer gives each rule broken and its path, up to 20, and no value of the record.
+- **An accepted composition may not have been checked in full.** What the check could
+  not decide is counted in the header `openehr-unchecked-constraints`. No header
+  means that everything was decided.
+- What was committed before is not checked again, and there is no endpoint to upload
+  a template.
 
 ## Read auditing
 

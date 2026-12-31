@@ -7,6 +7,12 @@ together.
 
 ## Unreleased
 
+- A deployment can hold its records to operational templates.
+  `openehr_store::Templates` says whether a composition may be committed under the
+  OPT 1.4 template it names, and what of the template could not be decided
+  (`db:H5.26`). `Store` does not ask it. `openehr-axa` does when
+  `OPENEHR_TEMPLATES` names a folder of them, and answers `422` to a composition
+  that is refused (`db:S1.26`). `StoreError` has a new variant, `NotAdmitted`.
 - `openehr::am::parse_opt14_xml`, `IngestedOpt14`, and `Opt14Error` ingest
   OPT 1.4 XML `<template>` documents into `OperationalTemplate` with SHA-256
   provenance, coded texts, quantities, ordinals and scales included. What has no

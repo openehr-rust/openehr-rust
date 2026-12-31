@@ -19,6 +19,7 @@ use crate::authz::{Action, authorize};
 use crate::controllers::{
     Refusal, check_attribution, internal_error, recorded, store, store_error, stored_committer,
 };
+use crate::templates::SharedTemplates;
 use crate::views::{Page, VersionView};
 
 type Reply<T> = Result<(StatusCode, HeaderMap, Json<T>), Refusal>;
@@ -432,6 +433,30 @@ pub struct Commit {
     contribution: String,
 }
 
+/// How many constraints of a template were not decided, in the answer to a
+/// commit (`db:S1.26`). Absent when every one was, or none was asked.
+const UNCHECKED: header::HeaderName =
+    header::HeaderName::from_static("openehr-unchecked-constraints");
+
+/// Asks the configured templates, if there are any, whether `version` may be
+/// committed (`db:H5.26`), and returns how many constraints were not decided.
+fn admitted(ctx: &AppContext, version: &Version<Composition>) -> Result<usize, Refusal> {
+    let Some(templates) = ctx.shared_store.get::<SharedTemplates>() else {
+        return Ok(0);
+    };
+    let unchecked = templates.admit(version).map_err(store_error)?;
+    Ok(unchecked.len())
+}
+
+/// [`resource_headers`], and [`UNCHECKED`] where there is something to say.
+fn commit_headers(version_uid: &str, location: &str, unchecked: usize) -> HeaderMap {
+    let mut map = resource_headers(version_uid, location);
+    if unchecked > 0 {
+        map.insert(UNCHECKED, unchecked.into());
+    }
+    map
+}
+
 /// `POST /openehr/v1/ehr/{ehr_id}/composition?contribution=…`
 ///
 /// The body is a whole `VERSION`, not a bare `COMPOSITION`.
@@ -461,6 +486,7 @@ async fn create(
     }
 
     let owner = parse_id(&ehr_id)?;
+    let unchecked = admitted(&ctx, &version)?;
     let handle = store(&ctx)?;
     let mut guard = lock(&handle)?;
     let outcome = guard
@@ -472,7 +498,7 @@ async fn create(
     let location = format!("/openehr/v1/ehr/{ehr_id}/composition/{}", row.uid);
     Ok((
         StatusCode::CREATED,
-        resource_headers(&row.uid, &location),
+        commit_headers(&row.uid, &location, unchecked),
         Json(committed_resource(&row)?),
     ))
 }
@@ -502,6 +528,7 @@ async fn update(
     let owner = parse_id(&ehr_id)?;
     let container = parse_id(&uid)?;
     bind_update(&version, &container)?;
+    let unchecked = admitted(&ctx, &version)?;
 
     let handle = store(&ctx)?;
     let mut guard = lock(&handle)?;
@@ -547,7 +574,7 @@ async fn update(
     }
     Ok((
         StatusCode::OK,
-        resource_headers(&row.uid, &location),
+        commit_headers(&row.uid, &location, unchecked),
         Json(committed_resource(&row)?),
     )
         .into_response())

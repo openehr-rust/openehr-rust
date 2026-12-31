@@ -455,8 +455,8 @@ assert!(!report.is_conformant());
 
 A construct the check cannot evaluate is reported as unchecked, and an
 unchecked node makes the report non-conformant: there is no partial pass
-(`K15.20`). This crate reads an ADL 2 file's header and its `language`,
-`definition` and `terminology` sections, not the whole file, and does not build a template (`lib:A-40`). A specialised archetype
+(`K15.20`). This crate reads whole ADL 2 and ADL 1.4 archetypes and OPT 1.4 templates, and
+refuses by name what it cannot read. A specialised archetype
 states only its changes: `openehr::am::validate_with_repository` merges it with its parents, which it takes from a repository you supply.
 
 Runnable: `cargo run --example 06_check_against_an_archetype`
@@ -583,7 +583,7 @@ coverage it does not have is worse than a small one.
 | HL7 `GTS`/`PIVL` timing evaluation | a partial timing engine is right most of the time |
 
 **Archetypes: the object model is built, and validation works against what you
-already have. Reading a whole file, and templates, are not built yet.** They were
+already have, or can read from a file. `rules` are not evaluated.** They were
 excluded outright until 2026-08-26, when `lib:S1.4` was withdrawn and
 [`openehr/spec/15-archetypes.md`](openehr/spec/15-archetypes.md) took its place.
 `openehr::am` holds AOM2 as Rust types — archetypes, the constraint tree,
