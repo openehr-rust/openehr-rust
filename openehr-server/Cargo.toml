@@ -44,6 +44,8 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
 
 [dev-dependencies]
+# The sample template the preflight tests write to a folder.
+openehr-store = { path = "../openehr-store", version = "0.21.0" }
 # A throwaway key pair per test, as `openehr-axa/examples/generate_test_token.rs`
 # makes one: no key is committed, so no test depends on one staying secret.
 pasetors = { version = "0.9.0", default-features = false, features = ["std", "paserk", "v4"] }

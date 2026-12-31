@@ -305,8 +305,8 @@ pub fn service_routes() -> AppRoutes {
 /// # Errors
 ///
 /// [`axa::Error::Message`] if the verification key is absent or malformed, if
-/// the access log is configured and cannot be opened, or if the store cannot
-/// be opened (see [`open_store`]).
+/// the access log is configured and cannot be opened, if a configured template
+/// cannot be read, or if the store cannot be opened (see [`open_store`]).
 pub fn prepare(ctx: &AppContext) -> Result<()> {
     let verifier = PasetoVerifier::from_env().map_err(|e| axa::Error::Message(e.to_string()))?;
 
@@ -319,6 +319,14 @@ pub fn prepare(ctx: &AppContext) -> Result<()> {
     let system_id = crate::controllers::ehr::system_id_from(&|name| std::env::var_os(name))
         .map_err(axa::Error::Message)?;
     ctx.shared_store.insert(system_id);
+
+    // The templates records are held to (`db:S1.26`), read before any request.
+    if let Some(templates) = crate::templates::from_lookup(&|name| std::env::var_os(name))
+        .map_err(axa::Error::Message)?
+    {
+        ctx.shared_store
+            .insert::<crate::templates::SharedTemplates>(Arc::new(templates));
+    }
 
     // Rate-limit overrides (`db:PR12.24`), refused if malformed or zero.
     let rate_limit = RateLimit::from_env().map_err(axa::Error::Message)?;

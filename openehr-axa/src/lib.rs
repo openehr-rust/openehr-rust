@@ -91,4 +91,5 @@ pub mod authz;
 pub mod controllers;
 pub mod settings;
 pub mod tasks;
+pub mod templates;
 pub mod views;

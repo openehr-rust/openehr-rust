@@ -171,7 +171,8 @@ token's grants do not cover (`db:PR12.18`), and a real issuer grants per
 record. The Compose stack also audits reads to
 `/home/openehr/data/access.jsonl` on its data volume. Set
 `OPENEHR_ACCESS_LOG` to change the path, or unset it in `compose.yaml` to turn
-auditing off. Export the first and start the service:
+auditing off. To hold compositions to operational templates, set
+`OPENEHR_TEMPLATES` to a folder of `.opt` files the container can read. Export the first and start the service:
 
 ```sh
 export OPENEHR_PASETO_PUBLIC_KEYS=k4.public...   # from the line above

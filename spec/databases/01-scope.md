@@ -203,6 +203,20 @@ reader deciding whether to use these crates needs the reason more than the fact.
   `Location` (`S1.23`). **Not honoured:** the `Prefer` header, and the
   `openEHR-AUDIT_DETAILS` and `openEHR-VERSION` request headers.
 
+- **S1.26** *(added 2026-12-31)* A service MAY be configured with a folder of
+  operational templates. It MUST then:
+  - read every template before it listens, and refuse to start, naming the file, if
+    the folder cannot be read or holds none, if a template cannot be read, or if two
+    have one `template_id`. Setting it to an empty value is refused too (`PR12.24`);
+  - ask `H5.26` of every `COMPOSITION` version before it is committed, answer `422`
+    to one that is refused, and write nothing;
+  - say in its answer to a commit how many constraints were not decided, in the
+    header `openehr-unchecked-constraints`;
+  - say in `/metadata` whether it is so configured.
+
+  A record committed before a template was configured is not checked again. Uploading
+  a template over HTTP, as ITS-REST defines it, is not implemented.
+
 - **S1.21** Sections 7 and 8 remain **retired** (`C0.6`). The requirements
   withdrawn there described a FHIR REST surface and are not restored by a
   service existing; reinstating text nobody wrote, and mapping it to regulatory

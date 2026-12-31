@@ -1059,6 +1059,7 @@ version = "0.21.0"
 dependencies = [
  "axa",
  "openehr-axa",
+ "openehr-store",
  "pasetors",
  "serde",
  "serde_json",

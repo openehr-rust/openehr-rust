@@ -4095,3 +4095,139 @@ async fn a_body_that_does_not_deserialize_is_refused_without_quoting_it() {
     assert!(composition.is_client_error(), "{composition} {text}");
     assert!(!text.contains("Mrs Smith"), "{text}");
 }
+
+// --- templates (`db:S1.26`, `db:H5.26`) -----------------------------------
+
+/// `version(container, …)`, named as `conformance::sample_composition` names it
+/// and naming `template`.
+fn version_of_template(n: u32, preceding: Option<u32>, template: &str) -> Version<Composition> {
+    let mut json = serde_json::to_value(version(FRESH, n, preceding, false)).expect("json");
+    json["data"]["archetype_details"]["template_id"] = serde_json::json!({"value": template});
+    serde_json::from_value(json).expect("version")
+}
+
+fn hold(served: &Served, sources: &[String]) {
+    let mut templates = openehr_store::Templates::default();
+    for source in sources {
+        templates.add_opt14(source).expect("template");
+    }
+    served
+        .ctx
+        .shared_store
+        .insert::<openehr_axa::templates::SharedTemplates>(Arc::new(templates));
+}
+
+#[tokio::test]
+async fn a_composition_its_template_refuses_is_422_and_writes_nothing() {
+    let served = Served::new();
+    let metadata = served.get("/openehr/v1/metadata").await.1;
+    assert!(
+        metadata.contains("\"checks_templates\":false"),
+        "{metadata}"
+    );
+    assert!(metadata.contains("\"template validation\""), "{metadata}");
+    hold(
+        &served,
+        &[
+            conformance::sample_template("first", "Encounter 1"),
+            conformance::sample_template("other", "Something else"),
+        ],
+    );
+    let metadata = served.get("/openehr/v1/metadata").await.1;
+    assert!(metadata.contains("\"checks_templates\":true"), "{metadata}");
+    assert!(!metadata.contains("\"template validation\""), "{metadata}");
+
+    let path = served.compositions();
+    for (template, reason) in [
+        (None, "names no template"),
+        (Some("absent"), "not held here"),
+        (
+            Some("other"),
+            "breaks template `other`: C_STRING at /name/value",
+        ),
+    ] {
+        let body = template.map_or_else(
+            || version(FRESH, 1, None, false),
+            |template| version_of_template(1, None, template),
+        );
+        let (status, text, _) = served.send_json("POST", &path, &body, None).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{text}");
+        assert!(text.contains(reason), "{text}");
+        assert!(!text.contains("Encounter 1"), "{text}");
+    }
+    let (absent, _, _) = served.get(&served.composition(FRESH)).await;
+    assert_eq!(absent, StatusCode::NOT_FOUND);
+
+    let admitted = version_of_template(1, None, "first");
+    let (status, text, _) = served.send_json("POST", &path, &admitted, None).await;
+    assert_eq!(status, StatusCode::CREATED, "{text}");
+
+    // An update is held to its template too, and a deletion has none.
+    let put = format!("{}?contribution={CONTRIBUTION}", served.composition(FRESH));
+    let current = format!("{FRESH}::{SYSTEM}::1");
+    let renamed = version_of_template(2, Some(1), "first");
+    let if_match = Some(("if-match", current.as_str()));
+    let (status, text, _) = served.send_json("PUT", &put, &renamed, if_match).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{text}");
+    let deletion = version(FRESH, 2, Some(1), true);
+    let (status, text, _) = served.send_json("PUT", &put, &deletion, if_match).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+}
+
+/// `COMPOSITION` has no `offset`, so a constraint on it is not decided.
+#[tokio::test]
+async fn a_commit_says_how_many_constraints_were_not_decided() {
+    let served = Served::new();
+    let whole = conformance::sample_template("whole", "Encounter 1");
+    let part = conformance::sample_template("part", "x").replace(">name<", ">offset<");
+    hold(&served, &[whole, part]);
+    let put = format!("{}?contribution={CONTRIBUTION}", served.composition(FRESH));
+    let first = format!("{FRESH}::{SYSTEM}::1");
+    let second = format!("{FRESH}::{SYSTEM}::2");
+    for (method, path, (n, preceding, template), if_match, status, unchecked) in [
+        (
+            "POST",
+            &served.compositions(),
+            (1, None, "whole"),
+            None,
+            201,
+            None,
+        ),
+        (
+            "PUT",
+            &put,
+            (2, Some(1), "part"),
+            Some(&first),
+            200,
+            Some("1"),
+        ),
+        (
+            "PUT",
+            &put,
+            (3, Some(2), "part"),
+            Some(&second),
+            200,
+            Some("1"),
+        ),
+    ] {
+        let mut request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::AUTHORIZATION, &served.authorization)
+            .header(header::CONTENT_TYPE, "application/json");
+        if let Some(version) = if_match {
+            request = request.header(header::IF_MATCH, version);
+        }
+        let body = version_of_template(n, preceding, template);
+        let body = Body::from(serde_json::to_vec(&body).expect("json"));
+        let response = served
+            .router
+            .clone()
+            .oneshot(request.body(body).expect("request"))
+            .await
+            .expect("infallible");
+        assert_eq!(response.status().as_u16(), status);
+        let said = response.headers().get("openehr-unchecked-constraints");
+        assert_eq!(said.map(|value| value.to_str().expect("ascii")), unchecked);
+    }
+}

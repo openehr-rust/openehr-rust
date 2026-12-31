@@ -8,8 +8,10 @@ use pasetors::{
     paserk::FormatAsPaserk as _,
     version4::V4,
 };
-use std::io::{BufRead as _, BufReader};
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::net::TcpStream;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 fn paserk() -> String {
@@ -23,10 +25,12 @@ fn paserk() -> String {
 /// status and output, or `None` if it was still running (and so serving), in
 /// which case it is killed.
 fn start_with(env: &[(&str, std::ffi::OsString)]) -> Option<(bool, String)> {
+    // One database for each start: tests run at the same time.
+    static NEXT: AtomicU32 = AtomicU32::new(0);
     let db = std::env::temp_dir().join(format!(
         "openehr-axa-startup-{}-{}.sqlite3",
         std::process::id(),
-        env.len()
+        NEXT.fetch_add(1, Ordering::Relaxed)
     ));
     let mut command = Command::new(env!("CARGO_BIN_EXE_openehr-axa"));
     command
@@ -165,6 +169,7 @@ fn an_invalid_rate_limit_setting_refuses_startup() {
 
 /// The positive twin: correctly configured, it starts, serves, and stops
 /// cleanly when asked (`SIGTERM`, which is what a container runtime sends).
+/// It holds the templates it was given, and says so (`db:S1.26`).
 #[cfg(unix)]
 #[test]
 fn a_configured_service_starts_and_stops_on_sigterm() {
@@ -172,10 +177,15 @@ fn a_configured_service_starts_and_stops_on_sigterm() {
         "openehr-axa-startup-{}-serving.sqlite3",
         std::process::id()
     ));
+    let templates = db.with_extension("templates");
+    std::fs::create_dir_all(&templates).expect("folder");
+    let template = openehr_store::conformance::sample_template("visit", "Encounter");
+    std::fs::write(templates.join("visit.opt"), template).expect("template");
     let mut child = Command::new(env!("CARGO_BIN_EXE_openehr-axa"))
         .args(["start", "--port", "0"])
         .env("OPENEHR_SQLITE_PATH", &db)
         .env("OPENEHR_PASETO_PUBLIC_KEYS", paserk())
+        .env("OPENEHR_TEMPLATES", &templates)
         .env_remove("OPENEHR_ACCESS_LOG")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -192,14 +202,14 @@ fn a_configured_service_starts_and_stops_on_sigterm() {
         let mut all = String::new();
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
             if line.contains("listening") {
-                let _ = seen.send(());
+                let _ = seen.send(line.clone());
             }
             all.push_str(&line);
             all.push('\n');
         }
         all
     });
-    listening
+    let line = listening
         .recv_timeout(Duration::from_secs(60))
         .expect("it never said it was listening");
     // The handler is installed by a task spawned just after that line.
@@ -208,6 +218,14 @@ fn a_configured_service_starts_and_stops_on_sigterm() {
         child.try_wait().expect("wait").is_none(),
         "it stopped by itself"
     );
+    let address = line.split('"').nth(1).expect("a quoted address");
+    let mut connection = TcpStream::connect(address).expect("it accepts");
+    connection
+        .write_all(b"GET /openehr/v1/metadata HTTP/1.1\r\nHost: t\r\nConnection: close\r\n\r\n")
+        .expect("request");
+    let mut metadata = String::new();
+    connection.read_to_string(&mut metadata).expect("response");
+    assert!(metadata.contains("\"checks_templates\":true"), "{metadata}");
     let killed = Command::new("kill")
         .args(["-TERM", &child.id().to_string()])
         .status()
@@ -225,6 +243,7 @@ fn a_configured_service_starts_and_stops_on_sigterm() {
     for suffix in ["", "-wal", "-shm"] {
         let _ = std::fs::remove_file(format!("{}{suffix}", db.display()));
     }
+    let _ = std::fs::remove_dir_all(&templates);
     assert!(
         status.success(),
         "{status}: {}{}",
@@ -285,4 +304,66 @@ fn check_runs_without_opening_the_store() {
         String::from_utf8_lossy(&output.stderr)
     );
     assert!(!db.exists(), "check created a store");
+}
+
+/// `db:S1.26`: each way a folder of templates can be wrong stops the start, and
+/// the message names the file.
+#[test]
+fn a_template_that_cannot_be_read_refuses_startup() {
+    let root = std::env::temp_dir().join(format!("openehr-axa-templates-{}", std::process::id()));
+    let folder = |name: &str, files: &[(&str, String)]| {
+        let folder = root.join(name);
+        std::fs::create_dir_all(&folder).expect("folder");
+        for (file, content) in files {
+            std::fs::write(folder.join(file), content).expect("file");
+        }
+        folder
+    };
+    let sample = |id: &str| openehr_store::conformance::sample_template(id, "Encounter");
+    // A template that is a folder cannot be read.
+    let unreadable = folder("unreadable", &[]);
+    std::fs::create_dir_all(unreadable.join("a.opt")).expect("folder");
+    let wrong = [
+        (root.join("absent"), "absent"),
+        (
+            folder("empty", &[("notes.txt", String::new())]),
+            "holds no .opt file",
+        ),
+        (
+            folder(
+                "broken",
+                &[("a.opt", sample("a")), ("b.OPT", "<template/>".to_owned())],
+            ),
+            "b.OPT",
+        ),
+        (
+            folder(
+                "twice",
+                &[("a.opt", sample("same")), ("b.opt", sample("same"))],
+            ),
+            "b.opt: a template with the id `same` is already held",
+        ),
+        (unreadable, "a.opt"),
+        (std::path::PathBuf::new(), "set but empty"),
+    ];
+    for (path, message) in wrong {
+        let (started, output) = start_with(&[("OPENEHR_TEMPLATES", path.into_os_string())])
+            .expect("the service refuses rather than serving");
+        assert!(!started);
+        assert!(output.contains("OPENEHR_TEMPLATES"), "{output}");
+        assert!(output.contains(message), "{output}");
+    }
+    let good = folder(
+        "good",
+        &[
+            ("a.opt", sample("a")),
+            ("b.opt", sample("b")),
+            ("c.txt", String::new()),
+        ],
+    );
+    let held = openehr_axa::templates::from_lookup(&|_: &str| Some(good.clone().into_os_string()))
+        .expect("readable")
+        .expect("configured");
+    assert_eq!(held.ids().collect::<Vec<_>>(), ["a", "b"]);
+    std::fs::remove_dir_all(&root).expect("removed");
 }

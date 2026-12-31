@@ -111,6 +111,48 @@ pub fn sample_composition(name: &str) -> Composition {
     .expect("literal")
 }
 
+/// An OPT 1.4 template for [`sample_composition`], which must have the name
+/// `name` (`db:H5.26`).
+#[must_use]
+pub fn sample_template(template_id: &str, name: &str) -> String {
+    let once = |tag: &str| {
+        format!(
+            "<{tag}><lower_included>true</lower_included><upper_included>true</upper_included>\
+             <lower_unbounded>false</lower_unbounded><upper_unbounded>false</upper_unbounded>\
+             <lower>1</lower><upper>1</upper></{tag}>"
+        )
+    };
+    let attribute = |attribute: &str, child: &str| {
+        format!(
+            "<attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\
+             <rm_attribute_name>{attribute}</rm_attribute_name>{}{child}</attributes>",
+            once("existence")
+        )
+    };
+    let object = |kind: &str, class: &str, inner: &str| {
+        format!(
+            "<children xsi:type=\"{kind}\"><rm_type_name>{class}</rm_type_name>{}<node_id/>{inner}</children>",
+            once("occurrences")
+        )
+    };
+    let text = format!("<item xsi:type=\"C_STRING\"><list>{name}</list></item>");
+    let value = attribute("value", &object("C_PRIMITIVE_OBJECT", "STRING", &text));
+    let named = attribute("name", &object("C_COMPLEX_OBJECT", "DV_TEXT", &value));
+    format!(
+        "<template xmlns=\"http://schemas.openehr.org/v1\" \
+         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">\
+         <language><terminology_id><value>ISO_639-1</value></terminology_id>\
+         <code_string>en</code_string></language>\
+         <template_id><value>{template_id}</value></template_id><concept>c</concept>\
+         <definition><rm_type_name>COMPOSITION</rm_type_name>{}<node_id>at0000</node_id>{named}\
+         <archetype_id><value>openEHR-EHR-COMPOSITION.encounter.v1</value></archetype_id>\
+         <template_id><value>{template_id}</value></template_id>\
+         <term_definitions code=\"at0000\"><items id=\"text\">Encounter</items></term_definitions>\
+         </definition></template>",
+        once("occurrences")
+    )
+}
+
 /// Builds a version of the sample composition.
 ///
 /// # Panics

@@ -24,7 +24,7 @@ use std::ffi::OsString;
 use std::path::Path;
 
 use axa::environment::Environment;
-use openehr_axa::{access, app, auth, controllers::ehr, settings};
+use openehr_axa::{access, app, auth, controllers::ehr, settings, templates};
 use serde::Serialize;
 
 /// The environment, as every check reads it.
@@ -193,8 +193,8 @@ pub fn preflight(lookup: impl Fn(&str) -> Option<String>) -> Report {
 ///
 /// In the order [`openehr_axa::app::run`] and [`openehr_axa::app::prepare`]
 /// read them: the environment and Axa's settings, the verification key and
-/// its claim constraints, the access log, the system id, the rate limit, and
-/// the store.
+/// its claim constraints, the access log, the system id, the templates, the
+/// rate limit, and the store.
 #[must_use]
 pub fn preflight_os(lookup: impl Fn(&str) -> Option<OsString>) -> Report {
     preflight_dyn(&lookup)
@@ -211,6 +211,17 @@ fn preflight_dyn(lookup: Lookup<'_>) -> Report {
     items.push(match ehr::system_id_from(&lookup) {
         Ok(id) => Item::ok(ehr::SYSTEM_ID_VAR, id.0),
         Err(error) => Item::finding(ehr::SYSTEM_ID_VAR, error),
+    });
+    items.push(match templates::from_lookup(&lookup) {
+        Ok(Some(held)) => Item::ok(
+            templates::TEMPLATES_VAR,
+            format!("{} templates read", held.ids().count()),
+        ),
+        Ok(None) => Item::ok(
+            templates::TEMPLATES_VAR,
+            "unset: compositions are not checked against a template (db:S1.26)".to_owned(),
+        ),
+        Err(error) => Item::finding(templates::TEMPLATES_VAR, error),
     });
     rate_limit(&lookup, &mut items);
     items.push(store(&lookup));

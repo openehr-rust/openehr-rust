@@ -143,7 +143,9 @@ pub fn status_for(error: &StoreError) -> (StatusCode, String) {
         | StoreError::Commit(_)
         | StoreError::NotModifiable { .. }
         | StoreError::NotInContribution { .. } => StatusCode::CONFLICT,
-        StoreError::Invalid(_) | StoreError::Parse(_) => StatusCode::UNPROCESSABLE_ENTITY,
+        StoreError::Invalid(_) | StoreError::NotAdmitted { .. } | StoreError::Parse(_) => {
+            StatusCode::UNPROCESSABLE_ENTITY
+        }
         // The store refuses what it cannot persist rather than dropping it
         // silently (`db:D-07`). `501` rather than `400`: the request is
         // well-formed and this service cannot honour it.

@@ -30,7 +30,7 @@ fn a_clean_check_exits_0_and_a_finding_1() {
     let dir = scratch("cli");
     let (next, out, err) = answer(&["check"], os(env(good(&dir))));
     assert_eq!(next, Next::Exit(0), "{out}");
-    assert!(out.contains("11 settings read, 0 findings; clean"), "{out}");
+    assert!(out.contains("12 settings read, 0 findings; clean"), "{out}");
     assert_eq!(err, "");
 
     let (next, out, _) = answer(&["check"], os(env(vec![])));
@@ -45,7 +45,7 @@ fn check_json_is_the_report() {
     assert_eq!(next, Next::Exit(0));
     let json: serde_json::Value = serde_json::from_str(&out).expect("JSON");
     assert_eq!(json["clean"], true);
-    assert_eq!(json["checked"], 11);
+    assert_eq!(json["checked"], 12);
 }
 
 #[test]

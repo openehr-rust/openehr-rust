@@ -48,6 +48,11 @@ pub struct Metadata {
     /// `db:PR12.5`; `true` means every read below was recorded before its body
     /// was returned.
     pub records_reads: bool,
+    /// Whether a composition is held to the template it names (`db:S1.26`).
+    ///
+    /// It changes with configuration too. `true` says nothing of a record that
+    /// was committed before the template was configured.
+    pub checks_templates: bool,
     /// Capabilities this service does **not** provide, and why.
     pub not_implemented: Vec<Absence>,
 }

@@ -348,6 +348,21 @@ Added 2026-08-02, when `openehr-axa` gained an update endpoint. These bind a
   its own (`H5.20`, `H5.22`), and a record that does not exist is reported as
   absent. A failed `COMMIT` leaves nothing open, as in `H5.23`.
 
+- **H5.26** *(added 2026-12-31)* A deployment MAY hold records to operational
+  templates. The core MUST then be able to say whether a `COMPOSITION` version may
+  be committed, and MUST refuse one that:
+  - names no template, or names one the deployment does not hold;
+  - breaks a constraint of the template it names (`lib:K15.17`). The refusal gives
+    the rule and the archetype path of each violation, and no value of the record
+    (`M3.38`).
+
+  What the template asks for and the check could not decide MUST be returned to the
+  caller, not dropped (`lib:K15.20`): it is neither a pass nor a refusal. A version
+  that records a deletion has no content, and is allowed.
+
+  `Store::commit_composition` does not do this. Which templates a deployment holds
+  is not in the database, so a program that commits without asking is not stopped.
+
 ## Withdrawn
 
 Withdrawn 2026-08-01. Numbers are retained and MUST NOT be reused (`C0.5`).
