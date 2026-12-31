@@ -967,6 +967,17 @@ fn malformed_xml_is_refused() {
     }
 }
 
+/// An error in a reference is placed at its `&`, after text and another reference.
+#[test]
+fn an_error_in_a_reference_is_placed_there() {
+    for (broken, reason) in [("&no;", "unsupported"), ("&amp", "unterminated")] {
+        let source = format!("<template>\n<x>one &lt; two {broken}</x></template>");
+        let error = parse_opt14_xml(&source).unwrap_err();
+        assert!(error.reason.contains(reason), "{error}");
+        assert_eq!(error.offset, source.find(broken).unwrap(), "{error}");
+    }
+}
+
 /// What an object and a container state of themselves is carried over.
 #[test]
 fn codes_order_and_uniqueness_are_carried() {
@@ -1009,6 +1020,8 @@ fn text_is_read_as_xml_reads_it() {
     let spaced = spaced.replace("</template>", "</template >");
     let spaced = spaced.replacen(" xsi:type=", " xsi:type = ", 1);
     assert!(spaced.contains(" = "));
+    // A namespace may be bound to the name an attribute has.
+    let spaced = spaced.replacen(" xsi:type = ", " xmlns:type=\"u\" xsi:type = ", 1);
     assert!(parse_opt14_xml(&spaced).is_ok(), "{spaced}");
     let words = "&lt;&gt;&amp;&quot;&apos;one\r\ntwo\rthree&#13;&#xa;&#x9;&#x1F600;<?pi x?><!-- c -->four<![CDATA[\r\n]]>";
     let source = element("").replace(">Root<", &format!(">{words}<"));
