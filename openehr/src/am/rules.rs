@@ -272,10 +272,11 @@ fn starts_path(after: &str, prev: Option<&Tok>) -> bool {
         }
 }
 
-/// `text` before and after the first byte that `keep` refuses.
-fn split_while(text: &str, keep: impl Fn(u8) -> bool) -> (&str, &str) {
-    let end = text.bytes().position(|b| !keep(b)).unwrap_or(text.len());
-    text.split_at(end)
+/// How much of `text` comes before the first byte that `keep` refuses. A length,
+/// and not what follows: the lexer's loop ends because that is always a part of
+/// what it held.
+fn run(text: &str, keep: impl Fn(u8) -> bool) -> usize {
+    text.bytes().position(|b| !keep(b)).unwrap_or(text.len())
 }
 
 /// The string that `body`, which follows a quote at `at`, begins with.
@@ -304,9 +305,9 @@ fn lex_string(body: &str, at: usize) -> Result<(Tok, &str), RuleError> {
 }
 
 fn lex_number(text: &str, at: usize) -> Result<(Tok, &str), RuleError> {
-    let (whole, after) = split_while(text, |b| b.is_ascii_digit());
+    let (whole, after) = text.split_at(run(text, |b| b.is_ascii_digit()));
     if let Some(fraction) = after.strip_prefix('.') {
-        let (digits, rest) = split_while(fraction, |b| b.is_ascii_digit());
+        let (digits, rest) = fraction.split_at(run(fraction, |b| b.is_ascii_digit()));
         if !digits.is_empty() {
             return Ok((Tok::Real(format!("{whole}.{digits}")), rest));
         }
@@ -350,7 +351,7 @@ fn lex_one<'a>(
 ) -> Result<(Tok, &'a str), RuleError> {
     let after = &text[first.len_utf8()..];
     if first == '/' && starts_path(after, prev) {
-        let (path, rest) = split_while(after, is_path_char);
+        let (path, rest) = after.split_at(run(after, is_path_char));
         return Ok((Tok::Path(format!("/{path}")), rest));
     }
     let symbol = SYMBOLS
@@ -365,12 +366,12 @@ fn lex_one<'a>(
             if !after.bytes().next().is_some_and(is_ident_start) {
                 return Err(RuleError::at(at, "expected variable name after `$`"));
             }
-            let (name, rest) = split_while(after, is_path_char);
+            let (name, rest) = after.split_at(run(after, is_path_char));
             Ok((Tok::Var(format!("${name}")), rest))
         }
         '0'..='9' => lex_number(text, at),
         'a'..='z' | 'A'..='Z' | '_' => {
-            let (others, rest) = split_while(after, is_ident_cont);
+            let (others, rest) = after.split_at(run(after, is_ident_cont));
             let word = format!("{first}{others}");
             if word == "matches" {
                 return Err(RuleError::at(
