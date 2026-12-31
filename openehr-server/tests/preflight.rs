@@ -111,8 +111,11 @@ fn every_problem_is_reported_at_once() {
 #[test]
 fn configured_templates_are_read_and_counted() {
     let dir = scratch("templates");
+    // A file rather than `openehr_store::conformance::sample_template`, which would
+    // need a dev-dependency by path: `cargo mutants` cannot build a copy with one.
+    let sample = include_str!("sample.opt");
     for id in ["a", "b"] {
-        let source = openehr_store::conformance::sample_template(id, "Encounter");
+        let source = sample.replace("TEMPLATE_ID", id);
         std::fs::write(dir.join(format!("{id}.opt")), source).expect("template");
     }
     let folder = dir.to_str().expect("Unicode").to_owned();
