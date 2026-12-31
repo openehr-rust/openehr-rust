@@ -25,6 +25,7 @@ use openehr_store::Store as _;
 
 use crate::auth::Principal;
 use crate::authz::{Action, authorize};
+use crate::body::JsonBody;
 use crate::controllers::composition::{lock, parse_id};
 use crate::controllers::{Refusal, check_committer, status_for, store};
 
@@ -41,7 +42,7 @@ async fn create(
     State(ctx): State<AppContext>,
     principal: Principal,
     Path(ehr_id): Path<String>,
-    Json(contribution): Json<Contribution>,
+    JsonBody(contribution): JsonBody<Contribution>,
 ) -> Result<(StatusCode, Json<Contribution>), Refusal> {
     authorize(&principal, &ehr_id, Action::Write)?;
     check_committer(contribution.audit().committer(), &principal)?;

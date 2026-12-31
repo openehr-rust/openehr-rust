@@ -64,7 +64,7 @@ resolving.
 
 ## Open findings
 
-**61 findings: 31 High, 21 Medium, 9 Low. 57 fixed, 1 closed by decision, 3 open.** The
+**62 findings: 31 High, 22 Medium, 9 Low. 58 fixed, 1 closed by decision, 3 open.** The
 documentation check counts these from the headings below.
 
 ### D-14 — The shared conformance suite never exercises a keyed chain — **Low, open**
@@ -155,6 +155,21 @@ dialect annex to the form and names the three topic documents as the exceptions
 this finding covers.
 
 ## Closed
+
+### D-62 — A body that could not be read was refused without a reason — **Medium, fixed** (2026-12-31)
+
+**Requirement:** `db:PR12.27`, which this finding wrote. Found by sending the 54
+compositions in EHRbase's openEHR_SDK to `POST …/composition`: 23 came back `422`
+with no detail. All 23 were rightly refused, most for a placeholder where an
+identifier belongs, and nothing said so. `contribution` and `query/aql` answered
+the same way, and both routes that take an `EHR_STATUS` said only that the body was
+not one.
+
+Axum's own message quotes the body, so it is withheld (`lib:X11.7`). The answer now
+gives the kind of failure, the line and column, and the name of a missing attribute.
+The position is that of the object read, not always of the member at fault, where
+`serde` reads an object whole before choosing its class. The rule that a value broke
+is not repeated: its text ends with the value.
 
 ### D-61 — Fixed host ports could prevent PostgreSQL verification — **Low, fixed** (2026-12-29)
 

@@ -31,6 +31,7 @@ use serde::Deserialize;
 
 use crate::auth::Principal;
 use crate::authz::{Action, authorize};
+use crate::body::unread;
 use crate::controllers::composition::{if_match, lock, parse_id, resource, resource_headers};
 use crate::controllers::ehr::{caller_party, mint, system_id};
 use crate::controllers::{Refusal, internal_error, recorded, store, store_error, stored_committer};
@@ -138,10 +139,10 @@ async fn update(
     authorize(&principal, &ehr_id, Action::Write)?;
     let expected = if_match(&request_headers)?;
     let owner = parse_id(&ehr_id)?;
-    let status: EhrStatus = serde_json::from_slice(&body).map_err(|_| {
+    let status: EhrStatus = serde_json::from_slice(&body).map_err(|error| {
         (
             StatusCode::BAD_REQUEST,
-            "the body is not an EHR_STATUS".to_owned(),
+            format!("the body is not an EHR_STATUS: {}", unread(error)),
         )
     })?;
 

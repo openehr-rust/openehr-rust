@@ -196,7 +196,8 @@ impl From<serde_json::Error> for StoreError {
 }
 
 /// A `serde_json` failure as its kind and position, without the value it
-/// quotes (`db:M3.38`).
+/// quotes (`db:M3.38`). A missing attribute is named: `serde` begins that
+/// message with the name the model gives it, and nothing of the document.
 fn redacted_json(error: &serde_json::Error) -> String {
     let kind = match error.classify() {
         serde_json::error::Category::Io => "an I/O error",
@@ -204,7 +205,16 @@ fn redacted_json(error: &serde_json::Error) -> String {
         serde_json::error::Category::Data => "JSON that does not fit the model",
         serde_json::error::Category::Eof => "truncated JSON",
     };
-    format!("{kind} at line {} column {}", error.line(), error.column())
+    let text = error.to_string();
+    let missing = text
+        .strip_prefix("missing field `")
+        .and_then(|rest| rest.split_once('`'))
+        .map_or_else(String::new, |(name, _)| format!(" (`{name}` is missing)"));
+    format!(
+        "{kind}{missing} at line {} column {}",
+        error.line(),
+        error.column()
+    )
 }
 
 /// This crate's result alias.
@@ -235,6 +245,14 @@ mod tests {
                     .map(|_| ())
                     .unwrap_err(),
                 "truncated",
+            ),
+            (
+                serde_json::from_str::<openehr::base::ObjectRef>(
+                    r#"{"namespace":"Mrs Smith, HIV positive"}"#,
+                )
+                .map(|_| ())
+                .unwrap_err(),
+                "(`type` is missing) at",
             ),
             (
                 serde_json::from_str::<Vec<String>>(r#"["Mrs Smith, HIV positive" 1]"#)

@@ -22,6 +22,7 @@ use uuid::Uuid;
 
 use crate::auth::Principal;
 use crate::authz::{Action, authorize};
+use crate::body::unread;
 use crate::controllers::composition::{lock, resource_headers};
 use crate::controllers::{
     Refusal, internal_error as internal, outcome_of, record_read, status_for, store, store_error,
@@ -166,10 +167,13 @@ fn create_record(
     let status: EhrStatus = if body.iter().all(u8::is_ascii_whitespace) {
         default_status()?
     } else {
-        serde_json::from_slice(body).map_err(|_| {
+        serde_json::from_slice(body).map_err(|error| {
             (
                 StatusCode::BAD_REQUEST,
-                "the body is not an EHR_STATUS; send one, or no body for the default".to_owned(),
+                format!(
+                    "the body is not an EHR_STATUS; send one, or no body for the default: {}",
+                    unread(error)
+                ),
             )
         })?
     };

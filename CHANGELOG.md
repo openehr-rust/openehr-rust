@@ -7,6 +7,9 @@ together.
 
 ## Unreleased
 
+- `openehr-axa` says why a request body could not be read: the kind of failure, the
+  line and column, and the name of a missing attribute. It used to answer a bare
+  `422`. `StoreError::Json` names a missing attribute too (`db:PR12.27`, `db:D-62`).
 - A deployment can hold its records to operational templates.
   `openehr_store::Templates` says whether a composition may be committed under the
   OPT 1.4 template it names, and what of the template could not be decided
