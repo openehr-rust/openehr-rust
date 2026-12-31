@@ -38,56 +38,67 @@ pub(super) fn parse(source: &str) -> Result<XmlNode, Opt14Error> {
     XmlParser::new(source).parse_document()
 }
 
+/// Holds the text still to be read, and not a position in it: each step can only
+/// shorten it, so every loop here ends.
 struct XmlParser<'a> {
-    src: &'a str,
-    pos: usize,
+    size: usize,
+    rest: &'a str,
 }
 
 impl<'a> XmlParser<'a> {
     fn new(src: &'a str) -> Self {
-        let pos = usize::from(src.starts_with('\u{feff}')) * 3;
-        Self { src, pos }
+        Self {
+            size: src.len(),
+            rest: src.strip_prefix('\u{feff}').unwrap_or(src),
+        }
     }
 
-    fn rest(&self) -> &'a str {
-        &self.src[self.pos..]
+    fn pos(&self) -> usize {
+        self.size - self.rest.len()
+    }
+
+    fn error(&self, reason: impl Into<String>) -> Opt14Error {
+        Opt14Error::at(self.pos(), reason)
+    }
+
+    fn skip_space(&mut self) {
+        self.rest = self.rest.trim_start();
+    }
+
+    /// Reads `token`, where it comes next.
+    fn take(&mut self, token: &str) -> bool {
+        let after = self.rest.strip_prefix(token);
+        self.rest = after.unwrap_or(self.rest);
+        after.is_some()
+    }
+
+    /// The text before the next `mark` and after it.
+    fn split(&self, mark: &str, what: &str) -> Result<(&'a str, &'a str), Opt14Error> {
+        self.rest
+            .split_once(mark)
+            .ok_or_else(|| self.error(format!("unterminated {what}")))
     }
 
     fn parse_document(mut self) -> Result<XmlNode, Opt14Error> {
         self.skip_misc()?;
         let root = self.parse_element(0)?;
         self.skip_misc()?;
-        if !self.rest().is_empty() {
-            return Err(Opt14Error::at(
-                self.pos,
-                "unexpected trailing content after root element",
-            ));
+        if !self.rest.is_empty() {
+            return Err(self.error("unexpected trailing content after root element"));
         }
         Ok(root)
     }
 
+    /// White space, comments and processing instructions.
     fn skip_misc(&mut self) -> Result<(), Opt14Error> {
         loop {
-            let trimmed_len = self.rest().len() - self.rest().trim_start().len();
-            self.pos += trimmed_len;
-            if self.rest().starts_with("<?") {
-                let Some(end) = self.rest().find("?>") else {
-                    return Err(Opt14Error::at(
-                        self.pos,
-                        "unterminated XML processing instruction",
-                    ));
-                };
-                self.pos += end + 2;
-            } else if self.rest().starts_with("<!--") {
-                let Some(end) = self.rest().find("-->") else {
-                    return Err(Opt14Error::at(self.pos, "unterminated XML comment"));
-                };
-                self.pos += end + 3;
-            } else if self.rest().starts_with("<!DOCTYPE") {
-                return Err(Opt14Error::at(
-                    self.pos,
-                    "a document type declaration is not read",
-                ));
+            self.skip_space();
+            if self.rest.starts_with("<?") {
+                self.rest = self.split("?>", "XML processing instruction")?.1;
+            } else if self.rest.starts_with("<!--") {
+                self.rest = self.split("-->", "XML comment")?.1;
+            } else if self.rest.starts_with("<!DOCTYPE") {
+                return Err(self.error("a document type declaration is not read"));
             } else {
                 return Ok(());
             }
@@ -96,149 +107,109 @@ impl<'a> XmlParser<'a> {
 
     fn parse_element(&mut self, depth: usize) -> Result<XmlNode, Opt14Error> {
         if depth > MAX_XML_DEPTH {
-            return Err(Opt14Error::at(
-                self.pos,
-                format!("XML nesting exceeds maximum depth of {MAX_XML_DEPTH}"),
-            ));
+            return Err(self.error(format!(
+                "XML nesting exceeds maximum depth of {MAX_XML_DEPTH}"
+            )));
         }
-        let offset = self.pos;
-        if !self.rest().starts_with('<') || self.rest().starts_with("</") {
-            return Err(Opt14Error::at(self.pos, "expected opening XML tag"));
+        let offset = self.pos();
+        if self.rest.starts_with("</") || !self.take("<") {
+            return Err(self.error("expected opening XML tag"));
         }
-        self.pos += 1;
-        let raw_name = self.read_name()?;
-        let name = strip_prefix(&raw_name).to_owned();
-        let attrs = self.read_attrs()?;
+        let name = strip_prefix(self.read_name()?).to_owned();
+        let mut node = XmlNode {
+            attrs: self.read_attrs()?,
+            name,
+            offset,
+            children: Vec::new(),
+            text: String::new(),
+        };
+        if self.take("/>") {
+            return Ok(node);
+        }
+        if !self.take(">") {
+            return Err(self.error("expected `>` or `/>` to close tag"));
+        }
 
-        if self.rest().starts_with("/>") {
-            self.pos += 2;
-            return Ok(XmlNode {
-                name,
-                offset,
-                attrs,
-                children: Vec::new(),
-                text: String::new(),
-            });
-        }
-        if !self.rest().starts_with('>') {
-            return Err(Opt14Error::at(
-                self.pos,
-                "expected `>` or `/>` to close tag",
-            ));
-        }
-        self.pos += 1;
-
-        let mut children = Vec::new();
-        let mut text = String::new();
-        loop {
-            if self.rest().is_empty() {
-                return Err(Opt14Error::at(
-                    offset,
-                    format!("unclosed XML element `<{name}>`"),
-                ));
-            }
-            if self.rest().starts_with("<!--") || self.rest().starts_with("<?") {
-                self.skip_misc()?;
-            } else if let Some(section) = self.rest().strip_prefix("<![CDATA[") {
-                let Some(end) = section.find("]]>") else {
-                    return Err(Opt14Error::at(self.pos, "unterminated CDATA section"));
-                };
-                text.push_str(&line_ends(&section[..end]));
-                self.pos += "<![CDATA[".len() + end + "]]>".len();
-            } else if self.rest().starts_with("</") {
-                self.pos += 2;
-                let close_raw = self.read_name()?;
-                let close_name = strip_prefix(&close_raw);
-                let ws = self.rest().len() - self.rest().trim_start().len();
-                self.pos += ws;
-                if !self.rest().starts_with('>') {
-                    return Err(Opt14Error::at(self.pos, "expected `>` in closing tag"));
+        while !self.rest.is_empty() {
+            if self.rest.starts_with("<!--") {
+                self.rest = self.split("-->", "XML comment")?.1;
+            } else if self.rest.starts_with("<?") {
+                self.rest = self.split("?>", "XML processing instruction")?.1;
+            } else if self.rest.starts_with("<![CDATA[") {
+                let (section, after) = self.split("]]>", "CDATA section")?;
+                let section = section.strip_prefix("<![CDATA[").unwrap_or(section);
+                node.text.push_str(&line_ends(section));
+                self.rest = after;
+            } else if self.take("</") {
+                let close = strip_prefix(self.read_name()?);
+                self.skip_space();
+                if !self.take(">") {
+                    return Err(self.error("expected `>` in closing tag"));
                 }
-                self.pos += 1;
-                if close_name != name {
+                if close != node.name {
                     return Err(Opt14Error::at(
                         offset,
-                        format!("mismatched closing tag `</{close_name}>` for `<{name}>`"),
+                        format!("mismatched closing tag `</{close}>` for `<{}>`", node.name),
                     ));
                 }
-                return Ok(XmlNode {
-                    name,
-                    offset,
-                    attrs,
-                    children,
-                    text,
-                });
-            } else if self.rest().starts_with('<') {
-                children.push(self.parse_element(depth + 1)?);
+                return Ok(node);
+            } else if self.rest.starts_with('<') {
+                node.children.push(self.parse_element(depth + 1)?);
             } else {
-                let end = self.rest().find('<').unwrap_or(self.rest().len());
-                let raw = &self.rest()[..end];
-                let decoded = decode_entities(raw, self.pos)?;
-                text.push_str(&decoded);
-                self.pos += end;
+                let end = self.rest.find('<').unwrap_or(self.rest.len());
+                let (raw, after) = self.rest.split_at(end);
+                node.text.push_str(&decode_entities(raw, self.pos())?);
+                self.rest = after;
             }
         }
+        Err(Opt14Error::at(
+            offset,
+            format!("unclosed XML element `<{}>`", node.name),
+        ))
     }
 
-    fn read_name(&mut self) -> Result<String, Opt14Error> {
-        let start = self.pos;
-        let len = self
-            .rest()
-            .bytes()
-            .take_while(|&b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b':' | b'.'))
-            .count();
-        if len == 0 {
-            return Err(Opt14Error::at(start, "expected XML name"));
+    fn read_name(&mut self) -> Result<&'a str, Opt14Error> {
+        let named = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | ':' | '.');
+        let after = self.rest.trim_start_matches(named);
+        let name = &self.rest[..self.rest.len() - after.len()];
+        if name.is_empty() {
+            return Err(self.error("expected XML name"));
         }
-        let name = self.src[start..start + len].to_owned();
-        self.pos += len;
+        self.rest = after;
         Ok(name)
     }
 
     fn read_attrs(&mut self) -> Result<BTreeMap<String, String>, Opt14Error> {
         let mut attrs = BTreeMap::new();
         loop {
-            let ws = self.rest().len() - self.rest().trim_start().len();
-            self.pos += ws;
-            if self.rest().is_empty()
-                || self.rest().starts_with('>')
-                || self.rest().starts_with("/>")
-            {
+            self.skip_space();
+            if self.rest.is_empty() || self.rest.starts_with('>') || self.rest.starts_with("/>") {
                 return Ok(attrs);
             }
             let key = self.read_name()?;
-            let ws = self.rest().len() - self.rest().trim_start().len();
-            self.pos += ws;
-            if !self.rest().starts_with('=') {
-                return Err(Opt14Error::at(
-                    self.pos,
-                    "expected `=` after attribute name",
-                ));
+            self.skip_space();
+            if !self.take("=") {
+                return Err(self.error("expected `=` after attribute name"));
             }
-            self.pos += 1;
-            let ws = self.rest().len() - self.rest().trim_start().len();
-            self.pos += ws;
-            let quote = self
-                .rest()
-                .bytes()
-                .next()
-                .filter(|&b| b == b'"' || b == b'\'')
-                .ok_or_else(|| Opt14Error::at(self.pos, "expected quoted attribute value"))?;
-            self.pos += 1;
-            let val_start = self.pos;
-            let Some(rel_end) = self.rest().find(quote as char) else {
-                return Err(Opt14Error::at(val_start, "unterminated attribute value"));
+            self.skip_space();
+            let quote = if self.take("'") {
+                "'"
+            } else if self.take("\"") {
+                "\""
+            } else {
+                return Err(self.error("expected quoted attribute value"));
             };
-            let decoded = decode_entities(&self.rest()[..rel_end], val_start)?;
-            self.pos += rel_end + 1;
+            let start = self.pos();
+            let (raw, after) = self.split(quote, "attribute value")?;
+            let value = decode_entities(raw, start)?;
+            self.rest = after;
             // A namespace declaration says nothing this reader uses.
             if key == "xmlns" || key.starts_with("xmlns:") {
                 continue;
             }
-            let name = strip_prefix(&key).to_owned();
-            if attrs.insert(name, decoded).is_some() {
+            if attrs.insert(strip_prefix(key).to_owned(), value).is_some() {
                 return Err(Opt14Error::at(
-                    val_start,
+                    start,
                     format!("attribute `{key}` is given twice"),
                 ));
             }
@@ -250,36 +221,28 @@ fn strip_prefix(name: &str) -> &str {
     name.rsplit_once(':').map_or(name, |(_, local)| local)
 }
 
-fn decode_entities(raw: &str, base_offset: usize) -> Result<String, Opt14Error> {
+/// `raw` with its references read. `start` is where it begins in the document.
+fn decode_entities(raw: &str, start: usize) -> Result<String, Opt14Error> {
     let mut out = String::with_capacity(raw.len());
-    let mut i = 0usize;
-    while let Some(rel) = raw[i..].find('&') {
-        out.push_str(&line_ends(&raw[i..i + rel]));
-        let amp = i + rel;
-        let Some(semi_rel) = raw[amp..].find(';') else {
-            return Err(Opt14Error::at(
-                base_offset + amp,
-                "unterminated XML entity reference",
-            ));
+    let mut rest = raw;
+    while let Some((before, reference)) = rest.split_once('&') {
+        out.push_str(&line_ends(before));
+        let at = start + raw.len() - reference.len() - 1;
+        let Some((entity, after)) = reference.split_once(';') else {
+            return Err(Opt14Error::at(at, "unterminated XML entity reference"));
         };
-        let entity = &raw[amp + 1..amp + semi_rel];
-        let ch = match entity {
+        out.push(match entity {
             "lt" => '<',
             "gt" => '>',
             "amp" => '&',
             "quot" => '"',
             "apos" => '\'',
-            other => numbered(other).ok_or_else(|| {
-                Opt14Error::at(
-                    base_offset + amp,
-                    format!("unsupported XML entity `&{other};`"),
-                )
-            })?,
-        };
-        out.push(ch);
-        i = amp + semi_rel + 1;
+            other => numbered(other)
+                .ok_or_else(|| Opt14Error::at(at, format!("unsupported XML entity `&{other};`")))?,
+        });
+        rest = after;
     }
-    out.push_str(&line_ends(&raw[i..]));
+    out.push_str(&line_ends(rest));
     Ok(out)
 }
 
