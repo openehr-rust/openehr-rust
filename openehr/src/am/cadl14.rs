@@ -17,10 +17,10 @@
 
 use crate::am::cadl::{
     CadlError, MAX_NESTING, built, consume_symbol_if, expect_attribute_name,
-    expect_contained_regexp, expect_node_id, expect_rm_type_id, expect_signed_integer,
-    expect_symbol, expect_word, finish_contained_regexp, parse_cardinality, parse_existence,
-    parse_inline_primitive, parse_integer_interval, parse_multiplicity, parse_real_interval,
-    peek_keyword, starts_inline_primitive, unwrapped_primitive_object,
+    expect_contained_regexp, expect_node_id, expect_progress, expect_rm_type_id,
+    expect_signed_integer, expect_symbol, expect_word, finish_contained_regexp, parse_cardinality,
+    parse_existence, parse_inline_primitive, parse_integer_interval, parse_multiplicity,
+    parse_real_interval, peek_keyword, starts_inline_primitive, unwrapped_primitive_object,
 };
 use crate::am::cadl_lexer::{Lexer, Token};
 use crate::am::constraint::{
@@ -197,6 +197,7 @@ impl Reader<'_, '_> {
             self.lexer.skip_trivia();
             let at = self.lexer.offset();
             let alternatives = self.object()?;
+            expect_progress(at, self.lexer.offset(), "an object")?;
             // Alternatives share one count, which only a single-valued attribute
             // keeps for them.
             if container && alternatives.len() > 1 {
@@ -507,7 +508,10 @@ impl Reader<'_, '_> {
                         including = Some(false);
                         self.lexer.next();
                     } else {
+                        self.lexer.skip_trivia();
+                        let at = self.lexer.offset();
                         let assertion = self.assertion()?;
+                        expect_progress(at, self.lexer.offset(), "an assertion")?;
                         match including {
                             Some(true) => includes.push(assertion),
                             Some(false) => excludes.push(assertion),
