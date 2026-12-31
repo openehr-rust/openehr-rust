@@ -130,7 +130,7 @@ above are actually present.
 | --- | --- |
 | A `Store` | This crate is a dialect. Level **Schema** means the schema is emitted and the engine has executed it, not that this crate can talk to a database. |
 | A driver dependency | A dependency implies a capability, and readers reasonably infer one (`W16.4`). |
-| Archetype or template validation | The store layer checks the Reference Model only. `openehr::am` can check an instance against an archetype held in memory, and no commit calls it (`lib:A-40`). |
+| Archetype or template validation | A commit checks the Reference Model only. `openehr_store::Templates` checks a composition against its OPT 1.4 template, and the caller has to ask it before committing (`db:H5.26`). |
 | AQL execution | `openehr-store` runs a bounded subset against a `Store`; this crate has none (`db:P6.20`). |
 
 ## Fuzzing
