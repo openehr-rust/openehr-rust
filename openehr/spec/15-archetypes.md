@@ -667,6 +667,9 @@ before the code does.
   construct the crate does not implement, or names an artefact that could not be
   resolved, the affected node MUST be reported as *unchecked*, and the overall
   verdict MUST NOT be *conformant*. An unchecked node is not a passing node.
+  Likewise an attribute that the node's class does not have, such as
+  `EVENT.offset`, a function: a record holds none, which says nothing about what
+  the archetype asks of it (`A-196`, added 2026-12-31).
 - **K15.21** A violation MUST name the archetype path, the archetype or template
   id, and the constraint that failed, and MUST NOT include node content
   (`X11.7`), on the same terms `L10.4` and `L10.5` set for Reference-Model

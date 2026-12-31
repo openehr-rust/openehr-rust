@@ -232,6 +232,24 @@ fn a_count_only_narrows() {
         "ELEMENT[id2] occurrences matches {2..*}",
         "ELEMENT[id2] occurrences matches {2..3}",
     );
+    // A primitive has a count only where the source writes one (`A-197`).
+    let holding = |count: &str, allowed: &str| {
+        format!(
+            "ELEMENT[id2] matches {{ value matches {{ DV_TEXT[id3] matches {{
+            value matches {{ String[id4]{count} matches {{{allowed}}} }} }} }} }}"
+        )
+    };
+    let stated = " occurrences matches {1}";
+    items(
+        &holding("", r#""a", "b""#),
+        &holding(stated, r#""a""#),
+        &holding(stated, r#""a""#),
+    );
+    items(
+        &holding(stated, r#""a", "b""#),
+        &holding("", r#""a""#),
+        &holding(stated, r#""a""#),
+    );
     // Several share the parent's count.
     let three = "ELEMENT[id2] occurrences matches {1..3}";
     let two = |a: &str, b: &str| {

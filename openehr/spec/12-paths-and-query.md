@@ -112,7 +112,8 @@ Requirement prefix: `Q12`.
   attribute; a multimedia value's `compression_algorithm` and
   `integrity_check_algorithm` MUST be navigable.
 - **Q12.7b** The `*_unbounded` flags MUST be navigable even though they are
-  derived rather than stored (`base::interval`). Whether the answer is looked up
+  derived rather than stored (`base::interval`), and so MUST `is_integral` of a
+  quantity and a proportion (`A-196`, added 2026-12-31). Whether the answer is looked up
   or computed is not something a path should have to know.
 - **Q12.8** A parsed path MUST print in the long predicate form and MUST
   re-parse to an equal path. Rendering MUST preserve quotes that occur in a

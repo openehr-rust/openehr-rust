@@ -120,7 +120,6 @@ const NOT_NAVIGATED: &[(&str, &str)] = &[
     ("verify_integrity", DERIVED),
     ("has_content", DERIVED),
     ("as_ratio", DERIVED),
-    ("is_integral", DERIVED),
     ("as_text", DERIVED),
     ("check_openehr_rubric", DERIVED),
     ("as_uri", DERIVED),

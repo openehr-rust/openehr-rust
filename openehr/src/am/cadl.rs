@@ -973,7 +973,10 @@ fn unwrapped_primitive(
 ) -> CPrimitiveObject {
     let mut object = CPrimitiveObject::new(
         "primitive",
-        Some(MultiplicityInterval::MANDATORY),
+        // Nothing in the source states a count, so none is filled in (`K15.32`).
+        // This once said `MANDATORY`, and an archetype that only constrained an
+        // optional attribute required it (`A-197`).
+        None,
         constraint,
     )
     .with_node_id(CPrimitiveObject::PRIMITIVE_NODE_ID)

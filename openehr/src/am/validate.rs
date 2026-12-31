@@ -115,7 +115,7 @@ use crate::am::lineage::{LineageError, flatten_with_repository, retrieve, slots_
 use crate::am::multiplicity::MultiplicityInterval;
 use crate::am::pattern;
 use crate::am::repository::ArchetypeRepository;
-use crate::am::rm_classes::rm_class_conforms_to;
+use crate::am::rm_classes::{rm_class_conforms_to, rm_class_has_attribute};
 use crate::am::slot;
 use crate::am::terminology::ArchetypeTerminology;
 use crate::base::{Interval, Real};
@@ -715,6 +715,20 @@ fn walk_attribute_tuple(
     }
 }
 
+/// Whether `attribute` asks something of an attribute that the class of `node` does
+/// not have.
+///
+/// No record holds one, so its absence says nothing about this one. Reading it as an
+/// attribute left out refused valid records where the archetype requires it, and hid
+/// the constraint where it does not (`A-196`).
+fn asks_what_no_record_has(attribute: &CAttribute, node: Node<'_>) -> bool {
+    let asks = !attribute.children().is_empty()
+        || attribute
+            .existence()
+            .is_some_and(|existence| !permits(existence, 0));
+    asks && rm_class_has_attribute(node.type_name(), attribute.rm_attribute_name()) == Some(false)
+}
+
 /// One `C_ATTRIBUTE`: existence, cardinality, and each alternative beneath it.
 fn walk_attribute(
     archetype: &Archetype,
@@ -737,6 +751,15 @@ fn walk_attribute(
         return;
     }
     let children = node.children(attribute.rm_attribute_name());
+
+    if children.is_empty() && asks_what_no_record_has(attribute, node) {
+        ctx.unchecked_detail(
+            &attr_path,
+            "the Reference Model stores no such attribute, so what is asked of it is not checked",
+            node.type_name(),
+        );
+        return;
+    }
 
     // Only what the archetype states is checked here. An unstated `existence`
     // is the Reference Model's, and whether the record satisfies that is

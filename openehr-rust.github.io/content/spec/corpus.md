@@ -880,7 +880,8 @@ template:
   `action_archetype_id` that holds the escapes of the pattern it should match
   (`minimal_instruction.json`).
 - `ips_invalid.json` is meant to be invalid.
-- `minimal_action2_1.json` is this crate's: `is_integral` is reached by no path.
+- `minimal_action2_1.json` was this crate's: `is_integral` was reached by no path.
+  It conforms since `A-196` was fixed the same day, which makes 18, 7 and 6.
 
 ## Trademarks
 

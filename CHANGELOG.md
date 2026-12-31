@@ -12,6 +12,13 @@ together.
   provenance, coded texts, quantities, ordinals and scales included. What has no
   exact equivalent is refused by name (`lib:K15.53`, `lib:K15.16`,
   `lib:A-193`). 71 of the 75 templates in EHRbase's openEHR_SDK are read.
+- An archetype that only constrains an optional attribute, as in
+  `precision matches {1}`, no longer requires it. `parse_definition` states no
+  `occurrences` for a value written inline (`lib:A-197`).
+- An attribute the Reference Model does not give a class, such as
+  `EVENT.offset`, is reported as unchecked. It was taken for one the record left
+  out. `is_integral` is reached by a path, and `openehr::am` has
+  `rm_class_has_attribute` (`lib:A-196`).
 - Validation knows an embedded archetype by its `archetype_node_id`, with
   `archetype_details` or without. Records that leave them out were refused
   (`lib:A-195`).

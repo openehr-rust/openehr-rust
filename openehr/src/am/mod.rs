@@ -157,7 +157,7 @@ pub use multiplicity::{Cardinality, MultiplicityInterval};
 pub use odin::OdinError;
 pub use opt14::{IngestedOpt14, Opt14Error, parse_opt14_xml};
 pub use repository::{ArchetypeRepository, Provenance, RepositoryError, Resolved};
-pub use rm_classes::rm_class_conforms_to;
+pub use rm_classes::{rm_class_conforms_to, rm_class_has_attribute};
 pub use rm_overlay::{RmAttributeVisibility, RmOverlay, VisibilityType};
 pub use rules::{RuleBinaryOp, RuleError, RuleExpr, RuleStatement, RuleUnaryOp, parse_rules};
 pub use sections::{
