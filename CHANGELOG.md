@@ -26,6 +26,11 @@ together.
   them apart. It used to check the first only, and refused valid records
   (`lib:A-194`). Only an archetype built in memory or read from JSON could have
   such siblings before.
+- What an archetype can cost is bounded. `openehr::am::flatten` in 0.21.0 could
+  turn a short archetype whose references double into more than memory holds. It
+  now refuses more than 100,000 objects or 64 levels written out, as template
+  expansion does, and validation leaves unchecked what would take too many
+  combinations of alternatives (`lib:K15.34`, `lib:A-200`).
 - `openehr::am::parse_definition` gives a primitive with no constraint, such as
   `String[id3]`, its own kind. It was a `C_BOOLEAN`, so every valid value was
   refused. `matches {*}` is read as no constraint, and `∈` as `matches`

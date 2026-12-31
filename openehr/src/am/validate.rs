@@ -293,7 +293,16 @@ struct Ctx<'a> {
     /// in: its depth. A node with a code less deep than that may be one the
     /// parent defines. `0` in a flat archetype.
     unmerged_depth: usize,
+    /// How many choices between alternatives the walk is inside.
+    trials: usize,
+    /// How many objects it has checked inside a choice within a choice.
+    tried: usize,
 }
+
+/// The most objects checked inside a choice within a choice. Each such choice
+/// multiplies the work, so a small archetype that refers to itself and a deep record
+/// could take days (`A-200`). A choice that is not inside another is not counted.
+const MAX_TRIED: usize = 200_000;
 
 impl Ctx<'_> {
     /// Whether `node`, which the archetype in hand does not account for, may be
@@ -430,6 +439,8 @@ pub fn validate_against_archetype(archetype: &Archetype, root: Node<'_>) -> Arch
         unchecked: Vec::new(),
         unverified_provenance: Vec::new(),
         unmerged_depth: 0,
+        trials: 0,
+        tried: 0,
     };
     run(archetype, root, &mut ctx);
     ctx.finish()
@@ -455,6 +466,8 @@ pub fn validate_against_opt(
         unchecked: Vec::new(),
         unverified_provenance: opt.unverified_provenance().to_vec(),
         unmerged_depth: 0,
+        trials: 0,
+        tried: 0,
     };
     run(opt.archetype(), root, &mut ctx);
     ctx.finish()
@@ -487,6 +500,8 @@ pub fn validate_with_repository(
         unchecked: Vec::new(),
         unverified_provenance: Vec::new(),
         unmerged_depth: 0,
+        trials: 0,
+        tried: 0,
     };
     run(archetype, root, &mut ctx);
     ctx.finish()
@@ -641,6 +656,8 @@ fn walk_attribute_tuple(
             unchecked: Vec::new(),
             unverified_provenance: Vec::new(),
             unmerged_depth: ctx.unmerged_depth,
+            trials: 0,
+            tried: 0,
         };
         walk_primitive(
             archetype_id,
@@ -1174,6 +1191,8 @@ fn walk_child(
     let trial = try_each(archetype, alternatives, &matched, child, attr_path, ctx);
     if !trial.satisfied.is_empty() {
         assignment.satisfied = trial.satisfied;
+        // It may be one of these as well, so none of them is certainly missing.
+        assignment.possible.extend(trial.undecided);
     } else if !trial.undecided.is_empty() {
         ctx.unchecked(
             attr_path,
@@ -1210,6 +1229,7 @@ fn try_each(
     ctx: &mut Ctx<'_>,
 ) -> Trial {
     let mut trial = Trial::default();
+    ctx.trials += 1;
     for &at in matched {
         let before = (
             ctx.violations.len(),
@@ -1229,6 +1249,7 @@ fn try_each(
             (true, _) => ctx.unverified_provenance.truncate(before.2),
         }
     }
+    ctx.trials -= 1;
     trial
 }
 
@@ -1245,6 +1266,16 @@ fn walk_object(
         Some(id) => format!("{path}[{id}]"),
         None => path.to_owned(),
     };
+    if ctx.trials > 1 {
+        ctx.tried += 1;
+        if ctx.tried > MAX_TRIED {
+            ctx.unchecked(
+                &path,
+                "too many combinations of alternatives to try (K15.34)",
+            );
+            return;
+        }
+    }
 
     match constraint {
         // A `C_PRIMITIVE_OBJECT`'s `rm_type_name` names an openEHR primitive
@@ -1823,6 +1854,8 @@ mod tests {
                 unchecked: Vec::new(),
                 unverified_provenance: Vec::new(),
                 unmerged_depth: 0,
+                trials: 0,
+                tried: 0,
             };
             walk_primitive(
                 &id,
@@ -1851,6 +1884,8 @@ mod tests {
                 unchecked: Vec::new(),
                 unverified_provenance: Vec::new(),
                 unmerged_depth: 0,
+                trials: 0,
+                tried: 0,
             };
             walk_primitive(
                 &id,

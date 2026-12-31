@@ -7,6 +7,7 @@
 
 mod adl_corpus;
 mod archetype_adl14;
+mod archetype_bounds;
 mod archetype_containers;
 mod archetype_existence;
 mod archetype_flattening;
