@@ -24,8 +24,8 @@
 
 use openehr::am::{
     Archetype, ArchetypeRepository, FlattenError, Flattened, LineageError, RepositoryError,
-    RepositoryOptions, Resolved, flatten_with_repository, parse_adl2_header, parse_definition,
-    parse_language, parse_terminology,
+    RepositoryOptions, Resolved, convert_adl14, flatten_with_repository, parse_adl2_header,
+    parse_definition, parse_language, parse_terminology,
 };
 use openehr::base::ArchetypeId;
 use std::collections::BTreeMap;
@@ -270,6 +270,53 @@ fn every_adl2_corpus_file_is_built_or_refused_by_stage() {
     assert!(
         !files.is_empty(),
         "no .adls files under {}",
+        corpus.display()
+    );
+}
+
+/// The same for ADL 1.4: how many `.adl` files are converted (`K15.52`), and what
+/// stops the others.
+#[test]
+#[ignore = "needs OPENEHR_ADL_CORPUS=<directory of .adls/.adl files>; see the module documentation"]
+fn every_adl14_corpus_file_is_converted_or_refused() {
+    let corpus = PathBuf::from(
+        std::env::var("OPENEHR_ADL_CORPUS")
+            .expect("OPENEHR_ADL_CORPUS must name the corpus directory"),
+    );
+    let mut report = std::env::var("OPENEHR_ADL_CORPUS_CONVERT_REPORT")
+        .ok()
+        .map(|p| fs::File::create(p).expect("report file"));
+    let files = super::corpus::files(&corpus, "adl");
+    let mut converted = 0;
+    let mut refusals: BTreeMap<String, usize> = BTreeMap::new();
+    for path in &files {
+        let bytes = super::corpus::read(path);
+        let verdict = match convert_adl14(&String::from_utf8_lossy(&bytes)) {
+            Ok(_) => {
+                converted += 1;
+                "converted".to_owned()
+            }
+            Err(why) => {
+                *refusals.entry(category(&why.reason)).or_default() += 1;
+                format!("refused\t{why}")
+            }
+        };
+        if let Some(r) = report.as_mut() {
+            let rel = path.strip_prefix(&corpus).unwrap_or(path).display();
+            writeln!(r, "{rel}\t{verdict}").expect("report write");
+        }
+    }
+    println!(
+        "\n== .adl: {} files, {converted} converted, {} refused ==",
+        files.len(),
+        files.len() - converted
+    );
+    for (cat, n) in refusals {
+        println!("{n:>6}  {cat}");
+    }
+    assert!(
+        !files.is_empty(),
+        "no .adl files under {}",
         corpus.display()
     );
 }

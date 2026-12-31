@@ -112,10 +112,10 @@
 //!
 //! **Archetypes are a special case, and the honest statement is longer.** They
 //! were excluded outright until 2026-08-26; `S1.4` is now withdrawn and §15
-//! requires them. [`am`] is the AOM2 object model, readers for most of an ADL 2
-//! file, a check of a record against an archetype, and a merge of a specialised
-//! archetype with its parents. **There is no reader for a whole ADL file or for
-//! ADL 1.4, and no template expansion.** [`validation`] is Reference-Model-level,
+//! requires them. [`am`] is the AOM2 object model, readers for ADL 2, ADL 1.4
+//! and OPT 1.4, a check of a record against an archetype or template, and a merge
+//! of a specialised archetype with its parents. **None of it is complete**: `rules`
+//! are not evaluated, and what cannot be read is refused by name. [`validation`] is Reference-Model-level,
 //! and a pass there says nothing about an archetype (`K15.30`). See `spec/15-archetypes.md` and finding `A-40`.
 //!
 //! Where an openEHR operation is defined and not implemented, this crate

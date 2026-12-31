@@ -172,6 +172,32 @@ impl<'a> Lexer<'a> {
         &self.source[start..self.offset()]
     }
 
+    /// Reads what stands between a `[` and its `]`, without white space or
+    /// comments, or answers `None` where that is not what comes next.
+    ///
+    /// ADL 1.4 writes a list of codes one to a line, each with its text in a
+    /// comment, and a comment may hold a `]`.
+    pub(super) fn read_bracketed(&mut self) -> Option<String> {
+        self.skip_trivia();
+        let mut rest = self.rest.strip_prefix('[')?;
+        let mut out = String::new();
+        loop {
+            if let Some(comment) = rest.strip_prefix("--") {
+                rest = &comment[comment.find('\n')?..];
+                continue;
+            }
+            let next = rest.chars().next()?;
+            rest = &rest[next.len_utf8()..];
+            if next == ']' {
+                self.rest = rest;
+                return Some(out);
+            }
+            if !next.is_whitespace() {
+                out.push(next);
+            }
+        }
+    }
+
     /// Reads raw, un-tokenized text up to the next whitespace or the end of
     /// input — `ADL_PATH`'s own shape (`base_lexer.g4`): a run of
     /// `/`-separated segments with no unescaped whitespace inside it, so

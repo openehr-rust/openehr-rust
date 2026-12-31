@@ -140,9 +140,14 @@ impl ResourceLanguages {
 /// # Ok::<(), openehr::am::OdinError>(())
 /// ```
 pub fn parse_language(source: &str) -> Result<ResourceLanguages, OdinError> {
+    languages(parse_attributes(source)?, source.len())
+}
+
+/// The languages the attributes of the section state. `end` is where it ends.
+pub(super) fn languages(entries: Vec<Entry>, end: usize) -> Result<ResourceLanguages, OdinError> {
     let mut original = None;
     let mut translations = BTreeMap::new();
-    for entry in parse_attributes(source)? {
+    for entry in entries {
         match entry.name.as_str() {
             "original_language" => original = Some(term_code(entry.block)?),
             "translations" => {
@@ -164,12 +169,8 @@ pub fn parse_language(source: &str) -> Result<ResourceLanguages, OdinError> {
             _ => return Err(unknown(&entry, "language")),
         }
     }
-    let original_language = original.ok_or_else(|| {
-        OdinError::at(
-            source.len(),
-            "the section states no original_language (VDEOL)",
-        )
-    })?;
+    let original_language = original
+        .ok_or_else(|| OdinError::at(end, "the section states no original_language (VDEOL)"))?;
     Ok(ResourceLanguages {
         original_language,
         translations,

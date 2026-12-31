@@ -67,6 +67,8 @@ def verdicts(tmp, adl, adls, compositions):
     definitions = report(tmp / "definitions.tsv", adls | adl, 1, 3,
                          {"parsed", "no-definition-section", "refused"})
     builds = report(tmp / "build.tsv", adls, 0, 1, {"built", "refused"})
+    # An ADL 1.4 file is converted where an ADL 2 file is built.
+    builds |= report(tmp / "convert.tsv", adl, 0, 1, {"converted", "refused"})
     specialised = {name for name, form in builds.items() if form == "specialised"}
     merges = report(tmp / "flat.tsv", specialised, 0, 2, {"merged", "refused"})
     json = report(tmp / "json.tsv", compositions, 0, 1, {"valid", "invalid", "parse-error"})
@@ -94,6 +96,7 @@ def run(tmp):
                OPENEHR_JSON_CORPUS=str(compositions),
                OPENEHR_ADL_CORPUS_REPORT=str(tmp / "definitions.tsv"),
                OPENEHR_ADL_CORPUS_BUILD_REPORT=str(tmp / "build.tsv"),
+               OPENEHR_ADL_CORPUS_CONVERT_REPORT=str(tmp / "convert.tsv"),
                OPENEHR_ADL_CORPUS_FLAT_REPORT=str(tmp / "flat.tsv"),
                OPENEHR_JSON_CORPUS_REPORT=str(tmp / "json.tsv"))
     subprocess.run(["cargo", "test", "--locked", "--test", "main", "--",

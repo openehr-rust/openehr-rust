@@ -16,6 +16,7 @@ class CorpusTests(unittest.TestCase):
         self.write("definitions", "adl\ta.adl\tutf8\trefused: unsupported\n"
                    "adls\tb.adls\tutf8\tparsed\n")
         self.write("build", "b.adls\tbuilt\t0 undefined\tspecialised\n")
+        self.write("convert", "a.adl\tconverted\n")
         self.write("flat", "b.adls\t\tmerged\n")
         self.write("json", "c.json\tvalid\nd.json\tparse-error\tcategory\n")
 
@@ -31,8 +32,14 @@ class CorpusTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "c.json"):
             checker["compare"](baseline, self.results())
 
+    def test_a_lost_conversion_is_seen(self):
+        baseline = self.results()
+        self.write("convert", "a.adl\trefused\tADL 1.4 header error\n")
+        with self.assertRaisesRegex(SystemExit, "a.adl"):
+            checker["compare"](baseline, self.results())
+
     def test_missing_results_at_every_stage(self):
-        for stage in ("definitions", "build", "flat", "json"):
+        for stage in ("definitions", "build", "convert", "flat", "json"):
             with self.subTest(stage=stage):
                 file = self.root / f"{stage}.tsv"
                 saved = file.read_bytes()

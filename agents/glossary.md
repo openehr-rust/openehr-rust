@@ -41,7 +41,7 @@ what is.
 | Path | A slash-separated address of a node inside a document, using attribute names and node ids. | `path::Path` |
 | Reference Model (RM) | The fixed set of general classes every openEHR system shares. |  |
 | Section | A heading that organises entries inside a composition. | `rm::ehr::Section` |
-| Template | Archetypes combined and narrowed for a local use. An OPT is its compiled form. Neither is processed here yet. |  |
+| Template | Archetypes combined and narrowed for a local use. An OPT is its compiled form. `openehr::am` expands templates and reads OPT 1.4, in part. |  |
 | Version | One immutable state of a versioned object. A correction is a new version. | `rm::common::Version` |
 | Versioned object | The container of all versions of one thing. | `rm::common::VersionedObject` |
 

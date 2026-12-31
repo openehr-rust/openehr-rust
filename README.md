@@ -603,13 +603,10 @@ sections are read too, and 1,008 of those files build a whole `Archetype`
 `annotations` (`lib:K15.37`, `lib:K15.47`).
 [`openehr/spec/corpus.md`](openehr/spec/corpus.md) has the counts, the
 corpus commit, and what is still refused. The conformance matrix marks
-**13 of the 53 archetype requirements** `spec`. There is no parser for a whole
-ADL archetype, no `rules` reader, no ADL 1.4
-body, no template expansion, and no operational template. So this crate
-can tell you whether a composition conforms to an archetype you built, already
-have, or can retrieve, and still cannot tell you whether it conforms to the
-*published* archetype it names where that has `rules`
-or parents that cannot be merged. `validate_with_repository` merges a
+**13 of the 53 archetype requirements** `spec`. Whole ADL 2 and ADL 1.4 files are read, and so
+are OPT 1.4 templates. `rules` are read and not evaluated. So this crate can tell
+you whether a composition conforms to an archetype or template you have or can
+retrieve, and reports as unchecked what it cannot decide, such as `rules`. `validate_with_repository` merges a
 specialised archetype with its parents, and reports what it cannot (`lib:K15.44`).
 `lib:A-40` keeps the gap countable.
 

@@ -399,19 +399,47 @@ before the code does.
   (`K15.6`, `K15.7`). While rule evaluation (`K15.10`) is unimplemented,
   `am::validate` MUST report any archetype carrying non-empty rules as
   *unchecked* (`K15.20`). Added 2026-12-30.
-- **K15.52** `am::convert_adl14` MUST parse a whole ADL 1.4 archetype document
-  (header, `concept`, `language`, optional `description`, `definition`, and
-  `ontology`) into a `ConvertedAdl14` holding the AOM2 `Archetype`, its
-  `ResourceLanguages`, optional `ResourceDescription`, and
-  `ConversionProvenance` (`source_syntax: "ADL 1.4"`, lowercase SHA-256 hex
-  `source_digest` of the exact input text, and ordered `conversions` applied,
-  `K15.8`). Conversion MUST unwrap ADL 1.4's `items = <...>` wrapper in
-  `ontology.term_definitions` and `ontology.term_bindings`, merge
-  `ontology.constraint_definitions` into `term_definitions`, and verify that
-  the `definition` root code matches `concept`. Unsupported ADL 1.4 constructs
-  — `invariant`, `revision_history`, `ontology.constraint_bindings`, and ADL
-  1.4-only cADL syntax (`C_DV_QUANTITY`, `matches {*}`) — MUST be refused by
-  name at their byte offsets (`K15.9`). Added 2026-12-30.
+- **K15.52** `am::convert_adl14` MUST read a whole ADL 1.4 archetype (header,
+  `concept`, `language`, optional `description`, `definition` and `ontology`) into
+  a `ConvertedAdl14`: the AOM2 `Archetype`, its `ResourceLanguages`, its optional
+  `ResourceDescription`, and a `ConversionProvenance` with
+  `source_syntax: "ADL 1.4"`, the lowercase SHA-256 `source_digest` of the exact
+  input, and each change made, in order (`K15.8`). The root code of the definition
+  MUST be the `concept`. Added 2026-12-30, and rewritten 2026-12-31 for files as
+  they are published (`A-198`).
+
+  The definition is cADL 1.4, which a cADL 2 reader misreads. Its text says, and
+  the conversion MUST keep:
+
+  | ADL 1.4 | AOM2 |
+  | --- | --- |
+  | an object under a container with no `occurrences` | `occurrences` of `1..1`, which is ADL 1.4's default. AOM2 infers a lower bound of 0 |
+  | an object with no code | the same. ADL 2 requires a code |
+  | `matches {*}` | no constraint |
+  | `[local::at1, at2]`, `C_DV_QUANTITY <…>`, `1\|[local::at1], …` | as `C_CODE_PHRASE`, `C_DV_QUANTITY` and `C_DV_ORDINAL` in `K15.53` |
+  | `occurrences` under a single-valued attribute, slots, `{"a", ...}` | as in `K15.53` |
+  | a specialised archetype | flat (`Archetype::is_flat`): ADL 1.4 writes it whole |
+  | the `items` wrappers, `constraint_definitions` and `constraint_bindings` of the `ontology` | ADL 2's `term_definitions` and `term_bindings`, under the same codes |
+  | `copyright` in a description item | the description's, for the original language. Another language's goes to the item's `other_details`, unless it is the same |
+  | `other_contributors` in the `other_details` of a translation | the translation's `other_contributors`, one for each line |
+  | a description item with no `purpose` | an empty one |
+
+  The rules for `copyright` and `other_contributors` are AOM2's own (*Changes from
+  Previous Versions*). It also recommends that `conversion_details` hold the
+  `source_model`, the `tool` and the `time`. The conversion MUST state the first
+  two. It reads no clock, so the `time` is the caller's to keep.
+
+  **A declared departure.** ADL 1.4 also says that an `existence` that is not
+  stated is `1..1`. The conversion MUST leave it unstated, which is what the
+  Reference Model says of the attribute. openEHR's own artefacts do not read it as
+  the text does: the library's ADL 2 editions of these archetypes leave it out, and
+  each of the 1,789 uses of `ELEMENT.value` in the OPT 1.4 templates of corpus run
+  23 has an `existence` of `0..1`. An `ELEMENT` with a `null_flavour` and no value would
+  otherwise be refused.
+
+  An `invariant` or `revision_history` section, any other domain type, an
+  assertion of a slot in another form, and a slot with no code MUST be refused by
+  name, at the byte offset (`K15.9`).
 
 - **K15.8** The crate MUST parse **ADL 1.4** archetypes and convert them to
   AOM2, because the published corpus is largely still written in it and a
@@ -420,7 +448,8 @@ before the code does.
   the conversion the crate performed — so that a 1.4-derived constraint is
   distinguishable from an authored ADL 2 one at every later step.
 
-  Implemented in part, as `am::convert_adl14` (`K15.52`), since 2026-12-30.
+  Implemented in part, as `am::convert_adl14` (`K15.52`), since 2026-12-30: 563 of
+  the 593 published files of corpus run 25 are converted.
   What follows was written before it. `am::adl14::parse_header` reads an ADL 1.4 archetype's `archetype` and
   `concept` lines only — an identifier and a term code, nothing that reaches
   `definition`, `terminology`, or any other section — and does not build an

@@ -186,7 +186,7 @@ pub struct CadlError {
 }
 
 impl CadlError {
-    fn at(offset: usize, reason: impl Into<String>) -> Self {
+    pub(super) fn at(offset: usize, reason: impl Into<String>) -> Self {
         Self {
             offset,
             reason: reason.into(),
@@ -248,7 +248,7 @@ pub fn parse_definition(source: &str) -> Result<CComplexObject, CadlError> {
 // Token-level helpers
 // ---------------------------------------------------------------------
 
-fn expect_symbol(lexer: &mut Lexer<'_>, want: char) -> Result<(), CadlError> {
+pub(super) fn expect_symbol(lexer: &mut Lexer<'_>, want: char) -> Result<(), CadlError> {
     let offset = lexer.offset();
     match lexer.next() {
         Some(Token::Symbol(c)) if c == want => Ok(()),
@@ -263,7 +263,7 @@ fn expect_symbol(lexer: &mut Lexer<'_>, want: char) -> Result<(), CadlError> {
     }
 }
 
-fn consume_symbol_if(lexer: &mut Lexer<'_>, want: char) -> bool {
+pub(super) fn consume_symbol_if(lexer: &mut Lexer<'_>, want: char) -> bool {
     if matches!(lexer.peek(), Some(Token::Symbol(c)) if c == want) {
         lexer.next();
         true
@@ -284,7 +284,7 @@ fn expect_dotdot(lexer: &mut Lexer<'_>) -> Result<(), CadlError> {
     }
 }
 
-fn peek_keyword(lexer: &mut Lexer<'_>, want: &str) -> bool {
+pub(super) fn peek_keyword(lexer: &mut Lexer<'_>, want: &str) -> bool {
     matches!(lexer.peek(), Some(Token::Word(w)) if w.eq_ignore_ascii_case(want))
 }
 
@@ -303,7 +303,7 @@ fn expect_keyword(lexer: &mut Lexer<'_>, want: &str) -> Result<(), CadlError> {
     }
 }
 
-fn expect_word(lexer: &mut Lexer<'_>, what: &'static str) -> Result<String, CadlError> {
+pub(super) fn expect_word(lexer: &mut Lexer<'_>, what: &'static str) -> Result<String, CadlError> {
     let offset = lexer.offset();
     match lexer.next() {
         Some(Token::Word(w)) => Ok(w),
@@ -326,7 +326,7 @@ fn expect_word(lexer: &mut Lexer<'_>, what: &'static str) -> Result<String, Cadl
 /// read in a loop, not by recursion, so no nesting depth can overflow the
 /// stack (`A-98`'s lesson); `open` counts the brackets still open, and a
 /// `<` is accepted only straight after a name, so `A<B><C>` is refused.
-fn expect_rm_type_id(lexer: &mut Lexer<'_>) -> Result<String, CadlError> {
+pub(super) fn expect_rm_type_id(lexer: &mut Lexer<'_>) -> Result<String, CadlError> {
     let mut name = expect_word(lexer, "an RM type name")?;
     let mut open = 0_usize;
     let mut after_name = true;
@@ -362,7 +362,7 @@ fn expect_rm_type_id(lexer: &mut Lexer<'_>) -> Result<String, CadlError> {
     }
 }
 
-fn expect_node_id(lexer: &mut Lexer<'_>) -> Result<String, CadlError> {
+pub(super) fn expect_node_id(lexer: &mut Lexer<'_>) -> Result<String, CadlError> {
     let offset = lexer.offset();
     let code = expect_word(lexer, "an id-, at-, or ac-code")?;
     if NodeIdSyntax::of(&code).is_none() {
@@ -431,7 +431,7 @@ fn expect_use_archetype_node_id(lexer: &mut Lexer<'_>) -> Result<String, CadlErr
     Ok(code)
 }
 
-fn expect_signed_integer(lexer: &mut Lexer<'_>) -> Result<i64, CadlError> {
+pub(super) fn expect_signed_integer(lexer: &mut Lexer<'_>) -> Result<i64, CadlError> {
     let offset = lexer.offset();
     let negative = consume_symbol_if(lexer, '-');
     if !negative {
@@ -500,7 +500,7 @@ fn expect_signed_real(lexer: &mut Lexer<'_>) -> Result<Real, CadlError> {
 /// their refusal cannot happen today. One function for all of them means the
 /// refusal is written once and is run by the ones that can refuse, instead of an
 /// arm at each call that no input reaches (`W-23`).
-fn built<T, E: std::fmt::Display>(
+pub(super) fn built<T, E: std::fmt::Display>(
     offset: usize,
     kind: &str,
     result: Result<T, E>,
@@ -518,7 +518,7 @@ fn built<T, E: std::fmt::Display>(
 /// cargo-mutants reached it by replacing a body with a constant, and the job hung
 /// for its full timeout instead of failing (CI run 33775455452). Its own function
 /// so that a test can hand it a parser that stood still (`W-23`).
-fn expect_progress(before: usize, after: usize, what: &str) -> Result<(), CadlError> {
+pub(super) fn expect_progress(before: usize, after: usize, what: &str) -> Result<(), CadlError> {
     if after == before {
         return Err(CadlError::at(before, format!("{what} consumed no input")));
     }
@@ -600,7 +600,7 @@ fn parse_occurrences(
 }
 
 /// `multiplicity: INTEGER | '*' | INTEGER '..' ( INTEGER | '*' ) ;`
-fn parse_multiplicity(lexer: &mut Lexer<'_>) -> Result<MultiplicityInterval, CadlError> {
+pub(super) fn parse_multiplicity(lexer: &mut Lexer<'_>) -> Result<MultiplicityInterval, CadlError> {
     let offset = lexer.offset();
     let (lower, upper) = match lexer.next() {
         Some(Token::Symbol('*')) => (0, None),
@@ -656,7 +656,7 @@ fn parse_multiplicity(lexer: &mut Lexer<'_>) -> Result<MultiplicityInterval, Cad
 }
 
 /// `existence: INTEGER | INTEGER '..' INTEGER ;` — no `*`.
-fn parse_existence(lexer: &mut Lexer<'_>) -> Result<MultiplicityInterval, CadlError> {
+pub(super) fn parse_existence(lexer: &mut Lexer<'_>) -> Result<MultiplicityInterval, CadlError> {
     let offset = lexer.offset();
     let lower_i = expect_signed_integer(lexer)?;
     let lower = u32::try_from(lower_i)
@@ -675,7 +675,7 @@ fn parse_existence(lexer: &mut Lexer<'_>) -> Result<MultiplicityInterval, CadlEr
 }
 
 /// `cardinality: multiplicity ( multiplicity_mod multiplicity_mod? )? ;`
-fn parse_cardinality(lexer: &mut Lexer<'_>) -> Result<Cardinality, CadlError> {
+pub(super) fn parse_cardinality(lexer: &mut Lexer<'_>) -> Result<Cardinality, CadlError> {
     let interval = parse_multiplicity(lexer)?;
     let mut cardinality = Cardinality::new(interval);
     for _ in 0..2 {
@@ -745,7 +745,7 @@ fn c_attribute_def(lexer: &mut Lexer<'_>, owner: &str) -> Result<AttributeDef, C
 }
 
 /// Refuses an attribute name that is not an `rm_attribute_id`, by name (`K15.6`).
-fn expect_attribute_name(offset: usize, name: &str) -> Result<(), CadlError> {
+pub(super) fn expect_attribute_name(offset: usize, name: &str) -> Result<(), CadlError> {
     if !is_identifier(name) {
         return Err(CadlError::at(
             offset,
@@ -990,7 +990,10 @@ fn unwrapped_primitive(
 /// [`unwrapped_primitive`], wrapped as the `CObject::Primitive` most call
 /// sites actually need — a `C_ATTRIBUTE_TUPLE` row is the one exception,
 /// which wants the bare `CPrimitiveObject` itself.
-fn unwrapped_primitive_object(constraint: CPrimitive, assumed: Option<PrimitiveValue>) -> CObject {
+pub(super) fn unwrapped_primitive_object(
+    constraint: CPrimitive,
+    assumed: Option<PrimitiveValue>,
+) -> CObject {
     CObject::Primitive(unwrapped_primitive(constraint, assumed))
 }
 
@@ -999,7 +1002,7 @@ fn unwrapped_primitive_object(constraint: CPrimitive, assumed: Option<PrimitiveV
 /// The parser descends once per block, so an unbounded input overflows the
 /// stack, which ends the process and cannot be caught. Before this bound, a
 /// debug build on a 2 MiB thread aborted near 150 levels (`A-98`).
-const MAX_NESTING: usize = 64;
+pub(super) const MAX_NESTING: usize = 64;
 
 /// `c_objects: c_regular_object_ordered+ | c_inline_primitive_object ;`
 fn c_objects(lexer: &mut Lexer<'_>) -> Result<Vec<CObject>, CadlError> {
@@ -1055,7 +1058,7 @@ fn looks_iso8601(raw: &str) -> bool {
 /// still falls through to an ordinary RM type name; only `peek_iso8601`'s
 /// own maximal run is offered to it, and that run stops at the first
 /// character neither grammar could contain.
-fn starts_inline_primitive(lexer: &mut Lexer<'_>) -> bool {
+pub(super) fn starts_inline_primitive(lexer: &mut Lexer<'_>) -> bool {
     matches!(
         lexer.peek(),
         Some(Token::Str(_) | Token::Integer(_) | Token::Real(_) | Token::Symbol('[' | '|'))
@@ -1460,7 +1463,7 @@ fn c_complex_object_proxy(lexer: &mut Lexer<'_>) -> Result<CObject, CadlError> {
 /// body: an optional `';' STRING` assumed value, then the mandatory
 /// closing `'}'`. Both are ordinary tokens, read through the lexer's own
 /// tokenizer rather than more raw scanning.
-fn finish_contained_regexp(lexer: &mut Lexer<'_>) -> Result<Option<String>, CadlError> {
+pub(super) fn finish_contained_regexp(lexer: &mut Lexer<'_>) -> Result<Option<String>, CadlError> {
     let mut assumed = None;
     if consume_symbol_if(lexer, ';') {
         let offset = lexer.offset();
@@ -1488,7 +1491,7 @@ fn finish_contained_regexp(lexer: &mut Lexer<'_>) -> Result<Option<String>, Cadl
 /// [`CadlError`] naming which one fired — shared between `c_attribute_def`
 /// and `parse_slot_assertion`, the two call sites that need a
 /// `CONTAINED_REGEXP` and disagree about nothing past this point.
-fn expect_contained_regexp<'a>(
+pub(super) fn expect_contained_regexp<'a>(
     lexer: &mut Lexer<'a>,
     context: &'static str,
 ) -> Result<&'a str, CadlError> {
@@ -1641,7 +1644,7 @@ fn archetype_slot(lexer: &mut Lexer<'_>) -> Result<CObject, CadlError> {
 /// An enum and not the name, so that [`parse_inline_primitive`] matches every
 /// kind there is and needs no arm for a name that is none of them (`W-23`).
 #[derive(Clone, Copy)]
-enum PrimitiveKind {
+pub(super) enum PrimitiveKind {
     Boolean,
     String,
     Integer,
@@ -1703,7 +1706,7 @@ fn primitive_kind(rm_type_name: &str) -> Option<PrimitiveKind> {
 /// `c_terminology_code`, whose `[ac3; at5]` is a second code inside its own
 /// brackets rather than a value trailing them, read in
 /// `parse_terminology_code_primitive` itself.
-fn parse_inline_primitive(
+pub(super) fn parse_inline_primitive(
     lexer: &mut Lexer<'_>,
     rm_type_hint: Option<PrimitiveKind>,
 ) -> Result<(CPrimitive, Option<PrimitiveValue>), CadlError> {
@@ -1954,7 +1957,7 @@ fn parse_integer_primitive(
     Ok((constraint, assumed))
 }
 
-fn parse_integer_interval(lexer: &mut Lexer<'_>) -> Result<Interval<i64>, CadlError> {
+pub(super) fn parse_integer_interval(lexer: &mut Lexer<'_>) -> Result<Interval<i64>, CadlError> {
     parse_numeric_interval(lexer, expect_signed_integer)
 }
 
@@ -2056,7 +2059,7 @@ fn parse_real_primitive(
     Ok((constraint, assumed))
 }
 
-fn parse_real_interval(lexer: &mut Lexer<'_>) -> Result<Interval<Real>, CadlError> {
+pub(super) fn parse_real_interval(lexer: &mut Lexer<'_>) -> Result<Interval<Real>, CadlError> {
     parse_numeric_interval(lexer, expect_signed_real)
 }
 

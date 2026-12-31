@@ -883,6 +883,52 @@ template:
 - `minimal_action2_1.json` was this crate's: `is_integral` was reached by no path.
   It conforms since `A-196` was fixed the same day, which makes 18, 7 and 6.
 
+## Run 25 — 2026-12-31, ADL 1.4 conversion (`A-198`)
+
+`am::convert_adl14` over the 593 `.adl` files of the library (`093c77ea`). The
+[baseline](../../scripts/corpus-verdicts.tsv) holds the verdict of each.
+
+| | Before | After |
+| --- | --- | --- |
+| Converted | 0 | 563 |
+| Refused | 593 | 30 |
+
+What is still refused:
+
+| Files | Reason |
+| --- | --- |
+| 10 | A slot with no code, which AOM2 requires |
+| 8 | A container whose children cannot fit its `cardinality` |
+| 6 | No `concept` section, which the ADL 1.4 grammar requires |
+| 3 | The same code defined twice |
+| 3 | An empty term text, `<...>` for a value, and a misspelled `term_binding` that is not empty |
+
+**Checked against ADL 2 editions.** The library also has ADL 2 files of many of the
+same archetypes, made without this crate. 360 pairs were compared by the classes,
+counts and value constraints under each path, leaving out what only repeats the
+Reference Model:
+
+| Pairs | Difference |
+| --- | --- |
+| 235 | None |
+| 59 | Only the count of an object for which neither file states one |
+| 37 | Only counts in `CEN-EN13606` archetypes. This crate does not know that model, and the ADL 2 file does not say that the attribute is a container |
+| 18 | Another revision: elements added, or slots filled |
+| 10 | The same value written another way, such as `P0W` and `PT0S` |
+| 1 | Codes renumbered |
+
+**What an unstated count means.** ADL 1.4 says `1..1`. The OPT 1.4 templates of run
+23 can test that, since a template may narrow a count and never widen it. They use
+such objects 46 times:
+
+| Uses | Count in the template | |
+| --- | --- | --- |
+| 35 | `1..1` | |
+| 8 | `0..1` | The root of an embedded archetype, which has the count of its slot |
+| 3 | `0..1` | `at0020` of `ACTION.medication.v1`, from a later revision: its text differs |
+
+So the default is as the text says.
+
 ## Trademarks
 
 openEHR® is the registered trademark of the openEHR Foundation and is used
