@@ -528,7 +528,7 @@ pub(super) fn built<T, E: std::fmt::Display>(
 /// cargo-mutants reached it by replacing a body with a constant, and the job hung
 /// for its full timeout instead of failing (CI run 33775455452). Its own function
 /// so that a test can hand it a parser that stood still (`W-23`).
-fn expect_progress(before: usize, after: usize, what: &str) -> Result<(), CadlError> {
+pub(super) fn expect_progress(before: usize, after: usize, what: &str) -> Result<(), CadlError> {
     if after == before {
         return Err(CadlError::at(before, format!("{what} consumed no input")));
     }
