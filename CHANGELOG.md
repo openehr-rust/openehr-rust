@@ -27,10 +27,11 @@ together.
   (`lib:A-194`). Only an archetype built in memory or read from JSON could have
   such siblings before.
 - `openehr::am::convert_adl14`, `ConvertedAdl14`, and `ConversionProvenance`
-  convert ADL 1.4 archetype documents (header, `concept`, `language`, optional
-  `description`, `definition`, and `ontology`) into AOM2 with SHA-256
-  provenance and named refusals for unsupported 1.4 constructs (`lib:K15.52`,
-  `lib:K15.8`, `lib:K15.9`).
+  convert ADL 1.4 archetypes into AOM2 with SHA-256 provenance. Coded texts,
+  quantities, ordinals, slots and ADL 1.4's own defaults are included, and what has
+  no exact equivalent is refused by name (`lib:K15.52`, `lib:K15.8`, `lib:K15.9`,
+  `lib:A-198`). 563 of the 593 ADL 1.4 files in openEHR's archetype library are
+  converted.
 - `openehr::am::expand_template`, `OperationalTemplate`, and
   `validate_against_opt` expand a template archetype with its lineage and
   `C_ARCHETYPE_ROOT` fillers into a self-contained OPT2 validated offline

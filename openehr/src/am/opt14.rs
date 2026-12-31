@@ -34,10 +34,10 @@ use crate::am::archetype::Archetype;
 use crate::am::archetype_hrid::ArchetypeHrid;
 use crate::am::constraint::{
     ArchetypeSlot, CArchetypeRoot, CAttribute, CComplexObject, CObject, CPrimitive,
-    CPrimitiveObject, PrimitiveValue, is_c_string_pattern,
+    CPrimitiveObject, PrimitiveValue,
 };
 use crate::am::multiplicity::{Cardinality, MultiplicityInterval};
-use crate::am::pattern::is_any;
+use crate::am::profile14::{self, identifier_matches};
 use crate::am::template::OperationalTemplate;
 use crate::am::terminology::{ArchetypeTerminology, TermDefinition};
 use crate::am::xml::{self, XmlNode};
@@ -397,7 +397,9 @@ impl Reader {
                 };
                 let codes = node.children_named("code_list").map(literal);
                 let codes = codes.collect::<Result<Vec<_>, _>>()?;
-                common.complex(node, code_phrase(node, terminology, codes)?)?
+                let phrase =
+                    profile14::code_phrase(terminology, codes).map_err(at_err(node.offset))?;
+                common.complex(node, phrase)?
             }
             "C_DV_QUANTITY" => {
                 knows(&["assumed_value", "property"], &["list"])?;
@@ -491,72 +493,38 @@ impl Reader {
     }
 
     fn slot(&mut self, node: &XmlNode, common: Common) -> Result<ArchetypeSlot, Opt14Error> {
-        const ANY: &str = "/.*/";
         let read = |name| {
             node.children_named(name)
-                .map(identifier_pattern)
+                .map(|assertion| identifier_pattern(assertion).map(|p| identifier_matches(&p)))
                 .collect::<Result<Vec<_>, _>>()
         };
-        let (mut includes, mut excludes) = (read("includes")?, read("excludes")?);
-        let has_any = |all: &[String]| all.iter().any(|one| is_any(one));
+        let (includes, excludes) = (read("includes")?, read("excludes")?);
         let id = text_of(required(node, "node_id")?)?;
-        let mut slot = ArchetypeSlot::new(common.rm_type_name, id, common.occurrences)
+        let slot = ArchetypeSlot::new(common.rm_type_name, id, common.occurrences)
             .map_err(at_err(node.offset))?;
-        if excludes.is_empty() && !includes.is_empty() && !has_any(&includes) {
-            excludes.push(ANY.to_owned());
-            self.note("a slot that only includes excludes everything else (ADL 1.4)".to_owned());
-        } else if includes.is_empty() && has_any(&excludes) {
-            slot = slot.closed();
-            self.note("closed a slot that excludes every archetype".to_owned());
-        } else if includes.is_empty() && !excludes.is_empty() {
-            includes.push(ANY.to_owned());
-            self.note("a slot that only excludes includes everything else (ADL 1.4)".to_owned());
-        }
-        let about = |pattern: String| format!("archetype_id/value matches {{{pattern}}}");
-        slot.includes = includes.into_iter().map(about).collect();
-        slot.excludes = excludes.into_iter().map(about).collect();
-        Ok(slot)
+        Ok(profile14::slot(slot, includes, excludes, |change| {
+            self.note(change.to_owned());
+        }))
     }
 
     fn quantity(&mut self, node: &XmlNode, common: &Common) -> Result<Vec<CObject>, Opt14Error> {
         if let Some(property) = node.child("property") {
             let (terminology, code) = code_of(property)?;
             if node.child("list").is_none() {
-                // Which units measure a property is openEHR's terminology to say.
-                let constraint = CPrimitive::Unsupported {
-                    rm_type_name: "C_DV_QUANTITY.property".to_owned(),
-                    source: format!("[{terminology}::{code}]"),
-                };
-                let units = leaf(property, "units", constraint)?;
-                return Ok(vec![common.complex(node, vec![units])?]);
+                let units = profile14::any_unit_of(&terminology, &code);
+                return Ok(vec![
+                    common.complex(node, units.map_err(at_err(node.offset))?)?,
+                ]);
             }
             self.note("left out the `<property>` of units that are listed".to_owned());
         }
         per_item(node, common, |item| {
             shape(item, &["magnitude", "precision", "units"], &[])?;
-            let mut attributes = Vec::new();
-            if let Some(magnitude) = item.child("magnitude")
-                && let Some(range) = interval::<Real>(magnitude)?
-            {
-                let constraint = CPrimitive::Real {
-                    list: Vec::new(),
-                    range: Some(range),
-                };
-                attributes.push(leaf(magnitude, "magnitude", constraint)?);
-            }
-            if let Some(precision) = item.child("precision")
-                && let Some(range) = interval::<i64>(precision)?
-            {
-                let constraint = CPrimitive::Integer {
-                    list: Vec::new(),
-                    range: Some(range),
-                };
-                attributes.push(leaf(precision, "precision", constraint)?);
-            }
-            let units = required(item, "units")?;
-            let list = vec![literal(units)?];
-            attributes.push(leaf(units, "units", CPrimitive::String { list })?);
-            Ok(attributes)
+            let magnitude = item.child("magnitude").map(interval::<Real>).transpose()?;
+            let precision = item.child("precision").map(interval::<i64>).transpose()?;
+            let units = text_of(required(item, "units")?)?;
+            profile14::quantity(units, magnitude.flatten(), precision.flatten())
+                .map_err(at_err(item.offset))
         })
     }
 
@@ -636,7 +604,7 @@ impl Reader {
     fn string(&mut self, item: &XmlNode) -> Result<CPrimitive, Opt14Error> {
         let mut list = Vec::new();
         for entry in item.children_named("list") {
-            list.push(not_a_pattern(entry, entry.text.clone())?);
+            list.push(literal_at(entry, entry.text.clone())?);
         }
         if let Some(pattern) = item.child("pattern") {
             // AOM 1.4 has one or the other. AOM2 would read both as either.
@@ -699,71 +667,7 @@ fn ordinal(item: &XmlNode, scale: bool) -> Result<Vec<CAttribute>, Opt14Error> {
         symbol
     };
     let (terminology, code) = code_of(coded)?;
-    let code = not_a_pattern(coded, code)?;
-    let phrase = code_phrase(coded, Some(terminology), vec![code])?;
-    let phrase = object("CODE_PHRASE", phrase, coded)?;
-    let defining = single("defining_code", phrase, coded)?;
-    let text = object("DV_CODED_TEXT", vec![defining], symbol)?;
-    Ok(vec![
-        leaf(value, "value", constraint)?,
-        single("symbol", text, symbol)?,
-    ])
-}
-
-/// What holds a `CODE_PHRASE` to a terminology and to codes in it.
-fn code_phrase(
-    node: &XmlNode,
-    terminology: Option<String>,
-    codes: Vec<String>,
-) -> Result<Vec<CAttribute>, Opt14Error> {
-    let mut attributes = Vec::new();
-    if let Some(terminology) = terminology {
-        let mut list = vec![not_a_pattern(node, terminology.clone())?];
-        // `name(version)` is a version of the terminology a bare name means.
-        if !terminology.contains('(') {
-            let mut any_version = String::from("/");
-            for c in terminology.chars() {
-                if c.is_ascii_punctuation() {
-                    any_version.push('\\');
-                }
-                any_version.push(c);
-            }
-            any_version.push_str(r"\(.*\)/");
-            list.push(any_version);
-        }
-        let value = leaf(node, "value", CPrimitive::String { list })?;
-        let id = object("TERMINOLOGY_ID", vec![value], node)?;
-        attributes.push(single("terminology_id", id, node)?);
-    }
-    if !codes.is_empty() {
-        attributes.push(leaf(
-            node,
-            "code_string",
-            CPrimitive::String { list: codes },
-        )?);
-    }
-    Ok(attributes)
-}
-
-fn object(class: &str, attributes: Vec<CAttribute>, node: &XmlNode) -> Result<CObject, Opt14Error> {
-    CComplexObject::new(class, None, None, attributes)
-        .map(CObject::Complex)
-        .map_err(at_err(node.offset))
-}
-
-fn single(name: &str, child: CObject, node: &XmlNode) -> Result<CAttribute, Opt14Error> {
-    CAttribute::single(name, None, vec![child]).map_err(at_err(node.offset))
-}
-
-/// An attribute that holds one primitive value.
-fn leaf(node: &XmlNode, name: &str, constraint: CPrimitive) -> Result<CAttribute, Opt14Error> {
-    let class = match constraint {
-        CPrimitive::Integer { .. } => "Integer",
-        CPrimitive::Real { .. } => "Real",
-        _ => "String",
-    };
-    let value = CObject::Primitive(CPrimitiveObject::new(class, None, constraint));
-    single(name, value, node)
+    profile14::ordinal(constraint, terminology, code).map_err(at_err(item.offset))
 }
 
 /// The expression a slot assertion holds an archetype identifier to. The only
@@ -1030,18 +934,12 @@ fn node_id(node: &XmlNode) -> Option<String> {
 
 /// A value an AOM2 `C_STRING` is to hold literally. One delimited as a regular
 /// expression would be read as one (`K15.45`).
-fn not_a_pattern(node: &XmlNode, value: String) -> Result<String, Opt14Error> {
-    if is_c_string_pattern(&value) {
-        return Err(Opt14Error::at(
-            node.offset,
-            format!("`{value}` would read as a regular expression in AOM2 (K15.9)"),
-        ));
-    }
-    Ok(value)
+fn literal_at(node: &XmlNode, value: String) -> Result<String, Opt14Error> {
+    profile14::literal(value).map_err(at_err(node.offset))
 }
 
 fn literal(node: &XmlNode) -> Result<String, Opt14Error> {
-    not_a_pattern(node, text_of(node)?)
+    literal_at(node, text_of(node)?)
 }
 
 /// `xs:boolean`, which is also written `1` and `0`.

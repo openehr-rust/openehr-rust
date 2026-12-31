@@ -120,9 +120,9 @@ memory or resolved through a repository you supply, and reading an ADL 2
 file's header, `language`, `definition` and `terminology` into an
 `Archetype` — 1,008 of the 1,379 files in `openEHR/adl-archetypes` as of
 2026-12-24, the rest refused by name
-([`../openehr/spec/corpus.md`](../openehr/spec/corpus.md)). No reader for
-`rules`, no ADL 1.4 body, no template
-expansion — that gap is real and tracked as `A-40`
+([`../openehr/spec/corpus.md`](../openehr/spec/corpus.md)). Since 2026-12-30 it also
+reads ADL 1.4 files and OPT 1.4 templates, and expands templates, in part. `rules`
+are not evaluated — that gap is real and tracked as `A-40`
 in [`../openehr/spec/audit.md`](../openehr/spec/audit.md), not asserted as a
 permanent decision the way the four rows above are.
 

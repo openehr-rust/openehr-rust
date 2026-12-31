@@ -247,11 +247,20 @@ impl ResourceDescriptionItem {
 /// # Ok::<(), openehr::am::OdinError>(())
 /// ```
 pub fn parse_description(source: &str) -> Result<ResourceDescription, OdinError> {
+    from_entries(parse_attributes(source)?, source.len())
+}
+
+/// The description the attributes of its section state. `end` is where the section
+/// ends, which is where something missing from it is reported.
+pub(super) fn from_entries(
+    entries: Vec<Entry>,
+    end: usize,
+) -> Result<ResourceDescription, OdinError> {
     let mut texts = BTreeMap::new();
     let mut maps = BTreeMap::new();
     let mut other_contributors = Vec::new();
     let mut details = BTreeMap::new();
-    for entry in parse_attributes(source)? {
+    for entry in entries {
         match entry.name.as_str() {
             "title"
             | "original_namespace"
@@ -288,7 +297,7 @@ pub fn parse_description(source: &str) -> Result<ResourceDescription, OdinError>
     }
     let missing = |what| {
         OdinError::at(
-            source.len(),
+            end,
             format!("the section states no {what}, or an empty one"),
         )
     };

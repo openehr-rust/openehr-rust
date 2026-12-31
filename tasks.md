@@ -1743,9 +1743,10 @@ an external system is listed separately below.
 
 ### P3 — larger scope, or awaiting a decision
 
-- [ ] **ADL 1.4 body parsing and conversion** (`K15.8`, `K15.9`): the header
-      reader exists; the body does not, and CKM's published archetypes are
-      ADL 1.4 first. Same "smallest real slice" discipline as `am::cadl`. — **L**
+- [x] **ADL 1.4 body parsing and conversion** (`K15.8`, `K15.52`, `A-198`).
+      2026-12-31: `am::convert_adl14` converts 563 of the 593 `.adl` files in
+      `openEHR/adl-archetypes` (`openehr/spec/corpus.md`, run 25). `invariant`
+      sections are still refused, and wait for `rules` (`K15.10`).
 - [x] **Merging an archetype with its parent** (`K15.12`, `K15.13`, `K15.43`).
       2026-12-24: `am::flatten`, one level for each call. 207 of the corpus's 267
       specialised archetypes merge (`openehr/spec/corpus.md`, run 16).
