@@ -177,7 +177,6 @@ fn public_parser_names_malformed_and_unsupported_input() {
         ("CLUSTER[id1", "expected `]`"),
         ("CLUSTER[id1] trailing", "unexpected content"),
         ("CLUSTER[id1] matches {_default = 1}", "default_value"),
-        ("CLUSTER[id1] matches {*}", "ADL 1.4's `matches {*}`"),
         (
             "CLUSTER[id1] matches { : matches {} }",
             "not an attribute name",
@@ -222,10 +221,6 @@ fn public_parser_names_malformed_and_unsupported_input() {
             r#"CLUSTER[id1] matches { items matches { allow_archetype CLUSTER[id2]
                 matches { include archetype_id/value matches {"literal"} } } }"#,
             "CONTAINED_REGEXP",
-        ),
-        (
-            "CLUSTER[id1] matches { items matches { ELEMENT[id2] matches {*} } }",
-            "ADL 1.4's `matches {*}`",
         ),
         (
             // An unwrapped temporal interval is read since `A-149`; a bound

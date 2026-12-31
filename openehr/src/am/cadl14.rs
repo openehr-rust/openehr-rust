@@ -20,7 +20,8 @@ use crate::am::cadl::{
     expect_contained_regexp, expect_node_id, expect_progress, expect_rm_type_id,
     expect_signed_integer, expect_symbol, expect_word, finish_contained_regexp, parse_cardinality,
     parse_existence, parse_inline_primitive, parse_integer_interval, parse_multiplicity,
-    parse_real_interval, peek_keyword, starts_inline_primitive, unwrapped_primitive_object,
+    parse_real_interval, peek_keyword, starts_inline_primitive, take_matches,
+    unwrapped_primitive_object,
 };
 use crate::am::cadl_lexer::{Lexer, Token};
 use crate::am::constraint::{
@@ -79,13 +80,7 @@ impl Reader<'_, '_> {
 
     /// `matches`, `is_in` or `∈`.
     fn matches(&mut self) -> bool {
-        let found = ["matches", "is_in", "∈"]
-            .iter()
-            .any(|word| peek_keyword(&mut self.lexer, word));
-        if found {
-            self.lexer.next();
-        }
-        found
+        take_matches(&mut self.lexer)
     }
 
     /// `<keyword> matches { … }`, where the keyword comes next.

@@ -26,6 +26,10 @@ together.
   them apart. It used to check the first only, and refused valid records
   (`lib:A-194`). Only an archetype built in memory or read from JSON could have
   such siblings before.
+- `openehr::am::parse_definition` gives a primitive with no constraint, such as
+  `String[id3]`, its own kind. It was a `C_BOOLEAN`, so every valid value was
+  refused. `matches {*}` is read as no constraint, and `∈` as `matches`
+  (`lib:K15.54`, `lib:A-199`).
 - `openehr::am::convert_adl14`, `ConvertedAdl14`, and `ConversionProvenance`
   convert ADL 1.4 archetypes into AOM2 with SHA-256 provenance. Coded texts,
   quantities, ordinals, slots and ADL 1.4's own defaults are included, and what has
