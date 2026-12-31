@@ -585,12 +585,20 @@ before the code does.
   an `ArchetypeRepository` into a self-contained `OperationalTemplate` (OPT2,
   `K15.14`, `K15.15`, `K15.17`). Expansion MUST flatten the template with its
   full lineage (refusing any widening overlay, `K15.17`), expand internal
-  `use_node` proxies inline, strip prohibited attributes (`existence matches
-  {0}`), prohibited objects (`occurrences matches {0}`), closed
-  `ARCHETYPE_SLOT`s, and `sibling_order` markers, and recursively resolve every
+  `use_node` proxies inline, each with the count the reference had (`K15.32`),
+  strip `sibling_order` markers, and recursively resolve every
   `C_ARCHETYPE_ROOT` filler through the repository, embedding its constraint
   tree and gathering its flattened `ArchetypeTerminology` into
-  `component_terminologies`. Cycles, RM type mismatches, unverified provenance
+  `component_terminologies`. An expanded filler MUST have its archetype's class.
+
+  A prohibited attribute (`existence matches {0}`), a prohibited object
+  (`occurrences matches {0}`) and a closed `ARCHETYPE_SLOT` MUST be kept, with
+  nothing beneath the first two. This departs from OPT2 §3.3, which removes them:
+  what no constraint mentions is allowed (`K15.38`), so removing a prohibition
+  lifts it (`K15.17`, `A-190`). A record MUST get the same verdict from a template
+  as from its archetype with the same repository.
+
+  Cycles, RM type mismatches, unverified provenance
   without caller opt-in (`K15.26`), and fillers carrying rules, root
   `attribute_tuples`, or inline attribute overlays MUST be refused with
   `TemplateError`. `OperationalTemplate` MUST round-trip through JSON

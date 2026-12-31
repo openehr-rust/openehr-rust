@@ -7,13 +7,22 @@
 //! 1. Flattens the template with its full specialisation lineage via
 //!    [`flatten_with_repository`], enforcing narrowing conformance (`K15.17`).
 //! 2. Expands internal `use_node` (`C_COMPLEX_OBJECT_PROXY`) references inline.
-//! 3. Removes OPT2-stripped nodes: attributes with `existence matches {0}`,
-//!    objects with `occurrences matches {0}`, closed `ARCHETYPE_SLOT`s, and
-//!    `sibling_order` markers.
+//! 3. Empties what is prohibited — attributes with `existence matches {0}` and
+//!    objects with `occurrences matches {0}` — and removes `sibling_order`
+//!    markers. See below for why the prohibition itself stays.
 //! 4. Resolves every `C_ARCHETYPE_ROOT` slot filler through the repository,
 //!    flattening and expanding each filler recursively, embedding its constraint
 //!    tree under the `C_ARCHETYPE_ROOT`, and gathering its flattened
 //!    [`ArchetypeTerminology`] into `component_terminologies`.
+//!
+//! # A departure from OPT2: what is prohibited stays
+//!
+//! OPT2 §3.3 removes deleted nodes and closed slots. Validation reads an
+//! attribute no constraint mentions as unconstrained, and one with no children
+//! as open to any value (`A-176`), so a template with its prohibitions removed
+//! passes the records they were written to refuse (`A-190`). They are kept, with
+//! nothing beneath them. A tool that writes OPT2 for others to read has to remove
+//! them, and to say what that loses.
 //!
 //! The resulting [`OperationalTemplate`] serialises losslessly as JSON
 //! (`K15.15`) and validates records offline via
@@ -216,7 +225,6 @@ fn expand_definition(
     out.sibling_order = None;
     let mut active_proxies = Vec::new();
     expand_proxies(root, &mut out.attributes, base_path, &mut active_proxies)?;
-    strip_removed(&mut out.attributes);
     expand_fillers(&mut out.attributes, base_path, ctx)?;
     Ok(out)
 }
@@ -228,11 +236,22 @@ fn expand_proxies(
     active: &mut Vec<*const CComplexObject>,
 ) -> Result<(), TemplateError> {
     for attribute in attributes {
+        if attribute
+            .existence()
+            .is_some_and(MultiplicityInterval::is_prohibited)
+        {
+            attribute.children.clear();
+            continue;
+        }
         let attr_path = format!("{path}/{}", attribute.rm_attribute_name());
         for child in &mut attribute.children {
+            clear_sibling_order(child);
+            if child.is_excluded() {
+                empty_excluded(child);
+                continue;
+            }
             match child {
                 CObject::Complex(object) => {
-                    object.sibling_order = None;
                     let child_path = node_path(&attr_path, object.node_id());
                     expand_proxies(root, &mut object.attributes, &child_path, active)?;
                 }
@@ -240,10 +259,12 @@ fn expand_proxies(
                     let child_path = node_path(&attr_path, proxy.node_id());
                     let expanded = expand_one_proxy(root, proxy, &child_path, active)?;
                     *child = CObject::Complex(expanded);
+                    // The target's own count may be the one that excludes it.
+                    if child.is_excluded() {
+                        empty_excluded(child);
+                    }
                 }
-                CObject::Primitive(primitive) => primitive.sibling_order = None,
-                CObject::Slot(slot) => slot.sibling_order = None,
-                CObject::ArchetypeRoot(root) => root.sibling_order = None,
+                CObject::Primitive(_) | CObject::Slot(_) | CObject::ArchetypeRoot(_) => {}
             }
         }
     }
@@ -256,7 +277,7 @@ fn expand_one_proxy(
     path: &str,
     active: &mut Vec<*const CComplexObject>,
 ) -> Result<CComplexObject, TemplateError> {
-    let (_, target) = proxy_target(root, proxy).map_err(|_| TemplateError::Unsupported {
+    let (owner, target) = proxy_target(root, proxy).map_err(|_| TemplateError::Unsupported {
         reason: "unresolvable use_node proxy target",
         path: path.to_owned(),
     })?;
@@ -270,8 +291,13 @@ fn expand_one_proxy(
     active.push(key);
     let mut copy = target.clone();
     copy.node_id.clone_from(&proxy.node_id);
+    // With no count of its own the reference has its target's, and that depends
+    // on the container the target is in, which the copy is no longer under
+    // (`K15.32`).
     if proxy.occurrences.is_some() {
         copy.occurrences.clone_from(&proxy.occurrences);
+    } else if target.occurrences.is_some() || owner.cardinality().is_some() {
+        copy.occurrences = Some(owner.effective_occurrences(target.occurrences()));
     }
     copy.sibling_order = None;
     expand_proxies(root, &mut copy.attributes, path, active)?;
@@ -279,22 +305,40 @@ fn expand_one_proxy(
     Ok(copy)
 }
 
-fn strip_removed(attributes: &mut Vec<CAttribute>) {
-    attributes.retain(|attribute| {
-        !attribute
-            .existence()
-            .is_some_and(MultiplicityInterval::is_prohibited)
-    });
-    for attribute in attributes {
-        attribute.children.retain(|child| {
-            !child.is_excluded() && !matches!(child, CObject::Slot(slot) if slot.is_closed())
-        });
-        for child in &mut attribute.children {
-            if let CObject::Complex(object) = child {
-                strip_removed(&mut object.attributes);
-            }
+/// Leaves of an excluded node only that it is excluded. What it would have held,
+/// or referred to, constrains nothing.
+fn empty_excluded(child: &mut CObject) {
+    match child {
+        CObject::Complex(object) => {
+            object.attributes.clear();
+            object.attribute_tuples.clear();
         }
+        CObject::Proxy(proxy) => {
+            *child = CObject::Complex(CComplexObject {
+                rm_type_name: proxy.rm_type_name().to_owned(),
+                node_id: proxy.node_id.clone(),
+                occurrences: proxy.occurrences.clone(),
+                attributes: Vec::new(),
+                attribute_tuples: Vec::new(),
+                sibling_order: None,
+            });
+        }
+        CObject::ArchetypeRoot(root) => root.attributes.clear(),
+        CObject::Primitive(_) | CObject::Slot(_) => {}
     }
+}
+
+/// The nodes are in their order already, and a template has no parent to place
+/// them among (OPT2 §3.3).
+fn clear_sibling_order(child: &mut CObject) {
+    let order = match child {
+        CObject::Complex(object) => &mut object.sibling_order,
+        CObject::Primitive(primitive) => &mut primitive.sibling_order,
+        CObject::Slot(slot) => &mut slot.sibling_order,
+        CObject::ArchetypeRoot(root) => &mut root.sibling_order,
+        CObject::Proxy(proxy) => &mut proxy.sibling_order,
+    };
+    *order = None;
 }
 
 fn expand_fillers(
@@ -310,6 +354,11 @@ fn expand_fillers(
                     let child_path = node_path(&attr_path, object.node_id());
                     expand_fillers(&mut object.attributes, &child_path, ctx)?;
                 }
+                // Nothing may fill it, so what would have filled it is not needed.
+                CObject::ArchetypeRoot(root)
+                    if root
+                        .occurrences()
+                        .is_some_and(MultiplicityInterval::is_prohibited) => {}
                 CObject::ArchetypeRoot(root) => {
                     let child_path = node_path(&attr_path, root.node_id());
                     if !root.attributes.is_empty() {
@@ -358,6 +407,9 @@ fn expand_fillers(
                     let expanded = expand_definition(filler.definition(), &child_path, ctx)?;
                     ctx.active_fillers.pop();
                     root.archetype_ref.clone_from(&filler_id);
+                    // The slot may name a parent of the filler's class. What is
+                    // written out here is the filler, so its class is.
+                    filler.rm_type_name().clone_into(&mut root.rm_type_name);
                     root.attributes = expanded.attributes;
                     ctx.component_terminologies
                         .insert(filler_id, filler.terminology().clone());

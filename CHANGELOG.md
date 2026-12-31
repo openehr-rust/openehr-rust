@@ -20,7 +20,8 @@ together.
   `validate_against_opt` expand a template archetype with its lineage and
   `C_ARCHETYPE_ROOT` fillers into a self-contained OPT2 validated offline
   against embedded `component_terminologies` (`lib:K15.51`, `lib:K15.14`,
-  `lib:K15.15`, `lib:K15.17`).
+  `lib:K15.15`, `lib:K15.17`). What an archetype prohibits stays in the
+  template, where OPT2 removes it, so that it is still refused (`lib:A-190`).
 - `openehr::am::parse_rules` parses the core ADL 2 `rules` statement and
   expression grammar (`base_expressions.g4`) into `RuleStatement` / `RuleExpr`
   carried losslessly on `Archetype` and reported unchecked during validation

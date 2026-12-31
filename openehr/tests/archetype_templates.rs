@@ -148,11 +148,10 @@ fn template_expansion_flattens_strips_expands_proxies_and_validates_offline() {
         .filter_map(CObject::node_id)
         .collect();
     assert!(child_ids.contains(&"id2"));
-    assert!(
-        !child_ids.contains(&"id3"),
-        "excluded node must be stripped"
-    );
-    assert!(!child_ids.contains(&"id4"), "closed slot must be stripped");
+    // A prohibition is kept, or the template would allow what it forbids
+    // (`A-190`).
+    assert!(child_ids.contains(&"id3"));
+    assert!(child_ids.contains(&"id4"));
     assert!(child_ids.contains(&"id5.1"));
     assert!(child_ids.contains(&"id6"));
     assert!(child_ids.contains(&"id7"));
@@ -493,7 +492,7 @@ fn operational_template_new_and_nested_fillers_and_prohibited_attributes() {
         .iter()
         .find(|c| c.node_id() == Some("id4"))
         .unwrap();
-    assert!(leaf_slot.attributes().is_empty());
+    assert!(leaf_slot.attributes()[0].children().is_empty());
 
     let uncoded_host = Archetype::new(
         "openEHR-EHR-CLUSTER.uncoded.v1.0.0".parse().unwrap(),

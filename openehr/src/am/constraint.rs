@@ -1588,7 +1588,7 @@ impl ArchetypeSlot {
 /// A slot filled by a named archetype: `C_ARCHETYPE_ROOT`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CArchetypeRoot {
-    rm_type_name: String,
+    pub(super) rm_type_name: String,
     pub(super) node_id: Option<String>,
     /// The archetype used here, as an identifier. Resolving it to an artefact
     /// is retrieval (`K15.24`) — `crate::am::validate::validate_with_repository`
