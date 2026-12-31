@@ -32,7 +32,7 @@ Doctests count as tests: they compile and run in CI (`T13.8`).
 ## Totals
 
 Counted mechanically from the tables below, with every requirement id in
-`spec/*.md` checked to appear exactly once — **407 ids, 407 covered, none
+`spec/*.md` checked to appear exactly once — **413 ids, 413 covered, none
 missing**. CI checks this sentence and the newest column of the status table
 against the rows (`A-117`).
 
@@ -94,11 +94,11 @@ with `A-133` and `A-134`: 377 ids, 302 **•**; then `L10.24`, with `A-135`: 378
 `A-139`: 382 ids, 307 **•**; then `Q12.7h`, with `A-140`: 383 ids, 308 **•**; then `Q12.7i`, with
 `A-141`: 384 ids, 309 **•**; then `Q12.7j`, with `A-142`: 385 ids, 310 **•**; then `Q12.7k`, with
 `A-143`: 386 ids, 311 **•**; then `Q12.7l`, with `A-144`: 387 ids, 312 **•**; then `Q12.7m`, with
-`A-146`: 388 ids, 313 **•**; then `Q12.9f`, with `A-154`: 389 ids, 314 **•**; then `Q12.9g` and `Q12.9h`, the `VERSION` class and root predicates: 391 ids, 316 **•**; then `Q12.9i`, with `A-157`: 392 ids, 317 **•**; then `Q12.9j`, with `A-163`: 393 ids, 318 **•**; then `K15.35` and `K15.36`, with `A-170`–`A-172`, 2026-12-24: 396 ids, 321 **•**; then `K15.37`: 397 ids, 322 **•**; then `K15.38`, with `A-173`–`A-176`: 398 ids, 323 **•**; then `K15.39`: 399 ids, 324 **•**; then `K15.40`: 400 ids, 325 **•**; then `K15.41` and `K15.42`, with `A-177`–`A-180`: 402 ids, 327 **•**; then `K15.43`, with `K15.12` and `K15.13`: 403 ids, 330 **•**; then `K15.44`, with `A-183`: 404 ids, 331 **•**; then `K15.45` and `K15.46`, with `A-184`: 406 ids, 333 **•**. On 2026-12-29 `K15.47` brought the totals to 407 ids and 334 **•**.
+`A-146`: 388 ids, 313 **•**; then `Q12.9f`, with `A-154`: 389 ids, 314 **•**; then `Q12.9g` and `Q12.9h`, the `VERSION` class and root predicates: 391 ids, 316 **•**; then `Q12.9i`, with `A-157`: 392 ids, 317 **•**; then `Q12.9j`, with `A-163`: 393 ids, 318 **•**; then `K15.35` and `K15.36`, with `A-170`–`A-172`, 2026-12-24: 396 ids, 321 **•**; then `K15.37`: 397 ids, 322 **•**; then `K15.38`, with `A-173`–`A-176`: 398 ids, 323 **•**; then `K15.39`: 399 ids, 324 **•**; then `K15.40`: 400 ids, 325 **•**; then `K15.41` and `K15.42`, with `A-177`–`A-180`: 402 ids, 327 **•**; then `K15.43`, with `K15.12` and `K15.13`: 403 ids, 330 **•**; then `K15.44`, with `A-183`: 404 ids, 331 **•**; then `K15.45` and `K15.46`, with `A-184`: 406 ids, 333 **•**. On 2026-12-29 `K15.47` brought the totals to 407 ids and 334 **•**. On 2026-12-30 `K15.48`–`K15.53` did to 413 ids and 340 **•**, and this section was left at the old numbers until CI refused them.
 
-| Status | 2026-12-29 | 2026-12-12 | 2026-09-03 | 2026-08-30 | 2026-08-26 | 2026-07-31 |
+| Status | 2026-12-30 | 2026-12-12 | 2026-09-03 | 2026-08-30 | 2026-08-26 | 2026-07-31 |
 | --- | --- | --- | --- | --- | --- | --- |
-| • verified | 334 | 288 | 271 | 268 | 258 | 175 |
+| • verified | 340 | 288 | 271 | 268 | 258 | 175 |
 | doc | 33 | 33 | 33 | 33 | 33 | 30 |
 | **spec** — in force, unimplemented | 14 | 16 | 16 | 18 | 28 | — |
 | type | 13 | 13 | 13 | 13 | 13 | — |
@@ -106,7 +106,7 @@ with `A-133` and `A-134`: 377 ids, 302 **•**; then `L10.24`, with `A-135`: 378
 | ? implemented, untested | 3 | 3 | 3 | 3 | 3 | 54 |
 | withdrawn | 1 | 1 | 1 | 1 | 1 | — |
 | open | 0 | 0 | 0 | 0 | 0 | 4 |
-| **total requirements** | **407** | **362** | **346** | **344** | **344** | 269 |
+| **total requirements** | **413** | **362** | **346** | **344** | **344** | 269 |
 
 The **spec** rows are §15 plus `S1.21`, added on 2026-08-26 when `S1.4` was
 withdrawn and the Archetype Model brought into scope. There were 32 of them that
@@ -124,7 +124,7 @@ stays unstated and is inferred only by AOM2's own rule — was added later
 that day and satisfied in the same commit (`A-71`), so it never joined the
 block. `K15.33` likewise arrived satisfied with `A-85`, and `K15.34` with
 `A-98`: 34 ids in §15, 15 of them still **spec**, plus `S1.21`. On 2026-12-24 `K15.12` and
-`K15.13` followed, with `K15.43`, leaving **14** including `S1.21`. `K15.44`–`K15.47` arrived satisfied.
+`K15.13` followed, with `K15.43`, leaving **14** including `S1.21`. `K15.44`–`K15.53` arrived satisfied.
 They remain a large block of unsatisfied requirements this crate has carried
 since 2026-08-26, and they are counted here rather than described elsewhere so
 that the size of the gap is a number a reader can see.
@@ -560,14 +560,14 @@ off **spec** when the code implements it *and* a named test exercises it
 | K15.2 | • | `archetype_model::the_targeted_archetype_model_release_is_named`; `am::AM_RELEASE` is 2.3.0 and an artefact's own declared versions round-trip unenforced |
 | K15.3 | • | `archetype_model::an_archetype_round_trips_through_json_unchanged`, `…a_constraint_this_crate_cannot_model_survives_rather_than_disappearing`. **Scope:** this round trip covers the crate's own JSON. The ADL section readers are assessed separately below |
 | K15.4 | • | `archetype_model::an_archetype_is_constructible_without_a_parser` |
-| K15.5 | spec | ADL 2 in full. `am::parse_adl2` (`K15.49`) reads a whole ADL 2 archetype document (header, `language`, `description`, `definition`, `terminology`, `annotations`, and `component_terminologies`; `K15.35`, `K15.37`, `K15.47`, `K15.48`) and refuses `rules` by name (`K15.10`). No reader for `rules` or `template` files — **A-40** |
+| K15.5 | spec | ADL 2 in full. `am::parse_adl2` (`K15.49`) reads a whole ADL 2 archetype document (header, `language`, `description`, `definition`, `terminology`, `annotations`, and `component_terminologies`; `K15.35`, `K15.37`, `K15.47`, `K15.48`), and the core of `rules` (`K15.50`). No reader for `template` files, nor for the `rules` forms `K15.50` refuses — **A-40** |
 | K15.6–K15.7 | • | `am::cadl::tests::a_slot_assertion_using_a_quoted_string_instead_of_a_regex_is_refused`, `…an_unterminated_contained_regexp_is_refused_naming_it`, `…an_unwrapped_intervals_kind_is_decided_by_its_first_bounds_token` (its three refusals; three temporal ones became parses with `A-149`), `…malformed_primitives_and_slots_are_refused` (malformed generic types and ADL 1.4's ODIN block, `A-150`), `…trailing_content_after_the_root_is_refused`, `…a_name_that_is_not_an_identifier_is_refused_by_name`, `…a_tuple_over_something_that_is_not_an_attribute_name_is_refused` (`A-168`), `…a_number_and_a_duration_no_value_can_hold_are_refused` (the declared departure, `A-169`), `…a_relop_interval_is_read_as_one_open_ended_bound` (its two refusals); `am::adl2::tests::a_trailing_concept_section_is_refused_not_silently_accepted`; `am::adl14::tests::missing_concept_section_is_refused_not_defaulted`. **Scope:** proven for the parsers that exist — `am::cadl` and the two header readers — each refusing an unimplemented construct by name at its offset and returning no partial tree; binding on any parser `K15.5` later adds |
-| K15.8–K15.10 | spec | ADL 1.4 ingestion, provenance, and assertions: those of a slot are read (`K15.46`), and `rules` are not |
+| K15.8–K15.10 | spec | Built in part. ADL 1.4 is converted with its provenance, apart from the constructs `K15.52` refuses. Assertions of a slot are evaluated (`K15.46`); those of `rules` are read and carried (`K15.50`), not evaluated |
 | K15.11 | spec | Built in part, as `am::flatten` (`K15.43`) and `am::flatten_with_repository` (`K15.44`): what they cannot merge is refused. It becomes **•** when the refusals `K15.43` lists are gone |
 | K15.12 | • | `archetype_flattening::a_lineage_is_merged_from_the_top_down`, `…an_archetype_not_a_level_below_its_parent_is_refused`; `archetype_lineage::a_lineage_with_a_missing_parent_is_refused_whole` |
 | K15.13 | • | `archetype_flattening::a_count_only_narrows`, `…an_attribute_only_narrows`, `…a_value_only_narrows`, `…a_class_may_become_one_that_inherits_from_it`, `…an_added_choice_is_one_the_parent_allows`, `…a_node_keeps_its_kind_unless_it_said_nothing`; `am::narrowing::tests` (primitive values). **Scope:** where neither constraint can be shown to be the narrower, the child is refused as not supported, not as a defect |
-| K15.14–K15.17 | spec | template expansion and operational templates, both directions |
-| K15.18–K15.23 | • | `am::validate::tests::a_matching_instance_is_conformant`, `…a_missing_mandatory_element_is_a_violation`, `…an_unrecognised_node_id_is_a_violation`, `…an_alternative_below_its_own_mandatory_occurrences_is_a_violation`, `…a_closed_slot_that_was_filled_anyway_is_a_violation`, `…an_attribute_tuple_matching_no_row_is_a_violation`, `…a_c_integer_range_rejects_a_value_outside_it`, `…a_c_string_is_checked_against_its_expressions_too`, `…a_c_terminology_code_checks_against_the_archetypes_own_value_set`, `…the_wrong_root_rm_class_is_a_single_violation_not_a_cascade`, `…a_missing_proxy_target_is_reported_unchecked_never_as_passing`. **Scope:** an `Archetype` already in memory, including a supported flat form (`K15.43`). OPT2 remains open (`K15.15`) — see `openehr::am::validate`'s own module documentation |
+| K15.14–K15.17 | spec | Built in part, as `am::expand_template` (`K15.51`) and `am::parse_opt14_xml` (`K15.53`): each refuses what it cannot convert, which for OPT 1.4 includes every `C_DV_QUANTITY`, `C_DV_ORDINAL` and `C_CODE_PHRASE` |
+| K15.18–K15.23 | • | `am::validate::tests::a_matching_instance_is_conformant`, `…a_missing_mandatory_element_is_a_violation`, `…an_unrecognised_node_id_is_a_violation`, `…an_alternative_below_its_own_mandatory_occurrences_is_a_violation`, `…a_closed_slot_that_was_filled_anyway_is_a_violation`, `…an_attribute_tuple_matching_no_row_is_a_violation`, `…a_c_integer_range_rejects_a_value_outside_it`, `…a_c_string_is_checked_against_its_expressions_too`, `…a_c_terminology_code_checks_against_the_archetypes_own_value_set`, `…the_wrong_root_rm_class_is_a_single_violation_not_a_cascade`, `…a_missing_proxy_target_is_reported_unchecked_never_as_passing`. **Scope:** an `Archetype` already in memory, including a supported flat form (`K15.43`). An operational template is `K15.51`'s — see `openehr::am::validate`'s own module documentation |
 | K15.24–K15.27 | • | `am::repository::tests::a_resolved_archetype_without_provenance_says_so`, `…a_resolved_archetype_with_provenance_carries_it`, `…each_failure_kind_names_what_happened`, `…a_fixed_repository_can_stand_in_for_a_real_one_in_a_test`; `am::validate::tests::a_repository_resolved_filler_validates_the_same_subtree`, `…a_retrieval_failure_is_unchecked_and_names_what_happened`, `…a_repository_returning_a_different_archetype_is_unchecked_not_used`, `…unestablished_provenance_is_unchecked_unless_the_caller_opts_in`; `am::archetype_hrid::tests::a_request_is_answered_at_the_version_it_states`. **Scope:** resolves `C_ARCHETYPE_ROOT` fillers and parents only. An `ARCHETYPE_SLOT` is checked against its own `is_closed`/`any_allowed()` rule through `crate::path::Node::archetype_details` (`A-60`, `…a_closed_slot_that_was_filled_anyway_is_a_violation`); its `include` and `exclude` are `K15.46`'s |
 | K15.28–K15.29 | spec | the boundaries this section does **not** move: authoring, publishing, AQL execution |
 | K15.30–K15.31 | spec | the honesty gate while the rest is unbuilt — refuse, and do not describe a parser as archetype support |

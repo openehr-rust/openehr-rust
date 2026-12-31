@@ -11,7 +11,7 @@
 # registries are used. Every external image is fully qualified and pinned by
 # SHA-256 digest, with a human-readable version recorded alongside it.
 
-# Builder base image for `Containerfile` and shared base for `containers/postgresql-18/` and `containers/mysql-8.4/`
+# Builder base image for `Containerfile` and shared base for `containers/postgresql-18/`, `containers/mysql-8.4/` and `containers/mariadb-11.4/`
 # Multi-arch manifest list (amd64, arm64, ppc64le, s390x) from Fedora Project.
 BUILDER_IMAGE="registry.fedoraproject.org/fedora:43@sha256:540a478fc25d266a6c63f13050b6dfd6232e9937c8af9025e7eb3c4e6e7d8a51"
 BUILDER_IMAGE_VERSION="Fedora 43"
@@ -22,6 +22,9 @@ POSTGRESQL_BASE_IMAGE_VERSION="Fedora 43 (PostgreSQL 18 signed RPMs)"
 MYSQL_BASE_IMAGE="registry.fedoraproject.org/fedora:43@sha256:540a478fc25d266a6c63f13050b6dfd6232e9937c8af9025e7eb3c4e6e7d8a51"
 MYSQL_BASE_IMAGE_VERSION="Fedora 43 (MySQL 8.4 signed RPMs)"
 
+MARIADB_BASE_IMAGE="registry.fedoraproject.org/fedora:43@sha256:540a478fc25d266a6c63f13050b6dfd6232e9937c8af9025e7eb3c4e6e7d8a51"
+MARIADB_BASE_IMAGE_VERSION="Fedora 43 (MariaDB 11.4.14 signed RPMs)"
+
 # Standalone Rust MSRV (N-2) tarballs from https://static.rust-lang.org/dist/
 # Verified with sha256sum before extraction in `Containerfile`.
 RUST_VERSION="1.99.0"
@@ -31,9 +34,6 @@ RUST_STD_X86_64_MUSL_SHA256="b106b0aa4565cc3525fd3161c69203a9e39044e6e6b4d618f26
 RUST_STD_AARCH64_MUSL_SHA256="ea8fd309578a09c9e12401621a470e6d6b1047f25933207fb8a39d66647d4561"
 
 # Database test-service images (unauthenticated, non-Docker, non-Google)
-MARIADB_IMAGE="quay.io/mariadb-foundation/mariadb-devel:11.4@sha256:f28d72503ac5868e4b00a6aa1eba93f98e1718a86958c860f3230e6c6e156d9e"
-MARIADB_IMAGE_VERSION="MariaDB 11.4.14 (MariaDB Foundation)"
-
 MSSQL_IMAGE="mcr.microsoft.com/mssql/server:2022-latest@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff"
 MSSQL_IMAGE_VERSION="SQL Server 2022 CU18 16.0.4335.5 (x86_64)"
 
@@ -52,6 +52,21 @@ ensure_mysql_test_image() {
         -t "$_tag" \
         -f "$_root/containers/mysql-8.4/Containerfile" \
         "$_root/containers/mysql-8.4" >/dev/null
+    printf '%s\n' "$_tag"
+}
+
+# Builds the version-controlled shared MariaDB 11.4 test image from MariaDB's
+# archived, signed 11.4.14 RPMs (amd64 and arm64, non-root 27:27) and prints
+# its local OCI image name.
+ensure_mariadb_test_image() {
+    _container="${1:?container runtime required}"
+    _root="${2:?repository root required}"
+    _tag="localhost/openehr-test-mariadb:11.4"
+    "$_container" build \
+        --format oci \
+        -t "$_tag" \
+        -f "$_root/containers/mariadb-11.4/Containerfile" \
+        "$_root/containers/mariadb-11.4" >/dev/null
     printf '%s\n' "$_tag"
 }
 

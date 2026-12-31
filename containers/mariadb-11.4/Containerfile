@@ -1,0 +1,50 @@
+# Shared MariaDB 11.4 test-service image, built from MariaDB's own signed
+# packages for one exact release.
+#
+# Fedora 43 packages MariaDB 10.11, 11.8 and 12.3, not 11.4, so its own
+# repository would change which engine `openehr-mariadb` is verified against.
+# The packages come from `archive.mariadb.org`, whose directories are named for
+# a release, and not from a rolling tag (`spec/audit.md` W-43).
+#
+# Owner: MAINTAINERS.md (sole maintainer).
+# Package versions are recorded at build time in `/etc/openehr-base-packages.txt`.
+
+# version: Fedora 43
+FROM registry.fedoraproject.org/fedora:43@sha256:540a478fc25d266a6c63f13050b6dfd6232e9937c8af9025e7eb3c4e6e7d8a51
+
+# The signing key is pinned by digest: `gpgcheck` proves only that a package
+# matches the key it is given, so an unpinned key would check nothing.
+ARG MARIADB_VERSION=11.4.14
+ARG MARIADB_KEY_SHA256=00adb387f4c12e8982cfc28165d225695621494354cd58108c6845063bfb74b5
+
+# The account exists before the packages do, so that its UID:GID is 27:27 and
+# not whichever system number the package scriptlet finds free.
+RUN groupadd --system --gid 27 mysql \
+    && useradd --system --uid 27 --gid 27 --home-dir /var/lib/mysql --shell /sbin/nologin mysql \
+    && case "$(uname -m)" in \
+        x86_64) arch=amd64 ;; \
+        aarch64) arch=aarch64 ;; \
+        *) echo "no MariaDB packages for $(uname -m)" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL -o /etc/pki/rpm-gpg/MariaDB https://supplychain.mariadb.com/MariaDB-Server-GPG-KEY \
+    && echo "$MARIADB_KEY_SHA256  /etc/pki/rpm-gpg/MariaDB" | sha256sum -c - \
+    && printf '%s\n' '[mariadb]' 'name=MariaDB' \
+        "baseurl=https://archive.mariadb.org/mariadb-$MARIADB_VERSION/yum/rhel10-$arch" \
+        'enabled=1' 'gpgcheck=1' 'gpgkey=file:///etc/pki/rpm-gpg/MariaDB' \
+        > /etc/yum.repos.d/mariadb.repo \
+    && dnf install -y --setopt=install_weak_deps=False \
+        "MariaDB-server-$MARIADB_VERSION" \
+        "MariaDB-client-$MARIADB_VERSION" \
+    && rpm -q MariaDB-server MariaDB-client MariaDB-common \
+        | sort > /etc/openehr-base-packages.txt \
+    && dnf clean all \
+    && rm -rf /var/cache/dnf /var/lib/mysql \
+    && install -d -o 27 -g 27 -m 0750 /var/lib/mysql /run/mariadb
+
+COPY --chmod=0755 entrypoint.sh /usr/local/bin/openehr-mariadb-entrypoint
+
+USER 27:27
+
+EXPOSE 3306
+
+ENTRYPOINT ["/usr/local/bin/openehr-mariadb-entrypoint"]
