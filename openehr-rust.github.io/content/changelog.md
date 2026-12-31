@@ -49,7 +49,8 @@ together.
 - `openehr::am::parse_adl2` reads a whole ADL 2 archetype document into an
   `Adl2Document` (header, `language`, `description`, `definition`,
   `rules`, `terminology`, `annotations`, and `component_terminologies`)
-  (`lib:K15.49`).
+  (`lib:K15.49`). A `description` or `annotations` it refuses is reported in
+  `refused_metadata`, and the archetype is kept.
 - `openehr::am::parse_component_terminologies` reads an ADL 2
   `component_terminologies` section keyed by archetype identifier
   (`lib:K15.48`).

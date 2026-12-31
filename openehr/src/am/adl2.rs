@@ -45,9 +45,9 @@
 
 use super::adl_lexer::{Lexer, Token};
 use super::{
-    Archetype, ArchetypeHrid, ArchetypeTerminology, ResourceAnnotations, ResourceDescription,
-    ResourceLanguages, parse_annotations, parse_component_terminologies, parse_definition,
-    parse_description, parse_language, parse_rules, parse_terminology,
+    Archetype, ArchetypeHrid, ArchetypeTerminology, OdinError, ResourceAnnotations,
+    ResourceDescription, ResourceLanguages, parse_annotations, parse_component_terminologies,
+    parse_definition, parse_description, parse_language, parse_rules, parse_terminology,
 };
 use crate::base::ArchetypeId;
 use std::collections::BTreeMap;
@@ -237,12 +237,17 @@ pub struct Adl2Document {
     pub archetype: Archetype,
     /// The `language` section.
     pub languages: ResourceLanguages,
-    /// The optional `description` section.
+    /// The optional `description` section. `None` too when it is refused: see
+    /// [`refused_metadata`](Self::refused_metadata).
     pub description: Option<ResourceDescription>,
-    /// The optional `annotations` section.
+    /// The optional `annotations` section, on the same terms.
     pub annotations: Option<ResourceAnnotations>,
     /// The optional `component_terminologies` section.
     pub component_terminologies: Option<BTreeMap<String, ArchetypeTerminology>>,
+    /// Why `description` or `annotations` was refused, in that order. They constrain
+    /// no record, so the archetype is kept without them (`K15.37`, `K15.47`). Empty
+    /// when each one the document has was read.
+    pub refused_metadata: Vec<Adl2Error>,
 }
 
 const ADL2_SECTIONS: &[&str] = &[
@@ -260,13 +265,13 @@ const ADL2_SECTIONS: &[&str] = &[
 /// Splits top-level sections at column-zero keywords and parses the header,
 /// `language`, optional `description`, `definition`, `terminology`, optional
 /// `annotations`, and optional `component_terminologies` into an
-/// [`Adl2Document`].
+/// [`Adl2Document`]. A `description` or `annotations` it refuses is left out, and
+/// the reason is in [`Adl2Document::refused_metadata`].
 ///
 /// # Errors
 ///
 /// Returns [`Adl2Error`] at the offending byte offset if the header or any
-/// section is malformed, if a `rules` section is present (`K15.10`), if a
-/// section is repeated, if a required section (`language`, `definition`,
+/// other section is malformed, if a section is repeated, if a required section (`language`, `definition`,
 /// `terminology`) is missing, or if [`Archetype::new`] refuses the assembled
 /// archetype (`K15.7`).
 ///
@@ -330,12 +335,16 @@ pub fn parse_adl2(source: &str) -> Result<Adl2Document, Adl2Error> {
     let languages =
         parse_language(lang_text).map_err(|e| Adl2Error::at(lang_start + e.offset, e.reason))?;
 
+    let mut refused_metadata = Vec::new();
+    let mut refused = |start, e: OdinError| {
+        refused_metadata.push(Adl2Error::at(start + e.offset, e.reason));
+    };
     let description = sections
         .get("description")
-        .map(|&(start, text)| {
-            parse_description(text).map_err(|e| Adl2Error::at(start + e.offset, e.reason))
-        })
-        .transpose()?;
+        .and_then(|&(start, text)| parse_description(text).map_err(|e| refused(start, e)).ok());
+    let annotations = sections
+        .get("annotations")
+        .and_then(|&(start, text)| parse_annotations(text).map_err(|e| refused(start, e)).ok());
 
     let (def_start, def_text) = require("definition")?;
     let definition =
@@ -353,13 +362,6 @@ pub fn parse_adl2(source: &str) -> Result<Adl2Document, Adl2Error> {
     let original_lang = languages.original_language().code_string();
     let terminology = parse_terminology(term_text, original_lang)
         .map_err(|e| Adl2Error::at(term_start + e.offset, e.reason))?;
-
-    let annotations = sections
-        .get("annotations")
-        .map(|&(start, text)| {
-            parse_annotations(text).map_err(|e| Adl2Error::at(start + e.offset, e.reason))
-        })
-        .transpose()?;
 
     let component_terminologies = sections
         .get("component_terminologies")
@@ -382,6 +384,7 @@ pub fn parse_adl2(source: &str) -> Result<Adl2Document, Adl2Error> {
         description,
         annotations,
         component_terminologies,
+        refused_metadata,
     })
 }
 

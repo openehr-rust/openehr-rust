@@ -389,9 +389,12 @@ before the code does.
   sections (`K15.35`, `K15.37`, `K15.47`, `K15.48`). Section keywords MUST be
   recognised only at column zero. A `rules` section MUST be read as `K15.50`
   says. Repeated sections, missing required
-  sections (`language`, `definition`, `terminology`), and any section or
-  archetype error MUST be refused with no partial result (`K15.7`). Added
-  2026-12-30.
+  sections (`language`, `definition`, `terminology`), and any other section or
+  archetype error MUST be refused with no partial result (`K15.7`). A
+  `description` or `annotations` that is refused constrains no record: the
+  archetype MUST be kept without it, and the refusal MUST be reported at its
+  offset in `refused_metadata` (`K15.37`, `K15.47`). Added 2026-12-30, amended
+  2026-12-31.
 - **K15.50** `am::parse_rules` MUST parse the core ADL 2 `rules` statement and
   expression grammar (`base_expressions.g4`): tagged and untagged assertions,
   variable assignments (`$x := ...`), typed variable declarations

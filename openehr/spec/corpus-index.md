@@ -153,6 +153,7 @@ A reverse index from a requirement or finding id to where [`corpus.md`](corpus.m
 | `K15.44` | `corpus.md` | Run 17 — 2026-12-24, slot assertions and regular expressions (`K15.45`, `K15.46`) | - Crate: 0.19.0 plus `K15.44`–`K15.46`. |
 | `K15.46` | `corpus.md` | Run 17 — 2026-12-24, slot assertions and regular expressions (`K15.45`, `K15.46`) | - Crate: 0.19.0 plus `K15.44`–`K15.46`. |
 | `K15.47` | `corpus.md` | Run 19 — 2026-12-29, annotations (`K15.47`) | The focused crate reports on metadata separately under `K15.47`. |
+| `K15.49` | `corpus.md` | Run 26 — 2026-12-31, `matches {*}` in ADL 2 (`K15.54`, `A-199`) | refusal (`K15.49`). 131 files are read that way. The first reason is most often a |
 | `K15.52` | `corpus.md` | Run 26 — 2026-12-31, `matches {*}` in ADL 2 (`K15.54`, `A-199`) | to this reader: `am::convert_adl14` is the one for it (`K15.52`). |
 | `Q12.9a` | `aql_corpus.md` | (introduction) | (`Q12.9a`), templates with placeholders, or text the extractor picked up |
 | `Q12.9a` | `aql_corpus.md` | Run 1 — 2026-12-20, four sources, after `A-163` | an archetype predicate with a name \| \| 4 \| 2 \| 11 \| refused by decision, `Q12.9a` (`[openEHR-EHR-... |

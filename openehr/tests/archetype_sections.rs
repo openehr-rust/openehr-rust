@@ -908,6 +908,40 @@ component_terminologies
     assert!(doc.component_terminologies.is_none());
 }
 
+/// Metadata that is refused constrains no record. The archetype is read, and the
+/// refusal is there to see (`K15.49`).
+#[test]
+fn refused_metadata_is_reported_and_the_archetype_kept() {
+    let good = "archetype\n    openEHR-EHR-CLUSTER.device.v1.0.0\n\
+        language\n    original_language = <[ISO_639-1::en]>\n\
+        description\n    original_author = <[\"name\"] = <\"A\">>\n    lifecycle_state = <\"draft\">\n\
+        definition\n    CLUSTER[id1]\n\
+        terminology\n    term_definitions = <[\"en\"] = <[\"id1\"] = <text = <\"Device\">>>>\n\
+        annotations\n    documentation = <[\"en\"] = <[\"/\"] = <[\"a\"] = <\"b\">>>>\n";
+    let whole = parse_adl2(good).unwrap();
+    assert_eq!(whole.refused_metadata, []);
+    let (no_description, no_annotations) = ("lifecycle_state", "documentation");
+    for (bad, description, annotations) in [
+        (vec![no_description], false, true),
+        (vec![no_annotations], true, false),
+        (vec![no_description, no_annotations], false, false),
+    ] {
+        let source = bad.iter().fold(good.to_owned(), |source, name| {
+            source.replace(name, &format!("bad_{name}"))
+        });
+        let read = parse_adl2(&source).unwrap();
+        assert_eq!(read.archetype, whole.archetype);
+        assert_eq!(read.description.is_some(), description, "{source}");
+        assert_eq!(read.annotations.is_some(), annotations, "{source}");
+        let places: Vec<_> = read.refused_metadata.iter().map(|e| e.offset).collect();
+        let expected: Vec<_> = bad
+            .iter()
+            .map(|name| source.find(&format!("bad_{name}")).unwrap())
+            .collect();
+        assert_eq!(places, expected, "{source}");
+    }
+}
+
 #[test]
 fn parse_adl2_refuses_rules_repeated_and_missing_sections() {
     let base = "archetype\n    openEHR-EHR-CLUSTER.device.v1.0.0\n\
@@ -950,13 +984,8 @@ fn parse_adl2_refuses_rules_repeated_and_missing_sections() {
     // Section errors keep file-relative byte offsets.
     for (source, marker) in [
         (base.replace("original_language", "bad_lang"), "bad_lang"),
-        (
-            format!("{base}description\n    bad_desc = <\"x\">\n"),
-            "bad_desc",
-        ),
         (base.replace("CLUSTER[id1]", "CLUSTER[bad]"), "bad]"),
         (base.replace("term_definitions", "bad_term"), "bad_term"),
-        (format!("{base}annotations\n    bad_ann = <>\n"), "bad_ann"),
         (
             format!("{base}component_terminologies\n    bad_comp = <>\n"),
             "bad_comp",
