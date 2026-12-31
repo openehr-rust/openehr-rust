@@ -285,6 +285,11 @@ of this.
   (`lib:J9.16`). What is authorised, recorded, and run has to be what any other
   reader of the same request would see.
 
+- **PR12.27** *(added 2026-12-31)* A service that cannot read a request body MUST
+  say what kind of failure it was and where, by line and column, and MUST name an
+  attribute that is missing. It MUST NOT repeat anything the body holds
+  (`lib:X11.7`). A bare status leaves the caller nothing to act on (`D-62`).
+
 - **PR12.25** *(added 2026-11-26, `D-22`, `D-25`)* The committer of every
   version and every contribution MUST be stored **whole**, as canonical JSON
   of its `PARTY_PROXY`: its external reference, its identifiers, and its

@@ -4231,3 +4231,73 @@ async fn a_commit_says_how_many_constraints_were_not_decided() {
         assert_eq!(said.map(|value| value.to_str().expect("ascii")), unchecked);
     }
 }
+
+// --- a body that cannot be read (`db:PR12.27`) -----------------------------
+
+#[tokio::test]
+async fn a_body_that_cannot_be_read_is_answered_with_where_and_why() {
+    let served = Served::new();
+    let secret = "Mrs Smith, HIV positive";
+    let etag = format!("\"{FRESH}::{SYSTEM}::1\"");
+    let (compositions, composition) = (served.compositions(), served.composition(FRESH));
+    let update = format!("{composition}?contribution={CONTRIBUTION}");
+    let contributions = format!("/openehr/v1/ehr/{}/contribution", served.ehr_id());
+    let status = served.ehr_status();
+    let typed = StatusCode::UNPROCESSABLE_ENTITY;
+    for (method, path, misfit) in [
+        ("POST", compositions.as_str(), typed),
+        ("PUT", update.as_str(), typed),
+        ("POST", contributions.as_str(), typed),
+        ("POST", "/openehr/v1/query/aql", typed),
+        ("POST", "/openehr/v1/ehr", StatusCode::BAD_REQUEST),
+        ("PUT", status.as_str(), StatusCode::BAD_REQUEST),
+    ] {
+        for (body, expected, reason) in [
+            (
+                format!("{{\n\"note\":\"{secret}\"}}"),
+                misfit,
+                "is missing) at line 2 column",
+            ),
+            (
+                format!("{{\"note\":\"{secret}\" 1"),
+                StatusCode::BAD_REQUEST,
+                "malformed JSON at line 1 column",
+            ),
+        ] {
+            let request = Request::builder()
+                .method(method)
+                .uri(path)
+                .header(header::AUTHORIZATION, &served.authorization)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::IF_MATCH, &etag)
+                .body(Body::from(body))
+                .expect("request");
+            let (status, text, _) = served.send(request).await;
+            assert_eq!(status, expected, "{method} {path}: {text}");
+            assert!(text.contains(reason), "{method} {path}: {text}");
+            assert!(!text.contains("Mrs Smith"), "{method} {path}: {text}");
+        }
+    }
+}
+
+/// What `axum::Json` refuses for another reason is refused with its own words.
+#[tokio::test]
+async fn a_body_of_another_type_or_too_large_is_refused_as_before() {
+    let served = Served::new();
+    let send = |kind: &'static str, body: Vec<u8>| {
+        served.send(
+            Request::builder()
+                .method("POST")
+                .uri("/openehr/v1/query/aql")
+                .header(header::AUTHORIZATION, &served.authorization)
+                .header(header::CONTENT_TYPE, kind)
+                .body(Body::from(body))
+                .expect("request"),
+        )
+    };
+    let (status, text, _) = send("text/plain", b"{}".to_vec()).await;
+    assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE, "{text}");
+    assert!(text.contains("application/json"), "{text}");
+    let (status, text, _) = send("application/json", vec![b' '; 9 << 20]).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{text}");
+}

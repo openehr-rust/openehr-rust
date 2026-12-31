@@ -16,6 +16,7 @@ use serde::Deserialize;
 
 use crate::auth::Principal;
 use crate::authz::{Action, authorize};
+use crate::body::JsonBody;
 use crate::controllers::{
     Refusal, check_attribution, internal_error, recorded, store, store_error, stored_committer,
 };
@@ -472,7 +473,7 @@ async fn create(
     principal: Principal,
     Path(ehr_id): Path<String>,
     Query(commit): Query<Commit>,
-    Json(version): Json<Version<Composition>>,
+    JsonBody(version): JsonBody<Version<Composition>>,
 ) -> Reply<serde_json::Value> {
     authorize(&principal, &ehr_id, Action::Write)?;
     check_attribution(&version, &principal)?;
@@ -520,7 +521,7 @@ async fn update(
     Path((ehr_id, uid)): Path<(String, String)>,
     Query(commit): Query<Commit>,
     request_headers: HeaderMap,
-    Json(version): Json<Version<Composition>>,
+    JsonBody(version): JsonBody<Version<Composition>>,
 ) -> Result<Response, Refusal> {
     authorize(&principal, &ehr_id, Action::Write)?;
     check_attribution(&version, &principal)?;

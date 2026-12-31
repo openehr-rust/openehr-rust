@@ -19,6 +19,7 @@ use std::collections::HashMap;
 
 use crate::auth::Principal;
 use crate::authz::{Action, authorize};
+use crate::body::JsonBody;
 use crate::controllers::composition::lock;
 use crate::controllers::{Refusal, outcome_of, record_read, store, store_error};
 
@@ -146,7 +147,7 @@ fn cell_to_json(cell: &Cell) -> serde_json::Value {
 async fn query(
     State(ctx): State<AppContext>,
     principal: Principal,
-    Json(body): Json<AqlRequest>,
+    JsonBody(body): JsonBody<AqlRequest>,
 ) -> Result<(StatusCode, Json<AqlResponse>), Refusal> {
     let parsed: AqlQuery = match body.q.parse() {
         Ok(parsed) => parsed,

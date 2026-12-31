@@ -88,6 +88,7 @@ pub mod access;
 pub mod app;
 pub mod auth;
 pub mod authz;
+pub mod body;
 pub mod controllers;
 pub mod settings;
 pub mod tasks;
