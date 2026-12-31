@@ -859,6 +859,29 @@ was then checked against it, 31 in all:
 The run found `A-194`: before it was fixed, `ips_canonical.json` had 26 violations,
 and `compo_corona.json` and `name-test.json` were refused too.
 
+## Run 24 — 2026-12-31, roots without `archetype_details` (`A-195`)
+
+Run 23 again, after `A-195` was fixed. The templates read are the same.
+
+| Verdict | Run 23 | Run 24 |
+| --- | --- | --- |
+| Conforms | 12 | 17 |
+| Unchecked | 2 | 7 |
+| Violates | 17 | 7 |
+
+What is unchecked is `DV_INTERVAL<DV_DATE_TIME>` (`A-150`), a time pattern, or a
+choice the record does not settle. The seven violations were each read against the
+template:
+
+- Five are the record's own: codes the template does not have
+  (`datetime_tests.json`, `duration_tests.json`), names it does not allow and
+  elements it requires (`compo_feeder_audit_details.json`,
+  `virology_finding_with_specimen.json`), and an
+  `action_archetype_id` that holds the escapes of the pattern it should match
+  (`minimal_instruction.json`).
+- `ips_invalid.json` is meant to be invalid.
+- `minimal_action2_1.json` is this crate's: `is_integral` is reached by no path.
+
 ## Trademarks
 
 openEHR® is the registered trademark of the openEHR Foundation and is used

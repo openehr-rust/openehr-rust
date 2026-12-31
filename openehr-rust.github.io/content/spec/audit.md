@@ -15,7 +15,7 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**193 findings, 193 in the table below: 28 High, 98 Medium, 67 Low. 185 fixed or
+**194 findings, 194 in the table below: 28 High, 99 Medium, 67 Low. 186 fixed or
 classified, 8 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
@@ -288,6 +288,7 @@ in the documentation, which is the class this register most exists to catch.
 | A-192 | Medium | A slot may name a parent of its filler's class. `am::expand_template` kept the slot's class on the expanded filler, so an `ELEMENT` that named a `CLUSTER` archetype as its own passed at a slot for `ITEM`. Found with `A-190`. | **fixed** 2026-12-31: an expanded filler has its archetype's class (`K15.51`). Unreleased |
 | A-193 | High | `am::parse_opt14_xml` read no real template, and skipped what it did not know without a word. Of 75 templates in EHRbase's openEHR_SDK it refused all 75, most for `C_CODE_PHRASE`: `K15.53` was satisfied only by samples written with it. A slot's `includes` and `excludes`, an `assumed_value` and `list_open` were dropped in silence, against `K15.9`. `1` and `0`, which `xs:boolean` allows, were misread, an absent upper bound became unbounded, and an archetype embedded twice lost its first terms. Found 2026-12-31 by reading the code and then real templates. | **fixed** 2026-12-31: rewritten to openEHR's schema, refusing every element it does not know (`K15.53`, corpus run 23). It reads 71 of the 75; one of the others contradicts itself and three have a slot with no code. Unreleased |
 | A-194 | Medium | Where siblings share a node code, `am::validate` checked a member against the first of them only, and counted the members of all against each. An OPT 1.4 repeats a code for each name a node is given, and 10 of 75 real templates do, so valid records were refused. No reader produced such siblings before `K15.53`; an archetype built in memory or read from JSON could hold them. Found 2026-12-31 by checking real records against their templates. | **fixed** 2026-12-31: each is tried, and each keeps its own count (`K15.41`). 0.19.0 to 0.21.0 are affected |
+| A-195 | Medium | `am::validate` knew the root of another archetype only by its `archetype_details`. In EHRbase's openEHR_SDK 87 of 360 roots have none, and name the archetype in `archetype_node_id` alone. Such a root was refused as an unknown code, in a slot that names its archetype and in an open one, so valid content was refused. Found 2026-12-31 by checking real records against their templates (corpus run 23). | **fixed** 2026-12-31: the identifier is enough (`K15.41`, corpus run 24). 0.19.0 to 0.21.0 are affected |
 
 
 ---

@@ -300,7 +300,7 @@ impl Ctx<'_> {
     /// one its parent does.
     fn may_be_inherited(&self, node: Node<'_>) -> bool {
         self.unmerged_depth > 0
-            && (node.archetype_details().is_some()
+            && (filler_of(node).is_some()
                 || node
                     .archetype_node_id()
                     .is_none_or(|id| NodeIdSyntax::specialisation_depth(id) < self.unmerged_depth))
@@ -996,7 +996,7 @@ fn candidates(alternatives: &[CObject], node: Node<'_>) -> Candidates {
     }
     // The root of an archetype carries that archetype's identifier, not the code
     // of the slot it fills.
-    let (Some(_), Ok(filler)) = (node.archetype_details(), id.parse::<ArchetypeHrid>()) else {
+    let Ok(filler) = id.parse::<ArchetypeHrid>() else {
         return Candidates::default();
     };
     let named = slots_naming(alternatives, &filler);
@@ -1013,6 +1013,21 @@ fn candidates(alternatives: &[CObject], node: Node<'_>) -> Candidates {
         }),
         unknown: None,
     }
+}
+
+/// The archetype `node` is the root of, if it is the root of one.
+///
+/// `archetype_details` says so. Real records leave it out where `archetype_node_id`
+/// names the archetype too, and a slot such a root fills went unchecked (`A-195`).
+fn filler_of(node: Node<'_>) -> Option<String> {
+    node.archetype_details().map_or_else(
+        || {
+            node.archetype_node_id()
+                .filter(|id| id.parse::<ArchetypeHrid>().is_ok())
+                .map(str::to_owned)
+        },
+        |details| Some(details.archetype_id().to_string()),
+    )
 }
 
 /// The slots filled with the archetype `filler` names.
@@ -1288,7 +1303,7 @@ fn walk_slot(
     path: &str,
     ctx: &mut Ctx<'_>,
 ) {
-    let Some(filler) = node.archetype_details() else {
+    let Some(filler) = filler_of(node) else {
         // No archetype root at this position: the slot was left open.
         // `is_closed`, `includes`, and `excludes` all restrict what may fill
         // a slot; none of them restricts leaving it unfilled — that is
@@ -1307,7 +1322,6 @@ fn walk_slot(
         return;
     }
 
-    let filler = filler.archetype_id().to_string();
     match slot::refusal(slot, &filler) {
         Ok(None) => {}
         Ok(Some(rule)) => {

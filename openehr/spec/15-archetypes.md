@@ -182,6 +182,9 @@ before the code does.
     else, where a repository has its parents, to one that names the nearest of them
     (amended 2026-12-24); or else to an open slot for its class. It MUST be checked
     against its own archetype, which asks for all that its parents do.
+    A node whose `archetype_node_id` is an archetype's identifier is such a root,
+    with `archetype_details` or without (`A-195`, added 2026-12-31). That it
+    ought to have them is the Reference Model's rule, and another verdict (`K15.19`).
   - A `use_node` in a flat archetype MUST apply the target object's class,
     attributes, and tuples at the reference's own path. Resolve its absolute
     path in the current archetype, including when that archetype is a slot

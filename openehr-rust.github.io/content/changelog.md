@@ -12,6 +12,9 @@ together.
   provenance, coded texts, quantities, ordinals and scales included. What has no
   exact equivalent is refused by name (`lib:K15.53`, `lib:K15.16`,
   `lib:A-193`). 71 of the 75 templates in EHRbase's openEHR_SDK are read.
+- Validation knows an embedded archetype by its `archetype_node_id`, with
+  `archetype_details` or without. Records that leave them out were refused
+  (`lib:A-195`).
 - Validation tries each of several siblings that share a node code, and counts
   them apart. It used to check the first only, and refused valid records
   (`lib:A-194`). Only an archetype built in memory or read from JSON could have
