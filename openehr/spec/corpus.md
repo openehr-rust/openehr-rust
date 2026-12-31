@@ -942,6 +942,12 @@ No definition that parsed before is refused. The 6 `.adls` files are still not b
 for other reasons. An `.adl` file is ADL 1.4, whose definition means something else
 to this reader: `am::convert_adl14` is the one for it (`K15.52`).
 
+`am::parse_adl2` reads 1,006 of the 1,379 `.adls` files whole, up from 875. It now
+keeps an archetype whose `description` or `annotations` it refuses, and reports the
+refusal (`K15.49`). 131 files are read that way. The first reason is most often a
+`copyright` in a description item, an item with no `purpose`, or no
+`original_author`.
+
 Earlier runs call the refusal of `matches {*}` correct. It was not: ADL 2 recommends
 that parsers accept it.
 
