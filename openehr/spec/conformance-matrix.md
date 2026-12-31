@@ -32,7 +32,7 @@ Doctests count as tests: they compile and run in CI (`T13.8`).
 ## Totals
 
 Counted mechanically from the tables below, with every requirement id in
-`spec/*.md` checked to appear exactly once — **414 ids, 414 covered, none
+`spec/*.md` checked to appear exactly once — **415 ids, 415 covered, none
 missing**. CI checks this sentence and the newest column of the status table
 against the rows (`A-117`).
 
@@ -94,11 +94,11 @@ with `A-133` and `A-134`: 377 ids, 302 **•**; then `L10.24`, with `A-135`: 378
 `A-139`: 382 ids, 307 **•**; then `Q12.7h`, with `A-140`: 383 ids, 308 **•**; then `Q12.7i`, with
 `A-141`: 384 ids, 309 **•**; then `Q12.7j`, with `A-142`: 385 ids, 310 **•**; then `Q12.7k`, with
 `A-143`: 386 ids, 311 **•**; then `Q12.7l`, with `A-144`: 387 ids, 312 **•**; then `Q12.7m`, with
-`A-146`: 388 ids, 313 **•**; then `Q12.9f`, with `A-154`: 389 ids, 314 **•**; then `Q12.9g` and `Q12.9h`, the `VERSION` class and root predicates: 391 ids, 316 **•**; then `Q12.9i`, with `A-157`: 392 ids, 317 **•**; then `Q12.9j`, with `A-163`: 393 ids, 318 **•**; then `K15.35` and `K15.36`, with `A-170`–`A-172`, 2026-12-24: 396 ids, 321 **•**; then `K15.37`: 397 ids, 322 **•**; then `K15.38`, with `A-173`–`A-176`: 398 ids, 323 **•**; then `K15.39`: 399 ids, 324 **•**; then `K15.40`: 400 ids, 325 **•**; then `K15.41` and `K15.42`, with `A-177`–`A-180`: 402 ids, 327 **•**; then `K15.43`, with `K15.12` and `K15.13`: 403 ids, 330 **•**; then `K15.44`, with `A-183`: 404 ids, 331 **•**; then `K15.45` and `K15.46`, with `A-184`: 406 ids, 333 **•**. On 2026-12-29 `K15.47` brought the totals to 407 ids and 334 **•**. On 2026-12-30 `K15.48`–`K15.53` did to 413 ids and 340 **•**, and this section was left at the old numbers until CI refused them. On 2026-12-31 `K15.54`, with `A-199`, did to 414 ids and 341 **•**.
+`A-146`: 388 ids, 313 **•**; then `Q12.9f`, with `A-154`: 389 ids, 314 **•**; then `Q12.9g` and `Q12.9h`, the `VERSION` class and root predicates: 391 ids, 316 **•**; then `Q12.9i`, with `A-157`: 392 ids, 317 **•**; then `Q12.9j`, with `A-163`: 393 ids, 318 **•**; then `K15.35` and `K15.36`, with `A-170`–`A-172`, 2026-12-24: 396 ids, 321 **•**; then `K15.37`: 397 ids, 322 **•**; then `K15.38`, with `A-173`–`A-176`: 398 ids, 323 **•**; then `K15.39`: 399 ids, 324 **•**; then `K15.40`: 400 ids, 325 **•**; then `K15.41` and `K15.42`, with `A-177`–`A-180`: 402 ids, 327 **•**; then `K15.43`, with `K15.12` and `K15.13`: 403 ids, 330 **•**; then `K15.44`, with `A-183`: 404 ids, 331 **•**; then `K15.45` and `K15.46`, with `A-184`: 406 ids, 333 **•**. On 2026-12-29 `K15.47` brought the totals to 407 ids and 334 **•**. On 2026-12-30 `K15.48`–`K15.53` did to 413 ids and 340 **•**, and this section was left at the old numbers until CI refused them. On 2026-12-31 `K15.54`, with `A-199`, did to 414 ids and 341 **•**, and `K15.55` to 415 and 342.
 
 | Status | 2026-12-31 | 2026-12-12 | 2026-09-03 | 2026-08-30 | 2026-08-26 | 2026-07-31 |
 | --- | --- | --- | --- | --- | --- | --- |
-| • verified | 341 | 288 | 271 | 268 | 258 | 175 |
+| • verified | 342 | 288 | 271 | 268 | 258 | 175 |
 | doc | 33 | 33 | 33 | 33 | 33 | 30 |
 | **spec** — in force, unimplemented | 14 | 16 | 16 | 18 | 28 | — |
 | type | 13 | 13 | 13 | 13 | 13 | — |
@@ -106,7 +106,7 @@ with `A-133` and `A-134`: 377 ids, 302 **•**; then `L10.24`, with `A-135`: 378
 | ? implemented, untested | 3 | 3 | 3 | 3 | 3 | 54 |
 | withdrawn | 1 | 1 | 1 | 1 | 1 | — |
 | open | 0 | 0 | 0 | 0 | 0 | 4 |
-| **total requirements** | **414** | **362** | **346** | **344** | **344** | 269 |
+| **total requirements** | **415** | **363** | **346** | **344** | **344** | 269 |
 
 The **spec** rows are §15 plus `S1.21`, added on 2026-08-26 when `S1.4` was
 withdrawn and the Archetype Model brought into scope. There were 32 of them that
@@ -124,7 +124,7 @@ stays unstated and is inferred only by AOM2's own rule — was added later
 that day and satisfied in the same commit (`A-71`), so it never joined the
 block. `K15.33` likewise arrived satisfied with `A-85`, and `K15.34` with
 `A-98`: 34 ids in §15, 15 of them still **spec**, plus `S1.21`. On 2026-12-24 `K15.12` and
-`K15.13` followed, with `K15.43`, leaving **14** including `S1.21`. `K15.44`–`K15.54` arrived satisfied.
+`K15.13` followed, with `K15.43`, leaving **14** including `S1.21`. `K15.44`–`K15.55` arrived satisfied.
 They remain a large block of unsatisfied requirements this crate has carried
 since 2026-08-26, and they are counted here rather than described elsewhere so
 that the size of the gap is a number a reader can see.
@@ -530,7 +530,7 @@ Process requirements; they govern this specification rather than the code.
 ## §15 Archetypes and templates — `K15`
 
 The section was added on 2026-08-26 when `S1.4` was withdrawn. On
-2026-12-30 the rows below leave 13 of the 54 archetype requirements
+2026-12-30 the rows below leave 13 of the 55 archetype requirements
 marked **spec**. The additional **spec** row in §1 is `S1.21`.
 `openehr::am` is the AOM2 object model,
 `openehr::am::validate` (2026-08-30) checks a Reference Model instance against
@@ -594,3 +594,4 @@ off **spec** when the code implements it *and* a named test exercises it
 | K15.52 | • | `archetype_adl14::converts_adl14_body_ontology_bindings_and_records_sha256_provenance`, `…an_object_that_states_no_count_is_there_once`, `…a_required_element_is_missed_and_an_unstated_existence_is_not`, `…a_count_under_a_single_valued_attribute_says_nothing_but_never`, `…codes_quantities_and_ordinals_have_a_syntax_of_their_own`, `…a_slot_means_what_all_of_its_assertions_say`, `…values_keep_their_meaning`, `…what_a_description_says_in_the_old_places_is_moved`, `…the_other_translators_are_listed_where_adl_2_has_them`, `…an_error_is_placed_in_the_whole_file`, `…a_specialised_archetype_is_whole_and_bindings_keep_their_codes`, `…what_cannot_be_read_or_converted_is_named`, `…adl14_conversion_refuses_unsupported_and_malformed_constructs_by_name` |
 | K15.53 | • | `archetype_opt14::ingests_opt14_xml_and_validates_offline`, `…a_code_phrase_is_held_to_its_terminology_and_codes`, `…a_reference_to_codes_elsewhere_is_unchecked`, `…a_quantity_is_held_to_one_of_its_units`, `…an_ordinal_and_a_scale_are_held_to_value_and_symbol_together`, `…primitives_are_held_to_what_they_state`, `…a_child_of_an_optional_attribute_does_not_make_it_required`, `…a_slot_lets_in_what_its_assertions_do`, `…an_embedded_archetype_brings_its_constraints_and_its_terms`, `…what_is_not_known_is_refused_by_name`, `…malformed_xml_is_refused`. Run over real templates by `opt14_corpus` ([corpus run 23](corpus.md)) |
 | K15.54 | • | `am::cadl::matches_anything_is_no_constraint`, `…a_primitive_with_no_constraint_is_of_its_own_kind`, `…matches_may_be_spelled_three_ways` |
+| K15.55 | • | `am::temporal_pattern::a_date_or_time_has_the_parts_its_pattern_asks_for`, `…a_duration_uses_only_the_units_its_pattern_names`, `…a_pattern_that_breaks_the_order_of_parts_has_no_meaning`, `am::validate::a_temporal_pattern_is_applied_and_an_invalid_one_is_unchecked` |

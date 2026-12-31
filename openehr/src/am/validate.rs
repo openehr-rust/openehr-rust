@@ -118,6 +118,7 @@ use crate::am::pattern;
 use crate::am::repository::ArchetypeRepository;
 use crate::am::rm_classes::{rm_class_conforms_to, rm_class_has_attribute};
 use crate::am::slot;
+use crate::am::temporal_pattern::Patterned;
 use crate::am::terminology::ArchetypeTerminology;
 use crate::base::{Interval, Real};
 use crate::path::{Node, Scalar};
@@ -1465,8 +1466,7 @@ fn walk_filler(
 
 /// `C_DATE`/`C_TIME`/`C_DATE_TIME`/`C_DURATION` against the scalar's text
 /// form — shared across the four because AOM2 gives all of them the same
-/// shape (`range: List<Interval<...>>` plus a `pattern` carried, not
-/// applied), and only the underlying temporal type differs.
+/// shape (`range: List<Interval<...>>` plus a `pattern`), and only the underlying temporal type differs.
 ///
 /// The scalar arrives as text (`Scalar::Str`) because that is what
 /// [`crate::path`]'s walk already exposes for `DV_DATE`/`DV_TIME`/
@@ -1483,12 +1483,21 @@ fn check_temporal<T>(
     path: &str,
     ctx: &mut Ctx<'_>,
 ) where
-    T: core::str::FromStr + crate::base::SemanticOrd,
+    T: core::str::FromStr + crate::base::SemanticOrd + Patterned,
 {
     match value.parse::<T>() {
         Ok(parsed) => {
-            if !range.is_empty() && !range.iter().any(|r| r.contains(&parsed)) {
+            let in_range = range.is_empty() || range.iter().any(|r| r.contains(&parsed));
+            let followed = pattern.map_or(Some(true), |pattern| parsed.follows(pattern));
+            if !in_range || followed == Some(false) {
                 ctx.violation(archetype_id, path, class);
+            }
+            if followed.is_none() {
+                ctx.unchecked_detail(
+                    path,
+                    "the constraint pattern is not one ADL 2 allows",
+                    class,
+                );
             }
         }
         // The value did not even parse as the type its own constraint kind
@@ -1498,13 +1507,6 @@ fn check_temporal<T>(
         // still reports rather than panics if it is reached anyway (`K15.20`
         // never a silent pass, and never a silent crash either).
         Err(_) => ctx.violation(archetype_id, path, class),
-    }
-    if pattern.is_some() {
-        ctx.unchecked_detail(
-            path,
-            "the constraint pattern is carried but not evaluated",
-            class,
-        );
     }
 }
 
@@ -2641,9 +2643,8 @@ mod tests {
     }
 
     /// `C_DATE`/`C_TIME`/`C_DATE_TIME`/`C_DURATION`: a value in range is
-    /// conformant, one outside it is a violation naming the class, and a
-    /// `pattern` alongside a range is unchecked even when the range passes —
-    /// the same three shapes `a_c_integer_range_rejects_a_value_outside_it`
+    /// conformant, one outside it is a violation naming the class —
+    /// the same shapes `a_c_integer_range_rejects_a_value_outside_it`
     /// and `a_c_string_pattern_is_unchecked_even_when_the_list_passes` above
     /// already prove for the two other primitive kinds a range or a pattern
     /// applies to. One check per temporal type: `check_temporal` is the same
@@ -2651,7 +2652,7 @@ mod tests {
     /// through the real `CPrimitive`/`Scalar` match, not re-testing the
     /// function's own logic four times over.
     #[test]
-    fn c_date_time_duration_ranges_are_checked_and_their_patterns_are_not() {
+    fn c_date_time_duration_ranges_are_checked() {
         let cases: Vec<(&str, CPrimitive, DataValue, &str, DataValue)> = vec![
             (
                 "DV_DATE",
@@ -2739,30 +2740,45 @@ mod tests {
         }
     }
 
-    /// A `pattern` is carried and never evaluated — checked separately from the range case above so a
-    /// range check that happened to also report the pattern would not hide
-    /// behind an assertion that only looked at `violations()`.
+    /// `K15.55`: a pattern is applied beside the range, and one that ADL 2
+    /// does not allow is reported unchecked.
     #[test]
-    fn a_c_date_pattern_is_unchecked_even_when_the_range_passes() {
-        let constraint = element_with_value_constraint(
-            "at0004",
-            "value",
-            CPrimitive::Date {
-                range: Vec::new(),
-                pattern: Some("YYYY-??-??".to_owned()),
-            },
-            "DV_DATE",
-        );
-        let archetype = evaluation_archetype(constraint);
-        let entry = build_evaluation(vec![Element::new(
-            attrs("Field", "at0004"),
-            DataValue::Date(DvDate::new("2024-06-15").unwrap()),
-        )]);
-        let report = validate_against_archetype(&archetype, entry.as_node());
+    fn a_temporal_pattern_is_applied_and_an_invalid_one_is_unchecked() {
+        let report = |pattern: &str, value: &str| {
+            let year =
+                Interval::closed("2024-01-01".parse().unwrap(), "2024-12-31".parse().unwrap())
+                    .unwrap();
+            let constraint = element_with_value_constraint(
+                "at0004",
+                "value",
+                CPrimitive::Date {
+                    range: vec![year],
+                    pattern: Some(pattern.to_owned()),
+                },
+                "DV_DATE",
+            );
+            let entry = build_evaluation(vec![Element::new(
+                attrs("Field", "at0004"),
+                DataValue::Date(DvDate::new(value).unwrap()),
+            )]);
+            validate_against_archetype(&evaluation_archetype(constraint), entry.as_node())
+        };
+        assert!(report("YYYY-MM-??", "2024-06").is_conformant());
+        for (pattern, value) in [
+            ("yyyy-mm-dd", "2024-06"),
+            ("yyyy-mm-XX", "2024-06-15"),
+            ("yyyy-mm-dd", "2023-06-15"),
+            ("yyyy-??-dd", "2023-06-15"),
+        ] {
+            let report = report(pattern, value);
+            assert_eq!(report.violations().len(), 1, "{pattern} {value}");
+            assert_eq!(report.violations()[0].constraint(), "C_DATE");
+        }
+        let report = report("yyyy-??-dd", "2024-06-15");
         assert!(report.violations().is_empty());
         assert_eq!(
             report.unchecked()[0].reason(),
-            "the constraint pattern is carried but not evaluated"
+            "the constraint pattern is not one ADL 2 allows"
         );
         assert_eq!(report.unchecked()[0].detail(), Some("C_DATE"));
     }

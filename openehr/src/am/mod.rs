@@ -135,6 +135,7 @@ mod rules;
 mod sections;
 mod slot;
 mod template;
+mod temporal_pattern;
 mod terminology;
 mod validate;
 mod xml;

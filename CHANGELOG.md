@@ -31,6 +31,10 @@ together.
   now refuses more than 100,000 objects or 64 levels written out, as template
   expansion does, and validation leaves unchecked what would take too many
   combinations of alternatives (`lib:K15.34`, `lib:A-200`).
+- Validation applies the pattern of a date, time or duration, such as
+  `yyyy-mm-ddTHH:MM:SS` or `PWD`, which it used to report as unchecked. A record
+  whose value lacks a required part, or has a forbidden one, now has a violation
+  (`lib:K15.55`).
 - `openehr::am::parse_definition` gives a primitive with no constraint, such as
   `String[id3]`, its own kind. It was a `C_BOOLEAN`, so every valid value was
   refused. `matches {*}` is read as no constraint, and `∈` as `matches`
