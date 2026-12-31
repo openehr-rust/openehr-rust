@@ -20,8 +20,8 @@ and never a pass. A partial constraint engine is still prohibited. What changed
 is that the refusal now lives inside an implementation instead of standing in
 for one.
 
-**40 are implemented, and 13 of the 53 archetype requirements are not**
-(`K15.32`–`K15.53` were each satisfied in the change that added them).
+**41 are implemented, and 13 of the 54 archetype requirements are not**
+(`K15.32`–`K15.54` were each satisfied in the change that added them).
 `K15.1`–`K15.4` — the AOM2 object model — landed as `openehr::am` on
 2026-08-26; `K15.18`–`K15.23` — validating a Reference Model instance against
 an archetype, as a separate verdict from Reference-Model validation, never a
@@ -281,6 +281,12 @@ before the code does.
   so `007` is read as 7.
 - **K15.7** The parser MUST NOT resynchronise by skipping to the next section
   after an error. Partial parses are not returned.
+- **K15.54** `parse_definition` MUST read `matches {*}` as no constraint, on an
+  object and on an attribute. ADL 2 deprecates the form and recommends that
+  "parsers silently accept" it (*"Any" Constraints*). `matches`, `is_in` and `∈`
+  MUST be read as one keyword. A primitive with no constraint, `String[id3]`, MUST
+  be one of its own kind that allows any value. A `Terminology_code` with none is
+  reported unchecked. Added 2026-12-31 (`A-199`).
 - **K15.33** A comma in a temporal primitive constraint MUST be assigned to
   exactly one grammar role: a comma between values is the cADL list delimiter,
   while a comma between whole and fractional seconds is the ISO 8601 decimal

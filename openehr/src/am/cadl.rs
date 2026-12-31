@@ -92,17 +92,9 @@
 //!   corpus file uses `+/-`; 134 use `|>=0.0|`. A duration pattern narrowed
 //!   by a range or a value (`PWD/|PT0S..P50W|`, `c_duration` alone) is read
 //!   too (`A-148`).
-//! - **ADL 1.4's `matches {*}` wildcard** ("any value of this RM type, no
-//!   further constraint") is refused by name, correctly: `cComplexObjectDef`
-//!   has a `'*'` alternative in ADL 1.4's own grammar (`Cadl14Parser.g4`) but
-//!   not in ADL 2's (`cComplexObjectDef: ( defaultValue | cAttributes
-//!   defaultValue? )`, `cadl2.g4`) — checked against both grammars directly,
-//!   not assumed — so a real ADL 1.4 fixture using it is correctly refused by
-//!   the ADL 2 grammar this parser implements. Named specifically
-//!   ([`c_complex_object`]) rather than left to read
-//!   as "expected an attribute name, found `*`", which is true of the token
-//!   but not of the construct (corpus run 1, candidate 3; closed alongside
-//!   the id-less `use_archetype` case below).
+//! - **`matches {*}`** is read as no constraint, on objects and attributes, though
+//!   it is not in `cadl2.g4`. ADL 2 deprecates it and recommends that parsers
+//!   accept it (`A-199`).
 //!
 //! # Some literals need their own lexer scan
 //!
@@ -286,6 +278,24 @@ fn expect_dotdot(lexer: &mut Lexer<'_>) -> Result<(), CadlError> {
 
 pub(super) fn peek_keyword(lexer: &mut Lexer<'_>, want: &str) -> bool {
     matches!(lexer.peek(), Some(Token::Word(w)) if w.eq_ignore_ascii_case(want))
+}
+
+/// Reads `matches` in any of its three spellings, where one comes next.
+pub(super) fn take_matches(lexer: &mut Lexer<'_>) -> bool {
+    let found = ["matches", "is_in", "∈"]
+        .into_iter()
+        .any(|word| peek_keyword(lexer, word));
+    if found {
+        lexer.next();
+    }
+    found
+}
+
+fn expect_matches(lexer: &mut Lexer<'_>) -> Result<(), CadlError> {
+    if take_matches(lexer) {
+        return Ok(());
+    }
+    expect_keyword(lexer, "matches")
 }
 
 fn expect_keyword(lexer: &mut Lexer<'_>, want: &str) -> Result<(), CadlError> {
@@ -538,47 +548,55 @@ fn c_complex_object(lexer: &mut Lexer<'_>, is_root: bool) -> Result<CComplexObje
     expect_symbol(lexer, ']')?;
     let occurrences = parse_occurrences(lexer, is_root)?;
 
-    let mut attributes = Vec::new();
-    let mut attribute_tuples = Vec::new();
-    if peek_keyword(lexer, "matches") || peek_keyword(lexer, "is_in") {
-        lexer.next();
-        expect_symbol(lexer, '{')?;
-        loop {
-            if consume_symbol_if(lexer, '}') {
-                break;
-            }
-            if peek_keyword(lexer, "_default") {
-                return Err(CadlError::at(
-                    lexer.offset(),
-                    "default_value (`_default = <...>`) is not implemented by this parser",
-                ));
-            }
-            // ADL 1.4's own alternative for this body, `cComplexObjectDef:
-            // cAttribute+ | '*'` — ADL 2's grammar has no such alternative
-            // (module documentation, above), so this is refused, but by its
-            // own name rather than as a mis-parsed attribute: without this
-            // check, `c_attribute_def` would read the `*` as the start of an
-            // attribute name and fail with "expected an attribute name,
-            // found `*`", true of the token but not of what the author
-            // wrote (corpus run 1, candidate 3).
-            if matches!(lexer.peek(), Some(Token::Symbol('*'))) {
-                return Err(CadlError::at(
-                    lexer.offset(),
-                    "ADL 1.4's `matches {*}` wildcard (\"any value of this \
-                     RM type, no further constraint\") is not implemented by \
-                     this parser -- ADL 2's own grammar has no such alternative",
-                ));
-            }
-            match c_attribute_def(lexer, &rm_type_name)? {
-                AttributeDef::Attribute(a) => attributes.push(a),
-                AttributeDef::Tuple(t) => attribute_tuples.push(t),
-            }
-        }
-    }
+    let (attributes, attribute_tuples) = object_body(lexer, &rm_type_name)?;
 
     CComplexObject::new(rm_type_name, Some(node_id), occurrences, attributes)
         .map(|c| c.with_attribute_tuples(attribute_tuples))
         .map_err(|e| CadlError::at(lexer.offset(), format!("invalid C_COMPLEX_OBJECT: {e}")))
+}
+
+/// `( SYM_MATCHES '{' c_attribute_def+ default_value? '}' )?`, the attributes of an
+/// object of class `owner`.
+fn object_body(
+    lexer: &mut Lexer<'_>,
+    owner: &str,
+) -> Result<(Vec<CAttribute>, Vec<CAttributeTuple>), CadlError> {
+    let (mut attributes, mut tuples) = (Vec::new(), Vec::new());
+    if !starts_body(lexer) {
+        return Ok((attributes, tuples));
+    }
+    expect_symbol(lexer, '{')?;
+    while !consume_symbol_if(lexer, '}') {
+        if peek_keyword(lexer, "_default") {
+            return Err(CadlError::at(
+                lexer.offset(),
+                "default_value (`_default = <...>`) is not implemented by this parser",
+            ));
+        }
+        match c_attribute_def(lexer, owner)? {
+            AttributeDef::Attribute(attribute) => attributes.push(attribute),
+            AttributeDef::Tuple(tuple) => tuples.push(tuple),
+        }
+    }
+    Ok((attributes, tuples))
+}
+
+/// Whether `matches` or `is_in` comes next with constraints after it, and reads
+/// that word. `matches {*}`, ADL 1.4's way to say that anything will do, is read
+/// whole and has none: "it is recommended that parsers silently accept this form"
+/// (ADL 2, *Any Type Constraint*; `A-199`).
+fn starts_body(lexer: &mut Lexer<'_>) -> bool {
+    if !take_matches(lexer) {
+        return false;
+    }
+    let mut ahead = lexer.clone();
+    let any = ['{', '*', '}']
+        .into_iter()
+        .all(|symbol| consume_symbol_if(&mut ahead, symbol));
+    if any {
+        *lexer = ahead;
+    }
+    !any
 }
 
 /// Reads `c_occurrences?`, applying the rule the module documentation
@@ -789,7 +807,7 @@ fn c_attribute_def_inner(lexer: &mut Lexer<'_>, owner: &str) -> Result<Attribute
 
     let existence = if peek_keyword(lexer, "existence") {
         lexer.next();
-        expect_keyword(lexer, "matches")?;
+        expect_matches(lexer)?;
         expect_symbol(lexer, '{')?;
         let e = parse_existence(lexer)?;
         expect_symbol(lexer, '}')?;
@@ -804,7 +822,7 @@ fn c_attribute_def_inner(lexer: &mut Lexer<'_>, owner: &str) -> Result<Attribute
 
     let cardinality = if peek_keyword(lexer, "cardinality") {
         lexer.next();
-        expect_keyword(lexer, "matches")?;
+        expect_matches(lexer)?;
         expect_symbol(lexer, '{')?;
         let c = parse_cardinality(lexer)?;
         expect_symbol(lexer, '}')?;
@@ -814,8 +832,7 @@ fn c_attribute_def_inner(lexer: &mut Lexer<'_>, owner: &str) -> Result<Attribute
     };
 
     let mut children = Vec::new();
-    if peek_keyword(lexer, "matches") || peek_keyword(lexer, "is_in") {
-        lexer.next();
+    if starts_body(lexer) {
         let regexp_offset = lexer.offset();
         match lexer.try_read_contained_regexp() {
             // `c_attribute`'s own shorthand: `SYM_MATCHES CONTAINED_REGEXP`
@@ -895,7 +912,7 @@ fn c_attribute_tuple(lexer: &mut Lexer<'_>) -> Result<CAttributeTuple, CadlError
         }
     }
     expect_symbol(lexer, ']')?;
-    expect_keyword(lexer, "matches")?;
+    expect_matches(lexer)?;
     expect_symbol(lexer, '{')?;
     let mut rows = Vec::new();
     loop {
@@ -1289,13 +1306,8 @@ fn c_regular_object(lexer: &mut Lexer<'_>) -> Result<CObject, CadlError> {
 
     if let Some(kind) = primitive_kind(&rm_type_name) {
         let occurrences = parse_occurrences(lexer, false)?;
-        let mut constraint = CPrimitive::Boolean {
-            allow_true: true,
-            allow_false: true,
-        };
-        let mut assumed = None;
-        if peek_keyword(lexer, "matches") || peek_keyword(lexer, "is_in") {
-            lexer.next();
+        let (mut constraint, mut assumed) = (kind.any(), None);
+        if starts_body(lexer) {
             expect_symbol(lexer, '{')?;
             (constraint, assumed) = parse_inline_primitive(lexer, Some(kind))?;
             expect_symbol(lexer, '}')?;
@@ -1311,43 +1323,10 @@ fn c_regular_object(lexer: &mut Lexer<'_>) -> Result<CObject, CadlError> {
         return Ok(CObject::Primitive(object));
     }
 
-    // `c_complex_object`'s own tail, resumed from just after `']'` — the
-    // rm_type_id/node id were already read above to decide primitive vs
-    // complex, so this repeats only the occurrences/attributes tail rather
-    // than calling `c_complex_object` itself and re-reading them.
+    // `c_complex_object`'s own tail: the type and the code were read above, to
+    // decide between a primitive and a complex object.
     let occurrences = parse_occurrences(lexer, false)?;
-    let mut attributes = Vec::new();
-    let mut attribute_tuples = Vec::new();
-    if peek_keyword(lexer, "matches") || peek_keyword(lexer, "is_in") {
-        lexer.next();
-        expect_symbol(lexer, '{')?;
-        loop {
-            if consume_symbol_if(lexer, '}') {
-                break;
-            }
-            if peek_keyword(lexer, "_default") {
-                return Err(CadlError::at(
-                    lexer.offset(),
-                    "default_value (`_default = <...>`) is not implemented by this parser",
-                ));
-            }
-            // See `c_complex_object`'s identical check, just above in this
-            // file — this is its "duplicated tail" (`A-40`'s own residual
-            // note), not a second, independent copy of the reasoning.
-            if matches!(lexer.peek(), Some(Token::Symbol('*'))) {
-                return Err(CadlError::at(
-                    lexer.offset(),
-                    "ADL 1.4's `matches {*}` wildcard (\"any value of this \
-                     RM type, no further constraint\") is not implemented by \
-                     this parser -- ADL 2's own grammar has no such alternative",
-                ));
-            }
-            match c_attribute_def(lexer, &rm_type_name)? {
-                AttributeDef::Attribute(a) => attributes.push(a),
-                AttributeDef::Tuple(t) => attribute_tuples.push(t),
-            }
-        }
-    }
+    let (attributes, attribute_tuples) = object_body(lexer, &rm_type_name)?;
     let complex = CComplexObject::new(rm_type_name, Some(node_id), occurrences, attributes)
         .map(|c| c.with_attribute_tuples(attribute_tuples))
         .map_err(|e| CadlError::at(offset, format!("invalid C_COMPLEX_OBJECT: {e}")))?;
@@ -1400,7 +1379,7 @@ fn parse_optional_occurrences(
 ) -> Result<Option<MultiplicityInterval>, CadlError> {
     if peek_keyword(lexer, "occurrences") {
         lexer.next();
-        expect_keyword(lexer, "matches")?;
+        expect_matches(lexer)?;
         expect_symbol(lexer, '{')?;
         let m = parse_multiplicity(lexer)?;
         expect_symbol(lexer, '}')?;
@@ -1536,7 +1515,7 @@ fn parse_slot_assertion(lexer: &mut Lexer<'_>) -> Result<String, CadlError> {
             "expected an assertion path, found end of input",
         )
     })?;
-    expect_keyword(lexer, "matches")?;
+    expect_matches(lexer)?;
     expect_contained_regexp(lexer, "after `matches` in an ARCHETYPE_SLOT assertion")?;
     finish_contained_regexp(lexer)?;
     Ok(lexer.text_since(start).trim().to_owned())
@@ -1584,8 +1563,7 @@ fn archetype_slot(lexer: &mut Lexer<'_>) -> Result<CObject, CadlError> {
         ArchetypeSlot::new(rm_type_name, node_id, occurrences),
     )?;
 
-    if peek_keyword(lexer, "matches") {
-        lexer.next();
+    if take_matches(lexer) {
         expect_symbol(lexer, '{')?;
         loop {
             if consume_symbol_if(lexer, '}') {
@@ -1654,6 +1632,49 @@ pub(super) enum PrimitiveKind {
     DateTime,
     Duration,
     TerminologyCode,
+}
+
+impl PrimitiveKind {
+    /// The constraint that any value of this kind meets: `String[id3]`, with
+    /// nothing after it (`A-199`).
+    const fn any(self) -> CPrimitive {
+        let pattern = None;
+        match self {
+            Self::Boolean => CPrimitive::Boolean {
+                allow_true: true,
+                allow_false: true,
+            },
+            Self::String => CPrimitive::String { list: Vec::new() },
+            Self::Integer => CPrimitive::Integer {
+                list: Vec::new(),
+                range: None,
+            },
+            Self::Real => CPrimitive::Real {
+                list: Vec::new(),
+                range: None,
+            },
+            Self::Date => CPrimitive::Date {
+                range: Vec::new(),
+                pattern,
+            },
+            Self::Time => CPrimitive::Time {
+                range: Vec::new(),
+                pattern,
+            },
+            Self::DateTime => CPrimitive::DateTime {
+                range: Vec::new(),
+                pattern,
+            },
+            Self::Duration => CPrimitive::Duration {
+                range: Vec::new(),
+                pattern,
+            },
+            Self::TerminologyCode => CPrimitive::TerminologyCode {
+                constraint: None,
+                constraint_status: None,
+            },
+        }
+    }
 }
 
 /// The `CPrimitive` kind a wrapped `rm_type_id` names, if it is one of the
@@ -3136,34 +3157,78 @@ mod tests {
         );
     }
 
-    /// ADL 1.4's `matches {*}` wildcard has no ADL 2 counterpart (module
-    /// documentation) and must be refused by its own name, not misreported
-    /// as a malformed attribute (corpus run 1, candidate 3; closed here
-    /// alongside the id-less `use_archetype` case above).
+    /// ADL 2 deprecates `matches {*}` and recommends that parsers accept it
+    /// silently (`A-199`), on the root, on an object below it and on an attribute.
     #[test]
-    fn a_bare_wildcard_matches_body_names_the_adl14_construct() {
-        let source = "CLUSTER[id1] matches {*}";
-        let err = parse_definition(source).unwrap_err();
-        let message = err.to_string();
-        assert!(
-            message.contains("ADL 1.4's `matches {*}` wildcard"),
-            "unexpected message: {message}"
-        );
-        assert!(
-            !message.contains("expected an attribute name"),
-            "still the generic message: {message}"
-        );
+    fn matches_anything_is_no_constraint() {
+        for (with, without) in [
+            ("CLUSTER[id1] matches {*}", "CLUSTER[id1]"),
+            (
+                "CLUSTER[id1] matches { items matches { ELEMENT[id2] matches { * } } }",
+                "CLUSTER[id1] matches { items matches { ELEMENT[id2] } }",
+            ),
+            (
+                "ELEMENT[id1] matches { value matches {*} }",
+                "ELEMENT[id1] matches { value }",
+            ),
+            (
+                "DV_TEXT[id1] matches { value matches { String[id2] matches {*} } }",
+                "DV_TEXT[id1] matches { value matches { String[id2] } }",
+            ),
+        ] {
+            let with = parse_definition(with).unwrap();
+            assert_eq!(with, parse_definition(without).unwrap());
+        }
+        // Only the whole of it: a `*` beside an attribute is not a constraint.
+        for source in [
+            "CLUSTER[id1] matches {* items}",
+            "CLUSTER[id1] matches { items matches {*, *} }",
+        ] {
+            assert!(parse_definition(source).is_err(), "{source}");
+        }
     }
 
-    /// The same wildcard, one level deeper, through `c_regular_object`'s own
-    /// duplicated tail (`A-40`'s residual) rather than the top-level
-    /// `c_complex_object` — both copies must refuse it identically.
+    /// A primitive with nothing after it allows any value of its own kind. Each
+    /// kind but `Boolean` was given a `C_BOOLEAN`, which no such value meets
+    /// (`A-199`).
     #[test]
-    fn a_bare_wildcard_matches_body_is_refused_from_a_nested_object_too() {
-        let source = "CLUSTER[id1] matches { items matches { \
-                       ELEMENT[id2] occurrences matches {0..1} matches {*} } }";
-        let err = parse_definition(source).unwrap_err();
-        assert!(err.to_string().contains("ADL 1.4's `matches {*}` wildcard"));
+    fn a_primitive_with_no_constraint_is_of_its_own_kind() {
+        for (name, tag) in [
+            ("Boolean", "C_BOOLEAN"),
+            ("String", "C_STRING"),
+            ("Integer", "C_INTEGER"),
+            ("Real", "C_REAL"),
+            ("Date", "C_DATE"),
+            ("Time", "C_TIME"),
+            ("Date_time", "C_DATE_TIME"),
+            ("Duration", "C_DURATION"),
+            ("Terminology_code", "C_TERMINOLOGY_CODE"),
+        ] {
+            let source = format!("X[id1] matches {{ value matches {{ {name}[id2] }} }}");
+            let json = serde_json::to_string(&parse_definition(&source).unwrap()).unwrap();
+            assert!(
+                json.contains(&format!("\"constraint\":{{\"_type\":\"{tag}\"")),
+                "{json}"
+            );
+        }
+    }
+
+    /// `matches`, `is_in` and `∈` are one keyword (`SYM_MATCHES`).
+    #[test]
+    fn matches_may_be_spelled_three_ways() {
+        let source = "CLUSTER[id1] matches { items existence matches {0..1} cardinality matches \
+             {0..*; unordered} matches { ELEMENT[id2] occurrences matches {0..1} matches \
+             { value matches { DV_TEXT[id3] matches { value matches { String[id4] matches \
+             {\"a\"} } } } } allow_archetype CLUSTER[id5] matches { include \
+             archetype_id/value matches {/a/} } } }";
+        let expected = parse_definition(source).unwrap();
+        for word in ["is_in", "∈"] {
+            // A slot's assertion is kept as it is written, so its word stays.
+            let spelled = source
+                .replace("matches", word)
+                .replace(&format!("value {word} {{/a/"), "value matches {/a/");
+            assert_eq!(parse_definition(&spelled).unwrap(), expected, "{word}");
+        }
     }
 
     /// `c_complex_object_proxy`'s trailing `ADL_PATH` is read as raw text up

@@ -229,7 +229,7 @@ fn every_path_seed_resolves_against_the_fuzz_subject() {
 
 /// Each `adl` seed is what its name says, so the fuzzer starts from text that
 /// reaches the reader it was written for: `seed-definition*`,
-/// `seed-archetype-slot` and `seed-tuple` parse as a `definition`,
+/// `seed-archetype-slot`, `seed-tuple` and `seed-any` parse as a `definition`,
 /// `seed-refused*` is refused, and each header seed's header is read.
 /// The definition seeds since 2026-12-17 hold the constructs `lib:A-148`–`A-150`
 /// added; a seed that stopped parsing would leave the target starting from
@@ -247,6 +247,7 @@ fn every_adl_seed_is_what_its_name_says() {
         let ok = if name.starts_with("seed-definition")
             || name == "seed-archetype-slot"
             || name == "seed-tuple"
+            || name == "seed-any"
         {
             parse_definition(text).map(drop).map_err(|e| e.to_string())
         } else if name == "seed-language" {

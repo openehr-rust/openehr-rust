@@ -929,6 +929,22 @@ such objects 46 times:
 
 So the default is as the text says.
 
+## Run 26 — 2026-12-31, `matches {*}` in ADL 2 (`K15.54`, `A-199`)
+
+`am::parse_definition` over the definitions of the same library (`093c77ea`).
+
+| Files | Parsed before | Parsed after |
+| --- | --- | --- |
+| `.adls` | 1,136 | 1,142 |
+| `.adl` | 33 | 70 |
+
+No definition that parsed before is refused. The 6 `.adls` files are still not built,
+for other reasons. An `.adl` file is ADL 1.4, whose definition means something else
+to this reader: `am::convert_adl14` is the one for it (`K15.52`).
+
+Earlier runs call the refusal of `matches {*}` correct. It was not: ADL 2 recommends
+that parsers accept it.
+
 ## Trademarks
 
 openEHR® is the registered trademark of the openEHR Foundation and is used
