@@ -784,3 +784,22 @@ fn a_specialised_archetype_is_whole_and_bindings_keep_their_codes() {
     assert_eq!(bound["at0001"], "[S::1]");
     assert_eq!(bound["ac0001"], "http://example.org?q=1");
 }
+
+#[test]
+fn an_error_is_placed_in_the_whole_file() {
+    let base = document("CLUSTER", "CLUSTER[at0000]").replace(
+        "definition\n",
+        "description\n    original_author = <[\"name\"] = <\"A\">>\n    \
+         lifecycle_state = <\"draft\">\ndefinition\n",
+    );
+    for (before, bad) in [
+        ("original_language = ", "nonsense"),
+        ("lifecycle_state = ", "nonsense"),
+        ("definition\n", "] nonsense"),
+        ("term_definitions = ", "nonsense"),
+    ] {
+        let source = base.replacen(before, &format!("{before}{bad} "), 1);
+        let error = convert_adl14(&source).unwrap_err();
+        assert!(source[error.offset..].starts_with(bad), "{error}: {source}");
+    }
+}
