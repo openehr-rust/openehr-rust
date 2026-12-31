@@ -9,8 +9,13 @@ together.
 
 - `openehr::am::parse_opt14_xml`, `IngestedOpt14`, and `Opt14Error` ingest
   OPT 1.4 XML `<template>` documents into `OperationalTemplate` with SHA-256
-  provenance and named refusals for unsupported `xsi:type` kinds (`lib:K15.53`,
-  `lib:K15.16`).
+  provenance, coded texts, quantities, ordinals and scales included. What has no
+  exact equivalent is refused by name (`lib:K15.53`, `lib:K15.16`,
+  `lib:A-193`). 71 of the 75 templates in EHRbase's openEHR_SDK are read.
+- Validation tries each of several siblings that share a node code, and counts
+  them apart. It used to check the first only, and refused valid records
+  (`lib:A-194`). Only an archetype built in memory or read from JSON could have
+  such siblings before.
 - `openehr::am::convert_adl14`, `ConvertedAdl14`, and `ConversionProvenance`
   convert ADL 1.4 archetype documents (header, `concept`, `language`, optional
   `description`, `definition`, and `ontology`) into AOM2 with SHA-256

@@ -27,7 +27,7 @@
 //! | Merging a specialised archetype with its parent | `K15.12`, `K15.13`, `K15.43` | **here** ([`flatten()`]); what it cannot merge is refused, so `K15.11` is still open |
 //! | Regular expressions, and which archetypes a slot lets in | `K15.45`, `K15.46` | **here** (`validate`), for the forms cADL lists |
 //! | Merging one with its whole lineage, taken from a repository | `K15.44` | **here** ([`flatten_with_repository`]) |
-//! | Template expansion, operational templates | `K15.14`–`K15.17`, `K15.51`, `K15.53` | partial — [`expand_template`] and [`OperationalTemplate`] expand a template archetype with lineage and `C_ARCHETYPE_ROOT` fillers into a self-contained OPT2 validated offline by [`validate_against_opt`], and [`parse_opt14_xml`] ingests OPT 1.4 XML `<template>` documents with SHA-256 provenance; ADL 2 `template` files and OPT 1.4 domain-type nodes remain open |
+//! | Template expansion, operational templates | `K15.14`–`K15.17`, `K15.51`, `K15.53` | partial — [`expand_template`] and [`OperationalTemplate`] expand a template archetype with lineage and `C_ARCHETYPE_ROOT` fillers into a self-contained OPT2 validated offline by [`validate_against_opt`], and [`parse_opt14_xml`] ingests OPT 1.4 XML `<template>` documents with SHA-256 provenance; ADL 2 `template` files remain open |
 //! | Validating data against an archetype | `K15.18`–`K15.23` | **here** (`validate`) |
 //! | Retrieval, CKM included | `K15.24`–`K15.27` | **here** (`repository`, `validate`) |
 //! | Which nodes need a term, and what is left undecided | `K15.36` | **here** ([`Archetype::undefined_codes`]) |
@@ -134,6 +134,7 @@ mod slot;
 mod template;
 mod terminology;
 mod validate;
+mod xml;
 
 pub use adl2::{
     Adl2Document, Adl2Error, Adl2Header, parse_adl2, parse_header as parse_adl2_header,

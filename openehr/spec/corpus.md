@@ -825,6 +825,40 @@ is a reference following the redefinition of its existing target.
 The local tests for `K15.43` cover unique replacements and exclusion of a
 referenced object with a separate local count (`A-189`).
 
+## Run 23 — 2026-12-31, OPT 1.4 templates and their records (`K15.53`, `A-193`, `A-194`)
+
+The first run on templates. The corpus is `ehrbase/openEHR_SDK` (Apache-2.0) at
+`53675f93`, read in place: 75 `.opt` files, 71 of them distinct. The runner is
+[`openehr/tests/opt14_corpus.rs`](../tests/opt14_corpus.rs):
+
+```sh
+OPENEHR_OPT14_CORPUS=/some/where/openEHR_SDK \
+  cargo test --test main opt14_corpus:: -- --ignored --nocapture
+```
+
+| Templates | Before | After |
+| --- | --- | --- |
+| Read | 0 | 71 |
+| Refused | 75: 60 for `C_CODE_PHRASE`, 13 for `&#13;`, 1 for `C_DV_SCALE`, 1 for `CDATA` | 4 |
+
+Of the four, `section_cardinality.opt` asks for eight sections where one is
+allowed, so no record satisfies it. The other three files (two templates) have an
+`ARCHETYPE_SLOT` with an empty `node_id`, which AOM2 does not allow.
+
+Each of the SDK's compositions that this crate can read and whose template is there
+was then checked against it, 31 in all:
+
+| Verdict | Records | Reading |
+| --- | --- | --- |
+| Conforms | 12 | |
+| Unchecked | 2 | `DV_INTERVAL<DV_DATE_TIME>` (`A-150`), and a time pattern |
+| Violates | 15 | An embedded archetype whose root has no `archetype_details`, and so is not known for one |
+| Violates | 1 | `minimal_action2_1.json`: `is_integral`, which the model computes and no path reaches |
+| Violates | 1 | `ips_invalid.json`, which is meant to |
+
+The run found `A-194`: before it was fixed, `ips_canonical.json` had 26 violations,
+and `compo_corona.json` and `name-test.json` were refused too.
+
 ## Trademarks
 
 openEHR® is the registered trademark of the openEHR Foundation and is used
