@@ -721,7 +721,8 @@ fn what_a_description_says_in_the_old_places_is_moved() {
         + &item(
             "fr",
             r#"copyright = <"(c) C"> other_details = <["k"] = <"v">>"#,
-        );
+        )
+        + &item("nl", r#"copyright = <"(c) A"> purpose = <"P">"#);
     let converted = convert_adl14(&with("", &all)).unwrap();
     let description = converted.description.unwrap();
     assert_eq!(description.copyright(), Some("(c) A"));
@@ -732,12 +733,22 @@ fn what_a_description_says_in_the_old_places_is_moved() {
     assert_eq!(details["de"].other_details()["copyright"], "(c) B");
     assert_eq!(details["fr"].other_details()["copyright"], "(c) C");
     assert_eq!(details["fr"].other_details()["k"], "v");
+    // One that repeats the original language's is dropped (AOM2, "Changes from
+    // Previous Versions").
+    assert!(details["nl"].other_details().is_empty());
+    let how = description.conversion_details();
+    assert_eq!(how["source_model"], "openEHR-EHR-CLUSTER.test.v1");
     assert_eq!(
-        converted.provenance.conversions[..3],
+        how["tool"],
+        format!("openehr {}", env!("CARGO_PKG_VERSION"))
+    );
+    assert_eq!(
+        converted.provenance.conversions[..4],
         [
             "moved the original language's `copyright` to the description",
             "gave a description that states no `purpose` an empty one",
             "moved the `copyright` of one language to its `other_details`",
+            "dropped a `copyright` that repeats the original language's",
         ]
     );
 
@@ -802,4 +813,35 @@ fn an_error_is_placed_in_the_whole_file() {
         let error = convert_adl14(&source).unwrap_err();
         assert!(source[error.offset..].starts_with(bad), "{error}: {source}");
     }
+}
+
+#[test]
+fn the_other_translators_are_listed_where_adl_2_has_them() {
+    let with = |details: &str| {
+        document("CLUSTER", "CLUSTER[at0000]").replace(
+            "definition\n",
+            &format!(
+                "    translations = <[\"de\"] = <language = <[ISO_639-1::de]> \
+                 author = <[\"name\"] = <\"A\">> {details}>>\ndefinition\n"
+            ),
+        )
+    };
+    let listed =
+        "other_details = <[\"k\"] = <\"v\"> [\"other_contributors\"] = <\"B, X\n   C, Y\">>";
+    let converted = convert_adl14(&with(listed)).unwrap();
+    let german = &converted.languages.translations()["de"];
+    assert_eq!(german.other_contributors(), ["B, X", "C, Y"]);
+    assert_eq!(german.other_details().len(), 1);
+    assert!(converted.provenance.conversions[0].contains("other translators of `de`"));
+
+    let kept = convert_adl14(&with("other_details = <[\"k\"] = <\"v\">>")).unwrap();
+    assert_eq!(
+        kept.languages.translations()["de"].other_details()["k"],
+        "v"
+    );
+    let list = "other_details = <[\"other_contributors\"] = <\"B\", \"C\">>";
+    let error = convert_adl14(&with(list)).unwrap_err();
+    assert!(error.reason.contains("a string"), "{error}");
+    let broken = with("").replace("[\"de\"] = <", "[\"de\"] = <\"text\"> [\"fr\"] = <");
+    assert!(convert_adl14(&broken).is_err());
 }

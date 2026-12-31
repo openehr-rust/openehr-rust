@@ -420,8 +420,14 @@ before the code does.
   | `occurrences` under a single-valued attribute, slots, `{"a", ...}` | as in `K15.53` |
   | a specialised archetype | flat (`Archetype::is_flat`): ADL 1.4 writes it whole |
   | the `items` wrappers, `constraint_definitions` and `constraint_bindings` of the `ontology` | ADL 2's `term_definitions` and `term_bindings`, under the same codes |
-  | `copyright` in a description item | the description's, for the original language, and otherwise the item's `other_details` |
+  | `copyright` in a description item | the description's, for the original language. Another language's goes to the item's `other_details`, unless it is the same |
+  | `other_contributors` in the `other_details` of a translation | the translation's `other_contributors`, one for each line |
   | a description item with no `purpose` | an empty one |
+
+  The rules for `copyright` and `other_contributors` are AOM2's own (*Changes from
+  Previous Versions*). It also recommends that `conversion_details` hold the
+  `source_model`, the `tool` and the `time`. The conversion MUST state the first
+  two. It reads no clock, so the `time` is the caller's to keep.
 
   **A declared departure.** ADL 1.4 also says that an `existence` that is not
   stated is `1..1`. The conversion MUST leave it unstated, which is what the

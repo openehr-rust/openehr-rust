@@ -16,7 +16,7 @@ use crate::am::archetype::Archetype;
 use crate::am::cadl14::parse_definition;
 use crate::am::description::{self, ResourceDescription};
 use crate::am::odin::{Block, Entry, OdinError, Value, parse_attributes};
-use crate::am::sections::{ResourceLanguages, parse_language};
+use crate::am::sections::{self, ResourceLanguages};
 use crate::am::terminology::{ArchetypeTerminology, TermDefinition};
 use core::fmt::Write as _;
 use serde::{Deserialize, Serialize};
@@ -136,14 +136,15 @@ pub fn convert_adl14(source: &str) -> Result<ConvertedAdl14, Adl14Error> {
     };
 
     let (lang_start, lang_text) = require("language")?;
-    let languages =
-        parse_language(lang_text).map_err(|e| Adl14Error::at(lang_start + e.offset, e.reason))?;
+    let languages = convert_language(lang_text, &mut conversions)
+        .map_err(|e| Adl14Error::at(lang_start + e.offset, e.reason))?;
 
     let description = sections
         .get("description")
         .map(|&(_, start, text)| {
             let original = languages.original_language().code_string();
-            convert_description(text, original, &mut conversions)
+            let id = header.archetype_id.to_string();
+            convert_description(text, original, id, &mut conversions)
                 .map_err(|e| Adl14Error::at(start + e.offset, e.reason))
         })
         .transpose()?;
@@ -190,11 +191,49 @@ pub fn convert_adl14(source: &str) -> Result<ConvertedAdl14, Adl14Error> {
     })
 }
 
+/// The `language` section, with a translation's other translators where ADL 2 has
+/// them: ADL 1.4 lists them in its `other_details`, one to a line.
+fn convert_language(
+    source: &str,
+    conversions: &mut Vec<String>,
+) -> Result<ResourceLanguages, OdinError> {
+    let mut entries = parse_attributes(source)?;
+    for entry in &mut entries {
+        let Value::Keyed(translations) = &mut entry.block.value else {
+            continue;
+        };
+        for translation in translations {
+            let Value::Attributes(fields) = &mut translation.block.value else {
+                continue;
+            };
+            let details = fields.iter_mut().find(|f| f.name == "other_details");
+            let Some(Value::Keyed(details)) = details.map(|f| &mut f.block.value) else {
+                continue;
+            };
+            let Some(at) = details.iter().position(|d| d.name == "other_contributors") else {
+                continue;
+            };
+            let listed = details.remove(at);
+            let offset = listed.offset;
+            let lines = listed.block.into_text("a string")?;
+            let lines = lines.lines().map(str::trim).filter(|line| !line.is_empty());
+            let lines = Value::TextList(lines.map(str::to_owned).collect());
+            fields.push(stating("other_contributors", offset, lines));
+            conversions.push(format!(
+                "moved the other translators of `{}` to its `other_contributors`",
+                translation.name
+            ));
+        }
+    }
+    sections::languages(entries, source.len())
+}
+
 /// The `description` section, with what ADL 2 has moved put where ADL 2 reads it.
 /// None of it constrains a record.
 fn convert_description(
     source: &str,
     original_language: &str,
+    archetype_id: String,
     conversions: &mut Vec<String>,
 ) -> Result<ResourceDescription, OdinError> {
     let mut note = |change: &str| {
@@ -215,6 +254,7 @@ fn convert_description(
         if entry.name != "details" {
             continue;
         }
+        items.sort_by_key(|item| item.name != original_language);
         for item in items {
             let Value::Attributes(fields) = &mut item.block.value else {
                 continue;
@@ -231,6 +271,13 @@ fn convert_description(
             if item.name == original_language && !has_one {
                 copyright = Some(moved);
                 note("moved the original language's `copyright` to the description");
+                continue;
+            }
+            if copyright
+                .as_ref()
+                .is_some_and(|original: &Entry| original.block.value == moved.block.value)
+            {
+                note("dropped a `copyright` that repeats the original language's");
                 continue;
             }
             note("moved the `copyright` of one language to its `other_details`");
@@ -250,6 +297,11 @@ fn convert_description(
         }
     }
     entries.extend(copyright);
+    // AOM2 also recommends the `time`, and this crate reads no clock.
+    let text = |name, text| stating(name, 0, Value::Text(text));
+    let tool = format!("openehr {}", env!("CARGO_PKG_VERSION"));
+    let details = vec![text("source_model", archetype_id), text("tool", tool)];
+    entries.push(stating("conversion_details", 0, Value::Keyed(details)));
     description::from_entries(entries, source.len())
 }
 
