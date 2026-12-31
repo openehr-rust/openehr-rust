@@ -98,6 +98,38 @@ fn a_slot_takes_only_what_its_assertions_let_in() {
     );
 }
 
+/// Real records leave `archetype_details` out, and still name the archetype in
+/// `archetype_node_id` (`A-195`).
+#[test]
+fn a_root_without_details_is_known_by_its_node_id() {
+    let bare = |slots: &str, id: &str| {
+        let mut json = serde_json::to_value(holding(id)).unwrap();
+        let details = json["items"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("archetype_details");
+        assert!(details.is_some());
+        let record: Cluster = serde_json::from_value(json).unwrap();
+        said(&validate_against_archetype(
+            &with_slots(slots),
+            record.as_node(),
+        ))
+    };
+    assert_eq!(bare(DEVICES, DEVICE), NOTHING);
+    assert_eq!(
+        bare(DEVICES, EXAM),
+        ["! /items[id5] ARCHETYPE_SLOT.includes"]
+    );
+    assert_eq!(
+        bare("allow_archetype CLUSTER[id5] closed", DEVICE),
+        ["! /items[id5] ARCHETYPE_SLOT.is_closed"]
+    );
+    let filled = format!("use_archetype CLUSTER[id5, {DEVICE}]");
+    assert_eq!(bare(&filled, DEVICE), ["? /items[id5]"]);
+    // It may specialise the one named, and there is no repository to ask.
+    assert_eq!(bare(&filled, EXAM), ["? /items"]);
+}
+
 /// ADL 2 §4.3: "understood as a recommendation".
 #[test]
 fn an_include_without_an_exclude_forbids_nothing() {

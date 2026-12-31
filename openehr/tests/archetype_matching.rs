@@ -226,9 +226,11 @@ fn an_archetype_in_an_open_slot_is_matched_to_it() {
         ),
         NOTHING
     );
-    // An identifier with no `archetype_details` does not make a root.
-    let bare = element("openEHR-EHR-ELEMENT.e.v1", TEXT);
-    assert_eq!(items("allow_archetype ELEMENT[id5]", &[bare]), refused);
+    // The identifier alone makes a root (`A-195`). A code does not.
+    let bare = |id| [element(id, TEXT)];
+    let slot = "allow_archetype ELEMENT[id5]";
+    assert_eq!(items(slot, &bare("openEHR-EHR-ELEMENT.e.v1")), NOTHING);
+    assert_eq!(items(slot, &bare("id7")), refused);
 }
 
 struct Fixed(Archetype);
