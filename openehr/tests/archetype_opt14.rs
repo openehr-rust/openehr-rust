@@ -270,6 +270,18 @@ fn a_quantity_is_held_to_one_of_its_units() {
     let notes = |inner: &str| read(&element(&quantity(inner))).provenance.conversions;
     assert!(notes(&list).iter().any(|c| c.contains(said)));
 
+    let json = serde_json::to_string(&read(&element(&quantity(&list))).opt).unwrap();
+    for (attribute, class) in [
+        ("magnitude", "Real"),
+        ("precision", "Integer"),
+        ("units", "String"),
+    ] {
+        let named = format!(r#""rm_attribute_name":"{attribute}""#);
+        let (_, after) = json.split_once(&named).unwrap();
+        let (_, named) = after.split_once(r#""rm_type_name":""#).unwrap();
+        assert!(named.starts_with(class), "{attribute}: {named}");
+    }
+
     // openEHR's terminology says which units measure a property, not the template.
     let any = value("1.0", "kg", "");
     values(&quantity(property), &[(&any, UNCHECKED)]);
@@ -747,6 +759,14 @@ fn what_is_not_known_is_refused_by_name() {
             "`<timezone_validity>`",
         ),
         (
+            element(&primitive("INTEGER", "C_INTEGER", "<pattern>1</pattern>")),
+            "`<pattern>`",
+        ),
+        (
+            element(&primitive("REAL", "C_REAL", "<pattern>1</pattern>")),
+            "`<pattern>`",
+        ),
+        (
             text("<list>a</list><pattern>b</pattern>"),
             "both a `<list>` and a `<pattern>`",
         ),
@@ -984,6 +1004,12 @@ fn codes_order_and_uniqueness_are_carried() {
 /// that character.
 #[test]
 fn text_is_read_as_xml_reads_it() {
+    // White space may stand between a prolog, its comments and the root.
+    let spaced = format!("\n <?xml version=\"1.0\"?>\n<!-- c -->\n{}\n", element(""));
+    let spaced = spaced.replace("</template>", "</template >");
+    let spaced = spaced.replacen(" xsi:type=", " xsi:type = ", 1);
+    assert!(spaced.contains(" = "));
+    assert!(parse_opt14_xml(&spaced).is_ok(), "{spaced}");
     let words = "&lt;&gt;&amp;&quot;&apos;one\r\ntwo\rthree&#13;&#xa;&#x9;&#x1F600;<?pi x?><!-- c -->four<![CDATA[\r\n]]>";
     let source = element("").replace(">Root<", &format!(">{words}<"));
     let ingested = read(&source);
