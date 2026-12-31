@@ -1382,9 +1382,8 @@ pub enum CPrimitive {
         /// still apply).
         range: Vec<Interval<Date>>,
         /// An ISO 8601 constraint pattern (e.g. `"YYYY-??-??"`), carried as
-        /// written. **Not compiled and not applied** — a node governed by
-        /// one is unchecked (`ctx.unchecked`), not silently passed, until a
-        /// real pattern-matching implementation exists. Unlike
+        /// written. It says which parts of the value must, may and must not
+        /// be there, and validation applies it (`K15.55`). Unlike
         /// [`CPrimitive::String`]'s own regex form, this genuinely is a
         /// separate AOM2 attribute — `C_TEMPORAL.pattern_constraint`,
         /// distinct from `constraint` — not a second field invented for a
@@ -1397,7 +1396,7 @@ pub enum CPrimitive {
     Time {
         /// Permitted ranges.
         range: Vec<Interval<Time>>,
-        /// Carried, not applied — see [`CPrimitive::Date::pattern`].
+        /// See [`CPrimitive::Date::pattern`].
         pattern: Option<String>,
     },
     /// `C_DATE_TIME`. See [`CPrimitive::Date`] for why this is a list of
@@ -1406,7 +1405,7 @@ pub enum CPrimitive {
     DateTime {
         /// Permitted ranges.
         range: Vec<Interval<DateTime>>,
-        /// Carried, not applied — see [`CPrimitive::Date::pattern`].
+        /// See [`CPrimitive::Date::pattern`].
         pattern: Option<String>,
     },
     /// `C_DURATION`. See [`CPrimitive::Date`] for why this is a list of
@@ -1415,7 +1414,7 @@ pub enum CPrimitive {
     Duration {
         /// Permitted ranges.
         range: Vec<Interval<Duration>>,
-        /// Carried, not applied — see [`CPrimitive::Date::pattern`].
+        /// See [`CPrimitive::Date::pattern`].
         pattern: Option<String>,
     },
     /// A constraint kind this crate models by carrying it and nothing else.

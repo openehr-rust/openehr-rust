@@ -65,10 +65,8 @@
 //! - **A temporal `*_CONSTRAINT_PATTERN`** (`yyyy-mm-??`, `??:??:??`,
 //!   `yyyy-mm-ddThh:mm:ss`, `PnYnMnD`) is now recognised for all four
 //!   kinds (`A-75`), wrapped or unwrapped, carried as
-//!   [`crate::am::CPrimitive::Date::pattern`] and its siblings —
-//!   **carried, not applied**: [`crate::am::validate`] reports a node
-//!   governed by one unchecked until a real pattern-matching
-//!   implementation exists.
+//!   [`crate::am::CPrimitive::Date::pattern`] and its siblings, which
+//!   validation applies (`K15.55`).
 //! - **More than one `C_INTEGER`/`C_REAL`/temporal range** (`|0..10|,
 //!   |20..30|`) — [`crate::am::CPrimitive::Integer`] and its siblings hold
 //!   one `Option<Interval<_>>` each, not a list of them; AOM2 itself allows
@@ -157,6 +155,7 @@
 use super::archetype_hrid::is_identifier;
 use super::cadl_lexer::{Lexer, Token};
 use super::rm_containers::{is_always_a_container, is_container};
+use super::temporal_pattern::Patterned;
 use super::{
     ArchetypeSlot, CArchetypeRoot, CAttribute, CAttributeTuple, CComplexObject,
     CComplexObjectProxy, CObject, Cardinality, MultiplicityInterval, NodeIdSyntax,
@@ -1125,7 +1124,7 @@ fn peek_strength(lexer: &mut Lexer<'_>) -> Option<ConstraintStatus> {
 /// [`expect_temporal`]) or pattern validator must still accept `raw`, so an
 /// ordinary RM type name whose maximal [`is_iso8601_char`](super::cadl_lexer)
 /// run merely looks temporal — `PARTICIPATION` truncates to `"P"` — is
-/// still refused: see [`is_duration_pattern`]'s own documentation for why a
+/// still refused: see `temporal_pattern::duration_parts` for why a
 /// bare `"P"` in particular does not pass.
 fn classify_temporal(raw: &str) -> Option<TemporalDispatch> {
     let has_colon = raw.contains(':');
@@ -1142,10 +1141,10 @@ fn classify_temporal(raw: &str) -> Option<TemporalDispatch> {
         return None;
     };
     let recognised = match dispatch {
-        TemporalDispatch::Duration => Duration::from_str(raw).is_ok() || is_duration_pattern(raw),
-        TemporalDispatch::DateTime => DateTime::from_str(raw).is_ok() || is_date_time_pattern(raw),
-        TemporalDispatch::Time => Time::from_str(raw).is_ok() || is_time_pattern(raw),
-        TemporalDispatch::Date => Date::from_str(raw).is_ok() || is_date_pattern(raw),
+        TemporalDispatch::Duration => Duration::from_str(raw).is_ok() || Duration::is_pattern(raw),
+        TemporalDispatch::DateTime => DateTime::from_str(raw).is_ok() || DateTime::is_pattern(raw),
+        TemporalDispatch::Time => Time::from_str(raw).is_ok() || Time::is_pattern(raw),
+        TemporalDispatch::Date => Date::from_str(raw).is_ok() || Date::is_pattern(raw),
     };
     recognised.then_some(dispatch)
 }
@@ -1157,113 +1156,6 @@ enum TemporalDispatch {
     Time,
     DateTime,
     Duration,
-}
-
-/// `YEAR_PATTERN: 'yyyy' | 'YYYY' | 'yyy' | 'YYY'` (`base_lexer.g4`) — the
-/// one pattern field with no `??`/`XX`/`xx` wildcard alternative and a
-/// three-or-four-character width, unlike every other field below.
-fn is_year_pattern(s: &str) -> bool {
-    matches!(s, "yyyy" | "YYYY" | "yyy" | "YYY")
-}
-
-/// `MONTH_PATTERN`/`DAY_PATTERN`/`HOUR_PATTERN`/`MINUTE_PATTERN`/
-/// `SECOND_PATTERN` (`base_lexer.g4`) all share one shape: the field
-/// letter doubled, either case, or a generic two-character wildcard
-/// (`??`, `XX`, `xx`) — `letter` is `b'm'`, `b'd'`, `b'h'`, or `b's'`
-/// (month and minute share `b'm'`, which is the grammar's own choice, not
-/// a simplification here).
-fn is_pattern_field(s: &str, letter: u8) -> bool {
-    let lower = [letter, letter];
-    let upper = [letter.to_ascii_uppercase(); 2];
-    s.as_bytes() == lower || s.as_bytes() == upper || matches!(s, "??" | "XX" | "xx")
-}
-
-/// `DATE_CONSTRAINT_PATTERN: YEAR_PATTERN '-' MONTH_PATTERN '-' DAY_PATTERN`.
-fn is_date_pattern(s: &str) -> bool {
-    let mut parts = s.split('-');
-    let (Some(y), Some(m), Some(d), None) =
-        (parts.next(), parts.next(), parts.next(), parts.next())
-    else {
-        return false;
-    };
-    is_year_pattern(y) && is_pattern_field(m, b'm') && is_pattern_field(d, b'd')
-}
-
-/// `TIME_CONSTRAINT_PATTERN: HOUR_PATTERN ':' MINUTE_PATTERN ':'
-/// SECOND_PATTERN TZ_PATTERN?`. `TZ_PATTERN`'s `'±' ('hh'|'HH') …` form is
-/// not implemented (`±` is not ASCII and no corpus file this parser has
-/// seen uses it); its `'Z'` alternative is, since [`Duration`]'s siblings
-/// already read `Z` as a bare UTC marker elsewhere in this crate.
-fn is_time_pattern(s: &str) -> bool {
-    let mut parts = s.splitn(3, ':');
-    let (Some(h), Some(mi), Some(rest)) = (parts.next(), parts.next(), parts.next()) else {
-        return false;
-    };
-    if !is_pattern_field(h, b'h') || !is_pattern_field(mi, b'm') {
-        return false;
-    }
-    let seconds = rest.strip_suffix('Z').unwrap_or(rest);
-    is_pattern_field(seconds, b's')
-}
-
-/// `DATE_TIME_CONSTRAINT_PATTERN: DATE_CONSTRAINT_PATTERN 'T'
-/// TIME_CONSTRAINT_PATTERN`.
-fn is_date_time_pattern(s: &str) -> bool {
-    s.split_once('T')
-        .is_some_and(|(date, time)| is_date_pattern(date) && is_time_pattern(time))
-}
-
-/// `DURATION_CONSTRAINT_PATTERN: 'P' [yY]?[mM]?[Ww]?[dD]? ( 'T'
-/// [hH]?[mM]?[sS]? )?` — every field optional, so validity is "each
-/// character present names a field this pattern has not already named,
-/// and the fields appear in the grammar's own order", which
-/// [`matches_optional_letters`] checks directly rather than as a regular
-/// expression this crate would need a dependency to run (`plan.md`'s own
-/// open decision on `K15.10`, the reason no regex engine is in this
-/// crate's dependency graph at all).
-fn is_duration_pattern(s: &str) -> bool {
-    let Some(rest) = s.strip_prefix('P') else {
-        return false;
-    };
-    let (date_part, time_part) = match rest.split_once('T') {
-        Some((d, t)) => (d, Some(t)),
-        None => (rest, None),
-    };
-    // A bare `P` (both parts absent) is not refused by the grammar's own
-    // productions, but is never what a real archetype means, and rejecting
-    // it is what keeps a truncated RM type name like `PARTICIPATION` —
-    // whose own maximal `is_iso8601_char` run is exactly `"P"` — from
-    // being offered to this function as a false positive at all.
-    if date_part.is_empty() && time_part.is_none() {
-        return false;
-    }
-    matches_optional_letters(date_part, &['y', 'm', 'w', 'd'])
-        && time_part.is_none_or(|t| matches_optional_letters(t, &['h', 'm', 's']))
-}
-
-/// Whether every character of `s`, lower-cased, matches one of `letters`
-/// in order — each letter available at most once, none out of sequence.
-/// `""` matches vacuously (every field in the caller's group is legally
-/// absent); a character that is not in `letters`, or repeats one already
-/// consumed, does not. This is the whole of `DURATION_CONSTRAINT_PATTERN`'s
-/// per-group grammar (`[yY]?[mM]?[Ww]?[dD]?`, or `[hH]?[mM]?[sS]?`)
-/// expressed without a regex engine.
-///
-/// One shared iterator over `letters`, advanced by `any` rather than a
-/// hand-rolled counter: the first shape of this function tracked position
-/// with a `while … { next += 1; }` skip loop, and a single mutation of
-/// that `+=` hung the mutation-testing job for its full timeout instead of
-/// failing a test (`A-70`'s own lesson about a parser loop, one level
-/// down — no test can make an *infinite* loop assert anything, so the
-/// fix has to remove the loop's ability to fail to terminate, not add a
-/// test).
-fn matches_optional_letters(s: &str, letters: &[char]) -> bool {
-    let mut remaining = letters.iter();
-    s.chars().all(|c| {
-        remaining
-            .by_ref()
-            .any(|&letter| letter == c.to_ascii_lowercase())
-    })
 }
 
 /// `c_regular_object_ordered: sibling_order? c_regular_object ;`
@@ -2298,7 +2190,7 @@ temporal_primitive!(
     Date,
     "ISO8601_DATE",
     Date,
-    is_date_pattern,
+    Date::is_pattern,
     false
 );
 temporal_primitive!(
@@ -2308,7 +2200,7 @@ temporal_primitive!(
     Time,
     "ISO8601_TIME",
     Time,
-    is_time_pattern,
+    Time::is_pattern,
     false
 );
 temporal_primitive!(
@@ -2318,7 +2210,7 @@ temporal_primitive!(
     DateTime,
     "ISO8601_DATE_TIME",
     DateTime,
-    is_date_time_pattern,
+    DateTime::is_pattern,
     false
 );
 temporal_primitive!(
@@ -2328,7 +2220,7 @@ temporal_primitive!(
     Duration,
     "ISO8601_DURATION",
     Duration,
-    is_duration_pattern,
+    Duration::is_pattern,
     true
 );
 
@@ -3582,70 +3474,6 @@ mod tests {
         assert!(err.reason.contains("+/-"), "{err}");
     }
 
-    /// The pattern validators directly, each against its own real corpus
-    /// spelling, its uppercase and `??`/`XX`/`xx` variants, and shapes that
-    /// must fail: a genuine value (digits, not letters), a truncated
-    /// prefix, and — for duration — the bare `"P"` that
-    /// `matches_optional_letters`'s own vacuous-match risk would otherwise
-    /// accept (`is_duration_pattern`'s own documentation).
-    #[test]
-    fn each_constraint_pattern_validator_matches_only_its_own_shape() {
-        for good in ["yyyy-mm-dd", "YYYY-MM-DD", "yyyy-??-??", "yyy-XX-xx"] {
-            assert!(is_date_pattern(good), "{good}");
-        }
-        for bad in ["2024-01-01", "yyyy-mm", "yy-mm-dd", "yyyy-mm-dd-dd", ""] {
-            assert!(!is_date_pattern(bad), "{bad}");
-        }
-        for good in ["hh:mm:ss", "HH:MM:SS", "??:??:??", "hh:mm:ssZ"] {
-            assert!(is_time_pattern(good), "{good}");
-        }
-        for bad in [
-            "10:30:00",
-            "hh:mm",
-            "hh:mm:ss:ss",
-            "",
-            "hh:30:ss",
-            "10:mm:ss",
-        ] {
-            assert!(!is_time_pattern(bad), "{bad}");
-        }
-        assert!(is_date_time_pattern("yyyy-??-??T??:??:??"));
-        assert!(!is_date_time_pattern("2024-01-01T10:00:00"));
-        assert!(!is_date_time_pattern("yyyy-mm-dd"));
-        // Exactly one side valid — `A-75`'s mutation run found `&&`
-        // mutated to `||` here reachable by no test, since every prior
-        // case had both sides agree.
-        assert!(!is_date_time_pattern("yyyy-mm-ddT10:30:00"));
-        assert!(!is_date_time_pattern("2024-01-01T??:??:??"));
-        for good in ["PY", "PYM", "PYMWD", "PTH", "PTHMS", "PYMWDTHMS"] {
-            assert!(is_duration_pattern(good), "{good}");
-        }
-        for bad in ["PT0S", "P1Y", "P", "PDY", "PTSM"] {
-            assert!(!is_duration_pattern(bad), "{bad}");
-        }
-    }
-
-    /// `matches_optional_letters` directly: skipping past an unmatched
-    /// candidate (needs the inner loop's own advance to actually run),
-    /// consuming a match (needs the outer advance to actually run, or a
-    /// repeated letter would wrongly re-match at the same position), case
-    /// folding, an out-of-order letter, and one outside the list.
-    #[test]
-    fn matches_optional_letters_requires_strict_order_and_no_repeats() {
-        let fields = ['y', 'm', 'w', 'd'];
-        assert!(matches_optional_letters("", &fields));
-        assert!(matches_optional_letters("y", &fields));
-        assert!(matches_optional_letters("Y", &fields));
-        // Skips `y` and `m` before matching `w` — the inner loop's own
-        // advance, not the outer one, must run to reach it.
-        assert!(matches_optional_letters("w", &fields));
-        assert!(matches_optional_letters("d", &fields));
-        assert!(matches_optional_letters("ymwd", &fields));
-        assert!(!matches_optional_letters("dy", &fields));
-        assert!(!matches_optional_letters("yy", &fields));
-        assert!(!matches_optional_letters("x", &fields));
-    }
-
     /// `A-75`: `c_date`'s (and its three siblings') own grammar puts
     /// `*_CONSTRAINT_PATTERN` first among its alternatives. Each kind,
     /// wrapped, with and without a trailing assumed value; a genuine value
@@ -3705,7 +3533,7 @@ mod tests {
         );
 
         // A genuine value still parses as one, not swallowed by the
-        // pattern check — `is_date_pattern` requires letters, and "2024"
+        // pattern check — `Date::is_pattern` requires letters, and "2024"
         // is digits.
         let value = parse("Date", "2024-01-01");
         let CPrimitive::Date {
@@ -3956,7 +3784,7 @@ mod tests {
 
         // An ordinary RM type name is unaffected: `PARTICIPATION`'s own
         // `is_iso8601_char` run is `"P"` alone, which `classify_temporal`
-        // refuses to call a duration (`is_duration_pattern`'s own
+        // refuses to call a duration (`duration_parts`'s own
         // documentation on why a bare `"P"` is excluded).
         let root = parse_definition(
             "CLUSTER[id1] matches { items matches { PARTICIPATION[id2] occurrences matches {0..1} } }",

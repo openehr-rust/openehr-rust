@@ -188,6 +188,32 @@ fn a_choice_within_one_class_is_decided_by_trying_each() {
     );
 }
 
+/// `K15.56`: alternatives that differ only in what they are intervals of.
+#[test]
+fn a_choice_of_interval_types_is_decided_by_the_bounds() {
+    let of_counts = |upper: i64| {
+        format!(
+            r#"{{"_type": "DV_INTERVAL", "lower": {}, "upper": {}, "lower_included": true,
+                "upper_included": true, "lower_unbounded": false, "upper_unbounded": false}}"#,
+            count(1),
+            count(upper)
+        )
+    };
+    let either = "DV_INTERVAL<DV_QUANTITY>[id3] matches { upper matches { DV_QUANTITY[id4] } }
+         DV_INTERVAL<DV_COUNT>[id5] matches { upper matches { DV_COUNT[id6] matches {
+             magnitude matches {|<=5|} } } }";
+    assert_eq!(value(either, &of_counts(5)), NOTHING);
+    assert_eq!(
+        value(either, &of_counts(6)),
+        ["! /items[id2]/value[id5]/upper[id6]/magnitude[Primitive_node_id] C_INTEGER"]
+    );
+    assert_eq!(value("DV_INTERVAL<DV_COUNT>[id3]", &of_counts(5)), NOTHING);
+    assert_eq!(
+        value("DV_INTERVAL<DV_DATE>[id3]", &of_counts(5)),
+        ["! /items[id2]/value[id3] Rm_type_name_matches"]
+    );
+}
+
 #[test]
 fn a_choice_that_cannot_be_checked_in_full_is_unchecked() {
     let choice = r#"DV_TEXT[id3] matches { value matches {/a\w/} }

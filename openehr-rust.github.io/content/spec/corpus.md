@@ -951,6 +951,24 @@ refusal (`K15.49`). 131 files are read that way. The first reason is most often 
 Earlier runs call the refusal of `matches {*}` correct. It was not: ADL 2 recommends
 that parsers accept it.
 
+## Run 27 — 2026-12-31, patterns and type parameters (`K15.55`, `K15.56`)
+
+The records and templates of Run 23, before and after validation applied temporal
+patterns and checked the parameters of generic types.
+
+| Records | Before | After |
+| --- | --- | --- |
+| conform | 18 | 20 |
+| unchecked | 7 | 5 |
+| violate | 6 | 6 |
+
+`interval_partial_date.json` and `nested.json` now conform. No record has a violation
+it did not have. Four of the five left hold the root of an archetype other than the
+one the template names, and nothing there says whether it specialises that one.
+
+The patterns were also counted in every library archetype and template that is read,
+1,641 files. All of them are patterns ADL 2 allows, so none is reported unchecked.
+
 ## Trademarks
 
 openEHR® is the registered trademark of the openEHR Foundation and is used

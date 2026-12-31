@@ -20,8 +20,8 @@ and never a pass. A partial constraint engine is still prohibited. What changed
 is that the refusal now lives inside an implementation instead of standing in
 for one.
 
-**41 are implemented, and 13 of the 54 archetype requirements are not**
-(`K15.32`–`K15.54` were each satisfied in the change that added them).
+**43 are implemented, and 13 of the 56 archetype requirements are not**
+(`K15.32`–`K15.56` were each satisfied in the change that added them).
 `K15.1`–`K15.4` — the AOM2 object model — landed as `openehr::am` on
 2026-08-26; `K15.18`–`K15.23` — validating a Reference Model instance against
 an archetype, as a separate verdict from Reference-Model validation, never a
@@ -213,6 +213,13 @@ before the code does.
   is not known, and is reported unchecked. Whether the
   record's root names the archetype it is checked against is left to the caller.
   Added 2026-12-24 (`A-177`, `A-179`, `A-180`).
+- **K15.56** The parameter of a generic type MUST be checked against what the record
+  holds: the bounds of `DV_INTERVAL<DV_COUNT>`, the range of a `REFERENCE_RANGE`,
+  and the data of an `EVENT`, or of each event of a `HISTORY`. A node holding
+  another class breaks `Rm_type_name_matches`, and is not matched to that
+  alternative (`K15.41`). A record does not state the parameter, so an interval
+  with no bounds passes. Any other generic type MUST be reported unchecked
+  (`K15.20`). Added 2026-12-31.
 - **K15.42** **A specialised archetype MUST NOT pass a record by itself.** It
   states only what it changes, so what its parent asks is unknown until the two
   are merged (`K15.11`).
@@ -248,18 +255,16 @@ before the code does.
   what it does not implement by name (`K15.6`, `K15.7`). As of 2026-09-04
   (`A-62`–`A-67`, `A-72`–`A-77`) that is every node kind
   (an ordering marker since `K15.40`; a generic `rm_type_id`,
-  `DV_INTERVAL<DV_COUNT>`, since `A-150`, its parameters carried and reported
-  unchecked), and every
+  `DV_INTERVAL<DV_COUNT>`, since `A-150`), and every
   primitive form but the `+/-` interval spelling
   (an unwrapped *temporal* interval is read since `A-149`), `default_value`, and more than
   one disjoint numeric or temporal range (see the module's own
   documentation for the exact boundary and why each one is drawn where it
   is). A temporal `*_CONSTRAINT_PATTERN` (`yyyy-mm-??`, `??:??:??`) is now
-  read for all four kinds, wrapped or unwrapped, carried and not evaluated
-  (`A-75`; a duration pattern narrowed by `/` and a range or value,
+  read for all four kinds, wrapped or unwrapped (`A-75`), and validation applies
+  it (`K15.55`; a duration pattern narrowed by `/` and a range or value,
   `PWD/|PT0S..P50W|`, keeps both, and a temporal interval takes the relop
-  form `|>=PT0S|`, `A-148`; `K15.18`'s own "no partial pass" governs what a governed node
-  reports); a wrapped `rm_type_id` is matched against a primitive kind
+  form `|>=PT0S|`, `A-148`); a wrapped `rm_type_id` is matched against a primitive kind
   name exactly, not case-insensitively, so a genuine RM class spelled like
   one — `DATE`, ISO 13606's own type — is read as the `C_COMPLEX_OBJECT`
   it is (`A-76`); and a negative unwrapped number (`{-3}`, a
@@ -287,6 +292,13 @@ before the code does.
   MUST be read as one keyword. A primitive with no constraint, `String[id3]`, MUST
   be one of its own kind that allows any value. A `Terminology_code` with none is
   reported unchecked. Added 2026-12-31 (`A-199`).
+- **K15.55** Validation MUST apply a temporal constraint pattern, beside any range,
+  as ADL 2 *Constraints on Dates, Times and Durations* defines it. In a date or
+  time, a letter requires the part, `??` allows it and `XX` forbids it; a final `Z`
+  requires the value to end in `Z`. In a duration the letters are the units the
+  value may be written with, so `P0Y` breaks `PWD`, and its sign is not
+  constrained. A pattern ADL 2 does not allow, such as `yyyy-??-dd`, MUST be
+  reported unchecked (`K15.20`). Added 2026-12-31.
 - **K15.33** A comma in a temporal primitive constraint MUST be assigned to
   exactly one grammar role: a comma between values is the cADL list delimiter,
   while a comma between whole and fractional seconds is the ISO 8601 decimal

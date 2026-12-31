@@ -503,10 +503,18 @@ fn primitives_are_held_to_what_they_state() {
             ),
         ],
     );
+    let pattern = "<pattern>yyyy-mm-dd</pattern>";
+    values(
+        &hold("DV_DATE", "value", &primitive("DATE", "C_DATE", pattern)),
+        &[
+            (r#"{"_type": "DV_DATE", "value": "2020-06-01"}"#, CONFORMS),
+            (r#"{"_type": "DV_DATE", "value": "2020"}"#, VIOLATES),
+        ],
+    );
     let pattern = "<pattern> yyyy-??-?? </pattern>";
     values(
         &hold("DV_DATE", "value", &primitive("DATE", "C_DATE", pattern)),
-        &[(r#"{"_type": "DV_DATE", "value": "2020"}"#, UNCHECKED)],
+        &[(r#"{"_type": "DV_DATE", "value": "2020"}"#, CONFORMS)],
     );
 }
 

@@ -118,6 +118,7 @@ use crate::am::pattern;
 use crate::am::repository::ArchetypeRepository;
 use crate::am::rm_classes::{rm_class_conforms_to, rm_class_has_attribute};
 use crate::am::slot;
+use crate::am::temporal_pattern::Patterned;
 use crate::am::terminology::ArchetypeTerminology;
 use crate::base::{Interval, Real};
 use crate::path::{Node, Scalar};
@@ -1109,11 +1110,44 @@ fn settle(
     }
 }
 
-/// Whether `node` is of the named class, or of one that inherits
-/// from it (`K15.41`). Generic parameters are not read (`A-150`).
+/// Whether `node` is of the named class, or of one that inherits from it
+/// (`K15.41`), and holds what the name's parameter says (`K15.56`).
+///
+/// `DV_INTERVAL<DV_COUNT>` is not stated in a record. Its bounds show it, and an
+/// interval with none has nothing that contradicts the parameter. `None` where
+/// this crate does not know which attributes a parameter is about.
+fn is_of_type(named: &str, node: Node<'_>) -> Option<bool> {
+    let Some((class, parameter)) = named.split_once('<') else {
+        return Some(rm_class_conforms_to(node.type_name(), named));
+    };
+    if !rm_class_conforms_to(node.type_name(), class) {
+        return Some(false);
+    }
+    let parameter = parameter.strip_suffix('>')?;
+    if parameter.contains(',') {
+        return None;
+    }
+    let (attributes, held): (&[&str], _) = match class {
+        "DV_INTERVAL" => (&["lower", "upper"], parameter.to_owned()),
+        "REFERENCE_RANGE" => (&["range"], format!("DV_INTERVAL<{parameter}>")),
+        "HISTORY" => (&["events"], format!("EVENT<{parameter}>")),
+        "EVENT" | "POINT_EVENT" | "INTERVAL_EVENT" => (&["data"], parameter.to_owned()),
+        _ => return None,
+    };
+    let answers: Vec<_> = attributes
+        .iter()
+        .flat_map(|attribute| node.children(attribute))
+        .map(|child| is_of_type(&held, child))
+        .collect();
+    if answers.contains(&Some(false)) {
+        return Some(false);
+    }
+    (!answers.contains(&None)).then_some(true)
+}
+
+/// Whether `node` may be of the named type: it is not shown to be of another.
 fn allows_class(named: &str, node: Node<'_>) -> bool {
-    let class = named.split_once('<').map_or(named, |(class, _)| class);
-    rm_class_conforms_to(node.type_name(), class)
+    is_of_type(named, node) != Some(false)
 }
 
 /// Decides which alternative one member of a record is, and checks it.
@@ -1315,19 +1349,17 @@ fn class_matches(
     path: &str,
     ctx: &mut Ctx<'_>,
 ) -> bool {
-    // A-150: the class is checked but its generic parameters are not.
-    if !allows_class(class, node) {
-        ctx.violation(archetype_id, path, "Rm_type_name_matches");
-        return false;
-    }
-    if class.contains('<') {
-        ctx.unchecked_detail(
+    match is_of_type(class, node) {
+        Some(true) => {}
+        Some(false) => ctx.violation(archetype_id, path, "Rm_type_name_matches"),
+        // A-150: the class is right, and what its parameters are about is not known.
+        None => ctx.unchecked_detail(
             path,
-            "generic type parameters are carried but not checked against the data",
+            "what this type's parameters say of the data is not known",
             class,
-        );
+        ),
     }
-    true
+    allows_class(class, node)
 }
 
 /// An `ARCHETYPE_SLOT`: whether the archetype the record puts here may fill it
@@ -1465,8 +1497,7 @@ fn walk_filler(
 
 /// `C_DATE`/`C_TIME`/`C_DATE_TIME`/`C_DURATION` against the scalar's text
 /// form — shared across the four because AOM2 gives all of them the same
-/// shape (`range: List<Interval<...>>` plus a `pattern` carried, not
-/// applied), and only the underlying temporal type differs.
+/// shape (`range: List<Interval<...>>` plus a `pattern`), and only the underlying temporal type differs.
 ///
 /// The scalar arrives as text (`Scalar::Str`) because that is what
 /// [`crate::path`]'s walk already exposes for `DV_DATE`/`DV_TIME`/
@@ -1483,12 +1514,21 @@ fn check_temporal<T>(
     path: &str,
     ctx: &mut Ctx<'_>,
 ) where
-    T: core::str::FromStr + crate::base::SemanticOrd,
+    T: core::str::FromStr + crate::base::SemanticOrd + Patterned,
 {
     match value.parse::<T>() {
         Ok(parsed) => {
-            if !range.is_empty() && !range.iter().any(|r| r.contains(&parsed)) {
+            let in_range = range.is_empty() || range.iter().any(|r| r.contains(&parsed));
+            let followed = pattern.map_or(Some(true), |pattern| parsed.follows(pattern));
+            if !in_range || followed == Some(false) {
                 ctx.violation(archetype_id, path, class);
+            }
+            if followed.is_none() {
+                ctx.unchecked_detail(
+                    path,
+                    "the constraint pattern is not one ADL 2 allows",
+                    class,
+                );
             }
         }
         // The value did not even parse as the type its own constraint kind
@@ -1498,13 +1538,6 @@ fn check_temporal<T>(
         // still reports rather than panics if it is reached anyway (`K15.20`
         // never a silent pass, and never a silent crash either).
         Err(_) => ctx.violation(archetype_id, path, class),
-    }
-    if pattern.is_some() {
-        ctx.unchecked_detail(
-            path,
-            "the constraint pattern is carried but not evaluated",
-            class,
-        );
     }
 }
 
@@ -2641,9 +2674,8 @@ mod tests {
     }
 
     /// `C_DATE`/`C_TIME`/`C_DATE_TIME`/`C_DURATION`: a value in range is
-    /// conformant, one outside it is a violation naming the class, and a
-    /// `pattern` alongside a range is unchecked even when the range passes —
-    /// the same three shapes `a_c_integer_range_rejects_a_value_outside_it`
+    /// conformant, one outside it is a violation naming the class —
+    /// the same shapes `a_c_integer_range_rejects_a_value_outside_it`
     /// and `a_c_string_pattern_is_unchecked_even_when_the_list_passes` above
     /// already prove for the two other primitive kinds a range or a pattern
     /// applies to. One check per temporal type: `check_temporal` is the same
@@ -2651,7 +2683,7 @@ mod tests {
     /// through the real `CPrimitive`/`Scalar` match, not re-testing the
     /// function's own logic four times over.
     #[test]
-    fn c_date_time_duration_ranges_are_checked_and_their_patterns_are_not() {
+    fn c_date_time_duration_ranges_are_checked() {
         let cases: Vec<(&str, CPrimitive, DataValue, &str, DataValue)> = vec![
             (
                 "DV_DATE",
@@ -2739,30 +2771,45 @@ mod tests {
         }
     }
 
-    /// A `pattern` is carried and never evaluated — checked separately from the range case above so a
-    /// range check that happened to also report the pattern would not hide
-    /// behind an assertion that only looked at `violations()`.
+    /// `K15.55`: a pattern is applied beside the range, and one that ADL 2
+    /// does not allow is reported unchecked.
     #[test]
-    fn a_c_date_pattern_is_unchecked_even_when_the_range_passes() {
-        let constraint = element_with_value_constraint(
-            "at0004",
-            "value",
-            CPrimitive::Date {
-                range: Vec::new(),
-                pattern: Some("YYYY-??-??".to_owned()),
-            },
-            "DV_DATE",
-        );
-        let archetype = evaluation_archetype(constraint);
-        let entry = build_evaluation(vec![Element::new(
-            attrs("Field", "at0004"),
-            DataValue::Date(DvDate::new("2024-06-15").unwrap()),
-        )]);
-        let report = validate_against_archetype(&archetype, entry.as_node());
+    fn a_temporal_pattern_is_applied_and_an_invalid_one_is_unchecked() {
+        let report = |pattern: &str, value: &str| {
+            let year =
+                Interval::closed("2024-01-01".parse().unwrap(), "2024-12-31".parse().unwrap())
+                    .unwrap();
+            let constraint = element_with_value_constraint(
+                "at0004",
+                "value",
+                CPrimitive::Date {
+                    range: vec![year],
+                    pattern: Some(pattern.to_owned()),
+                },
+                "DV_DATE",
+            );
+            let entry = build_evaluation(vec![Element::new(
+                attrs("Field", "at0004"),
+                DataValue::Date(DvDate::new(value).unwrap()),
+            )]);
+            validate_against_archetype(&evaluation_archetype(constraint), entry.as_node())
+        };
+        assert!(report("YYYY-MM-??", "2024-06").is_conformant());
+        for (pattern, value) in [
+            ("yyyy-mm-dd", "2024-06"),
+            ("yyyy-mm-XX", "2024-06-15"),
+            ("yyyy-mm-dd", "2023-06-15"),
+            ("yyyy-??-dd", "2023-06-15"),
+        ] {
+            let report = report(pattern, value);
+            assert_eq!(report.violations().len(), 1, "{pattern} {value}");
+            assert_eq!(report.violations()[0].constraint(), "C_DATE");
+        }
+        let report = report("yyyy-??-dd", "2024-06-15");
         assert!(report.violations().is_empty());
         assert_eq!(
             report.unchecked()[0].reason(),
-            "the constraint pattern is carried but not evaluated"
+            "the constraint pattern is not one ADL 2 allows"
         );
         assert_eq!(report.unchecked()[0].detail(), Some("C_DATE"));
     }
@@ -2967,12 +3014,108 @@ mod tests {
         assert!(report.unchecked().is_empty());
     }
 
-    /// `A-150`: a generic constraint type is matched on its class, and its
-    /// parameters are reported unchecked, never passed silently. The class
+    /// `K15.56`: what a record holds shows what a generic type's parameter is.
+    #[test]
+    fn a_generic_types_parameter_is_checked_against_what_the_record_holds() {
+        fn read<T: serde::de::DeserializeOwned>(json: &str) -> T {
+            serde_json::from_str(json).unwrap()
+        }
+        const NAMED: &str = r#""name": {"value": "x"}, "archetype_node_id": "id9""#;
+        const COUNT: &str = r#"{"_type": "DV_COUNT", "magnitude": 1}"#;
+        let interval = |bounds: &str| read(&format!(r#"{{"_type": "DV_INTERVAL", {bounds}}}"#));
+        let from: DataValue = interval(&format!(
+            r#""lower": {COUNT}, "lower_included": true, "lower_unbounded": false, "upper_unbounded": true"#
+        ));
+        let upto: DataValue = interval(&format!(
+            r#""upper": {COUNT}, "upper_included": true, "lower_unbounded": true, "upper_unbounded": false"#
+        ));
+        let open: DataValue = interval(r#""lower_unbounded": true, "upper_unbounded": true"#);
+        let count: DataValue = read(COUNT);
+        let range: crate::rm::data_types::ReferenceRange = read(&format!(
+            r#"{{"meaning": {{"value": "normal"}}, "range": {}}}"#,
+            serde_json::to_string(&from).unwrap()
+        ));
+        let time = r#"{"value": "2024-06-15T10:00:00"}"#;
+        let event = format!(
+            r#"{{"_type": "POINT_EVENT", {NAMED}, "time": {time},
+                "data": {{"_type": "ITEM_LIST", {NAMED}}}}}"#
+        );
+        let history: crate::rm::data_structures::History = read(&format!(
+            r#"{{"_type": "HISTORY", {NAMED}, "origin": {time}, "events": [{event}]}}"#
+        ));
+        let event = &history.events()[0];
+        for (named, node, expected) in [
+            ("DV_INTERVAL", Node::DataValue(&from), Some(true)),
+            ("DV_INTERVAL<DV_COUNT>", Node::DataValue(&from), Some(true)),
+            ("DV_INTERVAL<DV_COUNT>", Node::DataValue(&upto), Some(true)),
+            (
+                "DV_INTERVAL<DV_ORDERED>",
+                Node::DataValue(&from),
+                Some(true),
+            ),
+            (
+                "DV_INTERVAL<DV_QUANTITY>",
+                Node::DataValue(&from),
+                Some(false),
+            ),
+            (
+                "DV_INTERVAL<DV_QUANTITY>",
+                Node::DataValue(&upto),
+                Some(false),
+            ),
+            (
+                "DV_INTERVAL<DV_QUANTITY>",
+                Node::DataValue(&open),
+                Some(true),
+            ),
+            (
+                "DV_INTERVAL<DV_COUNT>",
+                Node::DataValue(&count),
+                Some(false),
+            ),
+            (
+                "DV_INTERVAL<DV_COUNT, DV_DATE>",
+                Node::DataValue(&from),
+                None,
+            ),
+            (
+                "DV_INTERVAL<DV_COUNT<DV_DATE>>",
+                Node::DataValue(&from),
+                None,
+            ),
+            ("DV_INTERVAL<DV_COUNT", Node::DataValue(&from), None),
+            ("DV_COUNT<DV_DATE>", Node::DataValue(&count), None),
+            (
+                "REFERENCE_RANGE<DV_COUNT>",
+                Node::ReferenceRange(&range),
+                Some(true),
+            ),
+            (
+                "REFERENCE_RANGE<DV_DATE>",
+                Node::ReferenceRange(&range),
+                Some(false),
+            ),
+            ("HISTORY<ITEM_LIST>", Node::History(&history), Some(true)),
+            (
+                "HISTORY<ITEM_STRUCTURE>",
+                Node::History(&history),
+                Some(true),
+            ),
+            ("HISTORY<ITEM_TREE>", Node::History(&history), Some(false)),
+            ("EVENT<ITEM_LIST>", Node::Event(event), Some(true)),
+            ("POINT_EVENT<ITEM_TREE>", Node::Event(event), Some(false)),
+            ("INTERVAL_EVENT<ITEM_LIST>", Node::Event(event), Some(false)),
+        ] {
+            assert_eq!(is_of_type(named, node), expected, "{named}");
+        }
+    }
+
+    /// `A-150`: a generic constraint type is matched on its class, and parameters
+    /// that mean nothing here are reported unchecked, never passed silently. The class
     /// itself is still checked: another class with the same parameters is a
     /// violation.
     #[test]
-    fn a_generic_constraint_type_matches_its_class_and_reports_its_parameters() {
+    fn a_generic_type_with_unknown_parameters_is_unchecked() {
         let generic = |rm_type: &str| {
             CObject::Complex(
                 CComplexObject::new(
