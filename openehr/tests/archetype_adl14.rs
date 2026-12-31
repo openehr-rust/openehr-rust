@@ -597,12 +597,16 @@ fn values_keep_their_meaning() {
             DV_TEXT matches { value matches {/a.*/} }
             DV_URI matches { value existence matches {0..1} matches {"a", "b"} }
             DV_COUNT matches { magnitude matches {|0..5|} }
+            DV_COUNT matches { magnitude matches {1, 2} }
+            DV_INTERVAL<DV_COUNT> matches {*}
             DV_DATE matches { value }
         } }"#,
         r#"ELEMENT[at0000] matches { value matches {
             DV_TEXT[id9] matches { value matches {/a.*/} }
             DV_URI[id9] matches { value existence matches {0..1} matches {"a", "b"} }
             DV_COUNT[id9] matches { magnitude matches {|0..5|} }
+            DV_COUNT[id9] matches { magnitude matches {1, 2} }
+            DV_INTERVAL<DV_COUNT>[id9]
             DV_DATE[id9] matches { value }
         } }"#,
     );
@@ -664,6 +668,10 @@ fn what_cannot_be_read_or_converted_is_named() {
             "a value is not closed",
         ),
         (element("1|[at0001]"), "is not one code"),
+        (
+            element("1|[local::at0001, at0002]"),
+            "is not one code",
+        ),
         (
             element("[at0001]"),
             "neither a terminology nor a constraint",
@@ -794,6 +802,16 @@ fn a_specialised_archetype_is_whole_and_bindings_keep_their_codes() {
     let bound = &converted.archetype.terminology().bindings()["S"];
     assert_eq!(bound["at0001"], "[S::1]");
     assert_eq!(bound["ac0001"], "http://example.org?q=1");
+}
+
+#[test]
+fn many_siblings_are_not_deep() {
+    let sibling = "ELEMENT[at0001] occurrences matches {0..*} matches { value matches {*} }\n";
+    let nested = "CLUSTER[at0002] occurrences matches {0..*} matches { items matches { ELEMENT[at0001] } }\n";
+    let many = (sibling.to_owned() + nested).repeat(70);
+    let source = format!("CLUSTER[at0000] matches {{ items matches {{ {many} }} }}");
+    let error = convert_adl14(&document("CLUSTER", &source)).err();
+    assert_eq!(error, None);
 }
 
 #[test]
