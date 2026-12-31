@@ -302,6 +302,17 @@ before the code does.
   process (`db:T11.9`), and archetype text can come from outside it. `S1.15`
   is about deserialization and does not cover this parser (`A-98`). The same
   bound, 64 blocks, applies to the ODIN of `K15.35`.
+
+  What a definition costs once read MUST be bounded too (`A-200`, added
+  2026-12-31). References that each stand for two others double at every step, so
+  a short text can ask for more than memory holds.
+
+  - Flattening and template expansion MUST refuse to write references out into
+    more than 100,000 objects, or more than 64 deep. The largest of the 75 real
+    templates of corpus run 23 has fewer than 1,200.
+  - Validation MUST NOT check more than 200,000 objects inside a choice between
+    alternatives that is itself inside another. What is left is reported
+    unchecked (`K15.20`), at the same place each time (`K15.23`).
 - **K15.35** `am::parse_language` and `am::parse_terminology` MUST each read one
   ADL 2 section, given as the text after its keyword, into the class AOM2 gives
   it. What they read MUST be whole: anything the ODIN of the section says that
@@ -402,7 +413,9 @@ before the code does.
   `not`), comparisons (`=`, `/=`, `!=`, `<`, `<=`, `>`, `>=`), arithmetic
   (`+`, `-`, `*`, `/`, `%`, `^`), `exists`, quantifiers (`for_all`,
   `there_exists`), paths, variables, constants, literals, and function calls,
-  with nesting bounded to 64 (`K15.34`). Parsed rules MUST round-trip
+  with nesting bounded to 64 (`K15.34`). The bound is on the tree: each operator of
+  a chain such as `1 + 1 + 1` is a level, a call is two, and the parameters of a
+  type are bounded too (`A-201`). Parsed rules MUST round-trip
   losslessly in `Archetype` JSON (`K15.3`). Unimplemented constructs such as
   `matches` constraint expressions MUST be refused by name at their byte offset
   (`K15.6`, `K15.7`). While rule evaluation (`K15.10`) is unimplemented,

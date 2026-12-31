@@ -118,6 +118,7 @@ mod cadl14;
 mod cadl_lexer;
 mod constraint;
 mod description;
+mod expansion;
 mod flatten;
 mod lineage;
 mod multiplicity;

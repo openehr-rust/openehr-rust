@@ -26,6 +26,11 @@ together.
   them apart. It used to check the first only, and refused valid records
   (`lib:A-194`). Only an archetype built in memory or read from JSON could have
   such siblings before.
+- What an archetype can cost is bounded. `openehr::am::flatten` in 0.21.0 could
+  turn a short archetype whose references double into more than memory holds. It
+  now refuses more than 100,000 objects or 64 levels written out, as template
+  expansion does, and validation leaves unchecked what would take too many
+  combinations of alternatives (`lib:K15.34`, `lib:A-200`).
 - `openehr::am::parse_definition` gives a primitive with no constraint, such as
   `String[id3]`, its own kind. It was a `C_BOOLEAN`, so every valid value was
   refused. `matches {*}` is read as no constraint, and `∈` as `matches`
@@ -45,7 +50,8 @@ together.
 - `openehr::am::parse_rules` parses the core ADL 2 `rules` statement and
   expression grammar (`base_expressions.g4`) into `RuleStatement` / `RuleExpr`
   carried losslessly on `Archetype` and reported unchecked during validation
-  until evaluated (`lib:K15.50`, `lib:K15.10`).
+  until evaluated (`lib:K15.50`, `lib:K15.10`). An expression or type nests at
+  most 64 levels, chains of operators included (`lib:A-201`).
 - `openehr::am::parse_adl2` reads a whole ADL 2 archetype document into an
   `Adl2Document` (header, `language`, `description`, `definition`,
   `rules`, `terminology`, `annotations`, and `component_terminologies`)

@@ -30,6 +30,7 @@
 
 use crate::am::archetype::Archetype;
 use crate::am::constraint::{CAttribute, CComplexObject, CComplexObjectProxy, CObject};
+use crate::am::expansion::Expansion;
 use crate::am::flatten::proxy_target;
 use crate::am::lineage::{LineageError, flatten_with_repository, retrieve};
 use crate::am::multiplicity::MultiplicityInterval;
@@ -186,13 +187,14 @@ pub fn expand_template(
         component_terminologies: BTreeMap::new(),
         unverified_provenance: Vec::new(),
         active_fillers: vec![template.archetype_id().to_string()],
+        size: Expansion::default(),
     };
     let flattened = flatten_with_repository(template, repository, options)?;
     for id in flattened.unverified_provenance() {
         ctx.record_unverified(id);
     }
     let flat_archetype = flattened.into_archetype();
-    let definition = expand_definition(flat_archetype.definition(), "", &mut ctx)?;
+    let definition = expand_definition(flat_archetype.definition(), "", 1, &mut ctx)?;
     Ok(OperationalTemplate {
         archetype: flat_archetype.into_operational_form(definition),
         component_terminologies: ctx.component_terminologies,
@@ -206,6 +208,7 @@ struct ExpandCtx<'a> {
     component_terminologies: BTreeMap<String, ArchetypeTerminology>,
     unverified_provenance: Vec<String>,
     active_fillers: Vec<String>,
+    size: Expansion,
 }
 
 impl ExpandCtx<'_> {
@@ -219,90 +222,112 @@ impl ExpandCtx<'_> {
 fn expand_definition(
     root: &CComplexObject,
     base_path: &str,
+    depth: usize,
     ctx: &mut ExpandCtx<'_>,
 ) -> Result<CComplexObject, TemplateError> {
     let mut out = root.clone();
     out.sibling_order = None;
-    let mut active_proxies = Vec::new();
-    expand_proxies(root, &mut out.attributes, base_path, &mut active_proxies)?;
-    expand_fillers(&mut out.attributes, base_path, ctx)?;
+    let mut proxies = Proxies {
+        root,
+        active: Vec::new(),
+        size: &mut ctx.size,
+    };
+    proxies.expand(&mut out.attributes, base_path, depth)?;
+    expand_fillers(&mut out.attributes, base_path, depth, ctx)?;
     Ok(out)
 }
 
-fn expand_proxies(
-    root: &CComplexObject,
-    attributes: &mut [CAttribute],
-    path: &str,
-    active: &mut Vec<*const CComplexObject>,
-) -> Result<(), TemplateError> {
-    for attribute in attributes {
-        if attribute
-            .existence()
-            .is_some_and(MultiplicityInterval::is_prohibited)
-        {
-            attribute.children.clear();
-            continue;
-        }
-        let attr_path = format!("{path}/{}", attribute.rm_attribute_name());
-        for child in &mut attribute.children {
-            clear_sibling_order(child);
-            if child.is_excluded() {
-                empty_excluded(child);
-                continue;
-            }
-            match child {
-                CObject::Complex(object) => {
-                    let child_path = node_path(&attr_path, object.node_id());
-                    expand_proxies(root, &mut object.attributes, &child_path, active)?;
-                }
-                CObject::Proxy(proxy) => {
-                    let child_path = node_path(&attr_path, proxy.node_id());
-                    let expanded = expand_one_proxy(root, proxy, &child_path, active)?;
-                    *child = CObject::Complex(expanded);
-                    // The target's own count may be the one that excludes it.
-                    if child.is_excluded() {
-                        empty_excluded(child);
-                    }
-                }
-                CObject::Primitive(_) | CObject::Slot(_) | CObject::ArchetypeRoot(_) => {}
-            }
-        }
-    }
-    Ok(())
+/// Writes each `use_node` of one definition out as what it refers to.
+struct Proxies<'a> {
+    root: &'a CComplexObject,
+    /// The targets being written, to refuse a cycle.
+    active: Vec<*const CComplexObject>,
+    size: &'a mut Expansion,
 }
 
-fn expand_one_proxy(
-    root: &CComplexObject,
-    proxy: &CComplexObjectProxy,
-    path: &str,
-    active: &mut Vec<*const CComplexObject>,
-) -> Result<CComplexObject, TemplateError> {
-    let (owner, target) = proxy_target(root, proxy).map_err(|_| TemplateError::Unsupported {
-        reason: "unresolvable use_node proxy target",
-        path: path.to_owned(),
-    })?;
-    let key = core::ptr::from_ref(target);
-    if active.contains(&key) {
-        return Err(TemplateError::Unsupported {
-            reason: "cyclic use_node proxy reference",
-            path: path.to_owned(),
-        });
+impl Proxies<'_> {
+    fn expand(
+        &mut self,
+        attributes: &mut [CAttribute],
+        path: &str,
+        depth: usize,
+    ) -> Result<(), TemplateError> {
+        for attribute in attributes {
+            if attribute
+                .existence()
+                .is_some_and(MultiplicityInterval::is_prohibited)
+            {
+                attribute.children.clear();
+                continue;
+            }
+            let attr_path = format!("{path}/{}", attribute.rm_attribute_name());
+            for child in &mut attribute.children {
+                self.size
+                    .admit(depth)
+                    .map_err(|reason| TemplateError::Unsupported {
+                        reason,
+                        path: attr_path.clone(),
+                    })?;
+                clear_sibling_order(child);
+                if child.is_excluded() {
+                    empty_excluded(child);
+                    continue;
+                }
+                match child {
+                    CObject::Complex(object) => {
+                        let child_path = node_path(&attr_path, object.node_id());
+                        self.expand(&mut object.attributes, &child_path, depth + 1)?;
+                    }
+                    CObject::Proxy(proxy) => {
+                        let child_path = node_path(&attr_path, proxy.node_id());
+                        let expanded = self.write_out(proxy, &child_path, depth)?;
+                        *child = CObject::Complex(expanded);
+                        // The target's own count may be the one that excludes it.
+                        if child.is_excluded() {
+                            empty_excluded(child);
+                        }
+                    }
+                    CObject::Primitive(_) | CObject::Slot(_) | CObject::ArchetypeRoot(_) => {}
+                }
+            }
+        }
+        Ok(())
     }
-    active.push(key);
-    let mut copy = target.clone();
-    copy.node_id.clone_from(&proxy.node_id);
-    // With no count of its own the reference has its target's, and that depends
-    // on the container the target is in, which the copy is no longer under
-    // (`K15.32`).
-    if proxy.occurrences.is_some() {
-        copy.occurrences.clone_from(&proxy.occurrences);
-    } else if target.occurrences.is_some() || owner.cardinality().is_some() {
-        copy.occurrences = Some(owner.effective_occurrences(target.occurrences()));
+
+    fn write_out(
+        &mut self,
+        proxy: &CComplexObjectProxy,
+        path: &str,
+        depth: usize,
+    ) -> Result<CComplexObject, TemplateError> {
+        let (owner, target) =
+            proxy_target(self.root, proxy).map_err(|_| TemplateError::Unsupported {
+                reason: "unresolvable use_node proxy target",
+                path: path.to_owned(),
+            })?;
+        let key = core::ptr::from_ref(target);
+        if self.active.contains(&key) {
+            return Err(TemplateError::Unsupported {
+                reason: "cyclic use_node proxy reference",
+                path: path.to_owned(),
+            });
+        }
+        self.active.push(key);
+        let mut copy = target.clone();
+        copy.node_id.clone_from(&proxy.node_id);
+        // With no count of its own the reference has its target's, and that depends
+        // on the container the target is in, which the copy is no longer under
+        // (`K15.32`).
+        if proxy.occurrences.is_some() {
+            copy.occurrences.clone_from(&proxy.occurrences);
+        } else if target.occurrences.is_some() || owner.cardinality().is_some() {
+            copy.occurrences = Some(owner.effective_occurrences(target.occurrences()));
+        }
+        copy.sibling_order = None;
+        self.expand(&mut copy.attributes, path, depth + 1)?;
+        self.active.pop();
+        Ok(copy)
     }
-    copy.sibling_order = None;
-    expand_proxies(root, &mut copy.attributes, path, active)?;
-    active.pop();
-    Ok(copy)
 }
 
 /// Leaves of an excluded node only that it is excluded. What it would have held,
@@ -344,6 +369,7 @@ fn clear_sibling_order(child: &mut CObject) {
 fn expand_fillers(
     attributes: &mut [CAttribute],
     path: &str,
+    depth: usize,
     ctx: &mut ExpandCtx<'_>,
 ) -> Result<(), TemplateError> {
     for attribute in attributes {
@@ -352,7 +378,7 @@ fn expand_fillers(
             match child {
                 CObject::Complex(object) => {
                     let child_path = node_path(&attr_path, object.node_id());
-                    expand_fillers(&mut object.attributes, &child_path, ctx)?;
+                    expand_fillers(&mut object.attributes, &child_path, depth + 1, ctx)?;
                 }
                 // Nothing may fill it, so what would have filled it is not needed.
                 CObject::ArchetypeRoot(root)
@@ -404,7 +430,8 @@ fn expand_fillers(
                         });
                     }
                     ctx.active_fillers.push(filler_id.clone());
-                    let expanded = expand_definition(filler.definition(), &child_path, ctx)?;
+                    let expanded =
+                        expand_definition(filler.definition(), &child_path, depth + 1, ctx)?;
                     ctx.active_fillers.pop();
                     root.archetype_ref.clone_from(&filler_id);
                     // The slot may name a parent of the filler's class. What is

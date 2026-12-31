@@ -35,6 +35,7 @@ use crate::am::constraint::{
     ArchetypeSlot, CAttribute, CAttributeTuple, CComplexObject, CComplexObjectProxy, CObject,
     CPrimitiveObject, NodeIdSyntax, SiblingOrder,
 };
+use crate::am::expansion::Expansion;
 use crate::am::multiplicity::MultiplicityInterval;
 use crate::am::narrowing::{self, Fit};
 use crate::am::rm_classes::{is_known, rm_class_conforms_to};
@@ -379,6 +380,7 @@ fn update_references(
 ) -> Result<(), FlattenError> {
     let mut renamed = BTreeMap::new();
     let mut excluded = BTreeMap::new();
+    let mut size = Expansion::default();
     for proxy in proxies(flat.attributes()) {
         let path = proxy.target_path();
         let mut new_path = String::new();
@@ -397,7 +399,7 @@ fn update_references(
             // Expand the original object from the parent and resolve any
             // nested references inside it against the flat tree.
             let mut active = Vec::new();
-            let expanded = expand_excluded(parent, flat, proxy, &mut active)?;
+            let expanded = expand_excluded(parent, flat, proxy, &mut active, &mut size, 0)?;
             excluded.insert(path.to_owned(), expanded);
         }
     }
@@ -412,6 +414,8 @@ fn expand_excluded(
     flat: &CComplexObject,
     proxy: &CComplexObjectProxy,
     active: &mut Vec<*const CComplexObject>,
+    size: &mut Expansion,
+    depth: usize,
 ) -> Result<CComplexObject, FlattenError> {
     let path = proxy.target_path();
     let (_, original) = proxy_target(parent, proxy)?;
@@ -427,7 +431,7 @@ fn expand_excluded(
     }
     active.push(key);
     let mut copy = original.clone();
-    resolve_nested_proxies(parent, flat, &mut copy.attributes, active)?;
+    resolve_nested_proxies(parent, flat, &mut copy.attributes, active, size, depth + 1)?;
     active.pop();
     Ok(copy)
 }
@@ -437,11 +441,23 @@ fn resolve_nested_proxies(
     flat: &CComplexObject,
     attributes: &mut [CAttribute],
     active: &mut Vec<*const CComplexObject>,
+    size: &mut Expansion,
+    depth: usize,
 ) -> Result<(), FlattenError> {
     for node in attributes.iter_mut().flat_map(|a| &mut a.children) {
+        if let Err(reason) = size.admit(depth) {
+            return unsupported(reason, code(node).unwrap_or_default());
+        }
         match node {
             CObject::Complex(object) => {
-                resolve_nested_proxies(parent, flat, &mut object.attributes, active)?;
+                resolve_nested_proxies(
+                    parent,
+                    flat,
+                    &mut object.attributes,
+                    active,
+                    size,
+                    depth + 1,
+                )?;
             }
             CObject::Proxy(nested) => {
                 let path = nested.target_path();
@@ -452,7 +468,7 @@ fn resolve_nested_proxies(
                     .is_some_and(MultiplicityInterval::is_prohibited)
                     && allows_local_occurrences(nested)
                 {
-                    let expanded = expand_excluded(parent, flat, nested, active)?;
+                    let expanded = expand_excluded(parent, flat, nested, active, size, depth)?;
                     *node = CObject::Complex(inline_copy(&expanded, nested));
                 } else if new_path != path {
                     nested.target_path = new_path;
