@@ -266,8 +266,10 @@ fn operators_have_their_spellings_and_their_precedence() {
         assert_eq!(shown(source), expected, "{source}");
     }
     // After a value a `/` divides, so `b` is a name and not a path.
-    let error = parse_rules("$a /b").unwrap_err();
-    assert!(error.reason.contains("identifier `b`"), "{error}");
+    for source in ["$a /b", "PI /b", "1 /b", "(1) /b"] {
+        let error = parse_rules(source).unwrap_err();
+        assert!(error.reason.contains("identifier `b`"), "{error}");
+    }
 }
 
 /// The tree nests 64 deep and no deeper, whichever way it is written. A chain of
