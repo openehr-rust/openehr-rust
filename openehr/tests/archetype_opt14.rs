@@ -162,6 +162,11 @@ fn ingests_opt14_xml_and_validates_offline() {
     let source = format!("\u{feff}<?xml version=\"1.0\"?><!-- c -->{}", element(""));
     let ingested = read(&source);
     assert_eq!(ingested.template_id, "t");
+    assert_eq!(ingested.concept.as_deref(), Some("t"));
+    for unnamed in ["", "<concept/>"] {
+        let source = source.replace("<concept>t</concept>", unnamed);
+        assert_eq!(read(&source).concept, None);
+    }
     assert_eq!(ingested.provenance.source_syntax, "OPT 1.4 XML");
     assert_eq!(ingested.provenance.source_digest.len(), 64);
     assert!(ingested.opt.archetype().is_flat());

@@ -364,6 +364,6 @@ fn a_template_that_cannot_be_read_refuses_startup() {
     let held = openehr_axa::templates::from_lookup(&|_: &str| Some(good.clone().into_os_string()))
         .expect("readable")
         .expect("configured");
-    assert_eq!(held.ids().collect::<Vec<_>>(), ["a", "b"]);
+    assert_eq!(held.templates().ids().collect::<Vec<_>>(), ["a", "b"]);
     std::fs::remove_dir_all(&root).expect("removed");
 }

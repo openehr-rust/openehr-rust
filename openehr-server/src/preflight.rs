@@ -215,7 +215,7 @@ fn preflight_dyn(lookup: Lookup<'_>) -> Report {
     items.push(match templates::from_lookup(&lookup) {
         Ok(Some(held)) => Item::ok(
             templates::TEMPLATES_VAR,
-            format!("{} templates read", held.ids().count()),
+            format!("{} templates read", held.files().len()),
         ),
         Ok(None) => Item::ok(
             templates::TEMPLATES_VAR,

@@ -445,7 +445,7 @@ fn admitted(ctx: &AppContext, version: &Version<Composition>) -> Result<usize, R
     let Some(templates) = ctx.shared_store.get::<SharedTemplates>() else {
         return Ok(0);
     };
-    let unchecked = templates.admit(version).map_err(store_error)?;
+    let unchecked = templates.templates().admit(version).map_err(store_error)?;
     Ok(unchecked.len())
 }
 

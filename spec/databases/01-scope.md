@@ -214,8 +214,23 @@ reader deciding whether to use these crates needs the reason more than the fact.
     header `openehr-unchecked-constraints`;
   - say in `/metadata` whether it is so configured.
 
-  A record committed before a template was configured is not checked again. Uploading
-  a template over HTTP, as ITS-REST defines it, is not implemented.
+  A record committed before a template was configured is not checked again.
+
+- **S1.27** *(added 2026-12-31, ITS-REST `Definition` API)* A service configured with
+  templates (`S1.26`) MUST let a client read them:
+  - `GET /definition/template/adl1.4` lists them as ITS-REST's `TemplateMetadata`, in
+    order of `template_id`, and takes the filters `template_id`, `concept`, `offset`
+    and `fetch`. Any other is refused with `400`. `created_timestamp` is when the file
+    was last changed, and an absent `<concept>` is an empty one.
+  - `GET /definition/template/adl1.4/{template_id}` answers with the file as it was
+    read, `application/xml` only (`406` otherwise). The id is matched exactly, where
+    ITS-REST resolves a partial one.
+
+  Both need a verified caller, and no grant on an `EHR`: a template is not a record,
+  and `PR12.5` does not record its reading. A service that holds none lists none.
+
+  Uploading a template is not implemented. It needs a table for templates, and none
+  is defined.
 
 - **S1.21** Sections 7 and 8 remain **retired** (`C0.6`). The requirements
   withdrawn there described a FHIR REST surface and are not restored by a

@@ -1,19 +1,63 @@
 //! The folder of templates a deployment holds its records to (`db:S1.26`).
 //!
 //! What a template admits is decided in [`openehr_store::Templates`]
-//! (`db:H5.26`, `db:S1.19`). Here is the setting, and how the files are read.
+//! (`db:H5.26`, `db:S1.19`). Here is the setting, how the files are read, and what
+//! a client that asks for one is given (`db:S1.27`).
 
-use openehr_store::Templates;
+use openehr_store::{TemplateError, Templates};
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use time::OffsetDateTime;
 
 /// Environment variable naming the folder. Optional: unset, compositions are not
 /// checked against a template.
 pub const TEMPLATES_VAR: &str = "OPENEHR_TEMPLATES";
 
 /// The templates, shared across requests. Absent when none are configured.
-pub type SharedTemplates = Arc<Templates>;
+pub type SharedTemplates = Arc<HeldTemplates>;
+
+/// The file a template was read from.
+#[derive(Debug, Clone)]
+pub struct TemplateFile {
+    /// Its text, as read.
+    pub source: String,
+    /// When it was last changed.
+    pub modified: OffsetDateTime,
+}
+
+/// Templates, each with the file it came from.
+#[derive(Debug, Clone, Default)]
+pub struct HeldTemplates {
+    templates: Templates,
+    files: BTreeMap<String, TemplateFile>,
+}
+
+impl HeldTemplates {
+    /// Reads `file` and holds it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Templates::add_opt14`].
+    pub fn add(&mut self, file: TemplateFile) -> Result<(), TemplateError> {
+        let id = self.templates.add_opt14(&file.source)?;
+        self.files.insert(id, file);
+        Ok(())
+    }
+
+    /// The templates themselves.
+    #[must_use]
+    pub const fn templates(&self) -> &Templates {
+        &self.templates
+    }
+
+    /// Each template's file, by `template_id`, in order.
+    #[must_use]
+    pub const fn files(&self) -> &BTreeMap<String, TemplateFile> {
+        &self.files
+    }
+}
 
 /// The configured templates, or `None` when the setting is absent.
 ///
@@ -35,7 +79,7 @@ pub type SharedTemplates = Arc<Templates>;
 /// ```
 pub fn from_lookup(
     lookup: &impl Fn(&str) -> Option<OsString>,
-) -> Result<Option<Templates>, String> {
+) -> Result<Option<HeldTemplates>, String> {
     crate::settings::path(TEMPLATES_VAR, lookup)?
         .map(|folder| read(&folder).map_err(|error| format!("{TEMPLATES_VAR}: {error}")))
         .transpose()
@@ -43,7 +87,7 @@ pub fn from_lookup(
 
 /// Reads every `.opt` file directly in `folder`. Folders within it, and files of
 /// any other kind, are passed over.
-fn read(folder: &Path) -> Result<Templates, String> {
+fn read(folder: &Path) -> Result<HeldTemplates, String> {
     let unread =
         |path: &Path, error: &dyn std::fmt::Display| format!("{}: {error}", path.display());
     let mut files = std::fs::read_dir(folder)
@@ -62,12 +106,15 @@ fn read(folder: &Path) -> Result<Templates, String> {
     if files.is_empty() {
         return Err(unread(folder, &"holds no .opt file"));
     }
-    let mut templates = Templates::default();
+    let mut templates = HeldTemplates::default();
     for path in files {
-        let source = std::fs::read_to_string(&path).map_err(|error| unread(&path, &error))?;
-        templates
-            .add_opt14(&source)
+        let file = std::fs::read_to_string(&path)
+            .and_then(|source| {
+                let modified = std::fs::metadata(&path)?.modified()?.into();
+                Ok(TemplateFile { source, modified })
+            })
             .map_err(|error| unread(&path, &error))?;
+        templates.add(file).map_err(|error| unread(&path, &error))?;
     }
     Ok(templates)
 }

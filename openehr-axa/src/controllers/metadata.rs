@@ -41,6 +41,10 @@ async fn metadata(State(ctx): State<AppContext>) -> Json<Metadata> {
                 spec_ref: "db:S1.26",
             },
             Absence {
+                capability: "template upload (they are read from a folder at startup)",
+                spec_ref: "db:S1.27",
+            },
+            Absence {
                 capability: "GDPR Art. 17 erasure",
                 spec_ref: "db:M3.18",
             },
