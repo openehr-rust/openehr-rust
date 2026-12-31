@@ -1232,6 +1232,12 @@ fn data_value_children<'a>(value: &'a DataValue, attribute: &str) -> Vec<Node<'a
         (DataValue::Scale(s), "value") => Scalar::Number(s.value()),
         (DataValue::Proportion(p), "numerator") => Scalar::Number(p.numerator()),
         (DataValue::Proportion(p), "denominator") => Scalar::Number(p.denominator()),
+        // Computed, and constrained by archetypes all the same (`lib:A-196`).
+        (DataValue::Quantity(q), "is_integral") => match q.is_integral() {
+            Some(whole) => Scalar::Boolean(whole),
+            None => return Vec::new(),
+        },
+        (DataValue::Proportion(p), "is_integral") => Scalar::Boolean(p.is_integral()),
         // `lib:A-142`: which kind of proportion, and to how many places.
         (DataValue::Proportion(p), "type") => Scalar::Integer(i64::from(p.kind().as_i32())),
         (DataValue::Proportion(p), "precision") => match p.precision() {
@@ -2175,6 +2181,23 @@ mod tests {
                 r#"{"_type":"DV_PROPORTION","numerator":1.0,"denominator":4.0,"type":0}"#,
                 "denominator",
                 "4",
+            ),
+            // `lib:A-196`: computed, and constrained by archetypes.
+            (PROPORTION, "is_integral", "true"),
+            (
+                r#"{"_type":"DV_PROPORTION","numerator":1.5,"denominator":4.0,"type":0}"#,
+                "is_integral",
+                "false",
+            ),
+            (
+                r#"{"_type":"DV_QUANTITY","magnitude":1.0,"units":"mg","precision":0}"#,
+                "is_integral",
+                "true",
+            ),
+            (
+                r#"{"_type":"DV_QUANTITY","magnitude":1.0,"units":"mg"}"#,
+                "is_integral",
+                "",
             ),
             // `lib:A-142`: what was unreachable on six value classes.
             // `lib:A-143`: a quantity's unit system and display name and its

@@ -205,6 +205,65 @@ fn a_choice_that_cannot_be_checked_in_full_is_unchecked() {
     );
 }
 
+/// `A-196`: `EVENT.offset` is a function, and `property` was never in a record.
+/// Neither is missing from one, and neither was looked at.
+#[test]
+fn an_attribute_the_class_does_not_have_is_unchecked() {
+    let quantity = r#"{"_type": "DV_QUANTITY", "magnitude": 1.0, "units": "mg"}"#;
+    let holds = |inner: &str| value(&format!("DV_QUANTITY[id3] matches {{ {inner} }}"), quantity);
+    let unchecked = ["? /items[id2]/value[id3]/property"];
+    for asked in [
+        r#"property matches {"mass"}"#,
+        r#"property existence matches {1} matches {"mass"}"#,
+        "property existence matches {1}",
+    ] {
+        assert_eq!(holds(asked), unchecked, "{asked}");
+    }
+    for nothing in [
+        "property existence matches {0..1}",
+        "property existence matches {0}",
+        // An attribute it has, and leaves out.
+        "precision matches {1}",
+    ] {
+        assert_eq!(holds(nothing), NOTHING, "{nothing}");
+    }
+    assert_eq!(
+        holds("precision existence matches {1} matches {1}"),
+        ["! /items[id2]/value[id3]/precision Existence"]
+    );
+}
+
+/// `A-197`: constraining an optional attribute does not require it.
+#[test]
+fn a_value_written_inline_states_no_count() {
+    let quantity = r#"{"_type": "DV_QUANTITY", "magnitude": 1.0, "units": "mg"}"#;
+    let precise = r#"{"_type": "DV_QUANTITY", "magnitude": 1.0, "units": "mg", "precision": 2}"#;
+    let asked = "DV_QUANTITY[id3] matches { precision matches {1} }";
+    assert_eq!(value(asked, quantity), NOTHING);
+    assert_eq!(
+        value(asked, precise),
+        ["! /items[id2]/value[id3]/precision[Primitive_node_id] C_INTEGER"]
+    );
+    let parsed = parse_definition(asked).unwrap();
+    assert!(parsed.attributes()[0].children()[0].occurrences().is_none());
+}
+
+/// `A-196`: computed from the parts, and constrained like any other attribute.
+#[test]
+fn whether_a_proportion_is_integral_is_checked() {
+    let proportion = |numerator: f64| {
+        format!(
+            r#"{{"_type": "DV_PROPORTION", "numerator": {numerator:?}, "denominator": 4.0, "type": 0}}"#
+        )
+    };
+    let whole = "DV_PROPORTION[id3] matches { is_integral existence matches {1} matches {True} }";
+    assert_eq!(value(whole, &proportion(1.0)), NOTHING);
+    assert_eq!(
+        value(whole, &proportion(1.5)),
+        ["! /items[id2]/value[id3]/is_integral[Primitive_node_id] C_BOOLEAN"]
+    );
+}
+
 /// `A-177`: the root of an archetype carries its identifier, not the slot's code.
 #[test]
 fn an_archetype_in_an_open_slot_is_matched_to_it() {
