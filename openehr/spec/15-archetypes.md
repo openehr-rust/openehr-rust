@@ -20,8 +20,8 @@ and never a pass. A partial constraint engine is still prohibited. What changed
 is that the refusal now lives inside an implementation instead of standing in
 for one.
 
-**42 are implemented, and 13 of the 55 archetype requirements are not**
-(`K15.32`–`K15.55` were each satisfied in the change that added them).
+**43 are implemented, and 13 of the 56 archetype requirements are not**
+(`K15.32`–`K15.56` were each satisfied in the change that added them).
 `K15.1`–`K15.4` — the AOM2 object model — landed as `openehr::am` on
 2026-08-26; `K15.18`–`K15.23` — validating a Reference Model instance against
 an archetype, as a separate verdict from Reference-Model validation, never a
@@ -213,6 +213,13 @@ before the code does.
   is not known, and is reported unchecked. Whether the
   record's root names the archetype it is checked against is left to the caller.
   Added 2026-12-24 (`A-177`, `A-179`, `A-180`).
+- **K15.56** The parameter of a generic type MUST be checked against what the record
+  holds: the bounds of `DV_INTERVAL<DV_COUNT>`, the range of a `REFERENCE_RANGE`,
+  and the data of an `EVENT`, or of each event of a `HISTORY`. A node holding
+  another class breaks `Rm_type_name_matches`, and is not matched to that
+  alternative (`K15.41`). A record does not state the parameter, so an interval
+  with no bounds passes. Any other generic type MUST be reported unchecked
+  (`K15.20`). Added 2026-12-31.
 - **K15.42** **A specialised archetype MUST NOT pass a record by itself.** It
   states only what it changes, so what its parent asks is unknown until the two
   are merged (`K15.11`).
@@ -248,8 +255,7 @@ before the code does.
   what it does not implement by name (`K15.6`, `K15.7`). As of 2026-09-04
   (`A-62`–`A-67`, `A-72`–`A-77`) that is every node kind
   (an ordering marker since `K15.40`; a generic `rm_type_id`,
-  `DV_INTERVAL<DV_COUNT>`, since `A-150`, its parameters carried and reported
-  unchecked), and every
+  `DV_INTERVAL<DV_COUNT>`, since `A-150`), and every
   primitive form but the `+/-` interval spelling
   (an unwrapped *temporal* interval is read since `A-149`), `default_value`, and more than
   one disjoint numeric or temporal range (see the module's own

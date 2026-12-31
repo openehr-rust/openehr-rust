@@ -1110,11 +1110,44 @@ fn settle(
     }
 }
 
-/// Whether `node` is of the named class, or of one that inherits
-/// from it (`K15.41`). Generic parameters are not read (`A-150`).
+/// Whether `node` is of the named class, or of one that inherits from it
+/// (`K15.41`), and holds what the name's parameter says (`K15.56`).
+///
+/// `DV_INTERVAL<DV_COUNT>` is not stated in a record. Its bounds show it, and an
+/// interval with none has nothing that contradicts the parameter. `None` where
+/// this crate does not know which attributes a parameter is about.
+fn is_of_type(named: &str, node: Node<'_>) -> Option<bool> {
+    let Some((class, parameter)) = named.split_once('<') else {
+        return Some(rm_class_conforms_to(node.type_name(), named));
+    };
+    if !rm_class_conforms_to(node.type_name(), class) {
+        return Some(false);
+    }
+    let parameter = parameter.strip_suffix('>')?;
+    if parameter.contains(',') {
+        return None;
+    }
+    let (attributes, held): (&[&str], _) = match class {
+        "DV_INTERVAL" => (&["lower", "upper"], parameter.to_owned()),
+        "REFERENCE_RANGE" => (&["range"], format!("DV_INTERVAL<{parameter}>")),
+        "HISTORY" => (&["events"], format!("EVENT<{parameter}>")),
+        "EVENT" | "POINT_EVENT" | "INTERVAL_EVENT" => (&["data"], parameter.to_owned()),
+        _ => return None,
+    };
+    let answers: Vec<_> = attributes
+        .iter()
+        .flat_map(|attribute| node.children(attribute))
+        .map(|child| is_of_type(&held, child))
+        .collect();
+    if answers.contains(&Some(false)) {
+        return Some(false);
+    }
+    (!answers.contains(&None)).then_some(true)
+}
+
+/// Whether `node` may be of the named type: it is not shown to be of another.
 fn allows_class(named: &str, node: Node<'_>) -> bool {
-    let class = named.split_once('<').map_or(named, |(class, _)| class);
-    rm_class_conforms_to(node.type_name(), class)
+    is_of_type(named, node) != Some(false)
 }
 
 /// Decides which alternative one member of a record is, and checks it.
@@ -1316,19 +1349,17 @@ fn class_matches(
     path: &str,
     ctx: &mut Ctx<'_>,
 ) -> bool {
-    // A-150: the class is checked but its generic parameters are not.
-    if !allows_class(class, node) {
-        ctx.violation(archetype_id, path, "Rm_type_name_matches");
-        return false;
-    }
-    if class.contains('<') {
-        ctx.unchecked_detail(
+    match is_of_type(class, node) {
+        Some(true) => {}
+        Some(false) => ctx.violation(archetype_id, path, "Rm_type_name_matches"),
+        // A-150: the class is right, and what its parameters are about is not known.
+        None => ctx.unchecked_detail(
             path,
-            "generic type parameters are carried but not checked against the data",
+            "what this type's parameters say of the data is not known",
             class,
-        );
+        ),
     }
-    true
+    allows_class(class, node)
 }
 
 /// An `ARCHETYPE_SLOT`: whether the archetype the record puts here may fill it
@@ -2983,12 +3014,108 @@ mod tests {
         assert!(report.unchecked().is_empty());
     }
 
-    /// `A-150`: a generic constraint type is matched on its class, and its
-    /// parameters are reported unchecked, never passed silently. The class
+    /// `K15.56`: what a record holds shows what a generic type's parameter is.
+    #[test]
+    fn a_generic_types_parameter_is_checked_against_what_the_record_holds() {
+        fn read<T: serde::de::DeserializeOwned>(json: &str) -> T {
+            serde_json::from_str(json).unwrap()
+        }
+        const NAMED: &str = r#""name": {"value": "x"}, "archetype_node_id": "id9""#;
+        const COUNT: &str = r#"{"_type": "DV_COUNT", "magnitude": 1}"#;
+        let interval = |bounds: &str| read(&format!(r#"{{"_type": "DV_INTERVAL", {bounds}}}"#));
+        let from: DataValue = interval(&format!(
+            r#""lower": {COUNT}, "lower_included": true, "lower_unbounded": false, "upper_unbounded": true"#
+        ));
+        let upto: DataValue = interval(&format!(
+            r#""upper": {COUNT}, "upper_included": true, "lower_unbounded": true, "upper_unbounded": false"#
+        ));
+        let open: DataValue = interval(r#""lower_unbounded": true, "upper_unbounded": true"#);
+        let count: DataValue = read(COUNT);
+        let range: crate::rm::data_types::ReferenceRange = read(&format!(
+            r#"{{"meaning": {{"value": "normal"}}, "range": {}}}"#,
+            serde_json::to_string(&from).unwrap()
+        ));
+        let time = r#"{"value": "2024-06-15T10:00:00"}"#;
+        let event = format!(
+            r#"{{"_type": "POINT_EVENT", {NAMED}, "time": {time},
+                "data": {{"_type": "ITEM_LIST", {NAMED}}}}}"#
+        );
+        let history: crate::rm::data_structures::History = read(&format!(
+            r#"{{"_type": "HISTORY", {NAMED}, "origin": {time}, "events": [{event}]}}"#
+        ));
+        let event = &history.events()[0];
+        for (named, node, expected) in [
+            ("DV_INTERVAL", Node::DataValue(&from), Some(true)),
+            ("DV_INTERVAL<DV_COUNT>", Node::DataValue(&from), Some(true)),
+            ("DV_INTERVAL<DV_COUNT>", Node::DataValue(&upto), Some(true)),
+            (
+                "DV_INTERVAL<DV_ORDERED>",
+                Node::DataValue(&from),
+                Some(true),
+            ),
+            (
+                "DV_INTERVAL<DV_QUANTITY>",
+                Node::DataValue(&from),
+                Some(false),
+            ),
+            (
+                "DV_INTERVAL<DV_QUANTITY>",
+                Node::DataValue(&upto),
+                Some(false),
+            ),
+            (
+                "DV_INTERVAL<DV_QUANTITY>",
+                Node::DataValue(&open),
+                Some(true),
+            ),
+            (
+                "DV_INTERVAL<DV_COUNT>",
+                Node::DataValue(&count),
+                Some(false),
+            ),
+            (
+                "DV_INTERVAL<DV_COUNT, DV_DATE>",
+                Node::DataValue(&from),
+                None,
+            ),
+            (
+                "DV_INTERVAL<DV_COUNT<DV_DATE>>",
+                Node::DataValue(&from),
+                None,
+            ),
+            ("DV_INTERVAL<DV_COUNT", Node::DataValue(&from), None),
+            ("DV_COUNT<DV_DATE>", Node::DataValue(&count), None),
+            (
+                "REFERENCE_RANGE<DV_COUNT>",
+                Node::ReferenceRange(&range),
+                Some(true),
+            ),
+            (
+                "REFERENCE_RANGE<DV_DATE>",
+                Node::ReferenceRange(&range),
+                Some(false),
+            ),
+            ("HISTORY<ITEM_LIST>", Node::History(&history), Some(true)),
+            (
+                "HISTORY<ITEM_STRUCTURE>",
+                Node::History(&history),
+                Some(true),
+            ),
+            ("HISTORY<ITEM_TREE>", Node::History(&history), Some(false)),
+            ("EVENT<ITEM_LIST>", Node::Event(event), Some(true)),
+            ("POINT_EVENT<ITEM_TREE>", Node::Event(event), Some(false)),
+            ("INTERVAL_EVENT<ITEM_LIST>", Node::Event(event), Some(false)),
+        ] {
+            assert_eq!(is_of_type(named, node), expected, "{named}");
+        }
+    }
+
+    /// `A-150`: a generic constraint type is matched on its class, and parameters
+    /// that mean nothing here are reported unchecked, never passed silently. The class
     /// itself is still checked: another class with the same parameters is a
     /// violation.
     #[test]
-    fn a_generic_constraint_type_matches_its_class_and_reports_its_parameters() {
+    fn a_generic_type_with_unknown_parameters_is_unchecked() {
         let generic = |rm_type: &str| {
             CObject::Complex(
                 CComplexObject::new(
