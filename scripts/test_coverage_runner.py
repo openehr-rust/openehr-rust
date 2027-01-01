@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -70,6 +71,26 @@ class CoverageRunner(unittest.TestCase):
                     self.assertEqual(name, "openehr")
                     self.assertNotIn("Traceback", text)
             self.assertEqual(names, {"openehr", "openehr-aql"})
+
+
+class CoverageMessage(unittest.TestCase):
+    def test_an_unreached_function_is_named(self):
+        """A count alone cannot be looked up once the run is gone."""
+        with tempfile.TemporaryDirectory() as directory:
+            source = ROOT / "openehr-json" / "src" / "lib.rs"
+            lcov = Path(directory) / "x.lcov"
+            lcov.write_text(f"SF:{source}\nFN:1,ran\nFN:1,ran_copy\nFN:2,raced\n"
+                            "FNDA:3,ran\nFNDA:0,ran_copy\nFNDA:0,raced\n"
+                            "DA:1,1\nFNF:2\nFNH:1\nend_of_record\n")
+            result = subprocess.run(
+                [sys.executable, "scripts/check-coverage.py",
+                 "--workspace", "openehr-json", "--lcov", str(lcov)],
+                cwd=ROOT, text=True, capture_output=True,
+            )
+            self.assertEqual(result.returncode, 1, result)
+            self.assertIn("1/2 functions", result.stderr)
+            self.assertIn("lib.rs:2: function never ran", result.stderr)
+            self.assertNotIn("lib.rs:1:", result.stderr)
 
 
 if __name__ == "__main__":

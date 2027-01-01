@@ -90,6 +90,12 @@ def main() -> None:
     line_hits: dict[tuple[Path, int], int] = {}
     functions_found = 0
     functions_hit = 0
+    # Named so that a failure says which, not only how many: a function reached
+    # by timing is gone by the next run, and a count cannot be looked up.
+    # A function has one record for each copy the compiler made, so it was
+    # reached if any copy at its line ran.
+    starts: dict[tuple[Path, str], int] = {}
+    entries: dict[tuple[Path, int], int] = {}
     source: Path | None = None
     own_src = (ROOT / args.workspace / "src").resolve()
     in_scope = False
@@ -109,6 +115,13 @@ def main() -> None:
             line_text, hits_text, *_ = raw[3:].split(",")
             key = (source, int(line_text))
             line_hits[key] = max(line_hits.get(key, 0), int(hits_text))
+        elif raw.startswith("FN:"):
+            line_text, name = raw[3:].split(",", 1)
+            starts[(source, name)] = int(line_text)
+        elif raw.startswith("FNDA:"):
+            hits_text, name = raw[5:].split(",", 1)
+            key = (source, starts[(source, name)])
+            entries[key] = max(entries.get(key, 0), int(hits_text))
         elif raw.startswith("FNF:"):
             functions_found += int(raw[4:])
         elif raw.startswith("FNH:"):
@@ -125,6 +138,11 @@ def main() -> None:
         rendered = "\n".join(f"  {path}:{line}" for path, line in sorted(stale))
         raise SystemExit(f"stale coverage exclusions (remove them):\n{rendered}")
     functions_missed = functions_found - functions_hit
+    unreached = "".join(
+        f"\n  {path}:{line}: function never ran"
+        for (path, line), hits in sorted(entries.items())
+        if hits == 0
+    )
     allowance = floor(args.workspace)
     if allowance is not None:
         max_lines, max_functions = allowance
@@ -133,7 +151,7 @@ def main() -> None:
             raise SystemExit(
                 f"{args.workspace} fell below its coverage floor: "
                 f"{len(unregistered)} uncovered lines (floor {max_lines}), "
-                f"{functions_missed} uncovered functions (floor {max_functions}):\n{rendered}"
+                f"{functions_missed} uncovered functions (floor {max_functions}):\n{rendered}{unreached}"
             )
         if len(unregistered) < max_lines or functions_missed < max_functions:
             raise SystemExit(
@@ -153,6 +171,7 @@ def main() -> None:
     if functions_hit != functions_found:
         raise SystemExit(
             f"function coverage is incomplete: {functions_hit}/{functions_found} functions"
+            f"{unreached}"
         )
 
     executable = len(line_hits) - len(allowed)
