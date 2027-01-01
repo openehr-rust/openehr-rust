@@ -248,6 +248,36 @@ reported 89 of 89 acknowledged commits lost.
 system keeps what a killed process wrote; PostgreSQL; more than one server on a
 file. It is run by hand, not by CI.
 
+## Run 6 — 2027-01-01: two servers on one file, and mutated requests
+
+At `main` `f503ad7`, macOS arm64, a debug build of `openehr-server` on a new
+SQLite file. [`scripts/server-test.sh`](../scripts/server-test.sh) runs both.
+
+**`race-test`.** Two server processes on one file. In each of 150 rounds, eight
+clients, four to each server, amend one composition from the same predecessor at
+once.
+
+| Rounds with exactly one winner | Losers told `412` | Losers told `409` | Other answers | Chains that did not verify |
+| ---: | ---: | ---: | ---: | ---: |
+| 150 of 150 | 925 | 125 | 0 | 0 |
+
+A `409` is a writer that passed the `If-Match` check and was then refused by the
+store, so the two processes did reach the store together. With each client
+creating its own composition instead, the test reported eight winners and failed.
+
+**`http-fuzz`.** Mutated ids, query parameters, headers and bodies sent to every
+route, three seeds.
+
+| Requests | `5xx` other than `501` | Dropped connections | Panics |
+| ---: | ---: | ---: | ---: |
+| 193,894 | 0 | 0 | 0 |
+
+With every stored document overwritten, it reported `500`s and failed.
+
+**Not shown:** PostgreSQL; servers on different machines or a network file system;
+that an answer other than `5xx` was the right one. The fuzzer is random, not
+coverage-guided, and no template was configured. Neither test is run by CI.
+
 ## Candidates for the next run
 
 In the order a fix would unblock them:
