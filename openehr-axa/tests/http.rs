@@ -1871,6 +1871,8 @@ enum Kind {
     Exempt(&'static str),
 }
 
+// A table, one entry for each route.
+#[allow(clippy::too_many_lines)]
 fn route_classification() -> Vec<(&'static str, &'static str, Kind)> {
     use Kind::{Exempt, Records};
     vec![
@@ -1964,6 +1966,41 @@ fn route_classification() -> Vec<(&'static str, &'static str, Kind)> {
             "GET",
             "/openehr/v1/ehr/{ehr_id}/composition/{uid}/version/{version_uid}",
             Records("vread"),
+        ),
+        (
+            "GET",
+            "/openehr/v1/ehr/{ehr_id}/versioned_composition/{uid}",
+            Records("versioned_composition"),
+        ),
+        (
+            "GET",
+            "/openehr/v1/ehr/{ehr_id}/versioned_composition/{uid}/revision_history",
+            Records("versioned_composition_history"),
+        ),
+        (
+            "GET",
+            "/openehr/v1/ehr/{ehr_id}/versioned_composition/{uid}/version",
+            Records("versioned_composition_version_at_time"),
+        ),
+        (
+            "GET",
+            "/openehr/v1/ehr/{ehr_id}/versioned_composition/{uid}/version/{version_uid}",
+            Records("versioned_composition_version"),
+        ),
+        (
+            "GET",
+            "/openehr/v1/ehr/{ehr_id}/versioned_ehr_status",
+            Records("versioned_ehr_status"),
+        ),
+        (
+            "GET",
+            "/openehr/v1/ehr/{ehr_id}/versioned_ehr_status/version",
+            Records("versioned_ehr_status_version_at_time"),
+        ),
+        (
+            "GET",
+            "/openehr/v1/ehr/{ehr_id}/versioned_ehr_status/version/{version_uid}",
+            Records("versioned_ehr_status_version"),
         ),
         ("POST", "/openehr/v1/query/aql", Records("query")),
     ]
@@ -2839,7 +2876,7 @@ async fn every_clinical_route_refuses_what_the_grants_do_not_cover() {
         }
     }
     assert_eq!(
-        checked, 15,
+        checked, 22,
         "every clinical route in route_classification is checked"
     );
 }
@@ -4740,4 +4777,184 @@ async fn adding_a_template_is_recorded_before_it_is_kept() {
     assert_eq!(names(&folder).len(), 2);
     std::fs::remove_dir_all(folder).expect("removed");
     let _ = std::fs::remove_file(path);
+}
+
+// --- versioned objects (`db:S1.29`) ------------------------------------------
+
+impl Served {
+    /// A `GET` under this record that must answer `200`, as JSON.
+    async fn json_of(&self, path: &str) -> serde_json::Value {
+        let uri = format!("/openehr/v1/ehr/{}/{path}", self.ehr_id);
+        let (status, body, _) = self.get(&uri).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
+        serde_json::from_str(&body).expect("json")
+    }
+}
+
+fn committed(version: &Version<Composition>) -> serde_json::Value {
+    serde_json::to_value(openehr_store::conformance::in_contribution(
+        version,
+        CONTRIBUTION,
+    ))
+    .expect("json")
+}
+
+#[tokio::test]
+async fn a_composition_is_read_as_a_versioned_object_and_its_versions() {
+    let served = Served::new();
+    let object = served
+        .json_of(&format!("versioned_composition/{GONE}"))
+        .await;
+    let first = committed(&version(GONE, 1, None, false));
+    assert_eq!(
+        object,
+        serde_json::json!({
+            "_type": "VERSIONED_COMPOSITION",
+            "uid": {"_type": "HIER_OBJECT_ID", "value": GONE},
+            "owner_id": {
+                "id": {"_type": "HIER_OBJECT_ID", "value": served.ehr_id()},
+                "namespace": "local",
+                "type": "EHR",
+            },
+            "time_created": first["commit_audit"]["time_committed"],
+        })
+    );
+
+    let history = served
+        .json_of(&format!("versioned_composition/{GONE}/revision_history"))
+        .await;
+    let items = history["items"].as_array().expect("items");
+    assert_eq!(items.len(), 2, "{history}");
+    assert_eq!(
+        items[0]["version_id"]["value"],
+        format!("{GONE}::{SYSTEM}::1")
+    );
+
+    // A version says which it is, and where its content is served.
+    let uid = format!("{LIVE}::{SYSTEM}::1");
+    served
+        .assert_version_headers(
+            &format!("versioned_composition/{LIVE}/version/{uid}"),
+            &format!("composition/{uid}"),
+            &uid,
+        )
+        .await;
+
+    // What was committed is what is read, attribute for attribute.
+    let versions = format!("versioned_composition/{GONE}/version");
+    let named = served
+        .json_of(&format!("{versions}/{GONE}::{SYSTEM}::1"))
+        .await;
+    assert_eq!(named, first);
+    // A deletion is a version, with no content. It is the latest.
+    let latest = served.json_of(&versions).await;
+    assert_eq!(latest, committed(&version(GONE, 2, Some(1), true)));
+    assert!(latest.get("data").is_none(), "{latest}");
+    let time = first["commit_audit"]["time_committed"]["value"]
+        .as_str()
+        .expect("time");
+    let then = served
+        .json_of(&format!("{versions}?version_at_time={time}"))
+        .await;
+    assert_eq!(then["commit_audit"]["time_committed"]["value"], time);
+}
+
+#[tokio::test]
+async fn an_ehr_status_is_read_as_a_versioned_object_and_its_versions() {
+    let served = Served::with_ehr_status(true);
+    let object = served.json_of("versioned_ehr_status").await;
+    assert_eq!(object["_type"], "VERSIONED_EHR_STATUS");
+
+    let committed = serde_json::to_value(openehr_store::conformance::in_contribution(
+        &conformance::sample_ehr_status_version(1, None, 30, true),
+        CONTRIBUTION,
+    ))
+    .expect("json");
+    assert_eq!(object["uid"]["value"], uid_container(&committed));
+    let latest = served.json_of("versioned_ehr_status/version").await;
+    assert_eq!(latest, committed);
+    let uid = committed["uid"]["value"].as_str().expect("uid");
+    let named = served
+        .json_of(&format!("versioned_ehr_status/version/{uid}"))
+        .await;
+    assert_eq!(named, committed);
+    served
+        .assert_version_headers(
+            "versioned_ehr_status/version",
+            &format!("ehr_status/{uid}"),
+            uid,
+        )
+        .await;
+}
+
+impl Served {
+    /// The `ETag` and `Location` of a version read.
+    async fn assert_version_headers(&self, path: &str, location: &str, uid: &str) {
+        let ehr = self.ehr_id();
+        let request = Request::builder()
+            .uri(format!("/openehr/v1/ehr/{ehr}/{path}"))
+            .header(header::AUTHORIZATION, &self.authorization)
+            .body(Body::empty())
+            .expect("request");
+        let response = self
+            .router
+            .clone()
+            .oneshot(request)
+            .await
+            .expect("infallible");
+        assert_eq!(response.headers()[header::ETAG], format!("W/\"{uid}\""));
+        assert_eq!(
+            response.headers()[header::LOCATION],
+            format!("/openehr/v1/ehr/{ehr}/{location}")
+        );
+    }
+}
+
+/// The container part of a version's `uid`.
+fn uid_container(version: &serde_json::Value) -> serde_json::Value {
+    let uid = version["uid"]["value"].as_str().expect("uid");
+    uid.split("::").next().expect("object id").into()
+}
+
+#[tokio::test]
+async fn a_versioned_read_answers_only_for_what_the_path_names() {
+    let served = Served::with_ehr_status(true);
+    let absent = "9A0B1C2D-3E4F-4A5B-8C6D-7E8F9A0B1C2D";
+    let status = served.json_of("versioned_ehr_status").await;
+    let status = status["uid"]["value"].as_str().expect("uid").to_owned();
+    for path in [
+        format!("versioned_composition/{absent}"),
+        format!("versioned_composition/{absent}/revision_history"),
+        format!("versioned_composition/{absent}/version"),
+        // A status is not a composition.
+        format!("versioned_composition/{status}"),
+        format!("versioned_composition/{status}/version"),
+        // A version of another container than the path names.
+        format!("versioned_composition/{LIVE}/version/{GONE}::{SYSTEM}::1"),
+        format!("versioned_composition/{LIVE}/version/{LIVE}::{SYSTEM}::9"),
+        format!("versioned_composition/{LIVE}/version?version_at_time=1999-01-01T00:00:00Z"),
+        format!("versioned_ehr_status/version/{LIVE}::{SYSTEM}::1"),
+    ] {
+        let uri = format!("/openehr/v1/ehr/{}/{path}", served.ehr_id());
+        let (code, body, _) = served.get(&uri).await;
+        assert_eq!(code, StatusCode::NOT_FOUND, "{path}: {body}");
+        assert!(!body.contains("Encounter"), "{path}: {body}");
+    }
+    for path in [
+        "versioned_composition/not%20an%20id".to_owned(),
+        format!("versioned_composition/{LIVE}/version/nonsense"),
+        format!("versioned_composition/{LIVE}/version?version_at_time=noon"),
+    ] {
+        let uri = format!("/openehr/v1/ehr/{}/{path}", served.ehr_id());
+        let (code, body, _) = served.get(&uri).await;
+        assert_eq!(code, StatusCode::BAD_REQUEST, "{path}: {body}");
+    }
+
+    // A record with no status has no versioned one.
+    let bare = Served::new();
+    for path in ["versioned_ehr_status", "versioned_ehr_status/version"] {
+        let uri = format!("/openehr/v1/ehr/{}/{path}", bare.ehr_id());
+        let (code, body, _) = bare.get(&uri).await;
+        assert_eq!(code, StatusCode::NOT_FOUND, "{path}: {body}");
+    }
 }

@@ -823,7 +823,15 @@ an external system is listed separately below.
       `agents/conformance.md`, the CI `claims` job's guard, `spec/audit.md`
       and `spec/databases/audit.md`'s dated corrections, `CHANGELOG.md`,
       `RFC.md`, `COMPARISONS.md`, and the outreach draft/index.
-- [ ] **ITS-REST completeness, and say which release.** State the ITS-REST
+- [ ] **ITS-REST completeness, and say which release.** *Compared with the
+      specification on 2027-01-01 (`ITS-REST` `72a5750`).* Done since the notes
+      below were written: `EHR_STATUS`, `POST /ehr`, `/query/aql`, the OPT 1.4
+      definition routes, and `versioned_composition` and `versioned_ehr_status`.
+      Of the `EHR`, `Definition` and `Query` APIs, not served: `GET /ehr` by
+      subject, `directory`, `GET contribution` (the `Store` has no read for one),
+      item tags, ADL 2 templates, example compositions and stored queries.
+      `DELETE` answers `501`, and `/composition` has this crate's own shapes.
+      State the ITS-REST
       version `openehr-axa` targets and its base path (`/openehr/v1` here;
       `/rest/openehr/v1` is what tooling expects — thread #21 had to add a
       per-server URL scheme). Add `EHR_STATUS`, `VERSIONED_COMPOSITION`

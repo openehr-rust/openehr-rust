@@ -268,6 +268,8 @@ fn add_routes(base: AppRoutes) -> AppRoutes {
         .add_route(controllers_routes::ehr())
         .add_route(controllers_routes::ehr_status())
         .add_route(controllers_routes::versioned_ehr_status())
+        .add_route(controllers_routes::versioned_ehr_status_versions())
+        .add_route(controllers_routes::versioned_composition())
         .add_route(controllers_routes::contribution())
         .add_route(controllers_routes::composition())
         .add_route(controllers_routes::query())
@@ -521,6 +523,12 @@ mod controllers_routes {
     }
     pub fn versioned_ehr_status() -> Routes {
         crate::controllers::ehr_status::versioned_routes()
+    }
+    pub fn versioned_ehr_status_versions() -> Routes {
+        crate::controllers::versioned::ehr_status_routes()
+    }
+    pub fn versioned_composition() -> Routes {
+        crate::controllers::versioned::composition_routes()
     }
     pub fn composition() -> Routes {
         crate::controllers::composition::routes()
