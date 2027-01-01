@@ -34,5 +34,6 @@ mod opt14_corpus;
 mod properties;
 mod range_position;
 mod readme;
+mod subclass_slots;
 mod validation_reach;
 mod workflow_paths;

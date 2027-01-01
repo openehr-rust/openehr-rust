@@ -174,6 +174,46 @@ pub(crate) fn unique_object<'de, D: Deserializer<'de>>(
     }
 }
 
+// A class may be declared where a subclass of it is legal: `ReferenceRange.meaning`
+// is a `DV_TEXT` and a document may hold a `DV_CODED_TEXT` there. This crate
+// types such a slot as the parent, which has nowhere to keep what the subclass
+// adds, and `J9.9` lets a reader ignore a member it does not know, so the code
+// of a coded meaning was read and thrown away (`A-202`). Each marker below is a
+// member the parent must not be given. It is refused by name and never quoted.
+macro_rules! refused_member {
+    ($name:ident, $message:literal) => {
+        #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+        pub(crate) struct $name;
+
+        impl<'de> ::serde::Deserialize<'de> for $name {
+            fn deserialize<D: ::serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                // `null` is the same as absent, as everywhere else.
+                match Option::<::serde::de::IgnoredAny>::deserialize(d)? {
+                    None => Ok(Self),
+                    Some(_) => Err(::serde::de::Error::custom($message)),
+                }
+            }
+        }
+    };
+}
+
+refused_member!(
+    NoCode,
+    "defining_code is given where only a DV_TEXT can be held, so a DV_CODED_TEXT would lose its code"
+);
+refused_member!(
+    NoRelationship,
+    "relationship is given where only a PARTY_IDENTIFIED can be held, so a PARTY_RELATED would lose it"
+);
+refused_member!(
+    NoAttestation,
+    "a member of ATTESTATION is given where only an AUDIT_DETAILS can be held, so it would be lost"
+);
+refused_member!(
+    NoPath,
+    "path is given where only an OBJECT_REF can be held, so a LOCATABLE_REF would lose it"
+);
+
 /// Serialize/deserialize a type as a bare JSON string via `Display`/`FromStr`.
 #[doc(hidden)]
 #[macro_export]

@@ -15,13 +15,15 @@ implements it and the test that exercises it; the specification sources
 re-fetched from `specifications.openehr.org` and `openEHR/specifications-TERM`;
 `cargo clippy --all-targets` and `cargo test` run clean.
 
-**200 findings, 200 in the table below: 32 High, 101 Medium, 67 Low. 192 fixed or
-classified, 8 open.** These counts are checked against the table by CI
+**202 findings, 202 in the table below: 33 High, 101 Medium, 68 Low. 193 fixed or
+classified, 9 open.** These counts are checked against the table by CI
 (`claims` / *the audit summary counts itself correctly*) — if this paragraph
 and the table disagree, the table is correct (`W0.3`: never claim more than is
-verified), and the check should have failed. Every one of the 8 open findings
+verified), and the check should have failed. Every one of the 9 open findings
 is open by a stated reason rather than by omission — **A-40** is the largest,
-a specification section in force and partly built — **A-87**
+a specification section in force and partly built — **A-203**
+is an `EHR` without the reference lists its schema expects, open until a store can
+say what a record holds — **A-87**
 is a decode that names the record subject for an untyped party, open pending
 a decision on the library's inference rule — **A-151** reports a zero period
 under openEHR's `Periodic_validity`, which a zero period does not break, open
@@ -295,6 +297,8 @@ in the documentation, which is the class this register most exists to catch.
 | A-199 | Medium | `am::parse_definition` gave a primitive with no constraint a `C_BOOLEAN`, whatever its type: under `String[id3]` every valid text was a `Primitive_kind_mismatch`. Present in 0.21.0. It also refused `matches {*}`, which ADL 2 recommends that parsers accept, and `∈`, one of the three spellings of `matches`. The texts here called the first of these refusals correct, after a check of the grammar and not of the specification's words. Found 2026-12-31 while making `matches {*}` readable. No file in openEHR's archetype library has such a primitive. | **fixed** 2026-12-31: `K15.54`. 43 more definitions of the library parse (corpus run 26) |
 | A-200 | High | A short archetype could take all memory, or days. Where a `use_node` was written out, two references to a node that itself has two doubled the result at every step: 16 such nodes gave `am::flatten` 25 MB in 0.21.0, and 18 gave `am::expand_template`, then unpublished, 198 MB. A long chain of them was written out as deep as it went. A record was checked against each alternative of each alternative, so an archetype that refers to itself twice under one code cost twice as much for each level of the record. `K15.34` bounded the parser only. Archetypes and records can come from outside. Found 2026-12-31 by reading `am::template` and measuring. | **fixed** 2026-12-31, released in `openehr` 0.22.0 ([`GHSA-xwgc-69hc-425q`](https://github.com/openehr-rust/openehr-rust/security/advisories/GHSA-xwgc-69hc-425q)): `K15.34` bounds all three. `tests/archetype_bounds.rs`. An alternative that was not decided is no longer counted as missing when the member fits another |
 | A-201 | High | `am::parse_rules` bounded its own recursion and not the tree it built, though `K15.50` says nesting is bounded to 64. A chain such as `1 + 1 + …` with 100,000 operators was read, and writing the result as JSON overflowed the stack, which ends the process. `$x: A<A<…` overflowed it while reading. `parse_rules` was first published, fixed, in `openehr` 0.22.0. Found 2026-12-31 by reading `am::rules` after a mutation run, and by running both. | **fixed** 2026-12-31: `built` checks the height of each tree, and a type's parameters are counted. The lexer holds the text still to be read and no position, so its loops end. Compared with the old parser over 3,000,000 random inputs, the only difference is that a missing `)` or `>` is reported where it is missing |
+| A-202 | High | A document could hold a subclass where this crate holds the parent, and what the subclass added was read and dropped in silence: the code of a `DV_CODED_TEXT` in `REFERENCE_RANGE.meaning` or `DV_PARAGRAPH.items`, the `relationship` of a `PARTY_RELATED` health care facility or provider location, the `reason` and `proof` of an `ATTESTATION` given as a `commit_audit`, and the `path` of a `LOCATABLE_REF` in a folder, which was written back still declaring itself a `LOCATABLE_REF`. A record committed after such a read does not hold them. `A-101`'s check builds each class in its own place and never a subclass in its parent's. Found 2027-01-01 by building documents from openEHR's ITS-JSON schemas for RM 1.1.0 and reading them. | **fixed** 2027-01-01 (`J9.18`): each is refused, naming the attribute. Not released. Carrying them instead is not done |
+| A-203 | Low | `EHR.contributions` is mandatory in openEHR's ITS-JSON schema for RM 1.1.0, and `J9.11` omits an empty list, so an `EHR` with none does not validate. The service's `GET /ehr` lists no contributions or compositions whatever the record holds, since a store keeps no reference lists on the `EHR`. Found 2027-01-01 by validating the service's responses against the schemas. | **open**: writing `[]` would be right for an `EHR` that has none and would claim the same of every record the service serves. It needs the store to say which contributions a record has |
 
 
 ---

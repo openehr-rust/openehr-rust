@@ -9,6 +9,7 @@
 //! trying each in turn.
 
 use crate::base::object_id::{ObjectId, UidBasedId};
+use crate::base::serde_support::NoPath;
 use crate::error::ParseError;
 use core::fmt;
 use serde::{Deserialize, Serialize};
@@ -489,6 +490,11 @@ struct ObjectRefWire {
     #[serde(rename = "type")]
     type_name: String,
     id: ObjectId,
+    // What a `LOCATABLE_REF` adds. An `ObjectRef` keeps the declared `_type`, so
+    // without this one was written back as a `LOCATABLE_REF` with no path.
+    #[serde(rename = "path", default)]
+    #[allow(dead_code)]
+    no_path: NoPath,
 }
 
 impl TryFrom<ObjectRefWire> for ObjectRef {

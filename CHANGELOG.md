@@ -7,6 +7,13 @@ together.
 
 ## Unreleased
 
+**Documents 0.22.0 read are now refused** (`lib:J9.18`, `lib:A-202`). Each lost
+data when it was read: a `DV_CODED_TEXT` where only a `DV_TEXT` can be held lost
+its code, a `PARTY_RELATED` where only a `PARTY_IDENTIFIED` can lost its
+relationship, an `ATTESTATION` given as an `AUDIT_DETAILS` lost its reason and
+proof, and a `LOCATABLE_REF` given as an `OBJECT_REF` lost its path. The error
+names the attribute. Anything already stored after such a read does not hold it.
+
 - `openehr-axa` takes an OPT 1.4 template over HTTP, at ITS-REST's
   `POST definition/template/adl1.4`, from a token whose `openehr_templates` claim
   lists `add` (`db:S1.28`, `db:PR12.28`). It writes it into the `OPENEHR_TEMPLATES`

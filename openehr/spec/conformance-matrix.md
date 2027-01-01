@@ -32,7 +32,7 @@ Doctests count as tests: they compile and run in CI (`T13.8`).
 ## Totals
 
 Counted mechanically from the tables below, with every requirement id in
-`spec/*.md` checked to appear exactly once — **416 ids, 416 covered, none
+`spec/*.md` checked to appear exactly once — **417 ids, 417 covered, none
 missing**. CI checks this sentence and the newest column of the status table
 against the rows (`A-117`).
 
@@ -94,11 +94,11 @@ with `A-133` and `A-134`: 377 ids, 302 **•**; then `L10.24`, with `A-135`: 378
 `A-139`: 382 ids, 307 **•**; then `Q12.7h`, with `A-140`: 383 ids, 308 **•**; then `Q12.7i`, with
 `A-141`: 384 ids, 309 **•**; then `Q12.7j`, with `A-142`: 385 ids, 310 **•**; then `Q12.7k`, with
 `A-143`: 386 ids, 311 **•**; then `Q12.7l`, with `A-144`: 387 ids, 312 **•**; then `Q12.7m`, with
-`A-146`: 388 ids, 313 **•**; then `Q12.9f`, with `A-154`: 389 ids, 314 **•**; then `Q12.9g` and `Q12.9h`, the `VERSION` class and root predicates: 391 ids, 316 **•**; then `Q12.9i`, with `A-157`: 392 ids, 317 **•**; then `Q12.9j`, with `A-163`: 393 ids, 318 **•**; then `K15.35` and `K15.36`, with `A-170`–`A-172`, 2026-12-24: 396 ids, 321 **•**; then `K15.37`: 397 ids, 322 **•**; then `K15.38`, with `A-173`–`A-176`: 398 ids, 323 **•**; then `K15.39`: 399 ids, 324 **•**; then `K15.40`: 400 ids, 325 **•**; then `K15.41` and `K15.42`, with `A-177`–`A-180`: 402 ids, 327 **•**; then `K15.43`, with `K15.12` and `K15.13`: 403 ids, 330 **•**; then `K15.44`, with `A-183`: 404 ids, 331 **•**; then `K15.45` and `K15.46`, with `A-184`: 406 ids, 333 **•**. On 2026-12-29 `K15.47` brought the totals to 407 ids and 334 **•**. On 2026-12-30 `K15.48`–`K15.53` did to 413 ids and 340 **•**, and this section was left at the old numbers until CI refused them. On 2026-12-31 `K15.54`, with `A-199`, did to 414 ids and 341 **•**, and `K15.55` and `K15.56` to 416 and 343.
+`A-146`: 388 ids, 313 **•**; then `Q12.9f`, with `A-154`: 389 ids, 314 **•**; then `Q12.9g` and `Q12.9h`, the `VERSION` class and root predicates: 391 ids, 316 **•**; then `Q12.9i`, with `A-157`: 392 ids, 317 **•**; then `Q12.9j`, with `A-163`: 393 ids, 318 **•**; then `K15.35` and `K15.36`, with `A-170`–`A-172`, 2026-12-24: 396 ids, 321 **•**; then `K15.37`: 397 ids, 322 **•**; then `K15.38`, with `A-173`–`A-176`: 398 ids, 323 **•**; then `K15.39`: 399 ids, 324 **•**; then `K15.40`: 400 ids, 325 **•**; then `K15.41` and `K15.42`, with `A-177`–`A-180`: 402 ids, 327 **•**; then `K15.43`, with `K15.12` and `K15.13`: 403 ids, 330 **•**; then `K15.44`, with `A-183`: 404 ids, 331 **•**; then `K15.45` and `K15.46`, with `A-184`: 406 ids, 333 **•**. On 2026-12-29 `K15.47` brought the totals to 407 ids and 334 **•**. On 2026-12-30 `K15.48`–`K15.53` did to 413 ids and 340 **•**, and this section was left at the old numbers until CI refused them. On 2026-12-31 `K15.54`, with `A-199`, did to 414 ids and 341 **•**, and `K15.55` and `K15.56` to 416 and 343. `J9.18`, with `A-202`, 2027-01-01: 417 ids, 344 **•**.
 
 | Status | 2026-12-31 | 2026-12-12 | 2026-09-03 | 2026-08-30 | 2026-08-26 | 2026-07-31 |
 | --- | --- | --- | --- | --- | --- | --- |
-| • verified | 343 | 288 | 271 | 268 | 258 | 175 |
+| • verified | 344 | 288 | 271 | 268 | 258 | 175 |
 | doc | 33 | 33 | 33 | 33 | 33 | 30 |
 | **spec** — in force, unimplemented | 14 | 16 | 16 | 18 | 28 | — |
 | type | 13 | 13 | 13 | 13 | 13 | — |
@@ -106,7 +106,7 @@ with `A-133` and `A-134`: 377 ids, 302 **•**; then `L10.24`, with `A-135`: 378
 | ? implemented, untested | 3 | 3 | 3 | 3 | 3 | 54 |
 | withdrawn | 1 | 1 | 1 | 1 | 1 | — |
 | open | 0 | 0 | 0 | 0 | 0 | 4 |
-| **total requirements** | **416** | **362** | **346** | **344** | **344** | 269 |
+| **total requirements** | **417** | **362** | **346** | **344** | **344** | 269 |
 
 The **spec** rows are §15 plus `S1.21`, added on 2026-08-26 when `S1.4` was
 withdrawn and the Archetype Model brought into scope. There were 32 of them that
@@ -399,6 +399,7 @@ Process requirements; they govern this specification rather than the code.
 | J9.11 | • | `invariants::absent_and_empty_attributes_are_omitted_not_nulled` |
 | J9.16 | • | `serde_support::tests::an_identifier_naming_a_member_twice_is_refused`, `access_settings_naming_a_member_twice_are_refused`, `a_repeated_map_key_is_refused_at_either_level`; **A-100** |
 | J9.17 | • | `openehr-assets/tests/rm_attributes.rs`; **A-101** |
+| J9.18 | • | `subclass_slots` (four tests); **A-202** |
 | J9.12 | • | `canonical::tests::nested_objects_are_sorted_at_every_level` |
 | J9.13 | • | `canonical::tests::measured_precision_is_not_normalised_away` |
 | J9.14 | • | `canonical::tests::keys_sort_by_scalar_value_not_by_locale` |

@@ -24,6 +24,7 @@
 //! *reads back* — it just does not connect, and it does not connect in a way
 //! that is invisible until someone asks what changed.
 
+use crate::base::serde_support::{NoAttestation, NoRelationship};
 use crate::base::{
     ArchetypeId, HierObjectId, Interval, LocatableRef, ObjectId, ObjectRef, ObjectVersionId,
     PartyRef, TemplateId, UidBasedId,
@@ -777,6 +778,9 @@ pub struct PartyIdentified {
     name: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     identifiers: Vec<DvIdentifier>,
+    // A `PARTY_RELATED` flattens this class and takes `relationship` first.
+    #[serde(rename = "relationship", default, skip_serializing)]
+    no_relationship: NoRelationship,
 }
 
 impl PartyIdentified {
@@ -818,6 +822,7 @@ impl PartyIdentified {
             external_ref,
             name,
             identifiers,
+            no_relationship: NoRelationship,
         })
     }
 
@@ -1135,10 +1140,16 @@ impl<'de> Deserialize<'de> for PartyProxy {
                 external_ref: wire.external_ref,
             }));
         }
+        if kind != "PARTY_RELATED" && wire.relationship.is_some() {
+            return Err(D::Error::custom(
+                "only a PARTY_RELATED has a relationship: declare one to keep it",
+            ));
+        }
         let identified = PartyIdentified {
             external_ref: wire.external_ref,
             name: wire.name,
             identifiers: wire.identifiers,
+            no_relationship: NoRelationship,
         };
         if kind == "PARTY_IDENTIFIED" {
             return Ok(Self::Identified(identified));
@@ -1247,6 +1258,17 @@ pub struct AuditDetails {
     #[serde(skip_serializing_if = "Option::is_none", default)]
     description: Option<Text>,
     committer: PartyProxy,
+    // What an `ATTESTATION` adds. It flattens this class and takes them first.
+    #[serde(rename = "attested_view", default, skip_serializing)]
+    no_attested_view: NoAttestation,
+    #[serde(rename = "proof", default, skip_serializing)]
+    no_proof: NoAttestation,
+    #[serde(rename = "items", default, skip_serializing)]
+    no_items: NoAttestation,
+    #[serde(rename = "reason", default, skip_serializing)]
+    no_reason: NoAttestation,
+    #[serde(rename = "is_pending", default, skip_serializing)]
+    no_is_pending: NoAttestation,
 }
 
 impl AuditDetails {
@@ -1300,6 +1322,11 @@ impl AuditDetails {
             change_type,
             description: None,
             committer,
+            no_attested_view: NoAttestation,
+            no_proof: NoAttestation,
+            no_items: NoAttestation,
+            no_reason: NoAttestation,
+            no_is_pending: NoAttestation,
         })
     }
 
