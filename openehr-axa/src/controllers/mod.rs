@@ -15,7 +15,8 @@ pub mod template;
 pub mod versioned;
 
 use axa::AppContext;
-use axum::http::{HeaderMap, StatusCode};
+use axum::extract::FromRequestParts;
+use axum::http::{HeaderMap, StatusCode, request::Parts};
 use openehr::rm::common::{PartyProxy, Version};
 use openehr::rm::ehr::Composition;
 use openehr_store::StoreError;
@@ -36,6 +37,33 @@ use crate::auth::Principal;
 /// `detail`, which is the one field it keeps.
 #[derive(Debug)]
 pub struct Refusal(pub StatusCode, pub String);
+
+/// Refuses a commit that asks for `ITEM_TAG`s, which nothing here stores
+/// (`db:S1.32`). Answering `201` and dropping them told the caller they were
+/// kept. An empty header asks for none, which is what happens.
+pub(crate) struct NoItemTags;
+
+impl<S: Send + Sync> FromRequestParts<S> for NoItemTags {
+    type Rejection = Refusal;
+
+    // The trait's method is `async`, and reading a header has nothing to await.
+    #[allow(clippy::unused_async_trait_impl)]
+    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
+        let asks = ["openehr-item-tag", "openehr-version-item-tag"]
+            .iter()
+            .flat_map(|name| parts.headers.get_all(*name))
+            .any(|value| !value.as_bytes().trim_ascii().is_empty());
+        if asks {
+            return Err(Refusal(
+                StatusCode::NOT_IMPLEMENTED,
+                "item tags are not stored, so nothing was written: send the commit \
+                 without openehr-item-tag and openehr-version-item-tag"
+                    .to_owned(),
+            ));
+        }
+        Ok(Self)
+    }
+}
 
 /// The version view returns the stored fields, while revision history needs
 /// the RM party. Both require the explicit class the store wrote (db:PR12.25).

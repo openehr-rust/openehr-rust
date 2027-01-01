@@ -7,6 +7,9 @@ together.
 
 ## Unreleased
 
+- `openehr-axa`: a commit that sends `openehr-item-tag` or `openehr-version-item-tag`
+  is refused with `501`. The tags were dropped and the commit accepted (`db:D-66`).
+
 - `openehr-axa`: `GET …/composition/{uid}?version_at_time=…` answers with the version
   current then. It ignored the time and answered with the latest (`db:D-64`).
 - `openehr-axa`: `POST /query/aql` applies `offset` and `fetch`, which it ignored, and

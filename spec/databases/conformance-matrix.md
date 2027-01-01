@@ -230,6 +230,7 @@ states evidence and takes no level. Nothing here is published.
 | `S1.29` a client can read a versioned object, its revision history and its versions as the Reference Model's classes | • | `openehr-axa` HTTP tests `a_composition_is_read_as_a_versioned_object_and_its_versions`, `an_ehr_status_is_read_as_a_versioned_object_and_its_versions` and `a_versioned_read_answers_only_for_what_the_path_names`; `controllers::versioned::tests` for every stored attribute and each column that does not decode. Not run against a client |
 | `S1.30` a composition read at a time answers with the version current then | • | `openehr-axa` HTTP test `a_composition_read_at_a_time_answers_with_the_version_current_then` (`D-64`). Not run against a client |
 | `S1.31` a query's `offset` and `fetch` are applied or refused | • | `openehr-axa` HTTP test `a_query_is_paged_as_the_request_asks_or_refused` (`D-65`). Not run against a client |
+| `S1.32` a commit that asks for item tags is refused before anything is written | • | `openehr-axa` HTTP test `a_commit_that_asks_for_item_tags_is_refused_and_writes_nothing` (`D-66`). Not run against a client |
 | `PR12.13` verifies an assertion, does not authenticate | • | relying party; no credential is held |
 | `PR12.14` PASETO `v4.public`, never JWT | • | a `v4.local` token offered as `v4.public` is refused |
 | `PR12.15` verification key only, no signing path | • | by construction; no secret key is loaded |
