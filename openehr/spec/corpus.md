@@ -969,6 +969,25 @@ one the template names, and nothing there says whether it specialises that one.
 The patterns were also counted in every library archetype and template that is read,
 1,641 files. All of them are patterns ADL 2 allows, so none is reported unchecked.
 
+## Run 28 — 2027-01-01, openEHR's ITS-JSON schemas (`A-202`, `A-203`)
+
+`specifications-ITS-JSON` at `14387ce`, `openehr_rm_1.1.0_all.json`, with the
+Python `jsonschema` package's draft 7 validator. Run by hand; nothing in CI
+repeats it.
+
+Writing: the composition of `tests/canonical_json.rs` that covers every
+modelled class, the `openehr-json` fixtures that are meant to be clean, and the
+`EHR`, `EHR_STATUS`, `COMPOSITION`, `ORIGINAL_VERSION` and `REVISION_HISTORY`
+responses of the service's HTTP tests all validate, but for `EHR.contributions`
+(`A-203`).
+
+Reading: for each class the schema defines, the fullest document it permits was
+generated and deserialized. Where a subclass was chosen for a parent's place,
+attributes were dropped (`A-202`). With parents chosen, what was not reproduced
+was `DV_QUANTITY.property`, which the schema has and RM 1.1.0 does not declare,
+and `TERMINOLOGY_CODE.uri`, which the schema writes as an object and this crate
+reads as a string, in a class no record holds.
+
 ## Trademarks
 
 openEHR® is the registered trademark of the openEHR Foundation and is used

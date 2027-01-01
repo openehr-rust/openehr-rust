@@ -59,6 +59,15 @@ process.
   `J9.9` lets a reader ignore a member it does not know; an attribute of the
   model is not such a member, and dropping one changes the record without saying
   so.
+- **J9.18** *(added 2027-01-01, `A-202`)* Where this crate holds a class that
+  has a subclass, and cannot hold the subclass, a reader MUST refuse an object
+  that gives an attribute only the subclass declares. The four such places are a
+  `DV_TEXT` given `defining_code`, a `PARTY_IDENTIFIED` given `relationship`,
+  an `AUDIT_DETAILS` given any attribute of `ATTESTATION`, and an `OBJECT_REF`
+  given `path`. Reading it and writing it back without the attribute is what
+  `J9.17` forbids, and `J9.9` does not cover it: the member belongs to the model.
+  Refusing is the lesser answer. Keeping the attribute needs a wider type in
+  each of these places, which changes the API.
 
 ## Canonical bytes for digests
 

@@ -16,6 +16,7 @@
 //! [`DvCodedText::check_openehr_rubric_in`].
 
 use crate::base::TerminologyId;
+use crate::base::serde_support::NoCode;
 use crate::error::ParseError;
 use core::fmt;
 use serde::{Deserialize, Serialize};
@@ -324,6 +325,9 @@ pub struct DvText {
     hyperlink: Option<super::uri::DvUri>,
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     mappings: Vec<TermMapping>,
+    // A `DV_CODED_TEXT` flattens this class and takes `defining_code` first.
+    #[serde(rename = "defining_code", default, skip_serializing)]
+    no_code: NoCode,
 }
 
 impl DvText {
@@ -356,6 +360,7 @@ impl DvText {
             formatting: None,
             hyperlink: None,
             mappings: Vec::new(),
+            no_code: NoCode,
         })
     }
 
@@ -798,6 +803,11 @@ impl<'de> Deserialize<'de> for Text {
             // attribute.
             None => wire.defining_code.is_some(),
         };
+        if !is_coded && wire.defining_code.is_some() {
+            return Err(D::Error::custom(
+                "a DV_TEXT has no defining_code: declare a DV_CODED_TEXT to keep it",
+            ));
+        }
         let text = DvText {
             value: wire.value,
             language: wire.language,
@@ -805,6 +815,7 @@ impl<'de> Deserialize<'de> for Text {
             formatting: wire.formatting,
             hyperlink: wire.hyperlink,
             mappings: wire.mappings,
+            no_code: NoCode,
         };
         if is_coded {
             let defining_code = wire
