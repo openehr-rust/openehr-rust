@@ -36,6 +36,44 @@ impl Action {
     }
 }
 
+/// The claim that permits adding templates (`db:PR12.28`).
+pub const TEMPLATES_CLAIM: &str = "openehr_templates";
+
+/// Whether the `openehr_templates` claim permits adding a template. `None` (no
+/// claim) does not.
+///
+/// # Errors
+///
+/// A message when the claim is present and is not a list of the one word this
+/// service knows. The caller treats the whole token as invalid.
+///
+/// # Examples
+///
+/// ```
+/// use openehr_axa::authz::may_add_templates;
+/// use serde_json::json;
+///
+/// assert!(may_add_templates(Some(&json!(["add"])))?);
+/// assert!(!may_add_templates(None)?);
+/// assert!(!may_add_templates(Some(&json!([])))?);
+/// assert!(may_add_templates(Some(&json!("add"))).is_err());
+/// assert!(may_add_templates(Some(&json!(["remove"]))).is_err());
+/// # Ok::<(), String>(())
+/// ```
+pub fn may_add_templates(claim: Option<&serde_json::Value>) -> Result<bool, String> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "lowercase")]
+    enum Permission {
+        Add,
+    }
+    let Some(value) = claim else {
+        return Ok(false);
+    };
+    let permissions: Vec<Permission> = serde_json::from_value(value.clone())
+        .map_err(|_| format!("the {TEMPLATES_CLAIM} claim is malformed"))?;
+    Ok(!permissions.is_empty())
+}
+
 /// Which records a grant covers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Scope {

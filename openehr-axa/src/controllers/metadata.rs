@@ -7,6 +7,9 @@ use crate::access::SharedAccessLog;
 use crate::templates::SharedTemplates;
 use crate::views::{Absence, Metadata};
 
+/// Absent when no folder of templates is configured (`db:S1.28`).
+const TEMPLATE_UPLOAD: &str = "template upload (no folder of templates is configured)";
+
 /// `GET /openehr/v1/metadata`
 ///
 /// **The one route that takes no [`crate::auth::Principal`].** A caller has to
@@ -41,8 +44,8 @@ async fn metadata(State(ctx): State<AppContext>) -> Json<Metadata> {
                 spec_ref: "db:S1.26",
             },
             Absence {
-                capability: "template upload (they are read from a folder at startup)",
-                spec_ref: "db:S1.27",
+                capability: TEMPLATE_UPLOAD,
+                spec_ref: "db:S1.28",
             },
             Absence {
                 capability: "GDPR Art. 17 erasure",
@@ -76,7 +79,9 @@ async fn metadata(State(ctx): State<AppContext>) -> Json<Metadata> {
         .into_iter()
         .filter(|absence| match absence.capability {
             "read auditing" => !records_reads,
-            "template validation" => !checks_templates,
+            // A configured service checks against templates and takes them
+            // (`db:S1.28`).
+            "template validation" | TEMPLATE_UPLOAD => !checks_templates,
             _ => true,
         })
         .collect(),

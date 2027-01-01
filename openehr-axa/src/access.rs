@@ -322,6 +322,7 @@ mod tests {
             issuer: None,
             token_id: None,
             grants: Grants::default(),
+            may_add_templates: false,
         }
     }
 

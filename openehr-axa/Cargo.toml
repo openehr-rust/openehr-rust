@@ -57,6 +57,9 @@ openehr-sqlite = { path = "../openehr-sqlite", version = "0.22.0" }
 # same macro.
 async-trait = "0.1"
 time = { version = "0.3.55", features = ["formatting"] }
+# The name of a file an uploaded template is kept in (`db:S1.28`). The crate
+# `openehr` already depends on it.
+sha2 = "0.11"
 # Server-minted record ids (`db:S1.22`): `POST /ehr` names the new `EHR`, its
 # status container and the contribution that commits the first status.
 uuid = { version = "1", features = ["v4"] }

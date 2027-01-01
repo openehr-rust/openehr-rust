@@ -326,7 +326,9 @@ pub fn prepare(ctx: &AppContext) -> Result<()> {
         .map_err(axa::Error::Message)?
     {
         ctx.shared_store
-            .insert::<crate::templates::SharedTemplates>(Arc::new(templates));
+            .insert::<crate::templates::SharedTemplates>(Arc::new(std::sync::RwLock::new(
+                templates,
+            )));
     }
 
     // Rate-limit overrides (`db:PR12.24`), refused if malformed or zero.
