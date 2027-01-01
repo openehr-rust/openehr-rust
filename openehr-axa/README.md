@@ -12,7 +12,7 @@ Not published, and it sits **outside the conformance ladder** — every rung the
 is defined by DDL, a `Store` implementation, or a database server, and this
 crate is none of those. So it states evidence instead of a level (`W0.32`).
 
-**Demonstrated.** `tests/http.rs` holds 114 tests and serves real requests through the
+**Demonstrated.** `tests/http.rs` holds 116 tests and serves real requests through the
 service's own router (Axa's `AppRoutes::into_app`, so the standard middleware is in the path): `410` for a deleted composition against `404` for one that never
 existed, the history still readable behind that `410`, `401` on every clinical
 route without a token and an identical body whether or not the record exists,
@@ -89,14 +89,14 @@ found" stops looking (`S1.20`).
 | `POST` | `…/composition?contribution=…` | commit a first version |
 | `PUT` | `…/composition/{uid}?contribution=…` | commit a successor — **`If-Match` required** |
 | `GET` | `/openehr/v1/ehr/{ehr_id}/composition?archetype_id=…` | search the index |
-| `GET` | `…/composition/{uid}` | latest version — **`410` if deleted** |
+| `GET` | `…/composition/{uid}` | the latest version, or the one current at `?version_at_time=…` — **`410` if deleted** |
 | `GET` | `…/composition/{uid}/_history` | every version, oldest first |
 | `GET` | `…/composition/{uid}/version/{version_uid}` | vread |
 | `DELETE` | `…/composition/{uid}` | `501` — see below |
 | `GET` | `/openehr/v1/definition/template/adl1.4` | the templates held here (`db:S1.27`), with the filters `template_id`, `concept`, `offset` and `fetch`; needs a token and no grant |
 | `GET` | `/openehr/v1/definition/template/adl1.4/{template_id}` | one of them, as XML |
 | `POST` | `/openehr/v1/definition/template/adl1.4` | adds one (`db:S1.28`); needs the `openehr_templates` claim |
-| `POST` | `/openehr/v1/query/aql` | an AQL query over one record: a body `{"q": "…", "query_parameters": {…}}` naming the EHR as `ehr_id/value=$ehrUid`, run by `openehr_store::aql`'s bounded executor (`db:P6.20`–`P6.24`); a construct outside it is refused by name. Needs `read` on that EHR |
+| `POST` | `/openehr/v1/query/aql` | an AQL query over one record: a body `{"q": "…", "query_parameters": {…}}` naming the EHR as `ehr_id/value=$ehrUid`, paged by the query's `LIMIT`/`OFFSET` or the body's `fetch`/`offset` but not both, run by `openehr_store::aql`'s bounded executor (`db:P6.20`–`P6.24`); a construct outside it is refused by name. Needs `read` on that EHR |
 
 The `contribution` of a submitted version must be a reference of type
 `CONTRIBUTION` to the one the query parameter names, or the commit is `409`

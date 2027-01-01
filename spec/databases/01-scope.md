@@ -264,6 +264,18 @@ reader deciding whether to use these crates needs the reason more than the fact.
   (`PR12.5`). A `VERSION` is rebuilt from what the store holds. **Not given back:**
   the code of a coded `AUDIT_DETAILS.description`, which is answered as plain text.
 
+- **S1.30** *(added 2027-01-01, ITS-REST `EHR` API, `D-64`)*
+  `GET /ehr/{ehr_id}/composition/{uid}` with a versioned object's `uid` MUST answer
+  with the version current at `version_at_time` when it is given, `404` where there
+  was none yet, and `400` to a time it cannot read. A version id names its version,
+  and the time is then not used.
+
+- **S1.31** *(added 2027-01-01, ITS-REST `Query` API, `D-65`)* A service that runs a
+  query MUST either apply the request's `offset` and `fetch` or refuse the request.
+  They are the query's `OFFSET` and `LIMIT`. A query that states either, sent with
+  either, MUST be refused: ITS-REST does not say which page that asks for. The bound
+  `P6.15` requires is met by `fetch` as by `LIMIT`.
+
 - **S1.21** Sections 7 and 8 remain **retired** (`C0.6`). The requirements
   withdrawn there described a FHIR REST surface and are not restored by a
   service existing; reinstating text nobody wrote, and mapping it to regulatory

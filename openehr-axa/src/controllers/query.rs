@@ -24,12 +24,35 @@ use crate::controllers::composition::lock;
 use crate::controllers::{Refusal, outcome_of, record_read, store, store_error};
 
 /// The request body ITS-REST's own `POST /query/aql` specifies: `q` is the
-/// query text, `query_parameters` binds its `$name` references.
+/// query text, `query_parameters` binds its `$name` references, and `offset`
+/// and `fetch` ask for a page of the result (`db:S1.31`).
 #[derive(Debug, Deserialize)]
 pub struct AqlRequest {
     q: String,
     #[serde(default, deserialize_with = "unique_parameters")]
     query_parameters: HashMap<String, serde_json::Value>,
+    offset: Option<u64>,
+    fetch: Option<u64>,
+}
+
+/// Puts the request's page on the query, as its `OFFSET` and `LIMIT`
+/// (`db:S1.31`). A query that states its own is refused: whether the request's
+/// page is then inside the query's or replaces it, ITS-REST does not say, and
+/// either guess hands a paging caller rows it did not ask for.
+fn paged(
+    query: &mut AqlQuery,
+    offset: Option<u64>,
+    fetch: Option<u64>,
+) -> Result<(), &'static str> {
+    if offset.is_none() && fetch.is_none() {
+        return Ok(());
+    }
+    if query.limit.is_some() || query.offset.is_some() {
+        return Err("`offset` and `fetch` cannot be combined with LIMIT or OFFSET in the query");
+    }
+    query.limit = fetch;
+    query.offset = offset;
+    Ok(())
 }
 
 /// Refuses a parameter named twice (`db:PR12.26`). A `HashMap` keeps the last,
@@ -149,7 +172,7 @@ async fn query(
     principal: Principal,
     JsonBody(body): JsonBody<AqlRequest>,
 ) -> Result<(StatusCode, Json<AqlResponse>), Refusal> {
-    let parsed: AqlQuery = match body.q.parse() {
+    let mut parsed: AqlQuery = match body.q.parse() {
         Ok(parsed) => parsed,
         Err(error) => {
             if let Err(denied) = authorize(&principal, "(unscoped)", Action::Read) {
@@ -190,7 +213,12 @@ async fn query(
         record_read(&ctx, &principal, "query", &ehr, "aql", "denied")?;
         return Err(denied.into());
     }
-    if let Some(error) = invalid_parameter {
+    let page = paged(&mut parsed, body.offset, body.fetch);
+    let refused = invalid_parameter.or_else(|| {
+        page.err()
+            .map(|reason| (StatusCode::BAD_REQUEST, reason.to_owned()))
+    });
+    if let Some(error) = refused {
         record_read(&ctx, &principal, "query", &ehr, "aql", "refused")?;
         return Err(error.into());
     }
