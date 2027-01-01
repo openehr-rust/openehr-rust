@@ -984,7 +984,9 @@ fn temp_log(tag: &str) -> std::path::PathBuf {
         .duration_since(std::time::UNIX_EPOCH)
         .expect("after the epoch")
         .as_nanos();
-    std::env::temp_dir().join(format!("openehr-access-{tag}-{nanos}.jsonl"))
+    // Two test processes can read the clock in the same microsecond.
+    let process = std::process::id();
+    std::env::temp_dir().join(format!("openehr-access-{tag}-{process}-{nanos}.jsonl"))
 }
 
 fn lines(path: &std::path::Path) -> Vec<serde_json::Value> {
@@ -4152,6 +4154,7 @@ async fn a_composition_its_template_refuses_is_422_and_writes_nothing() {
         "{metadata}"
     );
     assert!(metadata.contains("\"template validation\""), "{metadata}");
+    assert!(metadata.contains("\"template upload"), "{metadata}");
     hold(
         &served,
         &[
@@ -4162,6 +4165,8 @@ async fn a_composition_its_template_refuses_is_422_and_writes_nothing() {
     let metadata = served.get("/openehr/v1/metadata").await.1;
     assert!(metadata.contains("\"checks_templates\":true"), "{metadata}");
     assert!(!metadata.contains("\"template validation\""), "{metadata}");
+    assert!(!metadata.contains("\"template upload"), "{metadata}");
+    assert!(metadata.contains("\"GDPR Art. 17 erasure\""), "{metadata}");
 
     let path = served.compositions();
     for (template, reason) in [
