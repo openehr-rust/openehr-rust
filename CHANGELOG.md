@@ -14,6 +14,9 @@ relationship, an `ATTESTATION` given as an `AUDIT_DETAILS` lost its reason and
 proof, and a `LOCATABLE_REF` given as an `OBJECT_REF` lost its path. The error
 names the attribute. Anything already stored after such a read does not hold it.
 
+- A reference (`OBJECT_REF` and its subclasses) no longer writes back a `_type`
+  that names neither it nor a subclass of it; it is ignored (`lib:A-204`).
+
 - `openehr-axa` takes an OPT 1.4 template over HTTP, at ITS-REST's
   `POST definition/template/adl1.4`, from a token whose `openehr_templates` claim
   lists `add` (`db:S1.28`, `db:PR12.28`). It writes it into the `OPENEHR_TEMPLATES`

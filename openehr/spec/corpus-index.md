@@ -127,6 +127,7 @@ A reverse index from a requirement or finding id to where [`corpus.md`](corpus.m
 | `A-196` | `corpus.md` | Run 24 — 2026-12-31, roots without `archetype_details` (`A-195`) | It conforms since `A-196` was fixed the same day, which makes 18, 7 and 6. |
 | `A-202` | `corpus.md` | Run 28 — 2027-01-01, openEHR's ITS-JSON schemas (`A-202`, `A-203`) | attributes were dropped (`A-202`). With parents chosen, what was not reproduced |
 | `A-203` | `corpus.md` | Run 28 — 2027-01-01, openEHR's ITS-JSON schemas (`A-202`, `A-203`) | (`A-203`). |
+| `A-204` | `corpus.md` | Run 28 — 2027-01-01, openEHR's ITS-JSON schemas (`A-202`, `A-203`) | references wrote it back (`A-204`). |
 | `W-40` | `corpus.md` | Run 18 — 2026-12-29, per-file regression check | runners' verdicts. After the input handling fix (`W-40`), a fresh checkout |
 | `W-40` | `json_corpus.md` | Run 4 — 2026-12-29, SDK regression check | the input handling fix (`W-40`). Fourteen parsed cleanly, 15 parsed with |
 | `D3.7a` | `json_corpus.md` | Run 1 — 2026-09-05 | `Value_is_rubric` \| 1 \| `my_spanish_template_v0_COMPOSITION_EXAMPLE.json`, declared `language: es... |

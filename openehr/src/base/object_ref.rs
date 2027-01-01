@@ -482,6 +482,15 @@ impl AccessGroupRef {
 // types already do, covers every one of those places, including any added
 // later, where a visit per field covers only the fields someone remembered.
 
+/// The declared `_type`, if it names the class being read or a subclass of it.
+///
+/// `J9.7` lets a reader ignore any other on a concrete class. Ignoring it means
+/// not writing it again: `"_type": "BOGUS"` used to come back out, where
+/// `J9.10` asks for the canonical form (`A-204`).
+fn own_tag(declared: Option<String>, names: &[&str]) -> Option<String> {
+    declared.filter(|tag| names.contains(&tag.as_str()))
+}
+
 #[derive(Deserialize)]
 struct ObjectRefWire {
     #[serde(rename = "_type", default)]
@@ -502,7 +511,15 @@ impl TryFrom<ObjectRefWire> for ObjectRef {
 
     fn try_from(wire: ObjectRefWire) -> Result<Self, ParseError> {
         let mut read = Self::new(wire.namespace, wire.type_name, wire.id)?;
-        read.declared_type = wire.declared_type;
+        read.declared_type = own_tag(
+            wire.declared_type,
+            &[
+                "OBJECT_REF",
+                "PARTY_REF",
+                "LOCATABLE_REF",
+                "ACCESS_GROUP_REF",
+            ],
+        );
         Ok(read)
     }
 }
@@ -522,7 +539,7 @@ impl TryFrom<PartyRefWire> for PartyRef {
 
     fn try_from(wire: PartyRefWire) -> Result<Self, ParseError> {
         let mut read = Self::new(wire.namespace, wire.type_name, wire.id)?;
-        read.declared_type = wire.declared_type;
+        read.declared_type = own_tag(wire.declared_type, &["PARTY_REF"]);
         Ok(read)
     }
 }
@@ -544,7 +561,7 @@ impl TryFrom<LocatableRefWire> for LocatableRef {
 
     fn try_from(wire: LocatableRefWire) -> Result<Self, ParseError> {
         let mut read = Self::new(wire.namespace, wire.type_name, wire.id, wire.path)?;
-        read.declared_type = wire.declared_type;
+        read.declared_type = own_tag(wire.declared_type, &["LOCATABLE_REF"]);
         Ok(read)
     }
 }
@@ -573,7 +590,7 @@ impl TryFrom<AccessGroupRefWire> for AccessGroupRef {
             ));
         }
         let mut read = Self::new(wire.namespace, wire.id)?;
-        read.declared_type = wire.declared_type;
+        read.declared_type = own_tag(wire.declared_type, &["ACCESS_GROUP_REF"]);
         Ok(read)
     }
 }

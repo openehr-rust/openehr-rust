@@ -2,7 +2,7 @@
 //!
 //! Each was read and silently dropped (`A-202`).
 
-use openehr::base::{LocatableRef, ObjectRef};
+use openehr::base::{AccessGroupRef, LocatableRef, ObjectRef, PartyRef};
 use openehr::rm::common::{Attestation, AuditDetails, PartyIdentified, PartyProxy, PartyRelated};
 use openehr::rm::data_types::{DvCodedText, DvText, Text};
 use serde::de::DeserializeOwned;
@@ -97,4 +97,42 @@ fn a_locatable_ref_is_not_read_where_only_an_object_ref_is_held() {
         serde_json::to_value(kept).expect("json")["path"],
         "/content[1]"
     );
+}
+
+/// What a reference is written as, after being read with `tag` as its `_type`.
+fn written<T: DeserializeOwned + serde::Serialize>(tag: &str, class: &str) -> Value {
+    let reference = json!({"_type": tag, "namespace": "local", "type": class,
+        "id": {"_type": "HIER_OBJECT_ID", "value": "1b4e28ba-2fa1-11d2-883f-0016d3cca427"}});
+    let read: T = serde_json::from_value(reference).expect("reference");
+    serde_json::to_value(read).expect("json")["_type"].clone()
+}
+
+/// `J9.7` lets the tag be ignored on a concrete class, and `J9.10` then asks
+/// for it not to come back (`A-204`).
+#[test]
+fn a_reference_does_not_write_back_a_tag_that_is_not_its_own() {
+    for tag in ["BOGUS", "DV_TEXT", "OBJECT_REF"] {
+        assert_eq!(written::<PartyRef>(tag, "PERSON"), Value::Null, "{tag}");
+        assert_eq!(written::<AccessGroupRef>(tag, "ACCESS_GROUP"), Value::Null);
+        assert_eq!(written::<LocatableRef>(tag, "COMPOSITION"), Value::Null);
+    }
+    assert_eq!(written::<ObjectRef>("BOGUS", "COMPOSITION"), Value::Null);
+    assert_eq!(written::<PartyRef>("PARTY_REF", "PERSON"), "PARTY_REF");
+    assert_eq!(
+        written::<AccessGroupRef>("ACCESS_GROUP_REF", "ACCESS_GROUP"),
+        "ACCESS_GROUP_REF"
+    );
+    assert_eq!(
+        written::<LocatableRef>("LOCATABLE_REF", "COMPOSITION"),
+        "LOCATABLE_REF"
+    );
+    // A parent's place may declare any of its subclasses.
+    for tag in [
+        "OBJECT_REF",
+        "PARTY_REF",
+        "LOCATABLE_REF",
+        "ACCESS_GROUP_REF",
+    ] {
+        assert_eq!(written::<ObjectRef>(tag, "COMPOSITION"), tag);
+    }
 }

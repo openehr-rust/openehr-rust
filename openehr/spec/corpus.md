@@ -988,6 +988,11 @@ was `DV_QUANTITY.property`, which the schema has and RM 1.1.0 does not declare,
 and `TERMINOLOGY_CODE.uri`, which the schema writes as an object and this crate
 reads as a string, in a class no record holds.
 
+What the crate writes for each class it read back from those documents, 74 of
+them, validates against the schema. With a wrong `_type` put in each place the
+schema makes polymorphic, every place with an abstract declared type refused it;
+references wrote it back (`A-204`).
+
 ## Trademarks
 
 openEHR® is the registered trademark of the openEHR Foundation and is used
