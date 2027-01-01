@@ -34,7 +34,9 @@ use crate::authz::{Action, authorize};
 use crate::body::unread;
 use crate::controllers::composition::{if_match, lock, parse_id, resource, resource_headers};
 use crate::controllers::ehr::{caller_party, mint, system_id};
-use crate::controllers::{Refusal, internal_error, recorded, store, store_error, stored_committer};
+use crate::controllers::{
+    NoItemTags, Refusal, internal_error, recorded, store, store_error, stored_committer,
+};
 
 type Reply<T> = Result<(StatusCode, HeaderMap, Json<T>), Refusal>;
 
@@ -135,6 +137,7 @@ async fn read(
 async fn update(
     State(ctx): State<AppContext>,
     principal: Principal,
+    _: NoItemTags,
     Path(ehr_id): Path<String>,
     request_headers: HeaderMap,
     body: Bytes,

@@ -20,7 +20,8 @@ use crate::authz::{Action, authorize};
 use crate::body::JsonBody;
 use crate::controllers::ehr_status::AtTime;
 use crate::controllers::{
-    Refusal, check_attribution, internal_error, recorded, store, store_error, stored_committer,
+    NoItemTags, Refusal, check_attribution, internal_error, recorded, store, store_error,
+    stored_committer,
 };
 use crate::templates::SharedTemplates;
 use crate::views::{Page, VersionView};
@@ -492,6 +493,7 @@ fn commit_headers(version_uid: &str, location: &str, unchecked: usize) -> Header
 async fn create(
     State(ctx): State<AppContext>,
     principal: Principal,
+    _: NoItemTags,
     Path(ehr_id): Path<String>,
     Query(commit): Query<Commit>,
     JsonBody(version): JsonBody<Version<Composition>>,
@@ -539,6 +541,7 @@ async fn create(
 async fn update(
     State(ctx): State<AppContext>,
     principal: Principal,
+    _: NoItemTags,
     Path((ehr_id, uid)): Path<(String, String)>,
     Query(commit): Query<Commit>,
     request_headers: HeaderMap,

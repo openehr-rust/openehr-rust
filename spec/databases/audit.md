@@ -64,7 +64,7 @@ resolving.
 
 ## Open findings
 
-**65 findings: 32 High, 24 Medium, 9 Low. 61 fixed, 1 closed by decision, 3 open.** The
+**66 findings: 32 High, 25 Medium, 9 Low. 62 fixed, 1 closed by decision, 3 open.** The
 documentation check counts these from the headings below.
 
 ### D-14 — The shared conformance suite never exercises a keyed chain — **Low, open**
@@ -155,6 +155,13 @@ dialect annex to the form and names the three topic documents as the exceptions
 this finding covers.
 
 ## Closed
+
+### D-66 — Item tags sent with a commit were dropped — **Medium, fixed** (2027-01-01)
+
+**Requirement:** `db:S1.32`, which this finding wrote. ITS-REST lets a commit carry
+`ITEM_TAG`s in the `openehr-item-tag` and `openehr-version-item-tag` headers. No
+route read them and no table holds them, so the commit answered `201` and the tags
+were gone. `openehr-axa` is not published. Found as `D-65` was.
 
 ### D-65 — A query's `offset` and `fetch` were ignored — **Medium, fixed** (2027-01-01)
 

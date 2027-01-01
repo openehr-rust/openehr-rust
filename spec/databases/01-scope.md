@@ -276,6 +276,10 @@ reader deciding whether to use these crates needs the reason more than the fact.
   either, MUST be refused: ITS-REST does not say which page that asks for. The bound
   `P6.15` requires is met by `fetch` as by `LIMIT`.
 
+- **S1.32** *(added 2027-01-01, ITS-REST `EHR` API, `D-66`)* A service that stores
+  no `ITEM_TAG` MUST refuse, with `501` and before it writes anything, a commit whose
+  `openehr-item-tag` or `openehr-version-item-tag` header is not empty.
+
 - **S1.21** Sections 7 and 8 remain **retired** (`C0.6`). The requirements
   withdrawn there described a FHIR REST surface and are not restored by a
   service existing; reinstating text nobody wrote, and mapping it to regulatory

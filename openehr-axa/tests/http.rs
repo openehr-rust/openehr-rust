@@ -1570,6 +1570,52 @@ async fn a_query_is_paged_as_the_request_asks_or_refused() {
     }
 }
 
+/// `db:S1.32`, `db:D-66`: tags cannot be kept, so a commit that asks for them is
+/// refused rather than accepted without them.
+#[tokio::test]
+async fn a_commit_that_asks_for_item_tags_is_refused_and_writes_nothing() {
+    let served = Served::with_ehr_status(true);
+    let successor = serde_json::to_vec(&version(LIVE, 2, Some(1), false)).expect("json");
+    let writes = [
+        ("POST", served.compositions()),
+        (
+            "PUT",
+            format!("{}?contribution={CONTRIBUTION}", served.composition(LIVE)),
+        ),
+        ("PUT", served.ehr_status()),
+    ];
+    let commit = |method: &str, path: &str, name: &str, value: &str| {
+        served.send(
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .header(header::AUTHORIZATION, &served.authorization)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::IF_MATCH, format!("\"{LIVE}::{SYSTEM}::1\""))
+                .header(name, value)
+                .body(Body::from(successor.clone()))
+                .expect("request"),
+        )
+    };
+    for (method, path) in &writes {
+        for name in ["openehr-item-tag", "openehr-version-item-tag"] {
+            let (status, body, _) = commit(method, path, name, "key=\"seen\"").await;
+            assert_eq!(
+                status,
+                StatusCode::NOT_IMPLEMENTED,
+                "{method} {path}: {body}"
+            );
+            assert!(body.contains("nothing was written"), "{body}");
+        }
+    }
+    let (_, body, etag) = served.get(&served.composition(LIVE)).await;
+    assert!(etag.expect("an ETag").contains("::1"), "{body}");
+
+    // Asking for none is what happens anyway.
+    let (status, body, _) = commit("PUT", &writes[1].1, "openehr-item-tag", " ").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
 // --- AQL ---------------------------------------------------------------
 
 /// A request carrying the valid token, with a JSON body of any shape —
