@@ -14,8 +14,11 @@ together.
 
 ## 0.22.0 — unreleased
 
-All eight crates move to 0.22.0. Not yet published. A minor release because
-validation gives different verdicts and more archetypes and templates are read.
+All eight crates move to 0.22.0. `openehr` 0.22.0 was published on 2027-01-01; the
+other seven are not yet published. A minor release because validation gives
+different verdicts and more archetypes and templates are read.
+
+Security advisory: [`GHSA-xwgc-69hc-425q`](https://github.com/openehr-rust/openehr-rust/security/advisories/GHSA-xwgc-69hc-425q).
 
 **Security:** `openehr::am::flatten` in 0.21.0 could turn a short archetype into
 more than memory holds. Upgrade from 0.21.0 if you flatten archetypes from a

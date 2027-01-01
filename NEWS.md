@@ -3,9 +3,10 @@
 Release notes with their reasoning live in [`CHANGELOG.md`](CHANGELOG.md); this
 page is the short form, plus what is coming and how to reach a human.
 
-## 0.22.0, not yet published
+## 0.22.0, `openehr` only so far
 
-All eight crates move to 0.22.0, a minor release.
+All eight crates move to 0.22.0, a minor release. `openehr` was published on
+2027-01-01; the other seven are not yet published.
 
 **Upgrade from 0.21.0 if you flatten archetypes from a source you do not
 control.** A short one could take all the memory of the process.

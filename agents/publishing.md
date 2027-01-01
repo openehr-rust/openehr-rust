@@ -19,8 +19,13 @@ publish a crate with an open finding against its claims (`W0.21`).
 
 ## State today
 
-**Local is 0.22.0 and NOT yet published.** A minor release: what changed is in
-[`CHANGELOG.md`](../CHANGELOG.md).
+**`openehr` 0.22.0 was published on 2027-01-01**, from `8c647c4`
+([CI run 53140983104](https://github.com/openehr-rust/openehr-rust/actions/runs/53140983104),
+80 jobs), with the registry checksum matching the packaged crate. It went first and
+alone, because it carries the fix for [`GHSA-xwgc-69hc-425q`](https://github.com/openehr-rust/openehr-rust/security/advisories/GHSA-xwgc-69hc-425q). No publish-age waiver
+was used. **Local is 0.22.0 and NOT yet published** for the other seven crates:
+each needs the 2-day wait at its dependency level, or a waiver. No `v0.22.0` tag,
+GitHub release or SBOM exists yet.
 
 **Published 2026-12-29.** All eight publishable crates are live at **0.21.0** on crates.io.
 The registry returned 0.21.0 as the maximum version and a verified archive
@@ -239,7 +244,7 @@ formality: the run before 0.4.0's was **red**, and reading it is what produced
 
 | Crate | crates.io | Local |
 | --- | --- | --- |
-| `openehr` | 0.1.0, 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.11.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0**, **0.19.0**, **0.20.0**, **0.20.1**, **0.21.0** | 0.22.0 |
+| `openehr` | 0.1.0, 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.11.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0**, **0.19.0**, **0.20.0**, **0.20.1**, **0.21.0**, **0.22.0** | 0.22.0 |
 | `openehr-store` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0**, **0.19.0**, **0.20.0**, **0.20.1**, **0.21.0** | 0.22.0 |
 | `openehr-sqlite` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0**, **0.19.0**, **0.20.0**, **0.20.1**, **0.21.0** | 0.22.0 |
 | `openehr-postgresql` | 0.1.1, 0.2.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0, 0.7.0, 0.7.1, 0.7.2, 0.7.3, 0.7.4, **0.8.0**, **0.9.0**, **0.10.0**, **0.12.0**, **0.13.0**, **0.13.1**, **0.14.0**, **0.15.0**, **0.16.0**, **0.17.0**, **0.18.0**, **0.19.0**, **0.20.0**, **0.20.1**, **0.21.0** | 0.22.0 |
