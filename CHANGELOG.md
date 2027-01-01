@@ -7,6 +7,11 @@ together.
 
 ## Unreleased
 
+- `openehr-axa`: `GET …/composition/{uid}?version_at_time=…` answers with the version
+  current then. It ignored the time and answered with the latest (`db:D-64`).
+- `openehr-axa`: `POST /query/aql` applies `offset` and `fetch`, which it ignored, and
+  refuses them beside a `LIMIT` or `OFFSET` in the query (`db:D-65`).
+
 **Documents 0.22.0 read are now refused** (`lib:J9.18`, `lib:A-202`). Each lost
 data when it was read: a `DV_CODED_TEXT` where only a `DV_TEXT` can be held lost
 its code, a `PARTY_RELATED` where only a `PARTY_IDENTIFIED` can lost its

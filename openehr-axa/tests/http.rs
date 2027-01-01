@@ -1444,6 +1444,132 @@ async fn ehr_status_malformed_version_at_time_is_the_callers_fault() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
+/// `db:S1.30`, `db:D-64`: a composition read at a time answers with what the
+/// record said then, not with what it says now.
+#[tokio::test]
+async fn a_composition_read_at_a_time_answers_with_the_version_current_then() {
+    let served = Served::new();
+    let (status, body, _) = served
+        .send_json(
+            "PUT",
+            &format!("{}?contribution={CONTRIBUTION}", served.composition(LIVE)),
+            &version(LIVE, 2, Some(1), false),
+            Some(("If-Match", &format!("\"{LIVE}::{SYSTEM}::1\""))),
+        )
+        .await;
+    assert!(status.is_success(), "{status}: {body}");
+
+    for (query, expected) in [
+        ("", Some("::2")),
+        ("?version_at_time=2026-08-01T09:01:30Z", Some("::1")),
+        ("?version_at_time=2026-08-01T09:02:00Z", Some("::2")),
+        ("?version_at_time=2020-01-01T00:00:00Z", None),
+    ] {
+        let (status, body, etag) = served
+            .get(&format!("{}{query}", served.composition(LIVE)))
+            .await;
+        match expected {
+            Some(version) => {
+                assert_eq!(status, StatusCode::OK, "{query}: {body}");
+                let etag = etag.expect("an ETag");
+                assert!(
+                    etag.trim_end_matches('"').ends_with(version),
+                    "{query}: {etag}"
+                );
+            }
+            None => assert_eq!(status, StatusCode::NOT_FOUND, "{query}: {body}"),
+        }
+    }
+
+    let (status, _, _) = served
+        .get(&format!(
+            "{}?version_at_time=not-a-time",
+            served.composition(LIVE)
+        ))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // A version id names its version, whatever time is given with it.
+    let (status, _, etag) = served
+        .get(&format!(
+            "{}?version_at_time=2020-01-01T00:00:00Z",
+            served.composition(&format!("{LIVE}::{SYSTEM}::1"))
+        ))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        etag.expect("an ETag")
+            .trim_end_matches('"')
+            .ends_with("::1")
+    );
+
+    // Deleted now, and not before it was deleted.
+    let (status, body, _) = served
+        .get(&format!(
+            "{}?version_at_time=2026-08-01T09:01:30Z",
+            served.composition(GONE)
+        ))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+/// `db:S1.31`, `db:D-65`: `offset` and `fetch` cut the result, and are never
+/// ignored.
+#[tokio::test]
+async fn a_query_is_paged_as_the_request_asks_or_refused() {
+    let served = Served::new();
+    let from = "SELECT c/name/value FROM EHR e[ehr_id/value=$ehrUid] \
+                CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1]";
+    let ask = |q: String, page: serde_json::Value| {
+        let mut request = page;
+        request["q"] = q.into();
+        request["query_parameters"] = serde_json::json!({ "ehrUid": served.ehr_id() });
+        request
+    };
+    for (page, rows) in [
+        (serde_json::json!({ "fetch": 10 }), 1),
+        (serde_json::json!({ "fetch": 10, "offset": 0 }), 1),
+        (serde_json::json!({ "fetch": 10, "offset": 1 }), 0),
+        (serde_json::json!({ "fetch": 0 }), 0),
+    ] {
+        let request = ask(from.to_owned(), page);
+        let (status, body, _) = post_json(&served, "/openehr/v1/query/aql", &request).await;
+        assert_eq!(status, StatusCode::OK, "{request}: {body}");
+        let response: serde_json::Value = serde_json::from_str(&body).expect("json");
+        assert_eq!(
+            response["rows"].as_array().expect("rows").len(),
+            rows,
+            "{request}"
+        );
+    }
+
+    for (q, page) in [
+        (
+            format!("{from} LIMIT 10"),
+            serde_json::json!({ "fetch": 1 }),
+        ),
+        (
+            format!("{from} LIMIT 10"),
+            serde_json::json!({ "offset": 1 }),
+        ),
+        // No bound at all is still refused (`db:P6.15`).
+        (from.to_owned(), serde_json::json!({ "offset": 1 })),
+    ] {
+        let request = ask(q, page);
+        let (status, body, _) = post_json(&served, "/openehr/v1/query/aql", &request).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{request}: {body}");
+    }
+
+    for page in [
+        serde_json::json!({ "fetch": -1 }),
+        serde_json::json!({ "offset": "1" }),
+    ] {
+        let request = ask(from.to_owned(), page);
+        let (status, body, _) = post_json(&served, "/openehr/v1/query/aql", &request).await;
+        assert!(status.is_client_error(), "{request}: {body}");
+    }
+}
+
 // --- AQL ---------------------------------------------------------------
 
 /// A request carrying the valid token, with a JSON body of any shape —

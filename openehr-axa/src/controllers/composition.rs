@@ -10,6 +10,7 @@ use axum::{
 };
 use openehr::base::HierObjectId;
 use openehr::rm::common::Version;
+use openehr::rm::data_types::DvDateTime;
 use openehr::rm::ehr::Composition;
 use openehr_store::{Store as _, record::VersionRow};
 use serde::Deserialize;
@@ -17,6 +18,7 @@ use serde::Deserialize;
 use crate::auth::Principal;
 use crate::authz::{Action, authorize};
 use crate::body::JsonBody;
+use crate::controllers::ehr_status::AtTime;
 use crate::controllers::{
     Refusal, check_attribution, internal_error, recorded, store, store_error, stored_committer,
 };
@@ -228,6 +230,7 @@ async fn read(
     State(ctx): State<AppContext>,
     principal: Principal,
     Path((ehr_id, uid)): Path<(String, String)>,
+    Query(at): Query<AtTime>,
 ) -> Reply<serde_json::Value> {
     let handle = store(&ctx)?;
     // Decided whole, then recorded, then released (`db:PR12.23`, `db:D-29`).
@@ -251,10 +254,25 @@ async fn read(
             (version.object_id().to_string(), row)
         } else {
             let container = parse_id(&uid)?;
+            // `db:S1.30`: a container read at a time answers with what the
+            // record said then. Ignoring the time answered with today's.
+            let time = at
+                .version_at_time
+                .as_deref()
+                .map(DvDateTime::new)
+                .transpose()
+                .map_err(|_| {
+                    Refusal::from((
+                        StatusCode::BAD_REQUEST,
+                        "malformed version_at_time".to_owned(),
+                    ))
+                })?;
             let guard = lock(&handle)?;
-            let row = guard
-                .latest_version_in(&owner, &container, "COMPOSITION")
-                .map_err(store_error)?;
+            let row = match &time {
+                Some(time) => guard.version_at_time_in(&owner, &container, "COMPOSITION", time),
+                None => guard.latest_version_in(&owner, &container, "COMPOSITION"),
+            }
+            .map_err(store_error)?;
             (container.to_string(), row)
         };
         // Deleted is its own outcome (`gone`, from the `410`). An investigation

@@ -64,7 +64,7 @@ resolving.
 
 ## Open findings
 
-**63 findings: 31 High, 23 Medium, 9 Low. 59 fixed, 1 closed by decision, 3 open.** The
+**65 findings: 32 High, 24 Medium, 9 Low. 61 fixed, 1 closed by decision, 3 open.** The
 documentation check counts these from the headings below.
 
 ### D-14 — The shared conformance suite never exercises a keyed chain — **Low, open**
@@ -155,6 +155,21 @@ dialect annex to the form and names the three topic documents as the exceptions
 this finding covers.
 
 ## Closed
+
+### D-65 — A query's `offset` and `fetch` were ignored — **Medium, fixed** (2027-01-01)
+
+**Requirement:** `db:S1.31`, which this finding wrote. ITS-REST's `POST /query/aql`
+body pages a result with `offset` and `fetch`. The service read `q` and
+`query_parameters` only, so a caller asking for the second page got the first again,
+with `200`. Found by comparing each route with ITS-REST's OpenAPI.
+
+### D-64 — A composition read at a past time answered with the current one — **High, fixed** (2027-01-01)
+
+**Requirement:** `db:S1.30`, which this finding wrote.
+`GET …/composition/{uid}?version_at_time=…` ignored the time: a caller asking what the
+record said then was given what it says now, with `200` and nothing to tell it apart.
+The `EHR_STATUS` read and the `versioned_composition` reads did honour it.
+`openehr-axa` is not published, so no release carries this. Found as `D-65` was.
 
 ### D-63 — The readers of whole ADL 1.4 files and OPT 1.4 templates were not fuzzed — **Medium, fixed** (2026-12-31)
 
