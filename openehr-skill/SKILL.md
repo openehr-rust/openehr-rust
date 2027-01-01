@@ -20,7 +20,7 @@ what this implementation decided; the specification itself is at
 [dependencies]
 openehr = \"0.21\"           # Reference Model, validation, paths, AQL parsing, change-control security
 openehr-store = \"0.21\"     # persistence core (schema, projection, commit rules, conformance suite)
-openehr-sqlite = \"0.21\"    # embedded Store; openehr-postgresql = "0.20" for PostgreSQL 18
+openehr-sqlite = \"0.21\"    # embedded Store; openehr-postgresql = "0.22" for PostgreSQL 18
 ```
 
 Each crate is its own Cargo workspace (no repo-root workspace), so run

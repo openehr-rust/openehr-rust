@@ -3,6 +3,23 @@
 Release notes with their reasoning live in [`CHANGELOG.md`](CHANGELOG.md); this
 page is the short form, plus what is coming and how to reach a human.
 
+## 0.22.0, not yet published
+
+All eight crates move to 0.22.0, a minor release.
+
+**Upgrade from 0.21.0 if you flatten archetypes from a source you do not
+control.** A short one could take all the memory of the process.
+
+**If you validate records against archetypes, check your results again.**
+
+- ADL 1.4 archetypes and OPT 1.4 templates can be read.
+- Templates can be expanded and records checked against them.
+- Date, time and duration patterns, and type parameters such as
+  `DV_INTERVAL<DV_COUNT>`, are now checked.
+- Several cases where valid records were refused are fixed.
+- `openehr_store::Templates` holds compositions to templates. The service, which
+  is not published, can do so, and lists and serves the templates it holds.
+
 ## 0.21.0, 2026-12-29
 
 All eight crates are published at 0.21.0, a minor release.
