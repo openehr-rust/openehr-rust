@@ -27,6 +27,10 @@ const INCOMING: &str = r#"{
   "_type": "COMPOSITION",
   "name": {"value": "Encounter"},
   "archetype_node_id": "openEHR-EHR-COMPOSITION.encounter.v1",
+  "archetype_details": {
+    "archetype_id": {"value": "openEHR-EHR-COMPOSITION.encounter.v1"},
+    "rm_version": "1.1.0"
+  },
   "language": {"terminology_id": {"value": "ISO_639-1"}, "code_string": "en"},
   "territory": {"terminology_id": {"value": "ISO_3166-1"}, "code_string": "GB"},
   "category": {
@@ -105,6 +109,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
         println!("  {:<28} {}", "", violation.detail);
     }
+
+    // The five defects above and nothing else. CI runs this and throws the
+    // output away, so a rule that finds a sixth, or misses one, has to fail
+    // here: the payload lacked `archetype_details` and reported six.
+    assert_eq!(report.len(), 5);
 
     // Nothing in the report repeats a clinical value — only paths, class
     // names, and invariant names. That is what makes a validation report safe
