@@ -223,6 +223,31 @@ PASS  status_revision_history  -> 200, items 1, change 249, committer PARTY_IDEN
 
 The other nine cases are unchanged from Run 3, and pass on both.
 
+## Run 5 — 2027-01-01: the server killed while committing
+
+Not a conformance case: a durability one, which nothing here had run against the
+server itself. [`scripts/kill-test.sh`](../scripts/kill-test.sh) starts
+`openehr-server` on a new SQLite file, commits from six threads (new
+compositions, and amendments up to version 6), sends it `SIGKILL` after 0.02 to 1
+second, starts it again, and reads back every version it had acknowledged, then
+runs `task verify` on each chain touched.
+
+At `main` `f93de08`, macOS arm64, a debug build, 25 kills:
+
+| Commits acknowledged | Lost | Altered | Chains that did not verify | Errors |
+| ---: | ---: | ---: | ---: | ---: |
+| 2,521 | 0 | 0 | 0 | 0 |
+
+Five commits were in the store and had not been answered when the process died: a
+client must read back, not assume, what it got no answer for.
+
+As a negative control, deleting the database between the kill and the restart
+reported 89 of 89 acknowledged commits lost.
+
+**Not shown:** anything about power loss or a failing disk, since the operating
+system keeps what a killed process wrote; PostgreSQL; more than one server on a
+file. It is run by hand, not by CI.
+
 ## Candidates for the next run
 
 In the order a fix would unblock them:
