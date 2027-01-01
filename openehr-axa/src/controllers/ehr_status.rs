@@ -42,11 +42,14 @@ type Reply<T> = Result<(StatusCode, HeaderMap, Json<T>), Refusal>;
 /// for this resource.
 #[derive(Debug, Deserialize)]
 pub struct AtTime {
-    version_at_time: Option<String>,
+    pub(crate) version_at_time: Option<String>,
 }
 
 /// Resolves the `HIER_OBJECT_ID` container an `EHR` names for its `EHR_STATUS`.
-fn status_container(ehr: &Ehr, ehr_id: &str) -> Result<HierObjectId, (StatusCode, String)> {
+pub(crate) fn status_container(
+    ehr: &Ehr,
+    ehr_id: &str,
+) -> Result<HierObjectId, (StatusCode, String)> {
     openehr_store::ehr_status_container(ehr).ok_or_else(|| {
         (
             StatusCode::NOT_FOUND,
@@ -280,16 +283,7 @@ async fn revision_history(
                 .all_versions_in(&id, &container, "EHR_STATUS")
                 .map_err(store_error)?
         };
-        let items = rows
-            .iter()
-            .map(revision_item)
-            .collect::<Result<Vec<_>, _>>()?;
-        let history = RevisionHistory::new(items).map_err(|_| {
-            (
-                StatusCode::NOT_FOUND,
-                format!("EHR {ehr_id} has no EHR_STATUS version"),
-            )
-        })?;
+        let history = history_of(&rows, &format!("EHR {ehr_id} has no EHR_STATUS version"))?;
         let body = serde_json::to_value(history).map_err(internal_error)?;
         Ok((StatusCode::OK, HeaderMap::new(), Json(body)))
     })();
@@ -303,6 +297,19 @@ async fn revision_history(
     )
 }
 
+/// Stored versions, oldest first, as a `REVISION_HISTORY`. None is `404`, with
+/// `absent` as the reason.
+pub(crate) fn history_of(
+    rows: &[VersionRow],
+    absent: &str,
+) -> Result<RevisionHistory, (StatusCode, String)> {
+    let items = rows
+        .iter()
+        .map(revision_item)
+        .collect::<Result<Vec<_>, _>>()?;
+    RevisionHistory::new(items).map_err(|_| (StatusCode::NOT_FOUND, absent.to_owned()))
+}
+
 /// One stored status version as a `REVISION_HISTORY_ITEM` (`db:S1.24`).
 ///
 /// Every field is rebuilt from what the store holds, and one that does not
@@ -310,30 +317,39 @@ async fn revision_history(
 /// description comes back as plain text: the store keeps a description's
 /// text, not a coded description's code.
 fn revision_item(row: &VersionRow) -> Result<RevisionHistoryItem, (StatusCode, String)> {
-    let unreadable = |what: &str| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("the stored {what} of version {} could not be read", row.uid),
-        )
-    };
+    let audit = commit_audit(row)?;
+    let version = row.uid.parse().map_err(|_| unreadable(row, "version id"))?;
+    // It refuses only an item with no audit.
+    RevisionHistoryItem::new(version, vec![audit]).map_err(internal_error)
+}
+
+/// A stored attribute that does not decode: `500`, naming the version and quoting
+/// nothing (`db:D-28`).
+pub(crate) fn unreadable(row: &VersionRow, what: &str) -> (StatusCode, String) {
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        format!("the stored {what} of version {} could not be read", row.uid),
+    )
+}
+
+/// A stored version's commit `AUDIT_DETAILS`.
+pub(crate) fn commit_audit(row: &VersionRow) -> Result<AuditDetails, (StatusCode, String)> {
     let (_, committer) = stored_committer(row)?;
-    let time =
-        DvDateTime::new(&row.audit_time_committed.text).map_err(|_| unreadable("commit time"))?;
-    let audit_err = |_| unreadable("audit");
+    let time = DvDateTime::new(&row.audit_time_committed.text)
+        .map_err(|_| unreadable(row, "commit time"))?;
     let mut audit = AuditDetails::new(
         &row.audit_system_id,
         time,
         &row.audit_change_type_code,
         committer,
     )
-    .map_err(audit_err)?;
+    .map_err(|_| unreadable(row, "audit"))?;
     if let Some(description) = &row.audit_description {
         audit = audit.with_description(
-            Text::plain(description.clone()).map_err(|_| unreadable("description"))?,
+            Text::plain(description.clone()).map_err(|_| unreadable(row, "description"))?,
         );
     }
-    let version = row.uid.parse().map_err(|_| unreadable("version id"))?;
-    RevisionHistoryItem::new(version, vec![audit]).map_err(audit_err)
+    Ok(audit)
 }
 
 /// The `versioned_ehr_status` routes (`db:S1.24`), under their own ITS-REST
@@ -357,7 +373,7 @@ pub fn routes() -> Routes {
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod revision_item_tests {
-    use super::revision_item;
+    use super::{history_of, revision_item};
     use axum::http::StatusCode;
     use openehr_sqlite::SqliteStore;
     use openehr_store::{Store as _, conformance, record::VersionRow};
@@ -386,6 +402,16 @@ mod revision_item_tests {
                     .expect("version uid"),
             )
             .expect("status row")
+    }
+
+    #[test]
+    fn a_history_with_an_unreadable_version_or_none_is_refused() {
+        let mut unreadable = sample_row();
+        unreadable.audit_time_committed.text = "noon".into();
+        for (rows, expected) in [(vec![unreadable], 500), (Vec::new(), 404)] {
+            let (status, _) = history_of(&rows, "none").expect_err("no history");
+            assert_eq!(status.as_u16(), expected);
+        }
     }
 
     #[test]
