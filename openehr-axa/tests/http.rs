@@ -1878,6 +1878,16 @@ fn route_classification() -> Vec<(&'static str, &'static str, Kind)> {
             Exempt("capability statement; no clinical content"),
         ),
         (
+            "GET",
+            "/openehr/v1/definition/template/adl1.4",
+            Exempt("a definition; no clinical content (S1.27)"),
+        ),
+        (
+            "GET",
+            "/openehr/v1/definition/template/adl1.4/{template_id}",
+            Exempt("a definition; no clinical content (S1.27)"),
+        ),
+        (
             "POST",
             "/openehr/v1/ehr",
             Exempt("a write: the commit is its own record, and it returns what the caller sent"),
@@ -2740,6 +2750,8 @@ fn required_action(method: &str, template: &str) -> Option<&'static str> {
         // Metadata carries no clinical content; DELETE is always 501 and reads
         // and writes nothing.
         ("GET", "/openehr/v1/metadata") | ("DELETE", _) => None,
+        // A template is no record: a verified caller, and no grant (S1.27).
+        ("GET", path) if path.contains("/definition/") => None,
         ("GET", _) | ("POST", "/openehr/v1/query/aql") => Some("read"),
         // Mints an id no per-record grant can name (S1.22): "*" only.
         ("POST", "/openehr/v1/ehr") => Some("write-any"),
@@ -4107,9 +4119,13 @@ fn version_of_template(n: u32, preceding: Option<u32>, template: &str) -> Versio
 }
 
 fn hold(served: &Served, sources: &[String]) {
-    let mut templates = openehr_store::Templates::default();
+    let mut templates = openehr_axa::templates::HeldTemplates::default();
     for source in sources {
-        templates.add_opt14(source).expect("template");
+        let file = openehr_axa::templates::TemplateFile {
+            source: source.clone(),
+            modified: time::OffsetDateTime::UNIX_EPOCH,
+        };
+        templates.add(file).expect("template");
     }
     served
         .ctx
@@ -4300,4 +4316,124 @@ async fn a_body_of_another_type_or_too_large_is_refused_as_before() {
     assert!(text.contains("application/json"), "{text}");
     let (status, text, _) = send("application/json", vec![b' '; 9 << 20]).await;
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{text}");
+}
+
+// --- reading the templates (`db:S1.27`) -------------------------------------
+
+const TEMPLATES: &str = "/openehr/v1/definition/template/adl1.4";
+
+#[tokio::test]
+async fn the_templates_held_are_listed_with_filters() {
+    let served = Served::new();
+    let (status, body, _) = served.get(TEMPLATES).await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, "[]"));
+
+    let named = |id: &str| conformance::sample_template(id, "x");
+    let unnamed = named("Discharge").replace("<concept>c</concept>", "");
+    hold(
+        &served,
+        &[named("Vital Signs"), named("Vital Status"), unnamed],
+    );
+    let (status, body, _) = served.get(TEMPLATES).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let all: serde_json::Value = serde_json::from_str(&body).expect("json");
+    assert_eq!(
+        all[1],
+        serde_json::json!({
+            "template_id": "Vital Signs",
+            "concept": "c",
+            "archetype_id": "openEHR-EHR-COMPOSITION.encounter.v1",
+            "created_timestamp": "1970-01-01T00:00:00Z",
+        })
+    );
+    assert_eq!(all[0]["concept"], "");
+
+    for (query, expected) in [
+        ("", vec!["Discharge", "Vital Signs", "Vital Status"]),
+        ("?template_id=vital*", vec!["Vital Signs", "Vital Status"]),
+        ("?concept=c&template_id=*signs", vec!["Vital Signs"]),
+        ("?concept=d*", vec![]),
+        ("?offset=1&fetch=1", vec!["Vital Signs"]),
+        ("?fetch=0", vec![]),
+        ("?offset=9", vec![]),
+    ] {
+        let (status, body, _) = served.get(&format!("{TEMPLATES}{query}")).await;
+        assert_eq!(status, StatusCode::OK, "{query}: {body}");
+        let list: Vec<serde_json::Value> = serde_json::from_str(&body).expect("json");
+        let ids: Vec<_> = list.iter().map(|one| &one["template_id"]).collect();
+        assert_eq!(ids, expected, "{query}");
+    }
+    for query in ["version=1.*", "fetch=-1", "fetch=1&fetch=2", "secret=1"] {
+        let (status, body, _) = served.get(&format!("{TEMPLATES}?{query}")).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}: {body}");
+        assert!(
+            body.contains("template_id, concept, offset and fetch"),
+            "{body}"
+        );
+        assert!(!body.contains("secret"), "{body}");
+    }
+}
+
+#[tokio::test]
+async fn a_template_is_served_as_it_was_read() {
+    let served = Served::new();
+    let path = format!("{TEMPLATES}/Vital%20Signs");
+    assert_eq!(served.get(&path).await.0, StatusCode::NOT_FOUND);
+    let source = conformance::sample_template("Vital Signs", "x");
+    hold(&served, std::slice::from_ref(&source));
+    let absent = format!("{TEMPLATES}/Vital");
+    assert_eq!(served.get(&absent).await.0, StatusCode::NOT_FOUND);
+
+    for (accept, expected) in [
+        (None, 200),
+        (Some("application/xml"), 200),
+        (Some("application/json, Text/XML;q=0.5"), 200),
+        (Some("*/*"), 200),
+        (Some("application/json"), 406),
+        (Some("application/openehr.wt+json"), 406),
+    ] {
+        let mut request = Request::builder()
+            .uri(&path)
+            .header(header::AUTHORIZATION, &served.authorization);
+        if let Some(accept) = accept {
+            request = request.header(header::ACCEPT, accept);
+        }
+        let request = request.body(Body::empty()).expect("request");
+        let response = served
+            .router
+            .clone()
+            .oneshot(request)
+            .await
+            .expect("infallible");
+        assert_eq!(response.status().as_u16(), expected, "{accept:?}");
+        if expected != 200 {
+            continue;
+        }
+        let headers = response.headers().clone();
+        assert_eq!(
+            headers[header::CONTENT_TYPE],
+            "application/xml; charset=utf-8"
+        );
+        // A digest: 64 hexadecimal digits, in `W/"…"`.
+        assert_eq!(headers[header::ETAG].len(), 64 + 4);
+        let body = to_bytes(response.into_body(), 1 << 20).await.expect("body");
+        assert_eq!(body, source.as_bytes());
+    }
+}
+
+#[tokio::test]
+async fn a_template_is_read_with_a_token_and_no_grant() {
+    let served = Served::new();
+    hold(&served, &[conformance::sample_template("t", "x")]);
+    let none = served.token_granting(&serde_json::Value::Null);
+    for path in [TEMPLATES.to_owned(), format!("{TEMPLATES}/t")] {
+        let (anonymous, _, _) = served.get_anonymous(&path).await;
+        assert_eq!(anonymous, StatusCode::UNAUTHORIZED, "{path}");
+        let request = Request::builder()
+            .uri(&path)
+            .header(header::AUTHORIZATION, &none)
+            .body(Body::empty())
+            .expect("request");
+        assert_eq!(served.send(request).await.0, StatusCode::OK, "{path}");
+    }
 }

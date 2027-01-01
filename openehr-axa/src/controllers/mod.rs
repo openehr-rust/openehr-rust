@@ -11,6 +11,7 @@ pub mod ehr;
 pub mod ehr_status;
 pub mod metadata;
 pub mod query;
+pub mod template;
 
 use axa::AppContext;
 use axum::http::{HeaderMap, StatusCode};

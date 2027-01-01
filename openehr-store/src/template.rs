@@ -5,9 +5,7 @@
 //! [`Templates::admit`] first.
 
 use crate::{Result, StoreError};
-use openehr::am::{
-    OperationalTemplate, Opt14Error, Unchecked, parse_opt14_xml, validate_against_opt,
-};
+use openehr::am::{IngestedOpt14, Opt14Error, Unchecked, parse_opt14_xml, validate_against_opt};
 use openehr::path::Pathable as _;
 use openehr::rm::common::{Locatable as _, Version};
 use openehr::rm::ehr::Composition;
@@ -32,7 +30,7 @@ const NAMED: usize = 20;
 /// ```
 #[derive(Debug, Clone, Default)]
 pub struct Templates {
-    by_id: BTreeMap<String, OperationalTemplate>,
+    by_id: BTreeMap<String, IngestedOpt14>,
 }
 
 /// Why a template was not taken.
@@ -59,13 +57,20 @@ impl Templates {
         if self.by_id.contains_key(&read.template_id) {
             return Err(TemplateError::Duplicate(read.template_id));
         }
-        self.by_id.insert(read.template_id.clone(), read.opt);
-        Ok(read.template_id)
+        let id = read.template_id.clone();
+        self.by_id.insert(id.clone(), read);
+        Ok(id)
     }
 
     /// The `template_id` of each template held, in order.
     pub fn ids(&self) -> impl Iterator<Item = &str> {
         self.by_id.keys().map(String::as_str)
+    }
+
+    /// The template with this `template_id`, spelled exactly.
+    #[must_use]
+    pub fn get(&self, template_id: &str) -> Option<&IngestedOpt14> {
+        self.by_id.get(template_id)
     }
 
     /// Whether `version` may be committed under these templates.
@@ -90,15 +95,15 @@ impl Templates {
             return refused("it names no template".to_owned());
         };
         // The id is the caller's text, so it is not repeated (`X11.7`).
-        let Some((id, template)) = self.by_id.get_key_value(id.as_str()) else {
+        let Some(template) = self.get(id.as_str()) else {
             return refused("it names a template that is not held here".to_owned());
         };
-        let report = validate_against_opt(template, composition.as_node());
+        let report = validate_against_opt(&template.opt, composition.as_node());
         let violations = report.violations();
         if violations.is_empty() {
             return Ok(report.unchecked().to_vec());
         }
-        let mut reason = format!("it breaks template `{id}`");
+        let mut reason = format!("it breaks template `{}`", template.template_id);
         for (at, violation) in violations.iter().take(NAMED).enumerate() {
             let mark = if at == 0 { ':' } else { ';' };
             let _ = write!(
@@ -148,6 +153,8 @@ mod tests {
     fn a_composition_its_template_admits_is_admitted_in_full() {
         let templates = held(&sample_template("visit", "Encounter"));
         assert_eq!(templates.ids().collect::<Vec<_>>(), ["visit"]);
+        assert_eq!(templates.get("visit").unwrap().template_id, "visit");
+        assert!(templates.get("Visit").is_none());
         assert_eq!(templates.admit(&naming("visit")).unwrap(), []);
     }
 

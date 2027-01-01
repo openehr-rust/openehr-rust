@@ -12,7 +12,7 @@ Not published, and it sits **outside the conformance ladder** — every rung the
 is defined by DDL, a `Store` implementation, or a database server, and this
 crate is none of those. So it states evidence instead of a level (`W0.32`).
 
-**Demonstrated.** `tests/http.rs` holds 104 tests and serves real requests through the
+**Demonstrated.** `tests/http.rs` holds 107 tests and serves real requests through the
 service's own router (Axa's `AppRoutes::into_app`, so the standard middleware is in the path): `410` for a deleted composition against `404` for one that never
 existed, the history still readable behind that `410`, `401` on every clinical
 route without a token and an identical body whether or not the record exists,
@@ -86,6 +86,8 @@ found" stops looking (`S1.20`).
 | `GET` | `…/composition/{uid}/_history` | every version, oldest first |
 | `GET` | `…/composition/{uid}/version/{version_uid}` | vread |
 | `DELETE` | `…/composition/{uid}` | `501` — see below |
+| `GET` | `/openehr/v1/definition/template/adl1.4` | the templates held here (`db:S1.27`), with the filters `template_id`, `concept`, `offset` and `fetch`; needs a token and no grant |
+| `GET` | `/openehr/v1/definition/template/adl1.4/{template_id}` | one of them, as XML |
 | `POST` | `/openehr/v1/query/aql` | an AQL query over one record: a body `{"q": "…", "query_parameters": {…}}` naming the EHR as `ehr_id/value=$ehrUid`, run by `openehr_store::aql`'s bounded executor (`db:P6.20`–`P6.24`); a construct outside it is refused by name. Needs `read` on that EHR |
 
 The `contribution` of a submitted version must be a reference of type
@@ -430,6 +432,7 @@ template it names (`db:S1.26`), and `/metadata` answers `checks_templates`.
 - **An accepted composition may not have been checked in full.** What the check could
   not decide is counted in the header `openehr-unchecked-constraints`. No header
   means that everything was decided.
+- A client can list the templates and read each one (`db:S1.27`).
 - What was committed before is not checked again, and there is no endpoint to upload
   a template.
 

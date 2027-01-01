@@ -75,6 +75,9 @@ fn at_err(offset: usize) -> impl FnOnce(ParseError) -> Opt14Error {
 pub struct IngestedOpt14 {
     /// The template's `<template_id><value>`.
     pub template_id: String,
+    /// The template's `<concept>`, its name for a reader. The conversion does not
+    /// need it, so a template without one is read.
+    pub concept: Option<String>,
     /// The converted operational template, ready for offline validation.
     pub opt: OperationalTemplate,
     /// Source syntax (`"OPT 1.4 XML"`), SHA-256 digest, and what was changed or
@@ -120,6 +123,7 @@ pub fn parse_opt14_xml(source: &str) -> Result<IngestedOpt14, Opt14Error> {
     shape(&root, &once, &["component_ontologies", "annotations"])?;
 
     let template_id = value_of(required(&root, "template_id")?)?;
+    let concept = root.child("concept").and_then(|node| text_of(node).ok());
     let language = text_of(required(required(&root, "language")?, "code_string")?)?;
     let mut reader = Reader {
         language,
@@ -175,6 +179,7 @@ pub fn parse_opt14_xml(source: &str) -> Result<IngestedOpt14, Opt14Error> {
     }
     Ok(IngestedOpt14 {
         template_id,
+        concept,
         opt: OperationalTemplate::new(
             archetype.as_template().into_operational_form(definition),
             component_terminologies,

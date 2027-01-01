@@ -271,6 +271,7 @@ fn add_routes(base: AppRoutes) -> AppRoutes {
         .add_route(controllers_routes::contribution())
         .add_route(controllers_routes::composition())
         .add_route(controllers_routes::query())
+        .add_route(controllers_routes::template())
 }
 
 /// The clinical routes alone.
@@ -527,6 +528,9 @@ mod controllers_routes {
     }
     pub fn query() -> Routes {
         crate::controllers::query::routes()
+    }
+    pub fn template() -> Routes {
+        crate::controllers::template::routes()
     }
 }
 

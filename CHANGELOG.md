@@ -7,6 +7,9 @@ together.
 
 ## Unreleased
 
+- `openehr-axa` lists the templates it holds, and serves each as XML, at ITS-REST's
+  `definition/template/adl1.4` (`db:S1.27`). `openehr::am::IngestedOpt14` has the
+  template's `concept`.
 - `openehr-axa` says why a request body could not be read: the kind of failure, the
   line and column, and the name of a missing attribute. It used to answer a bare
   `422`. `StoreError::Json` names a missing attribute too (`db:PR12.27`, `db:D-62`).
