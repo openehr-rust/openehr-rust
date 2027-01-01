@@ -358,6 +358,77 @@ fn every_concrete_rm_class_is_read_or_listed_as_not_modelled() {
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
 }
 
+/// Every class with `ancestor` among its ancestors, however far up.
+fn descends(model: &Map<String, Value>, class: &str, ancestor: &str) -> bool {
+    model[class]["ancestors"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .any(|parent| {
+            parent == ancestor || (model.contains_key(parent) && descends(model, parent, ancestor))
+        })
+}
+
+/// What `written` holds at the attribute, whatever its container.
+fn held<'a>(written: &'a Value, name: &str, container: Option<&str>) -> Option<&'a Value> {
+    let found = written.get(name)?;
+    match container {
+        Some("Hash") => found.get("x"),
+        Some(_) => found.get(0),
+        None => Some(found),
+    }
+}
+
+/// Wherever the model declares a class, a document may hold a subclass of it.
+/// Reading one keeps every attribute of the subclass, or is refused (`J9.17`,
+/// `J9.18`). The test above writes each class only in its own place, which is
+/// how a `DV_CODED_TEXT` given as a `DV_TEXT` lost its code unseen (`A-202`).
+#[test]
+fn a_subclass_in_its_parents_place_is_kept_whole_or_refused() {
+    let model = model();
+    let readers = modelled();
+    let mut failures = Vec::new();
+    let (mut kept, mut refused) = (0, 0);
+    for (class, read) in &readers {
+        for (name, property) in properties(&model, class) {
+            let declared = property["type"].as_str().expect("a typed property");
+            let container = property["container"].as_str();
+            for (subclass, _) in &readers {
+                if !model.contains_key(declared) || !descends(&model, subclass, declared) {
+                    continue;
+                }
+                let one = document(&model, subclass, true);
+                let mut input = document(&model, class, true);
+                input[&name] = match container {
+                    Some("Hash") => json!({"x": one}),
+                    Some(_) => json!([one]),
+                    None => one,
+                };
+                let Ok(written) = read(input) else {
+                    refused += 1;
+                    continue;
+                };
+                kept += 1;
+                let Some(there) = held(&written, &name, container) else {
+                    failures.push(format!("{class}.{name}: a {subclass} is dropped"));
+                    continue;
+                };
+                for attribute in properties(&model, subclass).keys() {
+                    if there.get(attribute).is_none() {
+                        failures.push(format!(
+                            "{class}.{name}: a {subclass} loses its {attribute}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+    // Both answers occur. A test that met no subclass would also pass above.
+    assert!(kept > 20 && refused > 20, "kept {kept}, refused {refused}");
+}
+
 /// The check has to be able to fail: a type that keeps only `value` loses the
 /// rest of a `DV_TEXT`'s attributes.
 #[test]
