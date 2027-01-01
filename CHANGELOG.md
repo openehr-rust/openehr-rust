@@ -5,7 +5,18 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
-## Unreleased
+## 0.22.0 — unreleased
+
+All eight crates move to 0.22.0. Not yet published. A minor release because
+validation gives different verdicts and more archetypes and templates are read.
+
+**Security:** `openehr::am::flatten` in 0.21.0 could turn a short archetype into
+more than memory holds. Upgrade from 0.21.0 if you flatten archetypes from a
+source you do not control (`lib:A-200`).
+
+**If you validate records against archetypes, check your results again.**
+Records that were refused may now pass, and date and time patterns now fail
+records that do not follow them.
 
 - `openehr-axa` lists the templates it holds, and serves each as XML, at ITS-REST's
   `definition/template/adl1.4` (`db:S1.27`). `openehr::am::IngestedOpt14` has the
