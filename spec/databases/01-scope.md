@@ -248,6 +248,22 @@ reader deciding whether to use these crates needs the reason more than the fact.
   A service with no folder answers `501`. Another process reading the same folder does
   not see the template until it starts again.
 
+- **S1.29** *(added 2027-01-01, ITS-REST `EHR` API)* A service MUST let a client read
+  a versioned object and its versions, as the Reference Model's own classes:
+  - `GET /ehr/{ehr_id}/versioned_composition/{uid}` and
+    `GET /ehr/{ehr_id}/versioned_ehr_status` answer a `VERSIONED_COMPOSITION` or
+    `VERSIONED_EHR_STATUS`: its `uid`, its `owner_id`, and `time_created`, the commit
+    time of its first version;
+  - `…/revision_history` answers a `REVISION_HISTORY`, oldest first, as `S1.24` does;
+  - `…/version` answers the `ORIGINAL_VERSION` current at `version_at_time`, or the
+    latest without it, and `…/version/{version_uid}` the one named. A version that
+    records a deletion is a version: it is answered with `200` and no `data`.
+
+  Each answers only for a container the `EHR` owns and of that kind (`H5.18`,
+  `H5.20`), `404` otherwise, needs the `read` grant, and is recorded as a read
+  (`PR12.5`). A `VERSION` is rebuilt from what the store holds. **Not given back:**
+  the code of a coded `AUDIT_DETAILS.description`, which is answered as plain text.
+
 - **S1.21** Sections 7 and 8 remain **retired** (`C0.6`). The requirements
   withdrawn there described a FHIR REST surface and are not restored by a
   service existing; reinstating text nobody wrote, and mapping it to regulatory

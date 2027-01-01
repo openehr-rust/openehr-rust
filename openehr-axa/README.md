@@ -12,7 +12,7 @@ Not published, and it sits **outside the conformance ladder** — every rung the
 is defined by DDL, a `Store` implementation, or a database server, and this
 crate is none of those. So it states evidence instead of a level (`W0.32`).
 
-**Demonstrated.** `tests/http.rs` holds 111 tests and serves real requests through the
+**Demonstrated.** `tests/http.rs` holds 114 tests and serves real requests through the
 service's own router (Axa's `AppRoutes::into_app`, so the standard middleware is in the path): `410` for a deleted composition against `404` for one that never
 existed, the history still readable behind that `410`, `401` on every clinical
 route without a token and an identical body whether or not the record exists,
@@ -78,6 +78,13 @@ found" stops looking (`S1.20`).
 | `PUT` | `…/ehr_status` | commit its successor from an `EHR_STATUS` body — **`If-Match` required**; the server mints the version and contribution (`db:S1.25`) |
 | `GET` | `…/ehr_status/{version_uid}` | vread |
 | `GET` | `…/versioned_ehr_status/revision_history` | who changed the status, and when |
+| `GET` | `…/versioned_ehr_status` | the `VERSIONED_EHR_STATUS` (`db:S1.29`) |
+| `GET` | `…/versioned_ehr_status/version` | the `VERSION` current at `?version_at_time=…`, or the latest |
+| `GET` | `…/versioned_ehr_status/version/{version_uid}` | that `VERSION` |
+| `GET` | `…/versioned_composition/{uid}` | the `VERSIONED_COMPOSITION` |
+| `GET` | `…/versioned_composition/{uid}/revision_history` | who changed it, and when |
+| `GET` | `…/versioned_composition/{uid}/version` | the `VERSION` current at `?version_at_time=…`, or the latest; a deletion has no `data` |
+| `GET` | `…/versioned_composition/{uid}/version/{version_uid}` | that `VERSION` |
 | `POST` | `/openehr/v1/ehr/{ehr_id}/contribution` | declare a change set |
 | `POST` | `…/composition?contribution=…` | commit a first version |
 | `PUT` | `…/composition/{uid}?contribution=…` | commit a successor — **`If-Match` required** |

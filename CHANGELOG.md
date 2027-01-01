@@ -18,6 +18,9 @@ names the attribute. Anything already stored after such a read does not hold it.
   `POST definition/template/adl1.4`, from a token whose `openehr_templates` claim
   lists `add` (`db:S1.28`, `db:PR12.28`). It writes it into the `OPENEHR_TEMPLATES`
   folder, so the database is unchanged.
+- `openehr-axa` serves ITS-REST's `versioned_composition` and `versioned_ehr_status`
+  resources: the object, its revision history, and its versions by time or by id,
+  as `ORIGINAL_VERSION`s (`db:S1.29`).
 
 ## 0.22.0 — unreleased
 
