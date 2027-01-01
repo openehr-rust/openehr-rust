@@ -22,6 +22,7 @@ use crate::controllers::{
 };
 use crate::templates::SharedTemplates;
 use crate::views::{Page, VersionView};
+use std::sync::PoisonError;
 
 type Reply<T> = Result<(StatusCode, HeaderMap, Json<T>), Refusal>;
 
@@ -445,7 +446,9 @@ fn admitted(ctx: &AppContext, version: &Version<Composition>) -> Result<usize, R
     let Some(templates) = ctx.shared_store.get::<SharedTemplates>() else {
         return Ok(0);
     };
-    let unchecked = templates.templates().admit(version).map_err(store_error)?;
+    // A template is added whole or not at all, so a poisoned lock holds a sound set.
+    let held = templates.read().unwrap_or_else(PoisonError::into_inner);
+    let unchecked = held.templates().admit(version).map_err(store_error)?;
     Ok(unchecked.len())
 }
 

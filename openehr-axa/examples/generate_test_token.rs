@@ -36,6 +36,10 @@ fn main() {
             serde_json::json!([{"ehr": "*", "actions": ["read", "write"]}]),
         )
         .expect("grants claim");
+    // Adding templates is permitted by a claim of its own (`db:PR12.28`).
+    claims
+        .add_additional("openehr_templates", serde_json::json!(["add"]))
+        .expect("templates claim");
     let token = PublicToken::sign(
         &pair.secret,
         &claims.to_string().expect("claims JSON"),

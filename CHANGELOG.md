@@ -5,6 +5,13 @@ Covers the eight published crates as a set: `openehr`, `openehr-store`,
 `openehr-mssql`, `openehr-oracle`. They are versioned in lockstep and released
 together.
 
+## Unreleased
+
+- `openehr-axa` takes an OPT 1.4 template over HTTP, at ITS-REST's
+  `POST definition/template/adl1.4`, from a token whose `openehr_templates` claim
+  lists `add` (`db:S1.28`, `db:PR12.28`). It writes it into the `OPENEHR_TEMPLATES`
+  folder, so the database is unchanged.
+
 ## 0.22.0 — unreleased
 
 All eight crates move to 0.22.0. Not yet published. A minor release because

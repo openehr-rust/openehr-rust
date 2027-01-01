@@ -457,6 +457,7 @@ mod refusal_tests {
             issuer: None,
             token_id: None,
             grants: Grants::default(),
+            may_add_templates: false,
         };
         let (status, message) =
             record_read(&ctx, &principal, "read", "ehr-1", "comp-1", "ok").expect_err("503");

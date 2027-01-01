@@ -1924,6 +1924,11 @@ fn route_classification() -> Vec<(&'static str, &'static str, Kind)> {
             Exempt("a write: the commit is its own record"),
         ),
         (
+            "POST",
+            "/openehr/v1/definition/template/adl1.4",
+            Exempt("adds a definition, not a record of care; recorded as add_template"),
+        ),
+        (
             "GET",
             "/openehr/v1/ehr/{ehr_id}/composition",
             Records("search"),
@@ -2752,6 +2757,9 @@ fn required_action(method: &str, template: &str) -> Option<&'static str> {
         ("GET", "/openehr/v1/metadata") | ("DELETE", _) => None,
         // A template is no record: a verified caller, and no grant (S1.27).
         ("GET", path) if path.contains("/definition/") => None,
+        // Adding one needs a claim of its own and no grant (PR12.28), which
+        // `a_template_is_added_only_as_the_claim_permits_and_only_once` tests.
+        ("POST", path) if path.contains("/definition/") => None,
         ("GET", _) | ("POST", "/openehr/v1/query/aql") => Some("read"),
         // Mints an id no per-record grant can name (S1.22): "*" only.
         ("POST", "/openehr/v1/ehr") => Some("write-any"),
@@ -4130,7 +4138,9 @@ fn hold(served: &Served, sources: &[String]) {
     served
         .ctx
         .shared_store
-        .insert::<openehr_axa::templates::SharedTemplates>(Arc::new(templates));
+        .insert::<openehr_axa::templates::SharedTemplates>(Arc::new(std::sync::RwLock::new(
+            templates,
+        )));
 }
 
 #[tokio::test]
@@ -4436,4 +4446,293 @@ async fn a_template_is_read_with_a_token_and_no_grant() {
             .expect("request");
         assert_eq!(served.send(request).await.0, StatusCode::OK, "{path}");
     }
+}
+
+// --- adding a template (`db:S1.28`) -----------------------------------------
+
+/// A new, empty folder.
+fn folder(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("openehr-axa-add-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&path);
+    std::fs::create_dir_all(&path).expect("folder");
+    path
+}
+
+/// Holds the templates of `folder`, which starts with `seed` in it.
+fn hold_folder(served: &Served, folder: &std::path::Path) {
+    std::fs::write(
+        folder.join("seed.opt"),
+        conformance::sample_template("seed", "x"),
+    )
+    .expect("seed");
+    let held = openehr_axa::templates::from_lookup(&|_: &str| Some(folder.into()))
+        .expect("readable")
+        .expect("configured");
+    served
+        .ctx
+        .shared_store
+        .insert::<openehr_axa::templates::SharedTemplates>(Arc::new(std::sync::RwLock::new(held)));
+}
+
+/// A token whose `openehr_templates` claim is `claim`.
+fn token_adding(served: &Served, claim: &serde_json::Value) -> String {
+    let mut claims = Claims::new().expect("claims");
+    claims.subject("librarian").expect("subject");
+    claims
+        .add_additional(openehr_axa::authz::TEMPLATES_CLAIM, claim.clone())
+        .expect("claim");
+    let token = PublicToken::sign(
+        &served.pair.secret,
+        &claims.to_string().expect("claims JSON"),
+        None,
+        None,
+    )
+    .expect("signs");
+    format!("Bearer {token}")
+}
+
+async fn add(
+    served: &Served,
+    authorization: &str,
+    kind: &str,
+    prefer: Option<&str>,
+    body: impl Into<Body>,
+) -> axum::response::Response {
+    let mut request = Request::builder()
+        .method("POST")
+        .uri(TEMPLATES)
+        .header(header::AUTHORIZATION, authorization)
+        .header(header::CONTENT_TYPE, kind);
+    if let Some(prefer) = prefer {
+        request = request.header("prefer", prefer);
+    }
+    served
+        .router
+        .clone()
+        .oneshot(request.body(body.into()).expect("request"))
+        .await
+        .expect("infallible")
+}
+
+fn names(folder: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(folder)
+        .expect("folder")
+        .map(|entry| {
+            entry
+                .expect("entry")
+                .file_name()
+                .into_string()
+                .expect("name")
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+async fn text(response: axum::response::Response) -> String {
+    let bytes = to_bytes(response.into_body(), 16 << 20)
+        .await
+        .expect("body");
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+#[tokio::test]
+async fn a_template_added_is_kept_read_again_and_held_to() {
+    let served = Served::new();
+    let folder = folder("kept");
+    hold_folder(&served, &folder);
+    let token = token_adding(&served, &serde_json::json!(["add"]));
+    // The id is the caller's text, and names no path.
+    let id = "../up & away";
+    let sent = conformance::sample_template("../up &amp; away", "Encounter 1");
+
+    let response = add(&served, &token, "application/xml", None, sent.clone()).await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let location = response.headers()[header::LOCATION]
+        .to_str()
+        .expect("text")
+        .to_owned();
+    assert_eq!(location, format!("{TEMPLATES}/..%2Fup%20%26%20away"));
+    let etag = response.headers()[header::ETAG].clone();
+    assert_eq!(text(response).await, "");
+
+    let (status, body, read_etag) = served.get(&location).await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, sent.as_str()));
+    assert_eq!(read_etag.as_deref(), etag.to_str().ok());
+
+    let files = names(&folder);
+    assert_eq!(files.len(), 2, "{files:?}");
+    let kept = &files[usize::from(files[0] == "seed.opt")];
+    assert_eq!(kept.len(), 68, "{kept}");
+    let again = openehr_axa::templates::from_lookup(&|_: &str| Some(folder.clone().into()))
+        .expect("readable")
+        .expect("configured");
+    assert!(again.templates().get(id).is_some());
+
+    // The next commit can name it.
+    let version = version_of_template(1, None, id);
+    let path = served.compositions();
+    let posted = served.send_json("POST", &path, &version, None);
+    let (status, body, _) = posted.await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    std::fs::remove_dir_all(folder).expect("removed");
+}
+
+#[tokio::test]
+async fn a_template_is_added_only_as_the_claim_permits_and_only_once() {
+    let served = Served::new();
+    let sent = conformance::sample_template("t", "x");
+    let token = token_adding(&served, &serde_json::json!(["add"]));
+    let none = add(&served, &token, "application/xml", None, sent.clone()).await;
+    assert_eq!(none.status(), StatusCode::NOT_IMPLEMENTED);
+    hold(&served, &[]);
+    let built = add(&served, &token, "application/xml", None, sent.clone()).await;
+    assert_eq!(built.status(), StatusCode::NOT_IMPLEMENTED);
+
+    let folder = folder("refused");
+    hold_folder(&served, &folder);
+    // No grant on a record stands for the claim.
+    let all =
+        served.token_granting(&serde_json::json!([{"ehr": "*", "actions": ["read", "write"]}]));
+    for (authorization, status) in [
+        (all, StatusCode::FORBIDDEN),
+        (
+            token_adding(&served, &serde_json::json!([])),
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            token_adding(&served, &serde_json::json!("add")),
+            StatusCode::UNAUTHORIZED,
+        ),
+        ("Bearer nonsense".to_owned(), StatusCode::UNAUTHORIZED),
+    ] {
+        let response = add(
+            &served,
+            &authorization,
+            "application/xml",
+            None,
+            sent.clone(),
+        )
+        .await;
+        assert_eq!(response.status(), status, "{authorization}");
+    }
+    for (kind, body, status) in [
+        (
+            "application/json",
+            sent.clone().into_bytes(),
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        ),
+        ("application/xml", vec![0xff], StatusCode::BAD_REQUEST),
+        (
+            "application/xml",
+            b"<template/>".to_vec(),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "application/xml",
+            vec![b' '; (8 << 20) + 1],
+            StatusCode::PAYLOAD_TOO_LARGE,
+        ),
+        (
+            "text/xml",
+            conformance::sample_template("seed", "other").into_bytes(),
+            StatusCode::CONFLICT,
+        ),
+    ] {
+        let response = add(&served, &token, kind, None, body).await;
+        assert_eq!(response.status(), status, "{kind}");
+    }
+    assert_eq!(names(&folder), ["seed.opt"]);
+
+    // Asked for back.
+    let prefer = Some("return=representation");
+    let response = add(
+        &served,
+        &token,
+        "text/xml; charset=utf-8",
+        prefer,
+        sent.clone(),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    assert_eq!(
+        response.headers()[header::CONTENT_TYPE],
+        "application/xml; charset=utf-8"
+    );
+    assert_eq!(text(response).await, sent);
+    let response = add(&served, &token, "application/xml", None, sent).await;
+    assert_eq!(response.status(), StatusCode::CONFLICT);
+
+    std::fs::remove_dir_all(folder).expect("removed");
+}
+
+#[tokio::test]
+async fn an_id_another_process_has_added_is_not_replaced() {
+    let (first, second) = (Served::new(), Served::new());
+    let folder = folder("shared");
+    hold_folder(&first, &folder);
+    hold_folder(&second, &folder);
+    let add_to = async |served: &Served, sent: String| {
+        let token = token_adding(served, &serde_json::json!(["add"]));
+        add(served, &token, "application/xml", None, sent)
+            .await
+            .status()
+    };
+    let kept = conformance::sample_template("t", "x");
+    assert_eq!(add_to(&first, kept.clone()).await, StatusCode::CREATED);
+    let other = conformance::sample_template("t", "y");
+    assert_eq!(add_to(&second, other).await, StatusCode::CONFLICT);
+
+    let files = names(&folder);
+    assert_eq!(files.len(), 2, "{files:?}");
+    let named = &files[usize::from(files[0] == "seed.opt")];
+    assert_eq!(
+        std::fs::read_to_string(folder.join(named)).expect("read"),
+        kept
+    );
+
+    // A folder that has gone is a fault here, not in the template.
+    std::fs::remove_dir_all(&folder).expect("removed");
+    let sent = conformance::sample_template("u", "x");
+    assert_eq!(
+        add_to(&first, sent).await,
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
+}
+
+#[tokio::test]
+async fn adding_a_template_is_recorded_before_it_is_kept() {
+    let path = temp_log("add-template");
+    let served = Served::build(AccessLog::at(&path).expect("log"), Some(true));
+    let folder = folder("recorded");
+    hold_folder(&served, &folder);
+    let token = token_adding(&served, &serde_json::json!(["add"]));
+    let sent = conformance::sample_template("t", "x");
+    let response = add(&served, &token, "application/xml", None, sent.clone()).await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let log = std::fs::read_to_string(&path).expect("log");
+    assert!(
+        log.contains(r#""subject":"librarian""#) && log.contains(r#""action":"add_template""#),
+        "{log}"
+    );
+
+    // Where nothing can be recorded, nothing is added.
+    let ctx = axa::AppContext::for_test(()).expect("test context");
+    ctx.shared_store.insert::<SharedVerifier>(Arc::new(
+        PasetoVerifier::new(&served.paserk, None, None, None).expect("verifier"),
+    ));
+    let unrecorded = Served {
+        router: openehr_axa::app::routes()
+            .into_app(ctx.clone())
+            .expect("router"),
+        ctx,
+        ..served
+    };
+    hold_folder(&unrecorded, &folder);
+    let other = conformance::sample_template("u", "x");
+    let response = add(&unrecorded, &token, "application/xml", None, other).await;
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(names(&folder).len(), 2);
+    std::fs::remove_dir_all(folder).expect("removed");
+    let _ = std::fs::remove_file(path);
 }

@@ -41,8 +41,8 @@ async fn metadata(State(ctx): State<AppContext>) -> Json<Metadata> {
                 spec_ref: "db:S1.26",
             },
             Absence {
-                capability: "template upload (they are read from a folder at startup)",
-                spec_ref: "db:S1.27",
+                capability: "template upload (no folder of templates is configured)",
+                spec_ref: "db:S1.28",
             },
             Absence {
                 capability: "GDPR Art. 17 erasure",
@@ -77,6 +77,8 @@ async fn metadata(State(ctx): State<AppContext>) -> Json<Metadata> {
         .filter(|absence| match absence.capability {
             "read auditing" => !records_reads,
             "template validation" => !checks_templates,
+            // A configured service takes one (`db:S1.28`).
+            spec if spec.starts_with("template upload") => !checks_templates,
             _ => true,
         })
         .collect(),

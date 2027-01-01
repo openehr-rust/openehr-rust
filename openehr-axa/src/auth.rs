@@ -241,6 +241,8 @@ pub struct Principal {
     /// an access decision is made from. Empty when the token carries none,
     /// which allows no clinical request.
     pub grants: crate::authz::Grants,
+    /// Whether the token permits adding a template (`db:PR12.28`).
+    pub may_add_templates: bool,
 }
 
 /// Checks PASETO v4 public tokens against a set of configured public keys.
@@ -409,6 +411,9 @@ impl Principal {
         // grant-less: guessing either way would be a policy nobody wrote.
         let grants = crate::authz::Grants::from_claim(claims.get_claim(crate::authz::GRANTS_CLAIM))
             .map_err(|_| Denial::Invalid)?;
+        let may_add_templates =
+            crate::authz::may_add_templates(claims.get_claim(crate::authz::TEMPLATES_CLAIM))
+                .map_err(|_| Denial::Invalid)?;
         // An empty or whitespace-only `sub` names nobody (and cannot become a
         // valid `DV_IDENTIFIER.id` on `POST`/`PUT /ehr`); an empty `name` is
         // treated as absent so `PartyIdentified::new` does not reject it.
@@ -421,6 +426,7 @@ impl Principal {
             issuer: string("iss"),
             token_id: string("jti"),
             grants,
+            may_add_templates,
         })
     }
 }

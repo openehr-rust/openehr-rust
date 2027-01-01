@@ -229,8 +229,24 @@ reader deciding whether to use these crates needs the reason more than the fact.
   Both need a verified caller, and no grant on an `EHR`: a template is not a record,
   and `PR12.5` does not record its reading. A service that holds none lists none.
 
-  Uploading a template is not implemented. It needs a table for templates, and none
-  is defined.
+- **S1.28** *(added 2027-01-01, ITS-REST `Definition` API)* A service configured with
+  templates (`S1.26`) MUST accept one at `POST /definition/template/adl1.4` from a
+  caller `PR12.28` permits, and MUST:
+  - take `application/xml` or `text/xml` only (`415` otherwise), within the service's limit on a request body, 8 MiB unless configured (`413`
+    otherwise);
+  - read it as it reads one at startup, and answer `400`, with the reason, to one it
+    cannot read;
+  - answer `409` to a `template_id` already held. A held template is never replaced
+    or removed through the service;
+  - keep it as a file in the configured folder before it is used, so that it is read
+    again at the next start. No table holds templates, and the schema is unchanged;
+  - name the file from a digest of the `template_id`, never from the id itself, which
+    is the caller's text;
+  - answer `201` with `Location` and `ETag`, and the template as the body only when
+    `Prefer: return=representation` asks for it.
+
+  A service with no folder answers `501`. Another process reading the same folder does
+  not see the template until it starts again.
 
 - **S1.21** Sections 7 and 8 remain **retired** (`C0.6`). The requirements
   withdrawn there described a FHIR REST surface and are not restored by a

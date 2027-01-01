@@ -290,6 +290,12 @@ of this.
   attribute that is missing. It MUST NOT repeat anything the body holds
   (`lib:X11.7`). A bare status leaves the caller nothing to act on (`D-62`).
 
+- **PR12.28** *(added 2027-01-01)* A template decides which records are taken
+  (`H5.26`), so a service MUST add one only for a token whose `openehr_templates` claim
+  lists `add`. No grant on an `EHR` implies it. A claim the service cannot read makes
+  the token invalid (`PR12.18`). Each addition accepted MUST be recorded in the access
+  log, where one is configured, before the template is kept.
+
 - **PR12.25** *(added 2026-11-26, `D-22`, `D-25`)* The committer of every
   version and every contribution MUST be stored **whole**, as canonical JSON
   of its `PARTY_PROXY`: its external reference, its identifiers, and its
