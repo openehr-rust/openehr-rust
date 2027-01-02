@@ -3,12 +3,12 @@
 //! `lost_connection.rs` calls each method on a session that is already dead,
 //! so each fails at its first statement. A commit is about ten statements, and
 //! a network can fail between any two. Here a proxy stands between the store
-//! and the server and closes both sides after a set number of messages from the
-//! client. Each operation is repeated with one more message allowed each time,
+//! and the server and closes both sides after a set number of TLS records from the
+//! client. Each operation is repeated with one more record allowed each time,
 //! until it succeeds, so the connection is lost once at every point it can be.
 //!
 //! At every one of them the caller must get an engine error, and the server
-//! must hold nothing of the change. The message that finds the connection
+//! must hold nothing of the change. The record that finds the connection
 //! closed is never delivered, so a lost `COMMIT` here is one the server did not
 //! receive. A `COMMIT` that arrives and whose answer is lost is a different
 //! case, which no client can tell apart, and is not tested.
@@ -27,7 +27,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 const CONTRIBUTION: &str = "22222222-3333-4444-5555-666666666666";
 const ARCHETYPE: &str = "openEHR-EHR-COMPOSITION.encounter.v1";
-/// Far more messages than any one operation sends. Reaching it means the
+/// Far more records than any one operation sends. Reaching it means the
 /// operation never succeeded.
 const LIMIT: usize = 200;
 
@@ -45,7 +45,7 @@ fn params() -> String {
         .expect("set OPENEHR_POSTGRESQL_URL or run scripts/verify-store.sh")
 }
 
-/// A store whose connection closes once it has sent `allowed` more messages.
+/// A store whose connection closes once it has sent `allowed` more records.
 fn cut_after(allowed: usize) -> PostgresqlStore {
     let params = params();
     let port = params
@@ -66,16 +66,38 @@ fn cut_after(allowed: usize) -> PostgresqlStore {
         );
         std::thread::spawn(move || std::io::copy(&mut from_server, &mut to_client));
         let (mut from_client, mut to_server) = (&client, &server);
-        let mut buffer = vec![0; 1 << 16];
-        while let Ok(n @ 1..) = from_client.read(&mut buffer) {
+        // One TLS record is forwarded for each unit of the budget. A TCP read
+        // is not a unit: it holds one record or several, as timing has it, so
+        // the number of cut points changed from one run of the operation to the
+        // next and a sweep could step from cutting a query straight to success,
+        // never losing the `COMMIT` after it (`spec/audit.md` W-44). The record
+        // header is not encrypted: one byte of type, two of version, two of
+        // length.
+        // Ahead of TLS the client sends PostgreSQL's 8-byte `SSLRequest`, which
+        // is not a record.
+        let mut request = [0; 8];
+        from_client
+            .read_exact(&mut request)
+            .expect("the store's SSLRequest");
+        to_server.write_all(&request).expect("forward it");
+        let mut header = [0; 5];
+        while from_client.read_exact(&mut header).is_ok() {
+            let mut record = header.to_vec();
+            record.resize(
+                5 + usize::from(u16::from_be_bytes([header[3], header[4]])),
+                0,
+            );
+            if from_client.read_exact(&mut record[5..]).is_err() {
+                break;
+            }
             // Spent before it is forwarded, so the store cannot set the budget
-            // while the last message of the handshake is still being counted.
+            // while the last record of the handshake is still being counted.
             let left = budget.load(Ordering::SeqCst);
             if left == 0 {
                 break;
             }
             budget.store(left - 1, Ordering::SeqCst);
-            if to_server.write_all(&buffer[..n]).is_err() {
+            if to_server.write_all(&record).is_err() {
                 break;
             }
         }
@@ -104,12 +126,12 @@ fn at_every_point<T: std::fmt::Debug>(
             }
             Err(StoreError::Engine { .. }) => assert!(
                 unchanged(&reader),
-                "{what}, cut after {allowed} messages, left something behind"
+                "{what}, cut after {allowed} records, left something behind"
             ),
-            Err(other) => panic!("{what}, cut after {allowed} messages: {other:?}"),
+            Err(other) => panic!("{what}, cut after {allowed} records: {other:?}"),
         }
     }
-    panic!("{what} did not succeed within {LIMIT} messages");
+    panic!("{what} did not succeed within {LIMIT} records");
 }
 
 /// A record with version 1 of a composition and of its status, and a

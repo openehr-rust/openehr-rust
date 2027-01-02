@@ -30,7 +30,7 @@ Forty-four findings: four High (**W-01**, **W-02**, **W-04**, **W-36**), twenty-
 (**W-03**, **W-05**, **W-06**, **W-09**, **W-11**, **W-12**, **W-13**,
 **W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**, **W-32**, **W-33**, **W-34**, **W-37**, **W-40**, **W-41**, **W-43**), eighteen Low (**W-07**, **W-08**, **W-10**,
 **W-15**, **W-17**, **W-19**, **W-21**, **W-22**, **W-26**, **W-27**,
-**W-28**, **W-30**, **W-31**, **W-35**, **W-38**, **W-39**, **W-42**, **W-44**). **Forty-two are fixed**, **W-44** is open; **W-03** is fixed going forward only, because the
+**W-28**, **W-30**, **W-31**, **W-35**, **W-38**, **W-39**, **W-42**, **W-44**). **Forty-three are fixed**; **W-03** is fixed going forward only, because the
 published `openehr` 0.1.0 is immutable and keeps its wrong `repository` field.
 
 **W-09 through W-18 were added on 2026-08-20 and -21**, outside the original audit date
@@ -1669,17 +1669,24 @@ and would have changed the engine under a crate that says 11.4.
 Not covered: `mcr.microsoft.com/mssql/server` and `ghcr.io/gvenzl/oracle-free`
 are still pinned by digest under a moving tag. Neither has lost one yet.
 
-## W-44 — The `openehr-postgresql` coverage job fails now and then — **Low, open**
+## W-44 — The `openehr-postgresql` coverage job failed now and then — **Low, fixed**
 
 **Requirement:** `W0.41`. The job measured 131 of 132 functions in three runs seen,
 on 2026-12-16 and twice on 2027-01-01, one of them on a change that did not touch
-the crate. A rerun of the last passed, and three local runs reached all 132. Its
-tests run against a live server, so a path reached only by how two commits race
-would explain it; **that is a guess**. Which function it is has not been seen: the
-failure gave a count and no name.
+the crate. Reproduced on 2027-01-02, on the twelfth local run: the function that
+never ran was the closure mapping a failed `COMMIT` in `versions_page_in`.
 
-Since 2027-01-01 `scripts/check-coverage.py` names the file and line of each
-function that never ran, so the next failure says which.
+Only `tests/cut_connection.rs` can make that `COMMIT` fail. It closed the
+connection after a set number of TCP reads, and a read holds one message or
+several as timing has it. Sixty sweeps of `versions_page_in` ended after 8, 9 or
+10 reads, and the other operations varied the same way. A sweep whose next run
+needed fewer reads than its last went from cutting an earlier message to
+succeeding, and lost no `COMMIT`. So the test claimed to cut "at every point" and
+on some runs did not.
+
+**Fixed:** the proxy counts TLS records, which the client frames and TCP timing
+does not change. Sixty sweeps then ended at the same count every time, for each
+operation, each the highest the reads had reached.
 
 ## Publish-age waivers
 
