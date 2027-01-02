@@ -117,7 +117,12 @@ impl NodeIdSyntax {
 
     /// Whether `code` is `ancestor`, or redefines it at any distance.
     pub(super) fn is_or_redefines(code: &str, ancestor: &str) -> bool {
-        std::iter::successors(Some(code), |id| Self::redefined(id)).any(|id| id == ancestor)
+        // Each step drops at least one `.`-separated part, so there are never
+        // more codes than parts. The bound ends the walk whatever `redefined`
+        // answers: a mutation of its body made this loop for ever.
+        std::iter::successors(Some(code), |id| Self::redefined(id))
+            .take(code.split('.').count())
+            .any(|id| id == ancestor)
     }
 }
 
