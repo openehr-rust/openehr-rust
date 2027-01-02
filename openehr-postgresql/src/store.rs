@@ -547,12 +547,29 @@ fn engine(error: &postgres::Error) -> StoreError {
     if let Some(conflict) = commit_conflict(error) {
         return conflict;
     }
+    // For a refusal by the server, `to_string` on a `postgres::Error` is
+    // `db error` and nothing else. The server's message and detail can quote a
+    // row's values, so neither is used: the `SQLSTATE` and the names of what
+    // refused are (`db:D-67`).
+    let message = error.as_db_error().map_or_else(
+        || error.to_string(),
+        |refused| {
+            let mut message = format!("SQLSTATE {}", refused.code().code());
+            for (what, name) in [
+                ("table", refused.table()),
+                ("column", refused.column()),
+                ("constraint", refused.constraint()),
+            ] {
+                if let Some(name) = name {
+                    message = format!("{message}, {what} {name}");
+                }
+            }
+            message
+        },
+    );
     StoreError::Engine {
         engine: ENGINE,
-        // `to_string` on a `postgres::Error` gives the server's own message,
-        // which names constraints and columns and not values — the same
-        // property `SqliteStore::engine` relies on for `SQLite`.
-        message: error.to_string(),
+        message,
     }
 }
 

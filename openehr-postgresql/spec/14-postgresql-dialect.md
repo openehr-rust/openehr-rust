@@ -120,6 +120,16 @@ Nearest neighbour is **SQLite**, which shares the `"…"` quoting and the
   because `postgres` is the maintained, TLS-capable client this crate is
   verified against.
 
+- **M14.17 amends `M3.6`.** `Id`, `Text` and `LongText` are emitted as
+  PostgreSQL's `text`, which cannot hold U+0000. A commit with that character in
+  a value stored as a column, such as a committer's or composer's name, an audit
+  description or a signature, is refused whole with `SQLSTATE 22021`.
+
+  What survives: nothing is written and nothing is altered, and canonical JSON,
+  which escapes the character, keeps it. What changes: `openehr-sqlite` accepts
+  and returns the same commit, so a record moved from there can be refused here.
+  No other engine has been tried. Found 2027-01-02 (`db:D-68`).
+
 - **`T11.2`** is satisfied. **`db:D-01`** (no engine crate had a dialect annex)
   and **`db:D-02`** (no concurrency test) are fixed; this annex is still
   *proposed* (`X15.9`), which neither finding was about.

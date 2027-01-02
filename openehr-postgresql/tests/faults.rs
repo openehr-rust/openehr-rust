@@ -430,3 +430,64 @@ fn a_version_whose_digests_cannot_be_read_is_refused() {
         );
     }
 }
+
+/// The message of the engine error `result` must be.
+fn message<T: std::fmt::Debug>(result: Result<T, StoreError>) -> String {
+    match result {
+        Err(StoreError::Engine { message, .. }) => message,
+        other => panic!("expected an engine error, got {other:?}"),
+    }
+}
+
+/// What an operator is given when the server refuses a statement: its
+/// `SQLSTATE` and the names of what refused it. The driver's own text for every
+/// such error is `db error`, which says nothing; the server's message and detail
+/// can quote the row (`db:D-67`).
+#[test]
+#[ignore = "needs a real PostgreSQL server, see tests/store.rs's own module doc"]
+fn a_server_refusal_names_its_sqlstate_and_what_refused_and_no_value() {
+    let mut store = installed();
+    store
+        .client()
+        .batch_execute("ALTER TABLE openehr_ehr ADD CONSTRAINT probe CHECK (false)")
+        .expect("constraint");
+    assert_eq!(
+        message(store.create_ehr(&conformance::sample_ehr())),
+        "SQLSTATE 23514, table openehr_ehr, constraint probe"
+    );
+
+    let mut store = installed();
+    store
+        .client()
+        .batch_execute("ALTER TABLE openehr_ehr ADD COLUMN probe text NOT NULL")
+        .expect("column");
+    assert_eq!(
+        message(store.create_ehr(&conformance::sample_ehr())),
+        "SQLSTATE 23502, table openehr_ehr, column probe"
+    );
+}
+
+/// `M14.3`: PostgreSQL's `text` cannot hold U+0000. A commit carrying one in a
+/// column is refused whole, by `SQLSTATE`, and the value is not repeated.
+#[test]
+#[ignore = "needs a real PostgreSQL server, see tests/store.rs's own module doc"]
+fn a_nul_in_a_text_column_is_refused_by_name_and_writes_nothing() {
+    let (mut store, ehr_id) = seeded();
+    let nul = format!("secret{}name", char::from(0));
+    let mut version = serde_json::to_value(conformance::in_contribution(
+        &conformance::sample_version(1, None, 1),
+        CONTRIBUTION,
+    ))
+    .expect("json");
+    version["data"]["composer"]["name"] = nul.into();
+    let version: Version<Composition> = serde_json::from_value(version).expect("reads");
+    assert_eq!(
+        message(store.commit_composition(&ehr_id, &version, CONTRIBUTION)),
+        "SQLSTATE 22021"
+    );
+    let record = HierObjectId::from_uid_str(conformance::RECORD).expect("literal");
+    assert!(matches!(
+        store.latest_version(&record),
+        Err(StoreError::NotFound { .. })
+    ));
+}
