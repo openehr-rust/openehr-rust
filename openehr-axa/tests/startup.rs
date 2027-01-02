@@ -10,7 +10,7 @@ use pasetors::{
 };
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::TcpStream;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
@@ -167,6 +167,19 @@ fn an_invalid_rate_limit_setting_refuses_startup() {
     }
 }
 
+/// Kills the child when dropped. `std::process::Child` does not, so a failed
+/// assertion left a server running after the test binary had exited; mutation
+/// runs, which fail this test on purpose, collected them.
+struct Reaped(Child);
+
+impl Drop for Reaped {
+    fn drop(&mut self) {
+        // Both fail harmlessly once the child has already been waited for.
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
 /// The positive twin: correctly configured, it starts, serves, and stops
 /// cleanly when asked (`SIGTERM`, which is what a container runtime sends).
 /// It holds the templates it was given, and says so (`db:S1.26`).
@@ -181,22 +194,24 @@ fn a_configured_service_starts_and_stops_on_sigterm() {
     std::fs::create_dir_all(&templates).expect("folder");
     let template = openehr_store::conformance::sample_template("visit", "Encounter");
     std::fs::write(templates.join("visit.opt"), template).expect("template");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_openehr-axa"))
-        .args(["start", "--port", "0"])
-        .env("OPENEHR_SQLITE_PATH", &db)
-        .env("OPENEHR_PASETO_PUBLIC_KEYS", paserk())
-        .env("OPENEHR_TEMPLATES", &templates)
-        .env_remove("OPENEHR_ACCESS_LOG")
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("the binary runs");
+    let mut server = Reaped(
+        Command::new(env!("CARGO_BIN_EXE_openehr-axa"))
+            .args(["start", "--port", "0"])
+            .env("OPENEHR_SQLITE_PATH", &db)
+            .env("OPENEHR_PASETO_PUBLIC_KEYS", paserk())
+            .env("OPENEHR_TEMPLATES", &templates)
+            .env_remove("OPENEHR_ACCESS_LOG")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("the binary runs"),
+    );
     // Serving once it says it is listening. The store file appearing is not
     // that: it is created before the socket is bound, and the `SIGTERM`
     // handler is installed only after, so a loaded machine could signal a
     // process that still had the default disposition and see it killed.
     let (seen, listening) = std::sync::mpsc::channel();
-    let stdout = child.stdout.take().expect("piped");
+    let stdout = server.0.stdout.take().expect("piped");
     // Reads to the end, so the child never blocks on a full pipe.
     let reader = std::thread::spawn(move || {
         let mut all = String::new();
@@ -215,7 +230,7 @@ fn a_configured_service_starts_and_stops_on_sigterm() {
     // The handler is installed by a task spawned just after that line.
     std::thread::sleep(Duration::from_millis(500));
     assert!(
-        child.try_wait().expect("wait").is_none(),
+        server.0.try_wait().expect("wait").is_none(),
         "it stopped by itself"
     );
     let address = line.split('"').nth(1).expect("a quoted address");
@@ -227,19 +242,26 @@ fn a_configured_service_starts_and_stops_on_sigterm() {
     connection.read_to_string(&mut metadata).expect("response");
     assert!(metadata.contains("\"checks_templates\":true"), "{metadata}");
     let killed = Command::new("kill")
-        .args(["-TERM", &child.id().to_string()])
+        .args(["-TERM", &server.0.id().to_string()])
         .status()
         .expect("kill runs");
     assert!(killed.success());
     let deadline = Instant::now() + Duration::from_secs(20);
     let status = loop {
-        if let Some(status) = child.try_wait().expect("wait") {
+        if let Some(status) = server.0.try_wait().expect("wait") {
             break status;
         }
         assert!(Instant::now() < deadline, "SIGTERM did not stop it");
         std::thread::sleep(Duration::from_millis(50));
     };
-    let output = child.wait_with_output().expect("output");
+    let mut errors = String::new();
+    server
+        .0
+        .stderr
+        .take()
+        .expect("piped")
+        .read_to_string(&mut errors)
+        .expect("stderr");
     for suffix in ["", "-wal", "-shm"] {
         let _ = std::fs::remove_file(format!("{}{suffix}", db.display()));
     }
@@ -248,7 +270,7 @@ fn a_configured_service_starts_and_stops_on_sigterm() {
         status.success(),
         "{status}: {}{}",
         reader.join().expect("reader"),
-        String::from_utf8_lossy(&output.stderr)
+        errors
     );
 }
 
