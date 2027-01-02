@@ -7,6 +7,12 @@ together.
 
 ## Unreleased
 
+- `openehr-postgresql`: a statement the server refuses is reported with its `SQLSTATE`
+  and the table, column or constraint that refused it. It said `db error`. The
+  server's message and detail are still left out, since they can quote a row
+  (`db:D-67`). PostgreSQL cannot store U+0000 in text, which SQLite can; the
+  dialect annex now says so (`M14.17`, `db:D-68`).
+
 - `openehr-axa`: a commit that sends `openehr-item-tag` or `openehr-version-item-tag`
   is refused with `501`. The tags were dropped and the commit accepted (`db:D-66`).
 
