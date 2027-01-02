@@ -26,11 +26,11 @@ generated DDL of all six dialects compared byte for byte; the three engines that
 can be provisioned locally actually provisioned and the DDL run against them;
 crates.io queried for what is already published.
 
-Forty-four findings: four High (**W-01**, **W-02**, **W-04**, **W-36**), twenty-two Medium
+Forty-five findings: four High (**W-01**, **W-02**, **W-04**, **W-36**), twenty-two Medium
 (**W-03**, **W-05**, **W-06**, **W-09**, **W-11**, **W-12**, **W-13**,
-**W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**, **W-32**, **W-33**, **W-34**, **W-37**, **W-40**, **W-41**, **W-43**), eighteen Low (**W-07**, **W-08**, **W-10**,
+**W-14**, **W-16**, **W-18**, **W-20**, **W-23**, **W-24**, **W-25**, **W-29**, **W-32**, **W-33**, **W-34**, **W-37**, **W-40**, **W-41**, **W-43**), nineteen Low (**W-07**, **W-08**, **W-10**,
 **W-15**, **W-17**, **W-19**, **W-21**, **W-22**, **W-26**, **W-27**,
-**W-28**, **W-30**, **W-31**, **W-35**, **W-38**, **W-39**, **W-42**, **W-44**). **Forty-three are fixed**; **W-03** is fixed going forward only, because the
+**W-28**, **W-30**, **W-31**, **W-35**, **W-38**, **W-39**, **W-42**, **W-44**, **W-45**). **Forty-four are fixed**; **W-03** is fixed going forward only, because the
 published `openehr` 0.1.0 is immutable and keeps its wrong `repository` field.
 
 **W-09 through W-18 were added on 2026-08-20 and -21**, outside the original audit date
@@ -1687,6 +1687,18 @@ on some runs did not.
 **Fixed:** the proxy counts TLS records, which the client frames and TCP timing
 does not change. Sixty sweeps then ended at the same count every time, for each
 operation, each the highest the reads had reached.
+
+## W-45 — Two cited requirements had never been written — **Low, fixed**
+
+**Requirement:** `db:C0.5`, under which a citation resolves to a requirement or to
+its withdrawal. `search-adjuncts.md` and the bounded-adjunct document cited
+`M14.9` and `M14.16` for what the SQL Server and Oracle annexes concluded.
+Neither id was ever defined. Found on 2027-01-02 while choosing the number for a
+new departure.
+
+**Fixed:** both now say what the annexes do say, and `scripts/check-docs.py`
+`check_cited_ids_exist` fails on a citation in a specification that no bullet,
+heading or table row defines. With one of the citations put back, it fails.
 
 ## Publish-age waivers
 

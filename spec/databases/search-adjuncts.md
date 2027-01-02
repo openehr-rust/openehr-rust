@@ -72,8 +72,8 @@ onward, and this document supersedes rather than revives.
   **Provenance, because a table like this is exactly what gets quoted later.**
   The `PostgreSQL`, `MySQL` and `MariaDB` behaviour for `Json` was measured
   against real servers in `D-08`. The `SQL Server` and `Oracle` rows are taken
-  from those engines' documentation and from the dialect annexes `M14.16` and
-  `M14.8`; **no run in this repository has demonstrated them**, and a crate MUST
+  from those engines' documentation and from their dialect annexes' type bindings
+  (§2 of each); **no run in this repository has demonstrated them**, and a crate MUST
   NOT cite this table as evidence for a conformance level (`C0.20`).
 
   Oracle is the sharp row and the reason this document exists. On SQL Server an

@@ -1379,6 +1379,49 @@ def check_requirement_ids_unique() -> int:
     return bad
 
 
+def check_cited_ids_exist() -> int:
+    """`db:C0.5`: a cited requirement id resolves, to a requirement or to its
+    withdrawal.
+
+    `M14.9` and `M14.16` were cited as holding a conclusion and had never been
+    written (`W-45`). An id is defined by a bold bullet, a heading, or a row of
+    a table in a specification document -- which is how a withdrawn number is
+    kept. The registers and matrices are not sources of definitions, and the
+    registers, which quote wrong ids, are not checked. A line with `→` is
+    showing how an id splits.
+    """
+    ident = r"[A-Z]+[0-9]+\.[0-9]+[a-z]?"
+    paths = sorted(
+        p for pattern in ("spec/**/*.md", "*/spec/**/*.md")
+        for p in ROOT.glob(pattern)
+        if p.name not in ("audit.md", "conformance-matrix.md")
+    )
+    defined: set[str] = set()
+    for path in paths:
+        for line in path.read_text().splitlines():
+            m = re.match(rf"\s*(?:- \*\*|#+ |\*\*)`?({ident})", line)
+            if m:
+                defined.add(m.group(1))
+            if line.startswith("|"):
+                defined.update(re.findall(rf"`({ident})`", line.split("|")[1]))
+    bad = 0
+    checked = 0
+    for path in paths:
+        rel = path.relative_to(ROOT).as_posix()
+        for line_no, line in enumerate(path.read_text().splitlines(), 1):
+            if "→" in line:
+                continue
+            for cited in re.findall(rf"`(?:(?:db|lib):)?({ident})`", line):
+                checked += 1
+                if cited not in defined:
+                    print(f"::error file={rel},line={line_no}::{cited} is cited and "
+                          f"defined nowhere (db:C0.5)")
+                    bad = 1
+    if not bad:
+        print(f"{checked} citations in the specifications resolve")
+    return bad
+
+
 def check_ambiguous_ids_qualified() -> int:
     """`db:C0.7`, `W0.5`: an id both spec trees allocate is cited qualified.
 
@@ -1687,6 +1730,7 @@ def main() -> int:
         | check_requirement_id_form()
         | check_ignored_tests_are_tracked()
         | check_requirement_ids_unique()
+        | check_cited_ids_exist()
         | check_ambiguous_ids_qualified()
         | check_axa_route_table()
         | check_exclusive_level_claims()
