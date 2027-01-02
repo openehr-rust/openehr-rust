@@ -1506,6 +1506,15 @@ mod tests {
         // One month before 31 March is 28 February, and no fixed number of
         // seconds produces that. The refusal is the correct answer.
         assert!(calendar.interval_start_time().is_err());
+
+        // A month or a year is refused for being one, not for what it fails to
+        // add up to later.
+        for width in ["P1M", "P1Y"] {
+            let mut event = calendar.clone();
+            event.width = DvDuration::new(width).unwrap();
+            let refusal = event.interval_start_time().unwrap_err().to_string();
+            assert!(refusal.contains("calendar-month or -year"), "{refusal}");
+        }
     }
 
     #[test]
