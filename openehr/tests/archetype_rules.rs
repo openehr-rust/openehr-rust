@@ -143,6 +143,9 @@ fn rules_refuse_unimplemented_malformed_and_deeply_nested_inputs() {
         ("exists 1", "1", "after `exists`"),
         ("for_all 1 in /a | true", "1", "variable after quantifier"),
         ("for_all $x = /a | true", "=", "`in` or `:`"),
+        ("for_all $x of /a | true", "of", "`in` or `:`"),
+        // A `/` begins a path only before a name; before a digit it divides.
+        ("1 = /2", "/", "expected an expression"),
         ("(true", "", "expected `)`"),
         ("(true false", "false", "expected `)`"),
         ("$x: List<Integer(", "(", "close generic"),
