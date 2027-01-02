@@ -53,9 +53,9 @@ answers neither, so the same design makes those searches **fail rather than slow
 down** — and a search that returns an error is better than one that scans, but
 both are worse than one that works.
 
-`openehr-mssql` and `openehr-oracle` reached the same conclusion independently — in
-`M14.16` and `M14.9` respectively — that the fix belongs in the generated map
-rather than in `ddl.rs`. This section is that conclusion made normative.
+`openehr-mssql` and `openehr-oracle` bind those columns to `nvarchar(max)` and
+`CLOB` (§2 of each annex). The fix belongs in the generated map rather than in
+either crate's `ddl.rs`, and this section makes that normative.
 
 ## The two adjuncts
 

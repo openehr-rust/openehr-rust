@@ -26,7 +26,7 @@ and what a claim made in it means.
 ## Requirement identifiers
 
 - **C0.4** Every normative statement carries an identifier of the form
-  `<prefix><section>.<ordinal>[<suffix>]` — `M3.16b`, `PR12.6`, `T11.12`. The
+  `<prefix><section>.<ordinal>[<suffix>]` — `M3.4a`, `PR12.6`, `T11.12`. The
   prefix is fixed per section and listed in [`index.md`](index.md).
 - **C0.5** Identifiers are **stable and never reused**. A requirement that is
   withdrawn keeps its number, marked withdrawn; its number MUST NOT be assigned to
