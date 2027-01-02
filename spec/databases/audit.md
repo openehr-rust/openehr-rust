@@ -64,7 +64,7 @@ resolving.
 
 ## Open findings
 
-**66 findings: 32 High, 25 Medium, 9 Low. 62 fixed, 1 closed by decision, 3 open.** The
+**68 findings: 32 High, 25 Medium, 11 Low. 64 fixed, 1 closed by decision, 3 open.** The
 documentation check counts these from the headings below.
 
 ### D-14 — The shared conformance suite never exercises a keyed chain — **Low, open**
@@ -155,6 +155,30 @@ dialect annex to the form and names the three topic documents as the exceptions
 this finding covers.
 
 ## Closed
+
+### D-68 — PostgreSQL refuses a character SQLite stores — **Low, fixed** (2027-01-02)
+
+**Requirement:** `db:C0.16`: a departure from a core requirement is declared. A
+commit carrying U+0000 in a committer's name, composer's name or audit
+description passes `validate()`, is stored and returned by `openehr-sqlite`, and
+is refused by `openehr-postgresql`. Nothing said so.
+
+**Fixed** by declaring it, `M14.17` of the PostgreSQL annex. The behaviour is
+unchanged: refusing the character on every engine would refuse commits SQLite
+accepts today, which is a decision for the owner. Found by committing one to each
+store.
+
+### D-67 — A PostgreSQL refusal said only `db error` — **Low, fixed** (2027-01-02)
+
+**Requirement:** `db:H5.23` reports a failed write as an engine error; an error
+that names nothing cannot be acted on. `openehr-postgresql` built the message
+from the driver's `to_string`, which for every refusal by the server is
+`db error`. A comment there said it gave the server's own message.
+
+**Fixed:** the message is now the `SQLSTATE` with the table, column and constraint
+where the server names them, and still not the server's message or detail, which
+can quote a row's values. Tests on a live server hold both. Found while checking
+`D-68`.
 
 ### D-66 — Item tags sent with a commit were dropped — **Medium, fixed** (2027-01-01)
 
