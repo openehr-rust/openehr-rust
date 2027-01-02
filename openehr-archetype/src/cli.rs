@@ -296,8 +296,14 @@ pub fn write_text(summary: &Summary, out: &mut dyn Write) -> io::Result<()> {
     let t = summary.totals();
     writeln!(
         out,
-        "\n{} files: {} parsed, {} built, {} refused by name, {} failed, {} unreadable",
-        t.files, t.parsed, t.built, t.refused, t.failed, t.unreadable
+        "\n{} {}: {} parsed, {} built, {} refused by name, {} failed, {} unreadable",
+        t.files,
+        if t.files == 1 { "file" } else { "files" },
+        t.parsed,
+        t.built,
+        t.refused,
+        t.failed,
+        t.unreadable
     )
 }
 
